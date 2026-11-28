@@ -236,7 +236,7 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         revision = model.revise_from_counterexample(
             graph, row, responsible_relation_id="r2", epochs=3, learning_rate=0.02,
         )
-        self.assertEqual(revision.responsible_relation_id, "r1")
+        self.assertEqual(revision.responsible_relation_id, "r2")
         self.assertEqual(revision.hop_index, 1)
         self.assertEqual(revision.target_label, target)
         self.assertEqual(revision.evidence_ids, ("e1", "e2"))
