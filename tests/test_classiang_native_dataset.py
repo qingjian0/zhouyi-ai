@@ -167,6 +167,9 @@ class NativeDatasetBuilderTests(unittest.TestCase):
             self.assertTrue(report["graph_only_locked_test"])
             self.assertFalse(report["labels_exported"])
             self.assertFalse(report["training_eligible"])
+            self.assertEqual(report["exported_source_family_count"], 1)
+            self.assertIsNone(report["label_basis"])
+            self.assertIsNone(report["label_shortcut_control"])
             with self.assertRaisesRegex(ValueError, "locked_test requires graph_only=True"):
                 build_training_corpus(manifest, split="locked_test")
 

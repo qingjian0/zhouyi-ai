@@ -223,7 +223,10 @@ def build_training_corpus(
             f"{split} split must contain within-record positive pairs and "
             "cross-record negatives from the same source family"
         )
-    family_count = len({row.source_family for row in labels})
+    family_count = (
+        len({row.source_family for row in graph.evidence})
+        if graph_only else len({row.source_family for row in labels})
+    )
     report = {
         "schema_version": 1,
         "manifest_sha256": admission["manifest_sha256"],
@@ -245,8 +248,8 @@ def build_training_corpus(
         "negative_examples": sum(row.label == 0 for row in labels),
         "negative_sampling": "disabled_for_graph_only" if graph_only else "cross_observation_same_source_family_unreviewed_candidate_only",
         "training_eligible": False,
-        "label_basis": "weak_cooccurrence_proxy",
-        "label_shortcut_control": {
+        "label_basis": None if graph_only else "weak_cooccurrence_proxy",
+        "label_shortcut_control": None if graph_only else {
             "positive_relation_types": ["has_aspect"],
             "negative_relation_types": ["has_aspect"],
             "explicit_negative_marker_used": False,
