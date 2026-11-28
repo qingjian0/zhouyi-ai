@@ -41,8 +41,11 @@ python -m prototype.classiang_native_operator_model \
 ```
 
 The command writes a schema-versioned checkpoint and a report containing input
-hashes, split/family counts, loss, validation confusion matrix, abstention
-count, selective accuracy, and the known evaluation limitations. A successful
+hashes, split/family counts, loss, raw predicted-class confusion matrix,
+selective confusion matrix, abstention count by Gold class, decision coverage,
+selective accuracy, and the known evaluation limitations. Abstentions are
+excluded from the selective confusion matrix and are never counted as predicted
+class 2. A successful
 run proves only that the supplied, independently admitted dataset trained and
 validated through this pipeline; it does not by itself prove broad semantic
 generalization.
@@ -62,7 +65,10 @@ python -m prototype.classiang_native_infer \
   --context season:spring
 ```
 
-The JSON result includes the three-way prediction, abstention decision,
+The JSON result separates `predicted_class` (raw three-class argmax) from
+`decision` (the selective output, which is `null` on abstention) and emits
+`decision_status` plus the abstention reason. Thus an adjudicated-unknown class
+(label 2) is not conflated with a model rejection. The result also includes the
 relation/role trace, shared-symbol composition links, path-completeness flag,
 evidence IDs and review status, explicit `gold_status=not_gold`, and hashes of
 the graph and checkpoint. An unreviewed candidate may be scored for exploration
