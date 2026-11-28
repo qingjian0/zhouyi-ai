@@ -56,11 +56,11 @@ def _write_manifest(root):
         ("dev-c2", "source-c", "family-c", "dev"),
         ("test-d", "source-d", "family-d", "locked_test"),
     )
-    examples = []
+    rows_by_split = {"train": [], "dev": [], "locked_test": []}
     sources_by_id = {}
     groups = []
     for name, source_id, family_id, split in split_rows:
-        examples.append(_dataset_record(name, source_id))
+        rows_by_split[split].append(_dataset_record(name, source_id))
         sources_by_id[source_id] = {
             "source_id": source_id,
             "source_family_id": family_id,
@@ -75,16 +75,20 @@ def _write_manifest(root):
             "split": split,
             "annotation_status": "human_reviewed",
         })
-    dataset = {"schema_version": 1, "examples": examples}
-    raw = json.dumps(dataset, ensure_ascii=False, sort_keys=True).encode("utf-8")
-    (root / "dataset.json").write_bytes(raw)
-    manifest = {
-        "schema_version": 1,
-        "dataset": {
-            "path": "dataset.json",
+    datasets = {}
+    for split, examples in rows_by_split.items():
+        dataset = {"schema_version": 1, "examples": examples}
+        raw = json.dumps(dataset, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        filename = f"{split}.json"
+        (root / filename).write_bytes(raw)
+        datasets[split] = {
+            "path": filename,
             "sha256": hashlib.sha256(raw).hexdigest(),
-        },
-        "split_policy": "source_family_disjoint_v1",
+        }
+    manifest = {
+        "schema_version": 2,
+        "datasets": datasets,
+        "split_policy": "source_family_disjoint_v2",
         "sources": list(sources_by_id.values()),
         "groups": groups,
     }
@@ -99,8 +103,14 @@ class NativeDatasetBuilderTests(unittest.TestCase):
             manifest = _write_manifest(Path(directory))
             graph, labels, report = build_training_corpus(manifest)
         self.assertEqual(report["records_used"], 4)
+        self.assertEqual(report["exported_split"], "train")
+        self.assertEqual(report["manifest_record_counts"], {
+            "train": 4, "dev": 2, "locked_test": 1,
+        })
         self.assertEqual(report["excluded_dev_records"], 2)
         self.assertEqual(report["excluded_locked_test_records"], 1)
+        self.assertEqual(report["exporter_loaded_split_only"], "train")
+        self.assertFalse(report["other_split_records_loaded_by_exporter"])
         self.assertFalse(report["locked_test_loaded_into_learner_artifact"])
         self.assertEqual({row.source_family for row in labels}, {"family-a", "family-b"})
         self.assertTrue(all(item.source_family in {"family-a", "family-b"} for item in graph.evidence))
@@ -117,6 +127,18 @@ class NativeDatasetBuilderTests(unittest.TestCase):
             self.assertEqual(len(subjects), 1 if row.label == 1 else 2)
         with self.assertRaisesRegex(ValueError, "human_reviewed_pair"):
             train_and_evaluate_role_model(graph, labels, seed=7, dimension=8, epochs=30)
+
+    def test_exports_dev_only_and_refuses_locked_test_export(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = _write_manifest(root)
+            _graph, labels, report = build_training_corpus(manifest, split="dev")
+            self.assertEqual(report["exported_split"], "dev")
+            self.assertEqual(report["records_used"], 2)
+            self.assertEqual({row.source_family for row in labels}, {"family-c"})
+            self.assertEqual(report["exporter_loaded_split_only"], "dev")
+            with self.assertRaisesRegex(ValueError, "only train and dev"):
+                build_training_corpus(manifest, split="locked_test")
 
     def test_cli_exports_round_trip_compatible_training_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -225,7 +247,7 @@ class NativeDatasetBuilderTests(unittest.TestCase):
             root = Path(directory)
             manifest = _write_manifest(root)
             payload = json.loads(manifest.read_text(encoding="utf-8"))
-            payload["dataset"]["sha256"] = "0" * 64
+            payload["datasets"]["train"]["sha256"] = "0" * 64
             manifest.write_text(json.dumps(payload), encoding="utf-8")
             checkpoint = root / "out" / "model.json"
             with self.assertRaises(subprocess.CalledProcessError):
