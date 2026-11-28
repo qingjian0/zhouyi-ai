@@ -93,7 +93,7 @@ class NativeRelationalCompositionTests(unittest.TestCase):
             example(graph, "train-positive", ("r1", "r2"), 1),
             example(graph, "train-negative", ("r2", "r1"), 0),
         )
-        validation = example(graph, "validation-positive", ("r1", "r2"), 1, split="test")
+        validation = example(graph, "validation-positive", ("r1", "r2"), 1, split="validation")
         model = NativeRelationalCompositionModel.initialize(graph, dimension=8, seed=4)
         model.fit(graph, train_rows, epochs=2, learning_rate=0.02)
         threshold = model.calibrate(graph, (validation,))
