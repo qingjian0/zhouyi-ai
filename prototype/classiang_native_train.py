@@ -1,8 +1,11 @@
-"""Run the Gold-admitted native Classiang preparation and learner as isolated processes.
+"""Legacy manifest exporter and role-binding baseline trainer.
 
-Preparation children validate the manifest and export train and dev artifacts
-separately. The learner child receives train artifacts for fitting and dev
-artifacts for validation; locked-test labels are never passed to it.
+This command does NOT train NativeRelationalCompositionModel. For the native
+ordered relational-composition operator model, use
+``python -m prototype.classiang_native_operator_model`` with a combined graph,
+M19 schema-v2 labels, M19/M1/M2 admission receipts, and the M1 evidence DB.
+This legacy path is retained for reproducibility of the earlier role-binding
+baseline; locked-test labels are never passed to its learner.
 """
 from __future__ import annotations
 
