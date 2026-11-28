@@ -23,6 +23,104 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def native_relation_review_item_payload(graph, relation_ids: tuple[str, ...]) -> dict[str, Any]:
+    """Return the immutable graph snapshot bound to one human review item.
+
+    The digest covers the full selected relation structures, their referenced
+    symbol attributes/context/provenance, and every related evidence locator.
+    Recomputing this payload from the live graph detects stale review queues
+    even when IDs are reused after underlying content changes.
+    """
+    graph.validate(require_reviewed=False)
+    if not isinstance(relation_ids, tuple) or len(relation_ids) != 2:
+        raise ValueError("a native review item requires exactly two relation IDs")
+    if any(not isinstance(item, str) or not item.strip() for item in relation_ids):
+        raise ValueError("review relation IDs must be non-empty strings")
+    if len(set(relation_ids)) != 2:
+        raise ValueError("review relation IDs must be distinct")
+
+    relation_map = {item.relation_id: item for item in graph.relations}
+    symbol_map = {item.symbol_id: item for item in graph.symbols}
+    evidence_map = {item.evidence_id: item for item in graph.evidence}
+    ordered_ids = tuple(sorted(relation_ids))
+    if not set(ordered_ids) <= set(relation_map):
+        raise ValueError("review item references a relation absent from the graph")
+
+    selected_relations = [relation_map[item] for item in ordered_ids]
+    selected_symbol_ids = sorted({
+        symbol_id
+        for relation in selected_relations
+        for _, symbol_id in relation.roles
+    })
+    selected_evidence_ids = set()
+    for relation in selected_relations:
+        selected_evidence_ids.update(relation.evidence_ids)
+    for symbol_id in selected_symbol_ids:
+        selected_evidence_ids.update(symbol_map[symbol_id].evidence_ids)
+    evidence_ids = tuple(sorted(selected_evidence_ids))
+    if not evidence_ids:
+        raise ValueError("review item must carry evidence")
+
+    evidence_rows = [evidence_map[item] for item in evidence_ids]
+    families = {item.source_family for item in evidence_rows}
+    if len(families) != 1:
+        raise ValueError("review item evidence must belong to exactly one source family")
+    family = next(iter(families))
+
+    symbols_snapshot = [
+        {
+            "symbol_id": item.symbol_id,
+            "domain": item.domain,
+            "symbol_type": item.symbol_type,
+            "attributes": [list(pair) for pair in item.attributes],
+            "evidence_ids": list(item.evidence_ids),
+            "context": list(item.context),
+            "version": item.version,
+        }
+        for item in (symbol_map[key] for key in selected_symbol_ids)
+    ]
+    relations_snapshot = [
+        {
+            "relation_id": item.relation_id,
+            "relation_type": item.relation_type,
+            "roles": [list(pair) for pair in item.roles],
+            "conditions": list(item.conditions),
+            "context": list(item.context),
+            "evidence_ids": list(item.evidence_ids),
+            "symbol_evidence_ids": sorted({
+                evidence_id
+                for _, symbol_id in item.roles
+                for evidence_id in symbol_map[symbol_id].evidence_ids
+            }),
+            "version": item.version,
+        }
+        for item in selected_relations
+    ]
+    evidence_snapshot = [
+        {
+            "evidence_id": item.evidence_id,
+            "source_id": item.source_id,
+            "source_family": item.source_family,
+            "locator": item.locator,
+            "license_id": item.license_id,
+            "reviewed": item.reviewed,
+        }
+        for item in evidence_rows
+    ]
+    return {
+        "source_family": family,
+        "relation_ids": ordered_ids,
+        "evidence_ids": evidence_ids,
+        "source_ids": sorted({item.source_id for item in evidence_rows}),
+        "source_locators": sorted({
+            f"{item.source_id}:{item.locator}" for item in evidence_rows
+        }),
+        "relations": relations_snapshot,
+        "symbols": symbols_snapshot,
+        "evidence": evidence_snapshot,
+    }
+
+
 def build_native_relation_review_queue(
     graph,
     *,
@@ -82,37 +180,11 @@ def build_native_relation_review_queue(
         relations = grouped[family]
         for (left, left_evidence_ids), (right, right_evidence_ids) in combinations(relations, 2):
             relation_ids = tuple(sorted((left.relation_id, right.relation_id)))
-            evidence_ids = tuple(sorted(set(left_evidence_ids) | set(right_evidence_ids)))
-            payload = {
-                "source_family": family,
-                "relation_ids": relation_ids,
-                "evidence_ids": evidence_ids,
-            }
+            payload = native_relation_review_item_payload(graph, relation_ids)
             item_id = _digest(payload)
             candidates.append({
                 "review_item_id": item_id,
                 **payload,
-                "source_ids": sorted({evidence[item].source_id for item in evidence_ids}),
-                "source_locators": sorted({
-                    f"{evidence[item].source_id}:{evidence[item].locator}"
-                    for item in evidence_ids
-                }),
-                "relations": [
-                    {
-                        "relation_id": relation.relation_id,
-                        "relation_type": relation.relation_type,
-                        "roles": [list(pair) for pair in relation.roles],
-                        "conditions": list(relation.conditions),
-                        "context": list(relation.context),
-                        "evidence_ids": list(relation.evidence_ids),
-                        "symbol_evidence_ids": sorted(set(
-                            evidence_id
-                            for _, symbol_id in relation.roles
-                            for evidence_id in symbols[symbol_id].evidence_ids
-                        )),
-                    }
-                    for relation in sorted((left, right), key=lambda row: row.relation_id)
-                ],
                 "annotation": {
                     "decision": None,
                     "scope": None,

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from prototype.classiang_native_learning import CompositionLabel, graph_from_json
+from prototype.classiang_native_review_queue import native_relation_review_item_payload
 from prototype.classiang_native_admission import _review_packet_from_json
 from prototype.yixiang_annotation_adjudication import ReviewStatus, assess_review_packet
 
@@ -44,6 +45,15 @@ def _load_queue(path: str | Path) -> dict:
             raise NativeAnnotationImportError("invalid review queue item")
         if item["review_item_id"] in by_id:
             raise NativeAnnotationImportError("duplicate review_item_id in queue")
+        snapshot_keys = (
+            "source_family", "relation_ids", "evidence_ids", "source_ids",
+            "source_locators", "relations", "symbols", "evidence",
+        )
+        if any(key not in item for key in snapshot_keys):
+            raise NativeAnnotationImportError("review queue item lacks its bound graph snapshot")
+        snapshot = {key: item[key] for key in snapshot_keys}
+        if _canonical_digest(snapshot) != item["review_item_id"]:
+            raise NativeAnnotationImportError("review item snapshot digest mismatch")
         by_id[item["review_item_id"]] = item
     return by_id
 
@@ -106,6 +116,25 @@ def import_adjudicated_rows(
             raise NativeAnnotationImportError(f"duplicate adjudication for queue item {item_id}")
         seen.add(item_id)
         item = queue_items[item_id]
+        try:
+            expected_snapshot = native_relation_review_item_payload(
+                graph, tuple(item.get("relation_ids", ())),
+            )
+        except (TypeError, ValueError, KeyError) as exc:
+            raise NativeAnnotationImportError(
+                f"line {line_number} review queue graph snapshot is no longer valid: {exc}"
+            ) from exc
+        actual_snapshot = {
+            key: item.get(key)
+            for key in (
+                "source_family", "relation_ids", "evidence_ids", "source_ids",
+                "source_locators", "relations", "symbols", "evidence",
+            )
+        }
+        if _canonical_digest(actual_snapshot) != _canonical_digest(expected_snapshot):
+            raise NativeAnnotationImportError(
+                f"line {line_number} review queue snapshot does not match the current graph"
+            )
         required = ("m19", "m19_reference_map", "native_evidence_map", "m2")
         missing = [key for key in required if key not in row]
         if missing:

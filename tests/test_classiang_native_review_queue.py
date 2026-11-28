@@ -96,5 +96,18 @@ class NativeRelationReviewQueueTests(unittest.TestCase):
         )
 
 
+
+    def test_review_item_digest_binds_relation_symbol_and_evidence_snapshots(self) -> None:
+        queue = build_native_relation_review_queue(_graph())
+        item = queue["items"][0]
+        self.assertEqual(len(item["symbols"]), 3)
+        self.assertEqual(len(item["evidence"]), 2)
+        self.assertIn("version", item["relations"][0])
+        self.assertEqual(
+            {symbol["symbol_id"] for symbol in item["symbols"]},
+            {"s1", "s2", "s3"},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

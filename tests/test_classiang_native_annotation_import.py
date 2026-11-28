@@ -139,5 +139,40 @@ class NativeAnnotationImportTests(unittest.TestCase):
             )
 
 
+
+    def test_rejects_review_queue_bound_to_stale_symbol_graph(self):
+        changed_symbol = replace(
+            self.graph.symbols[0],
+            attributes=(("meaning", "changed-after-review"),),
+        )
+        changed_graph = SymbolGraph(
+            self.graph.evidence,
+            (changed_symbol, *self.graph.symbols[1:]),
+            self.graph.relations,
+        )
+        path = self.write_rows([self.row()])
+        with self.assertRaisesRegex(NativeAnnotationImportError, "does not match the current graph"):
+            import_adjudicated_rows(
+                graph=changed_graph, queue_path=self.queue_path,
+                adjudications_path=path,
+            )
+
+    def test_rejects_review_item_snapshot_rehashed_without_matching_item_id(self):
+        queue = dict(self.queue)
+        queue["items"] = [dict(self.item)]
+        queue["items"][0]["symbols"] = [dict(row) for row in self.item["symbols"]]
+        queue["items"][0]["symbols"][0]["attributes"] = [["meaning", "tampered"]]
+        unsigned = dict(queue)
+        unsigned.pop("queue_sha256", None)
+        queue["queue_sha256"] = _canonical_digest(unsigned)
+        self.queue_path.write_text(json.dumps(queue), encoding="utf-8")
+        path = self.write_rows([self.row()])
+        with self.assertRaisesRegex(NativeAnnotationImportError, "snapshot digest mismatch"):
+            import_adjudicated_rows(
+                graph=self.graph, queue_path=self.queue_path,
+                adjudications_path=path,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
