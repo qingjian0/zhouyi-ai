@@ -324,7 +324,7 @@ def symbol_graph_from_observations(
     required_source_refs: set[str] = set()
     native_evidence: dict[str, EvidenceRef] = {}
     subject_rows: dict[tuple[str, str, str], dict] = {}
-    feature_rows: dict[tuple[str, str, str], dict] = {}
+    feature_rows: list[dict] = []
     relation_rows: list[Relation] = []
     seen_observations: set[str] = set()
 
@@ -369,13 +369,16 @@ def symbol_graph_from_observations(
 
         for feature in observation.features:
             feature_evidence_ids = map_source_refs(feature.evidence_refs)
-            feature_key = (observation.domain, feature.atom.dimension, feature.atom.value)
-            feature_symbol_id = stable_id("feature", *feature_key)
-            feature_row = feature_rows.setdefault(feature_key, {
+            feature_symbol_id = stable_id(
+                "feature-instance", observation.observation_id, feature.feature_id,
+            )
+            feature_rows.append({
                 "symbol_id": feature_symbol_id,
-                "evidence_ids": set(),
+                "domain": observation.domain,
+                "dimension": feature.atom.dimension,
+                "value": feature.atom.value,
+                "evidence_ids": set(feature_evidence_ids),
             })
-            feature_row["evidence_ids"].update(feature_evidence_ids)
 
             relation_id = stable_id(
                 "observed-feature", observation.observation_id, feature.feature_id,
@@ -407,12 +410,12 @@ def symbol_graph_from_observations(
     symbols.extend(
         Symbol(
             symbol_id=row["symbol_id"],
-            domain=key[0],
+            domain=row["domain"],
             symbol_type="feature",
-            attributes=(("dimension", key[1]), ("value", key[2])),
+            attributes=(("dimension", row["dimension"]), ("value", row["value"])),
             evidence_ids=tuple(sorted(row["evidence_ids"])),
         )
-        for key, row in sorted(feature_rows.items())
+        for row in sorted(feature_rows, key=lambda item: item["symbol_id"])
     )
     graph = SymbolGraph(
         evidence=tuple(native_evidence[key] for key in sorted(native_evidence)),
