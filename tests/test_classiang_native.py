@@ -148,15 +148,12 @@ class NativeClassiangTests(unittest.TestCase):
             and ("dimension", "function") in item.attributes
             and ("value", "transfers-water") in item.attributes
         ]
-        self.assertEqual(len(feature_nodes), 1)
-        shared_feature_id = feature_nodes[0].symbol_id
-        self.assertEqual(
-            sum(
-                1 for relation in adapted.relations
-                if ("feature", shared_feature_id) in relation.roles
-            ),
-            2,
-        )
+        self.assertEqual(len(feature_nodes), 2)
+        self.assertEqual(len({item.symbol_id for item in feature_nodes}), 2)
+        self.assertTrue(all(
+            sum(1 for relation in adapted.relations if ("feature", item.symbol_id) in relation.roles) == 1
+            for item in feature_nodes
+        ))
         self.assertEqual(
             {relation.context[0] for relation in adapted.relations},
             {"operating-state:normal", "operating-state:loaded"},
