@@ -1,8 +1,9 @@
 """Build a reviewed, source-family-aware native training graph from Gold text data.
 
 This is a data-preparation command, not the learner. It validates the Gold
-manifest before exporting one requested train or dev split. Locked-test labels
-are never exported to learner artifacts.
+manifest before exporting one requested train/dev learner split, or a
+locked-test-only feature graph without any relation-pair labels. Locked-test
+labels are never exported to learner artifacts.
 """
 from __future__ import annotations
 

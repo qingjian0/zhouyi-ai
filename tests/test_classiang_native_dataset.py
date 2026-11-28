@@ -170,6 +170,27 @@ class NativeDatasetBuilderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "locked_test requires graph_only=True"):
                 build_training_corpus(manifest, split="locked_test")
 
+            graph_out = root / "out" / "locked-test-graph.json"
+            labels_out = root / "out" / "must-not-exist-labels.jsonl"
+            report_out = root / "out" / "locked-test-graph-report.json"
+            completed = subprocess.run(
+                [
+                    sys.executable, "-m", "prototype.classiang_native_dataset",
+                    str(manifest), "--split", "locked_test", "--graph-only",
+                    "--graph-out", str(graph_out),
+                    "--labels-out", str(labels_out),
+                    "--report-out", str(report_out),
+                ],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertTrue(graph_out.exists())
+            self.assertTrue(report_out.exists())
+            self.assertFalse(labels_out.exists())
+            cli_report = json.loads(report_out.read_text(encoding="utf-8"))
+            self.assertTrue(cli_report["graph_only_locked_test"])
+            self.assertFalse(cli_report["labels_exported"])
+
     def test_cli_exports_round_trip_compatible_training_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
