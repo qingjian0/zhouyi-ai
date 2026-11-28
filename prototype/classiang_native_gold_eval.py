@@ -42,8 +42,40 @@ def preflight_native_gold(
     test_admission_path: str | Path, m1_database: str | Path,
 ) -> dict[str, Any]:
     """Verify all Gold partitions in a non-training process; return metadata only."""
-    graph = graph_from_json(graph_path)
-    test_graph = graph_from_json(test_graph_path)
+    graph_file = Path(graph_path).resolve()
+    test_graph_file = Path(test_graph_path).resolve()
+    if graph_file == test_graph_file:
+        raise ValueError("train/validation and locked-test graphs must be separate files")
+    try:
+        if graph_file.samefile(test_graph_file):
+            raise ValueError("train/validation and locked-test graphs must not alias the same file")
+    except OSError:
+        pass
+
+    paths = {
+        "graph": graph_file, "test_graph": test_graph_file,
+        "train_labels": train_labels_path, "validation_labels": validation_labels_path,
+        "test_labels": test_labels_path, "train_admission": train_admission_path,
+        "validation_admission": validation_admission_path, "test_admission": test_admission_path,
+    }
+    initial_hashes = {key: _sha256(path) for key, path in paths.items()}
+
+    graph = graph_from_json(graph_file)
+    test_graph = graph_from_json(test_graph_file)
+    shared = {
+        "evidence_ids": ({row.evidence_id for row in graph.evidence}
+                         & {row.evidence_id for row in test_graph.evidence}),
+        "symbol_ids": ({row.symbol_id for row in graph.symbols}
+                       & {row.symbol_id for row in test_graph.symbols}),
+        "relation_ids": ({row.relation_id for row in graph.relations}
+                         & {row.relation_id for row in test_graph.relations}),
+        "source_families": ({row.source_family for row in graph.evidence}
+                            & {row.source_family for row in test_graph.evidence}),
+    }
+    overlap = {key: sorted(values) for key, values in shared.items() if values}
+    if overlap:
+        raise ValueError(f"train/validation graph contains locked-test data or shared provenance: {overlap}")
+
     train_labels = labels_from_jsonl(train_labels_path)
     validation_labels = labels_from_jsonl(validation_labels_path)
     test_labels = labels_from_jsonl(test_labels_path)
@@ -94,15 +126,21 @@ def preflight_native_gold(
         "validation_admission": validation_admission_path,
         "test_admission": test_admission_path,
     }
+    final_hashes = {key: _sha256(path) for key, path in paths.items()}
+    if initial_hashes != final_hashes:
+        raise ValueError("native Gold artifacts changed while preflight was reading them")
+
     return {
         "format": "zhouyi-ai.native-classiang-gold-preflight",
         "schema_version": 1,
         "source_family_splits_disjoint": True,
         "group_splits_disjoint": True,
+        "train_validation_test_graphs_disjoint": True,
         "example_count_by_split": {key: len(examples[key]) for key in splits},
         "source_family_count_by_split": {key: len(families[key]) for key in splits},
         "group_count_by_split": {key: len(groups[key]) for key in splits},
-        "artifact_sha256": {key: _sha256(path) for key, path in paths.items()},
+        "artifact_sha256": initial_hashes,
+        "train_validation_test_graphs_disjoint": True,
         "locked_test_opened_by_process": "native_gold_preflight",
         "claim_boundary": (
             "Preflight validates M19/M1/M2 admission and split disjointness in a "
@@ -114,13 +152,13 @@ def preflight_native_gold(
 def evaluate_locked_test(
     *, test_graph_path: str | Path, test_labels_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
-    checkpoint_path: str | Path, expected_graph_sha256: str,
+    checkpoint_path: str | Path, expected_test_graph_sha256: str,
     expected_test_labels_sha256: str, expected_test_admission_sha256: str,
     expected_checkpoint_sha256: str,
 ) -> dict[str, Any]:
     """Read test labels only in this post-seal, read-only evaluator process."""
     for path, expected, name in (
-        (test_graph_path, expected_graph_sha256, "test graph"),
+        (test_graph_path, expected_test_graph_sha256, "test graph"),
         (test_labels_path, expected_test_labels_sha256, "test labels"),
         (test_admission_path, expected_test_admission_sha256, "test admission"),
         (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
@@ -139,7 +177,7 @@ def evaluate_locked_test(
     model = NativeRelationalCompositionModel.load(checkpoint_path)
     # Close the TOCTOU window between hashing and parsing/loading the artifacts.
     for path, expected, name in (
-        (test_graph_path, expected_graph_sha256, "test graph"),
+        (test_graph_path, expected_test_graph_sha256, "test graph"),
         (test_labels_path, expected_test_labels_sha256, "test labels"),
         (test_admission_path, expected_test_admission_sha256, "test admission"),
         (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
@@ -155,7 +193,7 @@ def evaluate_locked_test(
         "test_source_families": sorted({row.label.source_family for row in test_examples}),
         "test_group_count": len({row.label.group_id for row in test_examples}),
         "test_gold_classes": sorted({row.label.label for row in test_examples}),
-        "test_graph_sha256": expected_graph_sha256,
+        "test_graph_sha256": expected_test_graph_sha256,
         "test_labels_sha256": expected_test_labels_sha256,
         "test_admission_sha256": expected_test_admission_sha256,
         "checkpoint_sha256": expected_checkpoint_sha256,
@@ -176,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     for name in (
         "graph", "test-graph", "train-labels", "validation-labels", "test-labels",
         "train-admission", "validation-admission", "test-admission",
-        "m1-database", "checkpoint", "expected-graph-sha256",
+        "m1-database", "checkpoint", "expected-test-graph-sha256",
         "expected-test-labels-sha256", "expected-test-admission-sha256",
         "expected-checkpoint-sha256",
     ):
@@ -217,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
             test_admission_path=args.test_admission,
             m1_database=args.m1_database,
             checkpoint_path=args.checkpoint,
-            expected_graph_sha256=args.expected_graph_sha256,
+            expected_test_graph_sha256=args.expected_test_graph_sha256,
             expected_test_labels_sha256=args.expected_test_labels_sha256,
             expected_test_admission_sha256=args.expected_test_admission_sha256,
             expected_checkpoint_sha256=args.expected_checkpoint_sha256,

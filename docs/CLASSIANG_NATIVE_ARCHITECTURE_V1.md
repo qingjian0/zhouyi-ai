@@ -659,7 +659,8 @@ and locked-test labels plus their corresponding M19/M1/M2 admission bundles:
 
 ```bash
 python -m prototype.classiang_native_operator_model \\
-  --graph graph.json \\
+  --graph train-validation-graph.json \\
+  --test-graph locked-test-graph.json \\
   --train-labels train-gold.jsonl \\
   --validation-labels validation-gold.jsonl \\
   --test-labels locked-test-gold.jsonl \\
@@ -676,13 +677,16 @@ Execution is process-isolated:
 1. A short-lived preflight process reads all three partitions, verifies M19/M1/M2
    evidence, and checks case, lineage, M1-document, source-family and
    adjudication-group separation. It returns hashes and aggregate counts only.
-2. The trainer process opens graph, train and validation artifacts only. It
-   initializes vocabulary from a train-only graph projection, fits train
-   examples and calibrates on validation. An automated guard test fails if
-   this process attempts to open locked-test labels or admission files.
+2. The trainer process opens the train/validation graph plus train and
+   validation labels/admissions only. The locked-test graph is a physically
+   separate file and is never opened by the trainer. It initializes vocabulary
+   from a train-only graph projection, fits train examples and calibrates on
+   validation. An automated guard test fails if this process attempts to open
+   the locked-test graph, labels or admission files.
 3. The checkpoint is saved and SHA-256 sealed.
-4. A separate read-only evaluator opens locked-test labels/admission only
-   after sealing, verifies graph/test/checkpoint hashes before and after load,
+4. A separate read-only evaluator opens the locked-test graph, labels and
+   admission only after sealing, verifies their hashes and the checkpoint
+   hash before and after load,
    reruns M1/M2 verification, and reports final test metrics. It cannot update
    model parameters.
 

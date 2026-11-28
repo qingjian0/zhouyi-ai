@@ -504,6 +504,7 @@ class NativeGoldAdmissionTests(unittest.TestCase):
         self.assertTrue(report["source_family_splits_disjoint"])
         self.assertTrue(report["group_splits_disjoint"])
         self.assertFalse(report["locked_test_loaded_by_training_process"])
+        self.assertFalse(report["locked_test_graph_loaded_by_training_process"])
         self.assertIn("test_graph_sha256", report)
         self.assertNotEqual(report["graph_sha256"], report["test_graph_sha256"])
         self.assertEqual(report["test_evaluator_process"], "prototype.classiang_native_gold_eval evaluate")

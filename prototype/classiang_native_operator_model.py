@@ -903,7 +903,7 @@ def _run_native_locked_test_evaluator(
         "--test-admission", str(test_admission_path),
         "--m1-database", str(m1_database),
         "--checkpoint", str(checkpoint_path),
-        "--expected-graph-sha256", hashes["graph"],
+        "--expected-test-graph-sha256", hashes["test_graph"],
         "--expected-test-labels-sha256", hashes["test_labels"],
         "--expected-test-admission-sha256", hashes["test_admission"],
         "--expected-checkpoint-sha256", checkpoint_sha256,
@@ -919,7 +919,8 @@ def _run_native_locked_test_evaluator(
     if (report.get("evaluation_split") != "M2_test"
             or report.get("checkpoint_sealed_before_test_load") is not True
             or report.get("model_parameters_updated") is not False
-            or report.get("checkpoint_sha256") != checkpoint_sha256):
+            or report.get("checkpoint_sha256") != checkpoint_sha256
+            or report.get("test_graph_sha256") != hashes["test_graph"]):
         raise ValueError("native locked-test evaluator returned an invalid seal report")
     return report
 
@@ -1054,6 +1055,7 @@ def train_verified_native_model(
         "evaluation_split": "M2_test",
         "test_evaluator_process": "prototype.classiang_native_gold_eval evaluate",
         "locked_test_loaded_by_training_process": False,
+        "locked_test_graph_loaded_by_training_process": False,
         "locked_test_checkpoint_sealed_before_evaluation": test_report["checkpoint_sealed_before_test_load"],
         "locked_test_evaluation_read_only": test_report["model_parameters_updated"] is False,
         "checkpoint_sha256": checkpoint_sha256,
@@ -1080,7 +1082,8 @@ def train_verified_native_model(
         "limitations": [
             "locked-test labels and admissions are loaded only by the post-seal evaluator process",
             "the preflight process independently verifies all M19/M1/M2 partitions before training",
-            "calibration/test graph fields are excluded from vocabulary initialization and parameter fitting",
+            "locked-test graph, labels and admissions are opened only by the isolated preflight/evaluator processes",
+            "validation fields are excluded from vocabulary initialization and parameter fitting",
             "separate cross-family, compositional-OOD, reversal and counterfactual evaluations remain required",
             "this does not establish a trained natural-language foundation model",
         ],
