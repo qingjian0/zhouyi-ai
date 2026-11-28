@@ -407,8 +407,6 @@ def assert_native_gold_split_disjoint(
                     f"{split_name} admission contains a record assigned to {record.split.value}"
                 )
             records.append(record)
-        if not records:
-            raise NativeGoldAdmissionError(f"{split_name} admission JSONL must not be empty")
         partitions[split_name] = records
 
     names = tuple(partitions)
