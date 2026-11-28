@@ -642,41 +642,80 @@ class NativeRelationalCompositionModel:
     @classmethod
     def load(cls, path: str | Path) -> "NativeRelationalCompositionModel":
         data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("checkpoint root must be an object")
         if data.get("schema_version") != 2 or data.get("model_type") != MODEL_TYPE:
             raise ValueError("unsupported native relational-composition checkpoint")
         dimension = data.get("dimension")
         if isinstance(dimension, bool) or not isinstance(dimension, int) or not 4 <= dimension <= 256:
             raise ValueError("invalid checkpoint dimension")
-        def matrix(name, rows, cols):
+
+        def finite_number(value: object) -> bool:
+            return (not isinstance(value, bool)
+                    and isinstance(value, (int, float))
+                    and math.isfinite(float(value)))
+
+        def vector(name: str, length: int) -> list[float]:
             value = data.get(name)
-            if not isinstance(value, list) or len(value) != rows or any(
-                not isinstance(row, list) or len(row) != cols for row in value
-            ):
+            if (not isinstance(value, list) or len(value) != length
+                    or any(not finite_number(item) for item in value)):
+                raise ValueError(f"invalid checkpoint vector: {name}")
+            return [float(item) for item in value]
+
+        def matrix(name: str, rows: int, cols: int) -> list[list[float]]:
+            value = data.get(name)
+            if (not isinstance(value, list) or len(value) != rows
+                    or any(not isinstance(row, list) or len(row) != cols for row in value)
+                    or any(not finite_number(item) for row in value for item in row)):
                 raise ValueError(f"invalid checkpoint matrix: {name}")
-            if any(not math.isfinite(float(x)) for row in value for x in row):
-                raise ValueError(f"non-finite checkpoint matrix: {name}")
-            return [[float(x) for x in row] for row in value]
+            return [[float(item) for item in row] for row in value]
+
         vocab = data.get("vocabulary")
         embeddings = data.get("embeddings")
-        if not isinstance(vocab, list) or not isinstance(embeddings, dict) or set(vocab) != set(embeddings):
+        if (not isinstance(vocab, list)
+                or any(not isinstance(token, str) or not token.strip() for token in vocab)
+                or len(vocab) != len(set(vocab))
+                or not isinstance(embeddings, dict)
+                or set(vocab) != set(embeddings)):
             raise ValueError("checkpoint vocabulary/embedding mismatch")
-        if any(not isinstance(v, list) or len(v) != dimension or
-               any(not math.isfinite(float(x)) for x in v) for v in embeddings.values()):
+        if any(
+            not isinstance(values, list) or len(values) != dimension
+            or any(not finite_number(value) for value in values)
+            for values in embeddings.values()
+        ):
             raise ValueError("invalid checkpoint embeddings")
+
+        trained_examples = data.get("trained_examples", 0)
+        epochs = data.get("epochs", 0)
+        if (isinstance(trained_examples, bool) or not isinstance(trained_examples, int)
+                or trained_examples < 0 or isinstance(epochs, bool)
+                or not isinstance(epochs, int) or epochs < 0):
+            raise ValueError("invalid checkpoint training counters")
+        confidence_threshold = data.get("confidence_threshold", 0.55)
+        minimum_coverage = data.get("minimum_coverage", 0.8)
+        if (not finite_number(confidence_threshold) or not 0.0 <= confidence_threshold <= 1.0
+                or not finite_number(minimum_coverage) or not 0.0 <= minimum_coverage <= 1.0):
+            raise ValueError("invalid checkpoint confidence or coverage threshold")
+        revision_history = data.get("revision_history", [])
+        if not isinstance(revision_history, list) or any(
+            not isinstance(item, dict) for item in revision_history
+        ):
+            raise ValueError("invalid checkpoint revision history")
+
         return cls(
-            dimension, tuple(vocab), {k: [float(x) for x in v] for k, v in embeddings.items()},
+            dimension, tuple(vocab),
+            {key: [float(value) for value in values] for key, values in embeddings.items()},
             matrix("recurrent", dimension, dimension),
             matrix("relation_projection", dimension, dimension),
             matrix("context_projection", dimension, dimension),
             matrix("link_projection", dimension, dimension),
-            [float(x) for x in data["recurrent_bias"]],
+            vector("recurrent_bias", dimension),
             matrix("output_weights", 3, dimension),
-            [float(x) for x in data["output_bias"]],
-            int(data.get("trained_examples", 0)), int(data.get("epochs", 0)),
-            float(data.get("confidence_threshold", 0.55)),
-            float(data.get("minimum_coverage", 0.8)),
-            list(data.get("revision_history", [])),
+            vector("output_bias", 3),
+            trained_examples, epochs, float(confidence_threshold),
+            float(minimum_coverage), list(revision_history),
         )
+
 
 
 def build_examples_from_verified_admission(
