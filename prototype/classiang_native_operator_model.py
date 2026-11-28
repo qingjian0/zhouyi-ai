@@ -882,7 +882,8 @@ def _run_native_gold_preflight(
         raise RuntimeError("native Gold preflight returned invalid JSON") from exc
     if (report.get("schema_version") != 1
             or report.get("source_family_splits_disjoint") is not True
-            or report.get("group_splits_disjoint") is not True):
+            or report.get("group_splits_disjoint") is not True
+            or report.get("train_validation_test_graphs_disjoint") is not True):
         raise ValueError("native Gold preflight did not attest disjoint partitions")
     return report
 
@@ -1056,6 +1057,7 @@ def train_verified_native_model(
         "test_evaluator_process": "prototype.classiang_native_gold_eval evaluate",
         "locked_test_loaded_by_training_process": False,
         "locked_test_graph_loaded_by_training_process": False,
+        "train_validation_test_graphs_disjoint": preflight["train_validation_test_graphs_disjoint"],
         "locked_test_checkpoint_sealed_before_evaluation": test_report["checkpoint_sealed_before_test_load"],
         "locked_test_evaluation_read_only": test_report["model_parameters_updated"] is False,
         "checkpoint_sha256": checkpoint_sha256,

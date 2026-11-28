@@ -18,6 +18,7 @@ from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
     NativeRelationalCompositionModel, train_verified_native_model,
 )
+from prototype.classiang_native_gold_eval import preflight_native_gold
 from prototype.evidence_ref_resolver import SQLiteEvidenceRefResolver
 from prototype.m2_extraction_dataset import (
     AnnotationStatus, AnnotatedExtractionRecord, DatasetSplit, GoldUnitEvidenceSpan,
@@ -505,6 +506,7 @@ class NativeGoldAdmissionTests(unittest.TestCase):
         self.assertTrue(report["group_splits_disjoint"])
         self.assertFalse(report["locked_test_loaded_by_training_process"])
         self.assertFalse(report["locked_test_graph_loaded_by_training_process"])
+        self.assertTrue(report["train_validation_test_graphs_disjoint"])
         self.assertIn("test_graph_sha256", report)
         self.assertNotEqual(report["graph_sha256"], report["test_graph_sha256"])
         self.assertEqual(report["test_evaluator_process"], "prototype.classiang_native_gold_eval evaluate")
@@ -519,6 +521,30 @@ class NativeGoldAdmissionTests(unittest.TestCase):
             sum(row.values()) for row in report["test_confusion_matrix"].values()
         ), 1)
 
+
+    def test_native_preflight_rejects_same_or_hardlinked_train_and_test_graphs(self):
+        import os
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            train_graph = root / "train-validation-graph.json"
+            train_graph.write_text("{}", encoding="utf-8")
+            hardlinked_test_graph = root / "locked-test-graph.json"
+            os.link(train_graph, hardlinked_test_graph)
+            for test_graph in (train_graph, hardlinked_test_graph):
+                with self.subTest(test_graph=test_graph.name):
+                    with self.assertRaisesRegex(ValueError, "must be separate|must not alias"):
+                        preflight_native_gold(
+                            graph_path=train_graph,
+                            test_graph_path=test_graph,
+                            train_labels_path=root / "train.jsonl",
+                            validation_labels_path=root / "validation.jsonl",
+                            test_labels_path=root / "test.jsonl",
+                            train_admission_path=root / "train-admission.jsonl",
+                            validation_admission_path=root / "validation-admission.jsonl",
+                            test_admission_path=root / "test-admission.jsonl",
+                            m1_database=root / "m1.sqlite3",
+                        )
 
     def test_three_way_split_guard_rejects_train_test_m1_document_reuse(self):
         base = self.record()

@@ -140,7 +140,6 @@ def preflight_native_gold(
         "source_family_count_by_split": {key: len(families[key]) for key in splits},
         "group_count_by_split": {key: len(groups[key]) for key in splits},
         "artifact_sha256": initial_hashes,
-        "train_validation_test_graphs_disjoint": True,
         "locked_test_opened_by_process": "native_gold_preflight",
         "claim_boundary": (
             "Preflight validates M19/M1/M2 admission and split disjointness in a "
@@ -243,7 +242,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         required = (
             "test_graph", "test_labels", "test_admission", "m1_database", "checkpoint",
-            "expected_graph_sha256", "expected_test_labels_sha256",
+            "expected_test_graph_sha256", "expected_test_labels_sha256",
             "expected_test_admission_sha256", "expected_checkpoint_sha256",
         )
         missing = [name for name in required if not getattr(args, name)]
