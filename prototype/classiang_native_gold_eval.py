@@ -188,9 +188,16 @@ def main(argv: list[str] | None = None) -> int:
         missing = [name for name in required if not getattr(args, name)]
         if missing:
             parser.error("preflight missing: " + ", ".join(missing))
-        report = preflight_native_gold(**{
-            name: getattr(args, name) for name in required
-        })
+        report = preflight_native_gold(
+            graph_path=args.graph,
+            train_labels_path=args.train_labels,
+            validation_labels_path=args.validation_labels,
+            test_labels_path=args.test_labels,
+            train_admission_path=args.train_admission,
+            validation_admission_path=args.validation_admission,
+            test_admission_path=args.test_admission,
+            m1_database=args.m1_database,
+        )
     else:
         required = (
             "graph", "test_labels", "test_admission", "m1_database", "checkpoint",
@@ -200,9 +207,17 @@ def main(argv: list[str] | None = None) -> int:
         missing = [name for name in required if not getattr(args, name)]
         if missing:
             parser.error("evaluate missing: " + ", ".join(missing))
-        report = evaluate_locked_test(**{
-            name: getattr(args, name) for name in required
-        })
+        report = evaluate_locked_test(
+            graph_path=args.graph,
+            test_labels_path=args.test_labels,
+            test_admission_path=args.test_admission,
+            m1_database=args.m1_database,
+            checkpoint_path=args.checkpoint,
+            expected_graph_sha256=args.expected_graph_sha256,
+            expected_test_labels_sha256=args.expected_test_labels_sha256,
+            expected_test_admission_sha256=args.expected_test_admission_sha256,
+            expected_checkpoint_sha256=args.expected_checkpoint_sha256,
+        )
 
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))
     return 0
