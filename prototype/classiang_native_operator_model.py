@@ -842,6 +842,86 @@ def _summarize_test_predictions(
     }
 
 
+def _sha256_file(path: str | Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _run_native_gold_preflight(
+    *, graph_path: str | Path, train_labels_path: str | Path,
+    validation_labels_path: str | Path, test_labels_path: str | Path,
+    train_admission_path: str | Path, validation_admission_path: str | Path,
+    test_admission_path: str | Path, m1_database: str | Path,
+) -> dict:
+    import subprocess
+    import sys
+
+    command = [
+        sys.executable, "-m", "prototype.classiang_native_gold_eval", "preflight",
+        "--graph", str(graph_path),
+        "--train-labels", str(train_labels_path),
+        "--validation-labels", str(validation_labels_path),
+        "--test-labels", str(test_labels_path),
+        "--train-admission", str(train_admission_path),
+        "--validation-admission", str(validation_admission_path),
+        "--test-admission", str(test_admission_path),
+        "--m1-database", str(m1_database),
+    ]
+    completed = subprocess.run(command, check=False, capture_output=True, text=True)
+    if completed.returncode != 0:
+        detail = completed.stderr.strip() or completed.stdout.strip()
+        raise ValueError(f"native Gold preflight rejected the partitions: {detail}")
+    try:
+        report = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("native Gold preflight returned invalid JSON") from exc
+    if (report.get("schema_version") != 1
+            or report.get("source_family_splits_disjoint") is not True
+            or report.get("group_splits_disjoint") is not True):
+        raise ValueError("native Gold preflight did not attest disjoint partitions")
+    return report
+
+
+def _run_native_locked_test_evaluator(
+    *, graph_path: str | Path, test_labels_path: str | Path,
+    test_admission_path: str | Path, m1_database: str | Path,
+    checkpoint_path: str | Path, preflight: dict, checkpoint_sha256: str,
+) -> dict:
+    import subprocess
+    import sys
+
+    hashes = preflight["artifact_sha256"]
+    command = [
+        sys.executable, "-m", "prototype.classiang_native_gold_eval", "evaluate",
+        "--graph", str(graph_path),
+        "--test-labels", str(test_labels_path),
+        "--test-admission", str(test_admission_path),
+        "--m1-database", str(m1_database),
+        "--checkpoint", str(checkpoint_path),
+        "--expected-graph-sha256", hashes["graph"],
+        "--expected-test-labels-sha256", hashes["test_labels"],
+        "--expected-test-admission-sha256", hashes["test_admission"],
+        "--expected-checkpoint-sha256", checkpoint_sha256,
+    ]
+    completed = subprocess.run(command, check=False, capture_output=True, text=True)
+    if completed.returncode != 0:
+        detail = completed.stderr.strip() or completed.stdout.strip()
+        raise RuntimeError(f"isolated native locked-test evaluation failed: {detail}")
+    try:
+        report = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("native locked-test evaluator returned invalid JSON") from exc
+    if (report.get("evaluation_split") != "M2_test"
+            or report.get("checkpoint_sealed_before_test_load") is not True
+            or report.get("model_parameters_updated") is not False
+            or report.get("checkpoint_sha256") != checkpoint_sha256):
+        raise ValueError("native locked-test evaluator returned an invalid seal report")
+    return report
+
+
 def train_verified_native_model(
     *, graph_path: str | Path, train_labels_path: str | Path,
     validation_labels_path: str | Path, test_labels_path: str | Path,
@@ -851,17 +931,34 @@ def train_verified_native_model(
     dimension: int = 24, epochs: int = 80, learning_rate: float = 0.025,
     seed: int = 17, target_coverage: float = 0.9,
 ) -> dict:
-    """Verify M19/M1/M2, fit on train, calibrate on validation, report on locked test."""
+    """Preflight in isolation, train on train/dev only, then evaluate sealed test separately."""
     from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
-    from prototype.classiang_native_admission import assert_native_gold_split_disjoint
 
+    preflight = _run_native_gold_preflight(
+        graph_path=graph_path, train_labels_path=train_labels_path,
+        validation_labels_path=validation_labels_path, test_labels_path=test_labels_path,
+        train_admission_path=train_admission_path,
+        validation_admission_path=validation_admission_path,
+        test_admission_path=test_admission_path, m1_database=m1_database,
+    )
+    hashes = preflight["artifact_sha256"]
+
+    # The trainer process deliberately opens only the graph, train labels,
+    # validation labels, and the corresponding train/validation admissions.
+    # It does not parse, deserialize, or open the locked-test label/admission.
     graph = graph_from_json(graph_path)
     train_labels = labels_from_jsonl(train_labels_path)
     validation_labels = labels_from_jsonl(validation_labels_path)
-    test_labels = labels_from_jsonl(test_labels_path)
-    assert_native_gold_split_disjoint(
-        train_admission_path, validation_admission_path, test_admission_path,
-    )
+    for name, path in (
+        ("graph", graph_path),
+        ("train_labels", train_labels_path),
+        ("validation_labels", validation_labels_path),
+        ("train_admission", train_admission_path),
+        ("validation_admission", validation_admission_path),
+    ):
+        if _sha256_file(path) != hashes[name]:
+            raise ValueError(f"{name} changed after native Gold preflight")
+
     train_examples = build_examples_from_verified_admission(
         graph=graph, labels=train_labels, admission_path=train_admission_path,
         m1_database=m1_database, split="train",
@@ -870,32 +967,24 @@ def train_verified_native_model(
         graph=graph, labels=validation_labels, admission_path=validation_admission_path,
         m1_database=m1_database, split="validation",
     )
-    test_examples = build_examples_from_verified_admission(
-        graph=graph, labels=test_labels, admission_path=test_admission_path,
-        m1_database=m1_database, split="test",
-    )
-    if not train_examples or not validation_examples or not test_examples:
-        raise ValueError("train, calibration validation, and locked test Gold sets must all be non-empty")
+    if not train_examples or not validation_examples:
+        raise ValueError("train and calibration validation Gold partitions must be non-empty")
 
     family_sets = {
         "train": {row.label.source_family for row in train_examples},
         "validation": {row.label.source_family for row in validation_examples},
-        "test": {row.label.source_family for row in test_examples},
     }
     group_sets = {
         "train": {row.label.group_id for row in train_examples},
         "validation": {row.label.group_id for row in validation_examples},
-        "test": {row.label.group_id for row in test_examples},
     }
-    for left_name, right_name in (("train", "validation"), ("train", "test"), ("validation", "test")):
-        if family_sets[left_name] & family_sets[right_name]:
-            raise ValueError(f"native Gold source_family leakage across {left_name}/{right_name}")
-        if group_sets[left_name] & group_sets[right_name]:
-            raise ValueError(f"native Gold group_id leakage across {left_name}/{right_name}")
+    if family_sets["train"] & family_sets["validation"]:
+        raise ValueError("native Gold source_family leakage across train/validation")
+    if group_sets["train"] & group_sets["validation"]:
+        raise ValueError("native Gold group_id leakage across train/validation")
 
     # Only train-admitted relations, evidence, symbols and contexts can shape
-    # the vocabulary or parameters. Validation is calibration-only; test is
-    # never read by fitting or confidence-threshold selection.
+    # the vocabulary or parameters. Validation is used only for calibration.
     training_graph = project_graph_for_examples(graph, train_examples)
     train_context_values = sorted({value for row in train_examples for value in row.context})
     model = NativeRelationalCompositionModel.initialize(
@@ -909,14 +998,19 @@ def train_verified_native_model(
     calibrated_threshold = model.calibrate(
         graph, validation_examples, target_coverage=target_coverage,
     )
-    test_predictions = [model.predict(graph, row) for row in test_examples]
-    metrics = _summarize_test_predictions(test_examples, test_predictions)
-    all_families_disjoint = all(
-        not (family_sets[left] & family_sets[right])
-        for left, right in (("train", "validation"), ("train", "test"), ("validation", "test"))
+
+    # Seal the checkpoint before the evaluator process is allowed to load the
+    # locked-test labels and M2 admission receipts.
+    checkpoint_sha256 = model.save(checkpoint_path)
+    test_report = _run_native_locked_test_evaluator(
+        graph_path=graph_path, test_labels_path=test_labels_path,
+        test_admission_path=test_admission_path, m1_database=m1_database,
+        checkpoint_path=checkpoint_path, preflight=preflight,
+        checkpoint_sha256=checkpoint_sha256,
     )
+
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "model_type": MODEL_TYPE,
         "seed": seed,
         "dimension": dimension,
@@ -924,44 +1018,57 @@ def train_verified_native_model(
         "learning_rate": learning_rate,
         "train_examples": len(train_examples),
         "calibration_examples": len(validation_examples),
-        "test_examples": len(test_examples),
+        "test_examples": test_report["test_examples"],
         "train_source_families": sorted(family_sets["train"]),
         "calibration_source_families": sorted(family_sets["validation"]),
-        "test_source_families": sorted(family_sets["test"]),
-        "source_family_splits_disjoint": all_families_disjoint,
+        "test_source_families": test_report["test_source_families"],
+        "source_family_splits_disjoint": preflight["source_family_splits_disjoint"],
+        "group_splits_disjoint": preflight["group_splits_disjoint"],
         "train_group_count": len(group_sets["train"]),
         "calibration_group_count": len(group_sets["validation"]),
-        "test_group_count": len(group_sets["test"]),
+        "test_group_count": test_report["test_group_count"],
         "training_graph_relation_count": len(training_graph.relations),
         "full_graph_relation_count": len(graph.relations),
         "training_vocabulary_size": len(model.vocabulary),
         "vocabulary_initialization": "train-only graph projection; calibration/test-only fields remain OOV",
         "train_gold_classes": sorted({row.label.label for row in train_examples}),
         "calibration_gold_classes": sorted({row.label.label for row in validation_examples}),
-        "test_gold_classes": sorted({row.label.label for row in test_examples}),
+        "test_gold_classes": test_report["test_gold_classes"],
         "initial_train_loss": losses[0],
         "final_train_loss": losses[-1],
         "calibrated_confidence_threshold": calibrated_threshold,
         "target_calibration_coverage": target_coverage,
         "evaluation_split": "M2_test",
-        **metrics,
-        "graph_sha256": hashlib.sha256(Path(graph_path).read_bytes()).hexdigest(),
-        "train_labels_sha256": hashlib.sha256(Path(train_labels_path).read_bytes()).hexdigest(),
-        "validation_labels_sha256": hashlib.sha256(Path(validation_labels_path).read_bytes()).hexdigest(),
-        "test_labels_sha256": hashlib.sha256(Path(test_labels_path).read_bytes()).hexdigest(),
-        "train_admission_sha256": hashlib.sha256(Path(train_admission_path).read_bytes()).hexdigest(),
-        "validation_admission_sha256": hashlib.sha256(Path(validation_admission_path).read_bytes()).hexdigest(),
-        "test_admission_sha256": hashlib.sha256(Path(test_admission_path).read_bytes()).hexdigest(),
+        "test_evaluator_process": "prototype.classiang_native_gold_eval evaluate",
+        "locked_test_loaded_by_training_process": False,
+        "checkpoint_sha256": checkpoint_sha256,
+        **{key: value for key, value in test_report.items()
+           if key.startswith("test_") and key not in {
+               "test_examples", "test_source_families", "test_group_count", "test_gold_classes",
+           }},
+        "graph_sha256": hashes["graph"],
+        "train_labels_sha256": hashes["train_labels"],
+        "validation_labels_sha256": hashes["validation_labels"],
+        "test_labels_sha256": hashes["test_labels"],
+        "train_admission_sha256": hashes["train_admission"],
+        "validation_admission_sha256": hashes["validation_admission"],
+        "test_admission_sha256": hashes["test_admission"],
+        "preflight": {
+            "process": "prototype.classiang_native_gold_eval preflight",
+            "example_count_by_split": preflight["example_count_by_split"],
+            "source_family_count_by_split": preflight["source_family_count_by_split"],
+            "group_count_by_split": preflight["group_count_by_split"],
+            "split_disjoint": True,
+        },
         "m1_database_name": Path(m1_database).name,
         "limitations": [
-            "test metrics are computed only on the M2 test split, not on the calibration split",
-            "results apply only to the explicitly admitted sources and domains in these inputs",
+            "locked-test labels and admissions are loaded only by the post-seal evaluator process",
+            "the preflight process independently verifies all M19/M1/M2 partitions before training",
             "calibration/test graph fields are excluded from vocabulary initialization and parameter fitting",
             "separate cross-family, compositional-OOD, reversal and counterfactual evaluations remain required",
             "this does not establish a trained natural-language foundation model",
         ],
     }
-    report["checkpoint_sha256"] = model.save(checkpoint_path)
     report_file = Path(report_path)
     report_file.parent.mkdir(parents=True, exist_ok=True)
     report_file.write_text(
