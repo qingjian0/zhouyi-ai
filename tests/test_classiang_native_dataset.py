@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from prototype.classiang_native_dataset import build_training_corpus
 from prototype.classiang_native_train import run_native_training
@@ -100,8 +101,20 @@ def _write_manifest(root):
 class NativeDatasetBuilderTests(unittest.TestCase):
     def test_exports_only_train_split_and_marks_pairs_as_unreviewed_candidates(self):
         with tempfile.TemporaryDirectory() as directory:
-            manifest = _write_manifest(Path(directory))
-            graph, labels, report = build_training_corpus(manifest)
+            root = Path(directory)
+            manifest = _write_manifest(root)
+            locked_test_path = (root / "locked_test.json").resolve()
+            original_open = Path.open
+
+            def exporter_process_read_guard(path, mode="r", *args, **kwargs):
+                if path.resolve() == locked_test_path and "r" in mode:
+                    raise AssertionError("native split exporter must not open locked-test data")
+                return original_open(path, mode, *args, **kwargs)
+
+            # The subprocess admission gate may inspect locked_test; this
+            # exporter process itself must never open its records.
+            with patch.object(Path, "open", exporter_process_read_guard):
+                graph, labels, report = build_training_corpus(manifest)
         self.assertEqual(report["records_used"], 4)
         self.assertEqual(report["exported_split"], "train")
         self.assertEqual(report["manifest_record_counts"], {
