@@ -22,8 +22,8 @@ def infer(
     *, graph_path: str | Path, checkpoint_path: str | Path,
     relation_ids: Sequence[str], context: Sequence[str] = (),
 ) -> dict:
-    if not relation_ids:
-        raise ValueError("at least one --relation-id is required")
+    if len(relation_ids) < 2:
+        raise ValueError("at least two --relation-id values are required for composition")
     graph = graph_from_json(graph_path)
     model = NativeRelationalCompositionModel.load(checkpoint_path)
     result = model.predict_query(
@@ -32,7 +32,7 @@ def infer(
     result["checkpoint_sha256"] = hashlib.sha256(
         Path(checkpoint_path).read_bytes()
     ).hexdigest()
-    result["graph_sha256"] = __import__("hashlib").sha256(
+    result["graph_sha256"] = hashlib.sha256(
         Path(graph_path).read_bytes()
     ).hexdigest()
     return result
@@ -44,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--checkpoint", required=True, type=Path)
     parser.add_argument(
         "--relation-id", action="append", required=True,
-        help="Ordered relation ID; repeat once per hop to preserve composition order",
+        help="Ordered relation ID; provide at least two and repeat once per hop to preserve composition order",
     )
     parser.add_argument(
         "--context", action="append", default=[],
