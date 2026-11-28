@@ -66,6 +66,7 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
 
     datasets_raw = _object(manifest["datasets"], set(_SPLITS), "datasets")
     datasets: dict[str, tuple[str, Path, str]] = {}
+    payloads: dict[str, dict[str, Any]] = {}
     resolved_paths: set[Path] = set()
     file_identities: list[Path] = []
     for split in _SPLITS:
@@ -73,7 +74,7 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
         relative, path = _safe_dataset_path(
             manifest_file.parent, item["path"], f"datasets.{split}"
         )
-        if path in resolved_paths or any(path.samefile(other) for other in file_identities):
+        if path in resolved_paths or any(_same_file(path, other) for other in file_identities):
             raise ValueError("train, dev and locked_test must use separate dataset files")
         resolved_paths.add(path)
         file_identities.append(path)
@@ -97,6 +98,9 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
         records = load_records(path)
         if not records:
             raise ValueError(f"datasets.{split} must contain at least one record")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != actual:
+            raise ValueError(f"datasets.{split} changed while it was being validated")
+        payloads[split] = payload
         datasets[split] = (relative, path, actual)
 
     sources_raw = manifest["sources"]
@@ -158,11 +162,7 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
     observed_sources: set[str] = set()
     record_counts: Counter[str] = Counter()
     for split in _SPLITS:
-        relative, path, _digest = datasets[split]
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise ValueError(f"datasets.{split} cannot be decoded") from exc
+        payload = payloads[split]
         for index, item in enumerate(payload["examples"]):
             where = f"datasets.{split}.examples[{index}]"
             if not isinstance(item, dict) or "group_id" not in item:
