@@ -7,31 +7,55 @@ from pathlib import Path
 from prototype.classiang_dataset_manifest import validate_manifest
 
 
-def _write_fixture(root: Path, *, leak_family: bool = False, reviewed: bool = True):
-    rows = []
-    groups = []
+def _record(index: int, source_id: str, group_id: str) -> dict:
+    text = f"engine {index} transfers water through pipe"
+    start = text.index("transfers water")
+    negative_start = text.index("pipe")
+    return {
+        "observation_id": f"obs-{index}",
+        "subject_id": f"subject-{index}",
+        "domain": "mechanical",
+        "source_id": source_id,
+        "group_id": group_id,
+        "text": text,
+        "annotations": [{
+            "start_char": start,
+            "end_char": start + len("transfers water"),
+            "dimension": "function",
+            "value": "transfers-water",
+            "purposes": ["recognition"],
+        }],
+        "negative_annotations": [{
+            "start_char": negative_start,
+            "end_char": negative_start + len("pipe"),
+        }],
+    }
+
+
+def _write_fixture(
+    root: Path, *, leak_family: bool = False, reviewed: bool = True,
+) -> Path:
+    split_names = ("train", "dev", "locked_test")
     sources = []
-    for index, split in enumerate(("train", "dev", "locked_test")):
+    groups = []
+    datasets = {}
+    for index, split in enumerate(split_names):
         source_id = f"source-{index}"
         group_id = f"group-{index}"
-        family_id = "shared-family" if leak_family and index in (0, 1) else f"family-{index}"
-        text = f"device {index} transfers water"
-        start = text.index("transfers water")
-        rows.append({
-            "observation_id": f"obs-{index}",
-            "subject_id": f"subject-{index}",
-            "domain": "mechanical",
-            "source_id": source_id,
-            "group_id": group_id,
-            "text": text,
-            "annotations": [{
-                "start_char": start,
-                "end_char": start + len("transfers water"),
-                "dimension": "function",
-                "value": "transfers-water",
-                "purposes": ["recognition"],
-            }],
-        })
+        family_id = (
+            "shared-family" if leak_family and index in (0, 1)
+            else f"family-{index}"
+        )
+        payload = {"schema_version": 1, "examples": [
+            _record(index, source_id, group_id),
+        ]}
+        raw = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        filename = f"{split}.json"
+        (root / filename).write_bytes(raw)
+        datasets[split] = {
+            "path": filename,
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        }
         sources.append({
             "source_id": source_id,
             "source_family_id": family_id,
@@ -44,30 +68,38 @@ def _write_fixture(root: Path, *, leak_family: bool = False, reviewed: bool = Tr
             "group_id": group_id,
             "source_id": source_id,
             "split": split,
-            "annotation_status": "pending" if not reviewed and split == "locked_test" else "human_reviewed",
+            "annotation_status": (
+                "pending" if not reviewed and split == "locked_test"
+                else "human_reviewed"
+            ),
         })
-    dataset = {"schema_version": 1, "examples": rows}
-    raw = json.dumps(dataset, ensure_ascii=False, sort_keys=True).encode("utf-8")
-    (root / "dataset.json").write_bytes(raw)
     manifest = {
-        "schema_version": 1,
-        "dataset": {"path": "dataset.json", "sha256": hashlib.sha256(raw).hexdigest()},
-        "split_policy": "source_family_disjoint_v1",
+        "schema_version": 2,
+        "datasets": datasets,
+        "split_policy": "source_family_disjoint_v2",
         "sources": sources,
         "groups": groups,
     }
-    (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    return root / "manifest.json"
+    path = root / "manifest.json"
+    path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    return path
 
 
 class ClassiangDatasetManifestTests(unittest.TestCase):
-    def test_valid_manifest_reports_disjoint_reviewed_splits(self):
+    def test_valid_manifest_reports_physically_disjoint_reviewed_splits(self):
         with tempfile.TemporaryDirectory() as directory:
             report = validate_manifest(_write_fixture(Path(directory)))
-        self.assertEqual(report["record_count"], 3)
-        self.assertEqual(report["groups_by_split"], {"dev": 1, "locked_test": 1, "train": 1})
+        self.assertEqual(report["schema_version"], 2)
+        self.assertEqual(report["records_by_split"], {
+            "train": 1, "dev": 1, "locked_test": 1,
+        })
+        self.assertEqual(report["groups_by_split"], {
+            "train": 1, "dev": 1, "locked_test": 1,
+        })
         self.assertTrue(report["source_family_disjoint"])
+        self.assertTrue(report["split_files_disjoint"])
         self.assertTrue(report["all_groups_human_reviewed"])
+        self.assertEqual(set(report["datasets"]), {"train", "dev", "locked_test"})
 
     def test_rejects_source_family_leakage(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -79,24 +111,25 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not human_reviewed"):
                 validate_manifest(_write_fixture(Path(directory), reviewed=False))
 
-    def test_rejects_dataset_digest_mismatch(self):
+    def test_rejects_locked_test_dataset_digest_mismatch(self):
         with tempfile.TemporaryDirectory() as directory:
             manifest_path = _write_fixture(Path(directory))
-            (Path(directory) / "dataset.json").write_text("{}", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            locked_path = Path(directory) / "locked_test.json"
+            locked_path.write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "locked_test SHA-256 mismatch"):
                 validate_manifest(manifest_path)
 
     def test_rejects_implicit_group_id(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             manifest_path = _write_fixture(root)
-            payload = json.loads((root / "dataset.json").read_text(encoding="utf-8"))
-            for row in payload["examples"]:
-                row.pop("group_id")
+            train_path = root / "train.json"
+            payload = json.loads(train_path.read_text(encoding="utf-8"))
+            payload["examples"][0].pop("group_id")
             raw = json.dumps(payload, sort_keys=True).encode("utf-8")
-            (root / "dataset.json").write_bytes(raw)
+            train_path.write_bytes(raw)
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            manifest["dataset"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest["datasets"]["train"]["sha256"] = hashlib.sha256(raw).hexdigest()
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "group_id explicitly"):
                 validate_manifest(manifest_path)
@@ -109,6 +142,41 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
             manifest["groups"][0]["source_id"] = "missing-source"
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "unknown source_id"):
+                validate_manifest(manifest_path)
+
+    def test_rejects_group_placed_in_the_wrong_split_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            train_payload = json.loads((root / "train.json").read_text(encoding="utf-8"))
+            row = train_payload["examples"][0]
+            dev_payload = {"schema_version": 1, "examples": [row]}
+            raw = json.dumps(dev_payload, sort_keys=True).encode("utf-8")
+            (root / "dev.json").write_bytes(raw)
+            manifest["datasets"]["dev"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "assigned to train, not dev"):
+                validate_manifest(manifest_path)
+
+    def test_rejects_shared_file_for_multiple_splits(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["datasets"]["dev"] = dict(manifest["datasets"]["train"])
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "separate dataset files"):
+                validate_manifest(manifest_path)
+
+    def test_rejects_path_escape(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["datasets"]["locked_test"]["path"] = "../locked.json"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "safe relative path"):
                 validate_manifest(manifest_path)
 
 
