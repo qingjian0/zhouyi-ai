@@ -6,6 +6,7 @@ an inference hypothesis, not a claim of historically adjudicated truth.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 from typing import Sequence
@@ -28,7 +29,7 @@ def infer(
     result = model.predict_query(
         graph, NativeCompositionQuery(tuple(relation_ids), tuple(context)),
     )
-    result["checkpoint_sha256"] = __import__("hashlib").sha256(
+    result["checkpoint_sha256"] = hashlib.sha256(
         Path(checkpoint_path).read_bytes()
     ).hexdigest()
     result["graph_sha256"] = __import__("hashlib").sha256(
