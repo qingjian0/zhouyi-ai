@@ -1,0 +1,212 @@
+"""Process-isolated preflight and locked-test evaluation for the native Classiang model.
+
+The training process receives only preflight metadata. This module opens all
+partitions in a short-lived admission process, then opens locked-test labels in
+a separate read-only evaluation process after checkpoint sealing.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+from prototype.classiang_native_operator_model import (
+    NativeRelationalCompositionModel,
+    _summarize_test_predictions,
+    build_examples_from_verified_admission,
+)
+from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
+from prototype.classiang_native_admission import assert_native_gold_split_disjoint
+
+
+def _sha256(path: str | Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _require_digest(path: str | Path, expected: str, name: str) -> None:
+    if _sha256(path) != expected:
+        raise ValueError(f"{name} changed after native Gold preflight/checkpoint sealing")
+
+
+def preflight_native_gold(
+    *, graph_path: str | Path, train_labels_path: str | Path,
+    validation_labels_path: str | Path, test_labels_path: str | Path,
+    train_admission_path: str | Path, validation_admission_path: str | Path,
+    test_admission_path: str | Path, m1_database: str | Path,
+) -> dict[str, Any]:
+    """Verify all Gold partitions in a non-training process; return metadata only."""
+    graph = graph_from_json(graph_path)
+    train_labels = labels_from_jsonl(train_labels_path)
+    validation_labels = labels_from_jsonl(validation_labels_path)
+    test_labels = labels_from_jsonl(test_labels_path)
+
+    assert_native_gold_split_disjoint(
+        train_admission_path, validation_admission_path, test_admission_path,
+    )
+    examples = {
+        "train": build_examples_from_verified_admission(
+            graph=graph, labels=train_labels, admission_path=train_admission_path,
+            m1_database=m1_database, split="train",
+        ),
+        "validation": build_examples_from_verified_admission(
+            graph=graph, labels=validation_labels, admission_path=validation_admission_path,
+            m1_database=m1_database, split="validation",
+        ),
+        "test": build_examples_from_verified_admission(
+            graph=graph, labels=test_labels, admission_path=test_admission_path,
+            m1_database=m1_database, split="test",
+        ),
+    }
+    if any(not rows for rows in examples.values()):
+        raise ValueError("train, validation and test Gold partitions must all be non-empty")
+
+    families = {
+        split: {row.label.source_family for row in rows}
+        for split, rows in examples.items()
+    }
+    groups = {
+        split: {row.label.group_id for row in rows}
+        for split, rows in examples.items()
+    }
+    splits = ("train", "validation", "test")
+    for index, left in enumerate(splits):
+        for right in splits[index + 1:]:
+            if families[left] & families[right]:
+                raise ValueError(f"native Gold source_family leakage across {left}/{right}")
+            if groups[left] & groups[right]:
+                raise ValueError(f"native Gold group_id leakage across {left}/{right}")
+
+    paths = {
+        "graph": graph_path,
+        "train_labels": train_labels_path,
+        "validation_labels": validation_labels_path,
+        "test_labels": test_labels_path,
+        "train_admission": train_admission_path,
+        "validation_admission": validation_admission_path,
+        "test_admission": test_admission_path,
+    }
+    return {
+        "format": "zhouyi-ai.native-classiang-gold-preflight",
+        "schema_version": 1,
+        "source_family_splits_disjoint": True,
+        "group_splits_disjoint": True,
+        "example_count_by_split": {key: len(examples[key]) for key in splits},
+        "source_family_count_by_split": {key: len(families[key]) for key in splits},
+        "group_count_by_split": {key: len(groups[key]) for key in splits},
+        "artifact_sha256": {key: _sha256(path) for key, path in paths.items()},
+        "locked_test_opened_by_process": "native_gold_preflight",
+        "claim_boundary": (
+            "Preflight validates M19/M1/M2 admission and split disjointness in a "
+            "separate process. It returns metadata and digests only; it does not train."
+        ),
+    }
+
+
+def evaluate_locked_test(
+    *, graph_path: str | Path, test_labels_path: str | Path,
+    test_admission_path: str | Path, m1_database: str | Path,
+    checkpoint_path: str | Path, expected_graph_sha256: str,
+    expected_test_labels_sha256: str, expected_test_admission_sha256: str,
+    expected_checkpoint_sha256: str,
+) -> dict[str, Any]:
+    """Read test labels only in this post-seal, read-only evaluator process."""
+    for path, expected, name in (
+        (graph_path, expected_graph_sha256, "graph"),
+        (test_labels_path, expected_test_labels_sha256, "test labels"),
+        (test_admission_path, expected_test_admission_sha256, "test admission"),
+        (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
+    ):
+        _require_digest(path, expected, name)
+
+    graph = graph_from_json(graph_path)
+    test_labels = labels_from_jsonl(test_labels_path)
+    test_examples = build_examples_from_verified_admission(
+        graph=graph, labels=test_labels, admission_path=test_admission_path,
+        m1_database=m1_database, split="test",
+    )
+    if not test_examples:
+        raise ValueError("locked test Gold partition must be non-empty")
+
+    model = NativeRelationalCompositionModel.load(checkpoint_path)
+    # Close the TOCTOU window between hashing and parsing/loading the artifacts.
+    for path, expected, name in (
+        (graph_path, expected_graph_sha256, "graph"),
+        (test_labels_path, expected_test_labels_sha256, "test labels"),
+        (test_admission_path, expected_test_admission_sha256, "test admission"),
+        (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
+    ):
+        _require_digest(path, expected, name)
+
+    predictions = [model.predict(graph, row) for row in test_examples]
+    return {
+        "format": "zhouyi-ai.native-classiang-locked-test-report",
+        "schema_version": 1,
+        "evaluation_split": "M2_test",
+        "test_examples": len(test_examples),
+        "test_source_families": sorted({row.label.source_family for row in test_examples}),
+        "test_group_count": len({row.label.group_id for row in test_examples}),
+        "test_gold_classes": sorted({row.label.label for row in test_examples}),
+        "graph_sha256": expected_graph_sha256,
+        "test_labels_sha256": expected_test_labels_sha256,
+        "test_admission_sha256": expected_test_admission_sha256,
+        "checkpoint_sha256": expected_checkpoint_sha256,
+        "checkpoint_sealed_before_test_load": True,
+        "model_parameters_updated": False,
+        **_summarize_test_predictions(test_examples, predictions),
+        "claim_boundary": (
+            "Read-only test evaluation in a separate process after checkpoint sealing. "
+            "The result is limited to the admitted source set and does not establish "
+            "general-purpose natural-language or cross-domain capability."
+        ),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("phase", choices=("preflight", "evaluate"))
+    for name in (
+        "graph", "train-labels", "validation-labels", "test-labels",
+        "train-admission", "validation-admission", "test-admission",
+        "m1-database", "checkpoint", "expected-graph-sha256",
+        "expected-test-labels-sha256", "expected-test-admission-sha256",
+        "expected-checkpoint-sha256",
+    ):
+        parser.add_argument("--" + name, required=False)
+    args = parser.parse_args(argv)
+
+    if args.phase == "preflight":
+        required = (
+            "graph", "train_labels", "validation_labels", "test_labels",
+            "train_admission", "validation_admission", "test_admission", "m1_database",
+        )
+        missing = [name for name in required if not getattr(args, name)]
+        if missing:
+            parser.error("preflight missing: " + ", ".join(missing))
+        report = preflight_native_gold(**{
+            name: getattr(args, name) for name in required
+        })
+    else:
+        required = (
+            "graph", "test_labels", "test_admission", "m1_database", "checkpoint",
+            "expected_graph_sha256", "expected_test_labels_sha256",
+            "expected_test_admission_sha256", "expected_checkpoint_sha256",
+        )
+        missing = [name for name in required if not getattr(args, name)]
+        if missing:
+            parser.error("evaluate missing: " + ", ".join(missing))
+        report = evaluate_locked_test(**{
+            name: getattr(args, name) for name in required
+        })
+
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
