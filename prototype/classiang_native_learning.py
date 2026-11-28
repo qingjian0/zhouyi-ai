@@ -45,6 +45,8 @@ class CompositionLabel:
     scope: str | None = None
     conditions: tuple[str, ...] = ()
     annotation_schema_version: int = 1
+    composition_order: tuple[str, ...] = ()
+    composition_order_evidence_ids: tuple[str, ...] = ()
 
     def validate(self, graph: SymbolGraph, *, allow_weak: bool = False) -> None:
         for name in ("example_id", "group_id", "source_family"):
@@ -65,8 +67,23 @@ class CompositionLabel:
             raise ValueError("evidence_ids must be unique")
         if isinstance(self.label, bool) or not isinstance(self.label, int) or self.label not in (0, 1, 2):
             raise ValueError("label must be 0 (explicit-negative), 1 (positive), or 2 (unknown)")
-        if self.annotation_schema_version != 1:
+        if (isinstance(self.annotation_schema_version, bool)
+                or self.annotation_schema_version not in (1, 2)):
             raise ValueError("unsupported composition annotation schema version")
+        if not isinstance(self.composition_order, tuple) or not isinstance(self.composition_order_evidence_ids, tuple):
+            raise ValueError("composition order fields must be tuples")
+        if self.annotation_schema_version == 1:
+            if self.composition_order or self.composition_order_evidence_ids:
+                raise ValueError("schema-v1 composition labels cannot infer or carry order")
+        else:
+            if len(self.composition_order) < 2 or len(set(self.composition_order)) != len(self.composition_order):
+                raise ValueError("schema-v2 labels require a unique ordered relation sequence")
+            if set(self.composition_order) != set(self.relation_ids):
+                raise ValueError("composition_order must contain exactly relation_ids")
+            if not self.composition_order_evidence_ids or len(set(self.composition_order_evidence_ids)) != len(self.composition_order_evidence_ids):
+                raise ValueError("schema-v2 labels require unique composition-order evidence IDs")
+            if not set(self.composition_order_evidence_ids) <= set(self.evidence_ids):
+                raise ValueError("composition-order evidence must be included in label evidence_ids")
         if not isinstance(self.reviewed, bool):
             raise ValueError("reviewed must be a boolean")
         if self.label_basis == "human_reviewed_pair":

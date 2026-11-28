@@ -33,7 +33,8 @@ def example(graph, example_id, order, label, split="train"):
         label=label, reviewed=True, label_basis="human_reviewed_pair",
         reviewer_id="reviewer", adjudication_id="adjudicator",
         scope="explicit-mechanism-order",
-        conditions=("unconditional",),
+        conditions=("unconditional",), annotation_schema_version=2,
+        composition_order=order, composition_order_evidence_ids=("e1", "e2"),
     )
     receipt = NativeGoldAdmissionReceipt(
         example_id=example_id, case_id="case", split=split,
@@ -83,6 +84,19 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         bad = AdmittedCompositionExample(row.label, row.receipt, bad_order, row.context)
         with self.assertRaisesRegex(ValueError, "not covered"):
             bad.validate(graph)
+
+    def test_calibrates_only_on_m2_validation_split(self):
+        graph = fixture()
+        train_rows = (
+            example(graph, "train-positive", ("r1", "r2"), 1),
+            example(graph, "train-negative", ("r2", "r1"), 0),
+        )
+        validation = example(graph, "validation-positive", ("r1", "r2"), 1, split="validation")
+        model = NativeRelationalCompositionModel.initialize(graph, dimension=8, seed=4)
+        model.fit(graph, train_rows, epochs=2, learning_rate=0.02)
+        threshold = model.calibrate(graph, (validation,))
+        self.assertGreaterEqual(threshold, 0.0)
+        self.assertLessEqual(threshold, 1.0)
 
     def test_fit_rejects_non_train_receipts(self):
         graph = fixture()

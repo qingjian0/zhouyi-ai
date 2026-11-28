@@ -232,9 +232,10 @@ def _review_packet_from_json(value: dict) -> ReviewPacket:
             for field in (
                 "evidence_refs", "relation_families", "shared_basis",
                 "non_shared_basis", "scope_conditions", "required_invariants",
-                "known_counterexamples",
+                "known_counterexamples", "ordered_relation_ids", "order_evidence_refs",
             ):
-                adjudication_data[field] = tuple(adjudication_data[field])
+                adjudication_data[field] = tuple(adjudication_data.get(field, ()))
+            adjudication_data.setdefault("annotation_schema_version", 1)
             adjudication = FinalAdjudication(**adjudication_data)
         return ReviewPacket(
             case_id=value["case_id"], claim_kind=value["claim_kind"],

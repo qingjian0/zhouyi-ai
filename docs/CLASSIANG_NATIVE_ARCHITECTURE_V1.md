@@ -541,8 +541,9 @@ reason. It must never convert a prediction into Gold.
 
 - Keep `classiang_native_review_queue.py`, the M19 importer, and the existing
   M1/M2 admission verifier as the only review-to-Gold path.
-- Extend the typed graph/annotation contract with an explicitly versioned
-  composition-order field before training any order-sensitive objective.
+- M19 schema-v2 now carries explicitly adjudicated composition order and
+  evidence references; the native importer maps those references to graph
+  evidence and emits schema-v2 labels.
 - Build the trainable operator core as a single implementation; adapt existing
   CPG-EI operators and yixiang role transforms through adapters rather than
   copying their semantics.
@@ -576,11 +577,13 @@ softmax head predicts explicit-negative, positive, or unknown.
 - Every example requires a typed `NativeGoldAdmissionReceipt` produced by the
   existing M19/M1/M2 admission path.
 - Every order-sensitive example requires an explicit `OrderAdjudication`
-  containing the exact relation sequence, order evidence IDs, reviewer,
-  adjudicator and scope. It must match the M19 label reviewers/adjudicator, and
-  its evidence must be covered by the admission receipt.
-- `fit` accepts train-split receipts only. `calibrate` accepts development
-  receipts only. Locked examples are not used by either method.
+  exported from M19 schema-v2, containing the exact relation sequence, order
+  evidence IDs, reviewer, adjudicator and scope. The importer binds its order
+  evidence through M1 and M2; the live admission verifier must pass before the
+  training-example builder returns it.
+- `fit` accepts train-split receipts only. `calibrate` accepts M2
+  `validation` receipts only. Test and OOD splits are never used for fitting
+  or threshold calibration.
 - Relation IDs are never sorted to infer order. The exact sequence is retained
   in prediction traces.
 - The model exposes deterministic initialization, SGD training, typed
@@ -594,11 +597,17 @@ foundation model. The initial implementation is a small recurrent network with
 typed feature embeddings and a learned composition transition. It has not yet
 demonstrated robust multi-hop reasoning, general counterexample-driven
 operator revision, calibrated real-domain OOD rejection, or cross-domain
-historical-text generalization. The current `OrderAdjudication` is an explicit
-typed interface; the M19 importer still needs a versioned field that exports
-this adjudication directly from the independent human review packet. A caller
-must not fabricate a receipt or order record: production training must obtain
-both from the audited M19/M1/M2 workflow and preserve the source artifacts.
+historical-text generalization. M19 now carries versioned `ordered_relation_ids` and
+`order_evidence_refs` on the final adjudication (schema-v2). The native
+importer verifies that the ordered IDs exactly match the queued relation set
+and maps every order-evidence reference through both M19→M1 and native→M1 maps.
+It exports schema-v2 labels with explicit native order-evidence IDs. The helper
+`build_examples_from_verified_admission` obtains receipts by running the live
+M1 SQLite/M2 byte-span verifier; it does not accept caller-created receipt
+strings. M2 uses the split value `validation`, not a synthetic `development`
+name. The low-level dataclass API remains available for unit fixtures, but
+production training must use the verified-admission helper and preserve source
+artifacts.
 
 ### Immediate validation gates
 

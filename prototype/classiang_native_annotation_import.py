@@ -48,6 +48,32 @@ def _load_queue(path: str | Path) -> dict:
     return by_id
 
 
+def _map_order_evidence_to_native_ids(row: dict, order_refs: tuple[str, ...]) -> tuple[str, ...]:
+    m19_map = row.get("m19_reference_map")
+    native_map = row.get("native_evidence_map")
+    if not isinstance(m19_map, dict) or not isinstance(native_map, dict):
+        raise NativeAnnotationImportError("ordered M19 adjudication requires explicit M19/M1 and native/M1 evidence maps")
+    mapped_ids: set[str] = set()
+    for reference in order_refs:
+        m1_ref = m19_map.get(reference)
+        if not isinstance(m1_ref, dict):
+            raise NativeAnnotationImportError(f"composition-order M19 reference lacks an M1 mapping: {reference}")
+        canonical = json.dumps(m1_ref, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        matches = []
+        for native_id, m1_refs in native_map.items():
+            if not isinstance(m1_refs, list):
+                raise NativeAnnotationImportError(f"native M1 mapping must be a list: {native_id}")
+            if any(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False) == canonical
+                   for value in m1_refs if isinstance(value, dict)):
+                matches.append(native_id)
+        if not matches:
+            raise NativeAnnotationImportError(f"composition-order evidence is not linked to native graph evidence: {reference}")
+        mapped_ids.update(matches)
+    if not mapped_ids:
+        raise NativeAnnotationImportError("ordered composition has no native evidence IDs")
+    return tuple(sorted(mapped_ids))
+
+
 def import_adjudicated_rows(
     *,
     graph,
@@ -104,6 +130,14 @@ def import_adjudicated_rows(
         if not reviewers:
             raise NativeAnnotationImportError(f"line {line_number} has no independent reviewers")
         conditions = list(final.scope_conditions) or ["unconditional"]
+        ordered_relation_ids = tuple(final.ordered_relation_ids)
+        order_evidence_ids: tuple[str, ...] = ()
+        schema_version = 1
+        if final.annotation_schema_version == 2:
+            if set(ordered_relation_ids) != set(item["relation_ids"]):
+                raise NativeAnnotationImportError(f"line {line_number} M19 composition order must contain exactly the queued relation IDs")
+            order_evidence_ids = _map_order_evidence_to_native_ids(row, tuple(final.order_evidence_refs))
+            schema_version = 2
         label = CompositionLabel(
             example_id=item_id,
             group_id=packet.independence_group,
@@ -117,6 +151,9 @@ def import_adjudicated_rows(
             adjudication_id=final.adjudicator_id,
             scope=final.claim,
             conditions=tuple(conditions),
+            annotation_schema_version=schema_version,
+            composition_order=ordered_relation_ids,
+            composition_order_evidence_ids=order_evidence_ids,
         )
         try:
             label.validate(graph)
@@ -136,6 +173,8 @@ def import_adjudicated_rows(
             "scope": label.scope,
             "conditions": list(label.conditions),
             "annotation_schema_version": label.annotation_schema_version,
+            "composition_order": list(label.composition_order),
+            "composition_order_evidence_ids": list(label.composition_order_evidence_ids),
         })
         admissions.append({
             "example_id": item_id,

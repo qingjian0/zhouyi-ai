@@ -100,6 +100,11 @@ class AdmittedCompositionExample:
 
     def validate(self, graph: SymbolGraph) -> None:
         self.label.validate(graph)
+        if self.label.annotation_schema_version != 2:
+            raise ValueError("order-sensitive native training requires M19 composition annotation schema-v2")
+        if (self.order.relation_ids != self.label.composition_order
+                or self.order.evidence_ids != self.label.composition_order_evidence_ids):
+            raise ValueError("operator order must exactly match the M19-adjudicated label sequence and evidence")
         if self.label.label_basis != "human_reviewed_pair" or not self.label.reviewed:
             raise ValueError("native operator training only accepts adjudicated Gold")
         if not isinstance(self.receipt, NativeGoldAdmissionReceipt):
@@ -108,8 +113,8 @@ class AdmittedCompositionExample:
             raise ValueError("admission receipt example_id mismatch")
         if not set(self.label.evidence_ids) <= set(self.receipt.native_evidence_ids):
             raise ValueError("admission receipt does not cover all label evidence")
-        if self.receipt.split not in ("train", "development", "locked"):
-            raise ValueError("unsupported admitted dataset split")
+        if self.receipt.split not in ("train", "validation", "test", "ood_test"):
+            raise ValueError("unsupported admitted M2 dataset split")
         if not isinstance(self.context, tuple) or any(not isinstance(x, str) or not x.strip() for x in self.context):
             raise ValueError("context must be a tuple of non-empty strings")
         self.order.validate(self.label, self.receipt)
@@ -198,7 +203,9 @@ class NativeRelationalCompositionModel:
         logits = [self.output_bias[k] + sum(w * x for w, x in zip(self.output_weights[k], h))
                   for k in range(3)]
         probabilities = _softmax(logits)
-        coverage = (sum(coverages) / len(coverages)) if coverages else 0.0
+        relation_coverage = (sum(coverages) / len(coverages)) if coverages else 0.0
+        context_coverage = (len(known_context) / len(context_tokens)) if context_tokens else 1.0
+        coverage = (relation_coverage + context_coverage) / 2.0
         return probabilities, states, context_vector, coverage, token_map
 
     def predict(self, graph: SymbolGraph, example: AdmittedCompositionExample) -> dict:
@@ -309,8 +316,8 @@ class NativeRelationalCompositionModel:
             raise ValueError("validation examples and valid target_coverage are required")
         for example in validation:
             example.validate(graph)
-            if example.receipt.split != "development":
-                raise ValueError("calibration requires development-split admission receipts")
+            if example.receipt.split != "validation":
+                raise ValueError("calibration requires M2 validation-split admission receipts")
         confidences = sorted(max(self._forward(graph, row)[0]) for row in validation)
         index = min(len(confidences) - 1, max(0, math.floor((1.0 - target_coverage) * len(confidences))))
         self.confidence_threshold = confidences[index]
@@ -373,3 +380,38 @@ class NativeRelationalCompositionModel:
             float(data.get("confidence_threshold", 0.55)),
             float(data.get("minimum_coverage", 0.8)),
         )
+
+
+def build_examples_from_verified_admission(
+    *, graph: SymbolGraph, labels: Sequence[CompositionLabel],
+    admission_path: str | Path, m1_database: str | Path, split: str = "train",
+) -> tuple[AdmittedCompositionExample, ...]:
+    """Build examples only after live M1 SQLite/M2 byte verification."""
+    from prototype.classiang_native_admission import verify_native_gold_admission_jsonl
+    from prototype.m2_extraction_dataset import DatasetSplit
+    split_map = {"train": DatasetSplit.TRAIN, "validation": DatasetSplit.VALIDATION,
+                 "test": DatasetSplit.TEST, "ood_test": DatasetSplit.OOD_TEST}
+    if split not in split_map:
+        raise ValueError("split must be train, validation, test, or ood_test")
+    receipts = verify_native_gold_admission_jsonl(
+        graph=graph, labels=labels, admission_path=admission_path,
+        m1_database=m1_database, expected_split=split_map[split],
+    )
+    by_id = {receipt.example_id: receipt for receipt in receipts}
+    examples = []
+    for label in labels:
+        if label.example_id not in by_id:
+            raise ValueError(f"verified admission receipt missing for {label.example_id}")
+        if label.annotation_schema_version != 2:
+            raise ValueError(f"M19 schema-v2 composition order missing for {label.example_id}")
+        order = OrderAdjudication(
+            relation_ids=label.composition_order,
+            evidence_ids=label.composition_order_evidence_ids,
+            reviewer_id=label.reviewer_id or "",
+            adjudicator_id=label.adjudication_id or "",
+            scope=label.scope or "",
+        )
+        example = AdmittedCompositionExample(label, by_id[label.example_id], order, label.conditions)
+        example.validate(graph)
+        examples.append(example)
+    return tuple(examples)

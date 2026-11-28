@@ -66,8 +66,13 @@ class NativeAnnotationImportTests(unittest.TestCase):
         return {
             "review_item_id": self.item["review_item_id"],
             "m19": asdict(packet or self.packet()),
-            "m19_reference_map": {"scan:1": {}, "passage:1": {}, "decision:1": {}},
-            "native_evidence_map": {"e1": [{}], "e2": [{}]},
+            "m19_reference_map": {
+                "scan:1": {"ref": "scan"}, "passage:1": {"ref": "passage"},
+                "decision:1": {"ref": "decision"},
+            },
+            "native_evidence_map": {
+                "e1": [{"ref": "scan"}], "e2": [{"ref": "passage"}],
+            },
             "m2": {"case": {}, "split": "train"},
         }
 
@@ -87,6 +92,23 @@ class NativeAnnotationImportTests(unittest.TestCase):
         self.assertEqual(labels[0]["reviewer_id"], "reviewer-a")
         self.assertEqual(labels[0]["adjudication_id"], "adjudicator")
         self.assertEqual(admissions[0]["m2"], self.row()["m2"])
+
+    def test_imports_explicit_m19_composition_order_and_native_evidence(self):
+        packet = self.packet()
+        final = replace(
+            packet.adjudication,
+            ordered_relation_ids=tuple(reversed(self.item["relation_ids"])),
+            order_evidence_refs=("passage:1",),
+            annotation_schema_version=2,
+        )
+        ordered_packet = replace(packet, adjudication=final)
+        path = self.write_rows([self.row(ordered_packet)])
+        labels, _ = import_adjudicated_rows(
+            graph=self.graph, queue_path=self.queue_path, adjudications_path=path,
+        )
+        self.assertEqual(labels[0]["annotation_schema_version"], 2)
+        self.assertEqual(labels[0]["composition_order"], list(reversed(self.item["relation_ids"])))
+        self.assertEqual(labels[0]["composition_order_evidence_ids"], ["e2"])
 
     def test_rejects_non_adjudicated_packet(self):
         packet = replace(self.packet(), adjudication=None)
