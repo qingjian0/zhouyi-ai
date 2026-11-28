@@ -132,14 +132,15 @@ class NativeRelationalCompositionModel:
     minimum_coverage: float = 0.8
 
     @classmethod
-    def initialize(cls, graph: SymbolGraph, *, dimension: int = 24, seed: int = 17):
+    def initialize(cls, graph: SymbolGraph, *, dimension: int = 24, seed: int = 17, context_values: Sequence[str] = ()):
         graph.validate()
         if isinstance(dimension, bool) or not isinstance(dimension, int) or not 4 <= dimension <= 256:
             raise ValueError("dimension must be between 4 and 256")
         rng = random.Random(seed)
         vocab = sorted({token for values in _tokens(graph).values() for token in values}
                        | {f"composition-context:{item}" for rel in graph.relations
-                          for item in (*rel.conditions, *rel.context)})
+                          for item in (*rel.conditions, *rel.context)}
+                       | {f"composition-context:{item}" for item in context_values})
         scale = 0.08 / math.sqrt(dimension)
         embeddings = {token: [rng.uniform(-scale, scale) for _ in range(dimension)]
                       for token in vocab}
@@ -249,6 +250,7 @@ class NativeRelationalCompositionModel:
                 grad_out = [[delta[k] * states[-1][1][j] for j in range(self.dimension)]
                             for k in range(3)]
                 grad_bias = delta[:]
+                # Compute hidden gradient before mutating output weights.
                 dh = _transpose_matvec(self.output_weights, delta)
                 for k in range(3):
                     for j in range(self.dimension):
