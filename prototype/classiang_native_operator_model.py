@@ -796,12 +796,12 @@ def project_graph_for_examples(
 
 
 
-def _summarize_validation_predictions(
+def _summarize_test_predictions(
     examples: Sequence[AdmittedCompositionExample], predictions: Sequence[dict],
 ) -> dict:
-    """Report raw class predictions separately from selective abstentions."""
+    """Report locked-test class predictions separately from selective abstentions."""
     if not examples or len(examples) != len(predictions):
-        raise ValueError("validation examples and predictions must be non-empty and aligned")
+        raise ValueError("test examples and predictions must be non-empty and aligned")
     confusion = {
         str(actual): {str(predicted): 0 for predicted in CLASSES}
         for actual in CLASSES
@@ -817,48 +817,51 @@ def _summarize_validation_predictions(
         actual = example.label.label
         predicted = prediction.get("predicted_class")
         if actual not in CLASSES or predicted not in CLASSES:
-            raise ValueError("validation labels and predicted classes must be known Classiang classes")
+            raise ValueError("test labels and predicted classes must be known Classiang classes")
         confusion[str(actual)][str(predicted)] += 1
         if prediction.get("abstention_reason") is None:
             if prediction.get("decision_status") != "classified" or prediction.get("decision") != predicted:
-                raise ValueError("classified validation prediction has inconsistent decision metadata")
+                raise ValueError("classified test prediction has inconsistent decision metadata")
             selective_confusion[str(actual)][str(predicted)] += 1
             selective_count += 1
             selective_correct += int(actual == predicted)
         else:
             if prediction.get("decision_status") != "abstained" or prediction.get("decision") is not None:
-                raise ValueError("abstained validation prediction must not emit a class decision")
+                raise ValueError("abstained test prediction must not emit a class decision")
             abstention_by_gold_class[str(actual)] += 1
     abstention_count = sum(abstention_by_gold_class.values())
     return {
-        "validation_confusion_matrix": confusion,
-        "validation_selective_confusion_matrix": selective_confusion,
-        "validation_abstention_count": abstention_count,
-        "validation_abstention_by_gold_class": abstention_by_gold_class,
-        "validation_decision_coverage": selective_count / len(examples),
-        "validation_selective_accuracy": (
+        "test_confusion_matrix": confusion,
+        "test_selective_confusion_matrix": selective_confusion,
+        "test_abstention_count": abstention_count,
+        "test_abstention_by_gold_class": abstention_by_gold_class,
+        "test_decision_coverage": selective_count / len(examples),
+        "test_selective_accuracy": (
             selective_correct / selective_count if selective_count else None
         ),
     }
 
 
-
 def train_verified_native_model(
     *, graph_path: str | Path, train_labels_path: str | Path,
-    validation_labels_path: str | Path, train_admission_path: str | Path,
-    validation_admission_path: str | Path, m1_database: str | Path,
+    validation_labels_path: str | Path, test_labels_path: str | Path,
+    train_admission_path: str | Path, validation_admission_path: str | Path,
+    test_admission_path: str | Path, m1_database: str | Path,
     checkpoint_path: str | Path, report_path: str | Path,
     dimension: int = 24, epochs: int = 80, learning_rate: float = 0.025,
     seed: int = 17, target_coverage: float = 0.9,
 ) -> dict:
-    """Live M19/M1/M2 verification, leakage checks, fit, calibration and save."""
+    """Verify M19/M1/M2, fit on train, calibrate on validation, report on locked test."""
     from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
     from prototype.classiang_native_admission import assert_native_gold_split_disjoint
 
     graph = graph_from_json(graph_path)
     train_labels = labels_from_jsonl(train_labels_path)
     validation_labels = labels_from_jsonl(validation_labels_path)
-    assert_native_gold_split_disjoint(train_admission_path, validation_admission_path)
+    test_labels = labels_from_jsonl(test_labels_path)
+    assert_native_gold_split_disjoint(
+        train_admission_path, validation_admission_path, test_admission_path,
+    )
     train_examples = build_examples_from_verified_admission(
         graph=graph, labels=train_labels, admission_path=train_admission_path,
         m1_database=m1_database, split="train",
@@ -867,19 +870,32 @@ def train_verified_native_model(
         graph=graph, labels=validation_labels, admission_path=validation_admission_path,
         m1_database=m1_database, split="validation",
     )
-    if not train_examples or not validation_examples:
-        raise ValueError("train and validation admitted Gold sets must both be non-empty")
-    train_families = {row.label.source_family for row in train_examples}
-    validation_families = {row.label.source_family for row in validation_examples}
-    if train_families & validation_families:
-        raise ValueError("native Gold source_family leakage across train/validation")
-    train_groups = {row.label.group_id for row in train_examples}
-    validation_groups = {row.label.group_id for row in validation_examples}
-    if train_groups & validation_groups:
-        raise ValueError("native Gold group_id leakage across train/validation")
+    test_examples = build_examples_from_verified_admission(
+        graph=graph, labels=test_labels, admission_path=test_admission_path,
+        m1_database=m1_database, split="test",
+    )
+    if not train_examples or not validation_examples or not test_examples:
+        raise ValueError("train, calibration validation, and locked test Gold sets must all be non-empty")
 
-    # No validation relations, symbols, evidence or context values are exposed
-    # during vocabulary creation or parameter initialization.
+    family_sets = {
+        "train": {row.label.source_family for row in train_examples},
+        "validation": {row.label.source_family for row in validation_examples},
+        "test": {row.label.source_family for row in test_examples},
+    }
+    group_sets = {
+        "train": {row.label.group_id for row in train_examples},
+        "validation": {row.label.group_id for row in validation_examples},
+        "test": {row.label.group_id for row in test_examples},
+    }
+    for left_name, right_name in (("train", "validation"), ("train", "test"), ("validation", "test")):
+        if family_sets[left_name] & family_sets[right_name]:
+            raise ValueError(f"native Gold source_family leakage across {left_name}/{right_name}")
+        if group_sets[left_name] & group_sets[right_name]:
+            raise ValueError(f"native Gold group_id leakage across {left_name}/{right_name}")
+
+    # Only train-admitted relations, evidence, symbols and contexts can shape
+    # the vocabulary or parameters. Validation is calibration-only; test is
+    # never read by fitting or confidence-threshold selection.
     training_graph = project_graph_for_examples(graph, train_examples)
     train_context_values = sorted({value for row in train_examples for value in row.context})
     model = NativeRelationalCompositionModel.initialize(
@@ -893,8 +909,12 @@ def train_verified_native_model(
     calibrated_threshold = model.calibrate(
         graph, validation_examples, target_coverage=target_coverage,
     )
-    predictions = [model.predict(graph, row) for row in validation_examples]
-    metrics = _summarize_validation_predictions(validation_examples, predictions)
+    test_predictions = [model.predict(graph, row) for row in test_examples]
+    metrics = _summarize_test_predictions(test_examples, test_predictions)
+    all_families_disjoint = all(
+        not (family_sets[left] & family_sets[right])
+        for left, right in (("train", "validation"), ("train", "test"), ("validation", "test"))
+    )
     report = {
         "schema_version": 1,
         "model_type": MODEL_TYPE,
@@ -903,33 +923,41 @@ def train_verified_native_model(
         "epochs": epochs,
         "learning_rate": learning_rate,
         "train_examples": len(train_examples),
-        "validation_examples": len(validation_examples),
-        "train_source_families": sorted(train_families),
-        "validation_source_families": sorted(validation_families),
-        "source_family_disjoint": not bool(train_families & validation_families),
-        "train_group_count": len(train_groups),
-        "validation_group_count": len(validation_groups),
+        "calibration_examples": len(validation_examples),
+        "test_examples": len(test_examples),
+        "train_source_families": sorted(family_sets["train"]),
+        "calibration_source_families": sorted(family_sets["validation"]),
+        "test_source_families": sorted(family_sets["test"]),
+        "source_family_splits_disjoint": all_families_disjoint,
+        "train_group_count": len(group_sets["train"]),
+        "calibration_group_count": len(group_sets["validation"]),
+        "test_group_count": len(group_sets["test"]),
         "training_graph_relation_count": len(training_graph.relations),
         "full_graph_relation_count": len(graph.relations),
         "training_vocabulary_size": len(model.vocabulary),
-        "vocabulary_initialization": "train-only graph projection; validation-only fields remain OOV",
+        "vocabulary_initialization": "train-only graph projection; calibration/test-only fields remain OOV",
         "train_gold_classes": sorted({row.label.label for row in train_examples}),
-        "validation_gold_classes": sorted({row.label.label for row in validation_examples}),
+        "calibration_gold_classes": sorted({row.label.label for row in validation_examples}),
+        "test_gold_classes": sorted({row.label.label for row in test_examples}),
         "initial_train_loss": losses[0],
         "final_train_loss": losses[-1],
         "calibrated_confidence_threshold": calibrated_threshold,
-        "target_validation_coverage": target_coverage,
+        "target_calibration_coverage": target_coverage,
+        "evaluation_split": "M2_test",
         **metrics,
         "graph_sha256": hashlib.sha256(Path(graph_path).read_bytes()).hexdigest(),
         "train_labels_sha256": hashlib.sha256(Path(train_labels_path).read_bytes()).hexdigest(),
         "validation_labels_sha256": hashlib.sha256(Path(validation_labels_path).read_bytes()).hexdigest(),
+        "test_labels_sha256": hashlib.sha256(Path(test_labels_path).read_bytes()).hexdigest(),
         "train_admission_sha256": hashlib.sha256(Path(train_admission_path).read_bytes()).hexdigest(),
         "validation_admission_sha256": hashlib.sha256(Path(validation_admission_path).read_bytes()).hexdigest(),
+        "test_admission_sha256": hashlib.sha256(Path(test_admission_path).read_bytes()).hexdigest(),
         "m1_database_name": Path(m1_database).name,
         "limitations": [
-            "results apply only to the explicitly admitted source/domain/split in these inputs",
-            "validation-only graph fields are held out of vocabulary initialization",
-            "OOD and counterfactual performance require separate locked evaluation",
+            "test metrics are computed only on the M2 test split, not on the calibration split",
+            "results apply only to the explicitly admitted sources and domains in these inputs",
+            "calibration/test graph fields are excluded from vocabulary initialization and parameter fitting",
+            "separate cross-family, compositional-OOD, reversal and counterfactual evaluations remain required",
             "this does not establish a trained natural-language foundation model",
         ],
     }
@@ -950,9 +978,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--graph", required=True, type=Path)
     parser.add_argument("--train-labels", required=True, type=Path)
-    parser.add_argument("--validation-labels", required=True, type=Path)
+    parser.add_argument("--validation-labels", required=True, type=Path,
+                        help="M2 validation labels used only for confidence calibration")
+    parser.add_argument("--test-labels", required=True, type=Path,
+                        help="M2 locked test labels used only for final evaluation")
     parser.add_argument("--train-admission", required=True, type=Path)
     parser.add_argument("--validation-admission", required=True, type=Path)
+    parser.add_argument("--test-admission", required=True, type=Path)
     parser.add_argument("--m1-database", required=True, type=Path)
     parser.add_argument("--checkpoint", type=Path, default=Path("artifacts/classiang-native-operator.json"))
     parser.add_argument("--report", type=Path, default=Path("artifacts/classiang-native-operator-report.json"))
@@ -964,9 +996,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     report = train_verified_native_model(
         graph_path=args.graph, train_labels_path=args.train_labels,
-        validation_labels_path=args.validation_labels,
+        validation_labels_path=args.validation_labels, test_labels_path=args.test_labels,
         train_admission_path=args.train_admission,
         validation_admission_path=args.validation_admission,
+        test_admission_path=args.test_admission,
         m1_database=args.m1_database, checkpoint_path=args.checkpoint,
         report_path=args.report, dimension=args.dimension, epochs=args.epochs,
         learning_rate=args.learning_rate, seed=args.seed,
