@@ -1,0 +1,96 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
+from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
+from prototype.classiang_native_learning import CompositionLabel
+from prototype.classiang_native_operator_model import (
+    AdmittedCompositionExample, NativeRelationalCompositionModel, OrderAdjudication,
+)
+
+
+def fixture():
+    evidence = (
+        EvidenceRef("e1", "src", "family", "p.1", "CC-BY-4.0", True),
+        EvidenceRef("e2", "src", "family", "p.2", "CC-BY-4.0", True),
+    )
+    symbols = (
+        Symbol("a", "classical", "agent", (("kind", "active"),), ("e1",)),
+        Symbol("b", "classical", "object", (("kind", "passive"),), ("e2",)),
+    )
+    relations = (
+        Relation("r1", "initiates", (("agent", "a"), ("patient", "b")), ("e1",)),
+        Relation("r2", "constrains", (("source", "b"), ("target", "a")), ("e2",)),
+    )
+    return SymbolGraph(evidence, symbols, relations)
+
+
+def example(graph, example_id, order, label, split="train"):
+    label_row = CompositionLabel(
+        example_id=example_id, group_id="case", source_family="family",
+        relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
+        label=label, reviewed=True, label_basis="human_reviewed_pair",
+        reviewer_id="reviewer", adjudication_id="adjudicator",
+        scope="explicit-mechanism-order",
+        conditions=("unconditional",),
+    )
+    receipt = NativeGoldAdmissionReceipt(
+        example_id=example_id, case_id="case", split=split,
+        source_lineage=("work", "edition", "witness"),
+        native_evidence_ids=("e1", "e2"), m1_reference_count=2,
+        verified_span_count=2, m2_record_sha256="a" * 64,
+        m2_verification_sha256="b" * 64,
+    )
+    order_row = OrderAdjudication(
+        relation_ids=order, evidence_ids=("e1", "e2"),
+        reviewer_id="reviewer", adjudicator_id="adjudicator",
+        scope="explicit-mechanism-order",
+    )
+    return AdmittedCompositionExample(label_row, receipt, order_row, ("season:spring",))
+
+
+class NativeRelationalCompositionTests(unittest.TestCase):
+    def test_trains_on_admitted_ordered_examples_and_round_trips(self):
+        graph = fixture()
+        rows = (
+            example(graph, "forward-positive", ("r1", "r2"), 1),
+            example(graph, "reverse-negative", ("r2", "r1"), 0),
+        )
+        model = NativeRelationalCompositionModel.initialize(
+            graph, dimension=8, seed=9, context_values=("season:spring",),
+        )
+        losses = model.fit(graph, rows, epochs=8, learning_rate=0.02, seed=9)
+        self.assertLess(losses[-1], losses[0])
+        prediction = model.predict(graph, rows[0])
+        self.assertEqual(prediction["ordered_relation_ids"], ["r1", "r2"])
+        self.assertEqual(set(prediction["probabilities"]), {"0", "1", "2"})
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "native-operator.json"
+            digest = model.save(path)
+            restored = NativeRelationalCompositionModel.load(path)
+            self.assertEqual(len(digest), 64)
+            self.assertEqual(restored.to_dict(), model.to_dict())
+
+    def test_rejects_order_without_admitted_evidence(self):
+        graph = fixture()
+        row = example(graph, "missing-order-evidence", ("r1", "r2"), 1)
+        bad_order = OrderAdjudication(
+            relation_ids=("r1", "r2"), evidence_ids=("fabricated",),
+            reviewer_id="reviewer", adjudicator_id="adjudicator",
+            scope="explicit-mechanism-order",
+        )
+        bad = AdmittedCompositionExample(row.label, row.receipt, bad_order, row.context)
+        with self.assertRaisesRegex(ValueError, "not covered"):
+            bad.validate(graph)
+
+    def test_fit_rejects_non_train_receipts(self):
+        graph = fixture()
+        row = example(graph, "dev-row", ("r1", "r2"), 1, split="development")
+        model = NativeRelationalCompositionModel.initialize(graph, dimension=8)
+        with self.assertRaisesRegex(ValueError, "train-split"):
+            model.fit(graph, (row,), epochs=1)
+
+
+if __name__ == "__main__":
+    unittest.main()
