@@ -48,10 +48,18 @@ class NativeInferenceCliTests(unittest.TestCase):
         self.assertEqual(len(result["graph_sha256"]), 64)
 
     def test_infer_requires_explicit_relation_order(self):
-        with self.assertRaisesRegex(ValueError, "at least one"):
+        with self.assertRaisesRegex(ValueError, "at least two"):
             infer(
                 graph_path="unused-graph.json", checkpoint_path="unused-model.json",
                 relation_ids=(),
+            )
+
+
+    def test_infer_rejects_single_relation_before_loading_files(self):
+        with self.assertRaisesRegex(ValueError, "at least two"):
+            infer(
+                graph_path="unused-graph.json", checkpoint_path="unused-model.json",
+                relation_ids=("r1",),
             )
 
 
