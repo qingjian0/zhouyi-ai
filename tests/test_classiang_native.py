@@ -100,7 +100,7 @@ class NativeClassiangTests(unittest.TestCase):
             )
 
 
-    def test_existing_classiang_observations_adapt_to_shared_native_feature_nodes(self):
+    def test_existing_classiang_observations_adapt_to_observation_scoped_feature_nodes(self):
         observations = (
             ClassiangObservation(
                 observation_id="obs-1",

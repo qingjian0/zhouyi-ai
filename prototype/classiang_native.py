@@ -294,11 +294,11 @@ def symbol_graph_from_observations(
     """Adapt classiang Observations into a native evidence graph.
 
     This is a structural adapter, not a semantic relation extractor. Each
-    explicitly annotated FeatureCandidate becomes a typed feature symbol and
-    an explicit has_observed_feature(subject, feature) relation. Equal
-    dimension/value labels share a feature node only within the same source
-    domain. This is a candidate representation, not proof of semantic
-    equivalence; cross-domain mapping and relation order are never inferred.
+    explicitly annotated FeatureCandidate becomes its own typed feature node
+    and an explicit has_observed_feature(subject, feature) relation. Feature
+    nodes are observation-scoped; common labels are learned through attributes,
+    not merged identities. This avoids cross-observation evidence mixing and
+    does not assert semantic equivalence; relation order is never inferred.
 
     evidence_catalog maps each classiang source-reference string to the
     corresponding immutable native EvidenceRef. Its key need not equal the
@@ -311,9 +311,6 @@ def symbol_graph_from_observations(
         raise ValueError("observations must be a non-empty sequence")
     if not isinstance(evidence_catalog, Mapping):
         raise ValueError("evidence_catalog must map source references to EvidenceRef")
-    if not evidence_catalog:
-        raise ValueError("evidence_catalog must not be empty")
-
     for source_ref, reference in evidence_catalog.items():
         if not isinstance(source_ref, str) or not source_ref.strip():
             raise ValueError("evidence_catalog keys must be non-empty source references")

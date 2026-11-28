@@ -34,11 +34,13 @@ graph = symbol_graph_from_observations(
 )
 ```
 
-The adapter creates one subject node per observation, domain-scoped feature
-nodes for identical explicit dimension/value labels, and evidence-bound
-`has_observed_feature` edges. It does not infer semantic relations, causal
-links, or relation order. Equal labels are only a structural comparison
-candidate, not proof of semantic equivalence. Source references are mapped to
+The adapter creates one subject node per observation and one feature node per
+explicit FeatureCandidate, with evidence-bound `has_observed_feature` edges.
+Feature nodes are observation-scoped rather than merged by equal labels, so
+their provenance cannot silently mix across samples. Shared feature labels
+remain explicit attributes for the learner; no semantic equivalence is
+asserted. The adapter does not infer semantic relations, causal links, or
+relation order. Source references are mapped to
 their M1 evidence IDs; unreviewed evidence remains candidate-only and cannot
 pass the native M19/M1/M2 Gold admission gate. Ordered composition is still
 supplied by explicit M19 schema-v2 adjudication.

@@ -33,8 +33,8 @@ def build_native_relation_review_queue(
 ) -> dict[str, Any]:
     """Create deterministic, evidence-preserving relation-pair review tasks.
 
-    Only pairs whose relation evidence is already reviewed and belongs to one
-    source family are eligible. Pair generation is deliberately label-agnostic:
+    Only pairs whose relation and selected-symbol evidence is reviewed and
+    belongs to one source family are eligible. Pair generation is label-agnostic:
     no positive, negative, or unknown label is inferred by this function.
     """
     for name, value in (
