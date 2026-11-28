@@ -60,6 +60,9 @@ class FinalAdjudication:
     required_invariants: Tuple[str, ...]
     known_counterexamples: Tuple[str, ...]
     causal_status: str
+    ordered_relation_ids: Tuple[str, ...] = ()
+    order_evidence_refs: Tuple[str, ...] = ()
+    annotation_schema_version: int = 1
 
 @dataclass(frozen=True)
 class ReviewPacket:
@@ -141,6 +144,19 @@ def _validate_adjudication(adjudication, reviewers):
         raise ValueError("final conditional requires scope_conditions")
     if adjudication.decision == "abstain" and len(adjudication.rationale.strip()) < 20:
         raise ValueError("final abstain rationale must explain unresolved uncertainty")
+    _tuple(adjudication.ordered_relation_ids, "ordered_relation_ids")
+    _tuple(adjudication.order_evidence_refs, "order_evidence_refs")
+    if (isinstance(adjudication.annotation_schema_version, bool)
+            or adjudication.annotation_schema_version not in (1, 2)):
+        raise ValueError("unsupported M19 adjudication annotation schema version")
+    has_order = bool(adjudication.ordered_relation_ids or adjudication.order_evidence_refs)
+    if adjudication.annotation_schema_version == 1 and has_order:
+        raise ValueError("M19 schema-v1 adjudications cannot carry composition order")
+    if adjudication.annotation_schema_version == 2:
+        if len(adjudication.ordered_relation_ids) < 2 or not adjudication.order_evidence_refs:
+            raise ValueError("M19 schema-v2 composition order requires at least two relation IDs and order evidence refs")
+        if not set(adjudication.order_evidence_refs) <= set(adjudication.evidence_refs):
+            raise ValueError("composition order evidence refs must be included in final adjudication evidence_refs")
     if adjudication.adjudicator_id in reviewers:
         raise ValueError("adjudicator must be distinct from independent reviewers")
 
