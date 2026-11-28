@@ -206,6 +206,18 @@ python -m prototype.classiang_native_dataset path/to/manifest.json \\
   --report-out artifacts/native-dev-report.json
 ```
 
+
+
+将 train 与 dev 图合并成算子训练入口所需的 train+validation 图。合并器只接受两个输入，不提供 test 输入参数，并拒绝来源族、来源 ID、证据 ID、符号 ID、关系 ID重叠：
+
+```bash
+python -m prototype.classiang_native_graph_merge \\
+  artifacts/native-train-graph.json \\
+  artifacts/native-dev-graph.json \\
+  --graph-out artifacts/native-train-validation-graph.json \\
+  --report-out artifacts/native-train-validation-merge-report.json
+```
+
 ### Locked-test graph-only artifact
 
 locked-test 只能由独立导出进程以 `--graph-only` 生成**特征图**。该模式
