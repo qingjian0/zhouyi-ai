@@ -80,14 +80,19 @@ and M2 byte-exact spans. The split gate rejects reuse of case IDs, source
 lineage, or M1 documents across the three partitions. Source families and
 adjudication groups must also be mutually disjoint.
 
-The roles of each partition are intentionally different:
+The roles of each partition are intentionally different and are process-isolated:
 
-- **Train:** the only partition used for parameter fitting and vocabulary
-  initialization.
-- **Validation:** calibration of the selective-classification confidence
-  threshold only. No final accuracy claim is computed on this partition.
-- **Test:** locked evaluation after calibration; it is never used for fitting
-  or threshold selection.
+- **Preflight process:** validates all three M19/M1/M2 partitions and confirms
+  case, lineage, M1-document, source-family, and adjudication-group separation.
+  It returns digests and aggregate counts only; it does not train.
+- **Training process:** opens train and validation only. Train is the only
+  partition used for parameter fitting and vocabulary initialization.
+- **Validation:** calibrates the selective-classification confidence threshold
+  only. No final accuracy claim is computed on this partition.
+- **Locked-test evaluator process:** only starts after the checkpoint is saved
+  and SHA-256 sealed. It then opens test labels/admission, re-verifies M1/M2,
+  loads the sealed checkpoint read-only, and computes final test metrics. The
+  training process never opens or parses the test label/admission files.
 
 ## Train and evaluate
 
@@ -116,8 +121,10 @@ decisions are reported separately. Abstentions are excluded from the selective
 confusion matrix and are never counted as predicted class 2.
 
 A successful run proves only that the supplied, independently admitted dataset
-trained, calibrated, and evaluated through this pipeline. It does not by itself
-prove broad semantic generalization.
+trained, calibrated, and evaluated through this pipeline. The report records
+that the trainer did not load locked-test files, identifies the separate
+preflight/evaluation processes, and binds test evaluation to the checkpoint and
+dataset hashes. It does not by itself prove broad semantic generalization.
 
 ## Inference
 
