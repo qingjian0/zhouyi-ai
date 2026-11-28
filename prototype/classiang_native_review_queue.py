@@ -48,10 +48,14 @@ def build_native_relation_review_queue(
 
     graph.validate(require_reviewed=False)
     evidence = {item.evidence_id: item for item in graph.evidence}
+    symbols = {item.symbol_id: item for item in graph.symbols}
     eligible = []
     skipped_relations = []
     for relation in graph.relations:
-        refs = [evidence[item] for item in relation.evidence_ids]
+        required_evidence_ids = set(relation.evidence_ids)
+        for _, symbol_id in relation.roles:
+            required_evidence_ids.update(symbols[symbol_id].evidence_ids)
+        refs = [evidence[item] for item in sorted(required_evidence_ids)]
         families = {item.source_family for item in refs}
         if not all(item.reviewed for item in refs):
             skipped_relations.append({
@@ -66,19 +70,19 @@ def build_native_relation_review_queue(
             })
             continue
         family = next(iter(families))
-        eligible.append((family, relation))
+        eligible.append((family, relation, tuple(sorted(required_evidence_ids))))
 
     eligible.sort(key=lambda row: (row[0], row[1].relation_id))
     grouped: dict[str, list[Any]] = {}
-    for family, relation in eligible:
-        grouped.setdefault(family, []).append(relation)
+    for family, relation, evidence_ids in eligible:
+        grouped.setdefault(family, []).append((relation, evidence_ids))
 
     candidates = []
     for family in sorted(grouped):
         relations = grouped[family]
-        for left, right in combinations(relations, 2):
+        for (left, left_evidence_ids), (right, right_evidence_ids) in combinations(relations, 2):
             relation_ids = tuple(sorted((left.relation_id, right.relation_id)))
-            evidence_ids = tuple(sorted(set(left.evidence_ids) | set(right.evidence_ids)))
+            evidence_ids = tuple(sorted(set(left_evidence_ids) | set(right_evidence_ids)))
             payload = {
                 "source_family": family,
                 "relation_ids": relation_ids,
@@ -101,6 +105,11 @@ def build_native_relation_review_queue(
                         "conditions": list(relation.conditions),
                         "context": list(relation.context),
                         "evidence_ids": list(relation.evidence_ids),
+                        "symbol_evidence_ids": sorted(set(
+                            evidence_id
+                            for _, symbol_id in relation.roles
+                            for evidence_id in symbols[symbol_id].evidence_ids
+                        )),
                     }
                     for relation in sorted((left, right), key=lambda row: row.relation_id)
                 ],
