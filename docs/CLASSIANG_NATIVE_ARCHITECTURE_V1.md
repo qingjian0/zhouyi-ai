@@ -709,3 +709,31 @@ each relation and explicit adjacent composition links (source/target relation,
 source/target role, shared symbol ID, evidence IDs). It also reports whether
 every adjacent pair is structurally linked. This is a graph-connectivity
 observation only: it does not claim causal direction or historical truth.
+
+
+## 24. Native graph-link operator transition (checkpoint v2)
+
+A further architecture audit found that the first recurrent core emitted
+shared-symbol composition links in its explanation trace but did not feed those
+links into the learned state transition. That would let a relation descriptor
+sequence score without using the actual graph edge joining adjacent hops. The
+core has therefore been upgraded to checkpoint/model v2 with a dedicated
+`link_projection` matrix.
+
+For each adjacent ordered relation pair, the transition encoder constructs a
+directed feature vector from the shared symbol's source-role and target-role
+embeddings, symbol type, domain, typed attributes and local context. A
+connected/disconnected token distinguishes a verified structural link from
+no shared-symbol link. The resulting vector is projected into the recurrent
+state at that hop and receives its own back-propagated gradient. Counterexample
+revision at a selected non-initial hop also updates that hop's incoming link
+operator and retains the same M19/M1/M2 provenance record. The checkpoint schema
+is bumped to v2; v1 checkpoints are rejected rather than silently loaded with a
+zero-initialized missing operator.
+
+Unlabelled query validation now permits structurally valid graphs containing
+unreviewed candidate evidence. The prediction response explicitly reports
+`evidence_reviewed`, lists unreviewed evidence IDs, keeps `gold_status=not_gold`,
+and continues to apply vocabulary-coverage abstention. Training remains strict:
+only fully reviewed graph evidence with live M19/M1/M2 admission can enter the
+Gold training/validation path.

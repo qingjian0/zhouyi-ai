@@ -21,7 +21,7 @@ from prototype.classiang_native import SymbolGraph
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
 
-MODEL_TYPE = "zhouyi-classiang-native-relational-composition-v1"
+MODEL_TYPE = "zhouyi-classiang-native-relational-composition-v2"
 CLASSES = (0, 1, 2)  # explicit-negative, positive, adjudicated-unknown
 
 
@@ -70,6 +70,52 @@ def _tokens(graph: SymbolGraph) -> dict[str, tuple[str, ...]]:
                 ))
         result[relation.relation_id] = tuple(values)
     return result
+
+
+def _composition_link_components(
+    graph: SymbolGraph, left_relation_id: str, right_relation_id: str,
+) -> tuple[tuple[str, float], ...]:
+    """Directed role/symbol features for a shared-symbol transition."""
+    relation_map = {item.relation_id: item for item in graph.relations}
+    symbol_map = {item.symbol_id: item for item in graph.symbols}
+    left, right = relation_map[left_relation_id], relation_map[right_relation_id]
+    left_roles = {symbol_id: role for role, symbol_id in left.roles}
+    right_roles = {symbol_id: role for role, symbol_id in right.roles}
+    shared = sorted(set(left_roles) & set(right_roles))
+    if not shared:
+        return (("composition-link:disconnected", 1.0),)
+
+    weights: dict[str, float] = {"composition-link:connected": 1.0}
+    per_link = 1.0 / len(shared)
+    for symbol_id in shared:
+        symbol = symbol_map[symbol_id]
+        left_role, right_role = left_roles[symbol_id], right_roles[symbol_id]
+        weights[f"role:{left_role}"] = weights.get(f"role:{left_role}", 0.0) + per_link
+        weights[f"role:{right_role}"] = weights.get(f"role:{right_role}", 0.0) - per_link
+        features = [
+            f"symbol-type:{symbol.symbol_type}",
+            f"domain:{symbol.domain}",
+            *(f"attribute-key:{key}" for key, _ in symbol.attributes),
+            *(f"attribute-value:{key}={value}" for key, value in symbol.attributes),
+            *(f"symbol-context:{item}" for item in symbol.context),
+        ]
+        feature_weight = per_link / max(1, len(features))
+        for token in features:
+            weights[token] = weights.get(token, 0.0) + feature_weight
+    return tuple(sorted((token, weight) for token, weight in weights.items() if weight))
+
+
+def _weighted_embedding(
+    embeddings: dict[str, list[float]], components: tuple[tuple[str, float], ...],
+    dimension: int,
+) -> tuple[list[float], float]:
+    known = [(token, weight) for token, weight in components if token in embeddings]
+    vector = [0.0] * dimension
+    for token, weight in known:
+        for index, value in enumerate(embeddings[token]):
+            vector[index] += weight * value
+    return vector, len(known) / max(1, len(components))
+
 
 
 @dataclass(frozen=True)
@@ -133,7 +179,7 @@ class NativeCompositionQuery:
     context: tuple[str, ...] = ()
 
     def validate(self, graph: SymbolGraph) -> None:
-        graph.validate()
+        graph.validate(require_reviewed=False)
         if not isinstance(self.ordered_relation_ids, tuple) or len(self.ordered_relation_ids) < 2:
             raise ValueError("an inference query requires at least two explicitly ordered relation IDs")
         if any(not isinstance(item, str) or not item.strip() for item in self.ordered_relation_ids):
@@ -172,6 +218,7 @@ class NativeRelationalCompositionModel:
     recurrent: list[list[float]]
     relation_projection: list[list[float]]
     context_projection: list[list[float]]
+    link_projection: list[list[float]]
     recurrent_bias: list[float]
     output_weights: list[list[float]]
     output_bias: list[float]
@@ -190,7 +237,8 @@ class NativeRelationalCompositionModel:
         vocab = sorted({token for values in _tokens(graph).values() for token in values}
                        | {f"composition-context:{item}" for rel in graph.relations
                           for item in (*rel.conditions, *rel.context)}
-                       | {f"composition-context:{item}" for item in context_values})
+                       | {f"composition-context:{item}" for item in context_values}
+                       | {"composition-link:connected", "composition-link:disconnected"})
         scale = 0.08 / math.sqrt(dimension)
         embeddings = {token: [rng.uniform(-scale, scale) for _ in range(dimension)]
                       for token in vocab}
@@ -200,6 +248,7 @@ class NativeRelationalCompositionModel:
             dimension, tuple(vocab), embeddings,
             matrix(dimension, dimension, 0.08),
             matrix(dimension, dimension, 0.12),
+            matrix(dimension, dimension, 0.08),
             matrix(dimension, dimension, 0.08),
             [0.0] * dimension,
             matrix(3, dimension, 0.08), [0.0] * 3,
@@ -230,27 +279,43 @@ class NativeRelationalCompositionModel:
         if known_context:
             context_vector = [sum(self.embeddings[token][i] for token in known_context) / len(known_context)
                               for i in range(self.dimension)]
-        h = [0.0] * self.dimension
         states = []
-        for relation_vector in relation_vectors:
+        link_coverages = []
+        h = [0.0] * self.dimension
+        for step, relation_vector in enumerate(relation_vectors):
             previous = h
+            if step == 0:
+                link_components = ()
+                link_vector = [0.0] * self.dimension
+                link_coverage = 1.0
+            else:
+                link_components = _composition_link_components(
+                    graph, relation_ids[step - 1], relation_ids[step],
+                )
+                link_vector, link_coverage = _weighted_embedding(
+                    self.embeddings, link_components, self.dimension,
+                )
             pre = [
-                a + b + c + bias
-                for a, b, c, bias in zip(
+                a + b + c + d + bias
+                for a, b, c, d, bias in zip(
                     _matvec(self.recurrent, previous),
                     _matvec(self.relation_projection, relation_vector),
                     _matvec(self.context_projection, context_vector),
+                    _matvec(self.link_projection, link_vector),
                     self.recurrent_bias,
                 )
             ]
             h = [_tanh(value) for value in pre]
-            states.append((previous, h, relation_vector))
+            states.append((previous, h, relation_vector, link_vector, link_components))
+            if step:
+                link_coverages.append(link_coverage)
         logits = [self.output_bias[k] + sum(w * x for w, x in zip(self.output_weights[k], h))
                   for k in range(3)]
         probabilities = _softmax(logits)
         relation_coverage = sum(coverages) / len(coverages) if coverages else 0.0
         context_coverage = len(known_context) / len(context_tokens) if context_tokens else 1.0
-        coverage = (relation_coverage + context_coverage) / 2.0
+        link_coverage = sum(link_coverages) / len(link_coverages) if link_coverages else 1.0
+        coverage = (relation_coverage + context_coverage + link_coverage) / 3.0
         return probabilities, states, context_vector, coverage, token_map
 
     def _forward(self, graph: SymbolGraph, example: AdmittedCompositionExample):
@@ -270,9 +335,17 @@ class NativeRelationalCompositionModel:
         )
         relation_map = {item.relation_id: item for item in graph.relations}
         symbol_map = {item.symbol_id: item for item in graph.symbols}
-        evidence_ids = sorted(set().union(*(
+        evidence_ids_set = set().union(*(
             set(relation_map[item].evidence_ids) for item in query.ordered_relation_ids
-        )))
+        ))
+        for relation_id in query.ordered_relation_ids:
+            for _, symbol_id in relation_map[relation_id].roles:
+                evidence_ids_set.update(symbol_map[symbol_id].evidence_ids)
+        evidence_ids = sorted(evidence_ids_set)
+        evidence_map = {item.evidence_id: item for item in graph.evidence}
+        unreviewed_evidence_ids = sorted(
+            item for item in evidence_ids if not evidence_map[item].reviewed
+        )
         operator_trace = []
         for relation_id in query.ordered_relation_ids:
             relation = relation_map[relation_id]
@@ -332,6 +405,8 @@ class NativeRelationalCompositionModel:
             ),
             "context": list(query.context),
             "evidence_ids": evidence_ids,
+            "evidence_reviewed": not unreviewed_evidence_ids,
+            "unreviewed_evidence_ids": unreviewed_evidence_ids,
             "gold_status": "not_gold",
             "interpretation_ceiling": "candidate_compatibility_under_explicit_order_hypothesis",
         }
@@ -378,17 +453,25 @@ class NativeRelationalCompositionModel:
             delta[example.label.label] -= 1.0
             dh = _transpose_matvec(self.output_weights, delta)
             for step in range(len(states) - 1, -1, -1):
-                previous, state, relation_vector = states[step]
+                previous, state, relation_vector, link_vector, link_components = states[step]
                 dz = [dh[index] * (1.0 - state[index] * state[index]) for index in range(self.dimension)]
                 if step == target_step:
                     dr = _transpose_matvec(self.relation_projection, dz)
                     dc = _transpose_matvec(self.context_projection, dz)
+                    dl = _transpose_matvec(self.link_projection, dz)
                     for i in range(self.dimension):
                         self.recurrent_bias[i] -= learning_rate * dz[i]
                         for j in range(self.dimension):
                             self.recurrent[i][j] -= learning_rate * (dz[i] * previous[j] + l2 * self.recurrent[i][j])
                             self.relation_projection[i][j] -= learning_rate * (dz[i] * relation_vector[j] + l2 * self.relation_projection[i][j])
                             self.context_projection[i][j] -= learning_rate * (dz[i] * context_vector[j] + l2 * self.context_projection[i][j])
+                            self.link_projection[i][j] -= learning_rate * (dz[i] * link_vector[j] + l2 * self.link_projection[i][j])
+                    for token, weight in link_components:
+                        if token in self.embeddings:
+                            for j in range(self.dimension):
+                                self.embeddings[token][j] -= learning_rate * (
+                                    dl[j] * weight + l2 * self.embeddings[token][j]
+                                )
                     relation_id = example.order.relation_ids[step]
                     relation_tokens = [token for token in token_map[relation_id] if token in self.embeddings]
                     for token in relation_tokens:
@@ -419,7 +502,8 @@ class NativeRelationalCompositionModel:
 
     def _assert_finite_parameters(self) -> None:
         vectors = list(self.embeddings.values()) + [self.recurrent_bias, self.output_bias]
-        matrices = (self.recurrent, self.relation_projection, self.context_projection, self.output_weights)
+        matrices = (self.recurrent, self.relation_projection, self.context_projection,
+                    self.link_projection, self.output_weights)
         if any(not math.isfinite(value) for vector in vectors for value in vector):
             raise ValueError("model update produced a non-finite parameter")
         if any(not math.isfinite(value) for matrix in matrices for row in matrix for value in row):
@@ -467,10 +551,11 @@ class NativeRelationalCompositionModel:
                 grad_u = [[0.0] * self.dimension for _ in range(self.dimension)]
                 grad_v = [[0.0] * self.dimension for _ in range(self.dimension)]
                 grad_c = [[0.0] * self.dimension for _ in range(self.dimension)]
+                grad_l = [[0.0] * self.dimension for _ in range(self.dimension)]
                 grad_b = [0.0] * self.dimension
                 grad_embeddings: dict[str, list[float]] = {}
                 for step in range(len(states) - 1, -1, -1):
-                    previous, state, relation_vector = states[step]
+                    previous, state, relation_vector, link_vector, link_components = states[step]
                     dz = [dh[j] * (1.0 - state[j] * state[j]) for j in range(self.dimension)]
                     for i in range(self.dimension):
                         grad_b[i] += dz[i]
@@ -478,7 +563,9 @@ class NativeRelationalCompositionModel:
                             grad_u[i][j] += dz[i] * previous[j]
                             grad_v[i][j] += dz[i] * relation_vector[j]
                             grad_c[i][j] += dz[i] * context_vector[j]
+                            grad_l[i][j] += dz[i] * link_vector[j]
                     dr = _transpose_matvec(self.relation_projection, dz)
+                    dl = _transpose_matvec(self.link_projection, dz)
                     relation_id = example.order.relation_ids[step]
                     tokens = [t for t in token_map[relation_id] if t in self.embeddings]
                     if tokens:
@@ -486,6 +573,11 @@ class NativeRelationalCompositionModel:
                             slot = grad_embeddings.setdefault(token, [0.0] * self.dimension)
                             for j in range(self.dimension):
                                 slot[j] += dr[j] / len(tokens)
+                    for token, weight in link_components:
+                        if token in self.embeddings:
+                            slot = grad_embeddings.setdefault(token, [0.0] * self.dimension)
+                            for j in range(self.dimension):
+                                slot[j] += dl[j] * weight
                     for token in (f"composition-context:{item}" for item in example.context):
                         if token in self.embeddings:
                             slot = grad_embeddings.setdefault(token, [0.0] * self.dimension)
@@ -494,7 +586,8 @@ class NativeRelationalCompositionModel:
                     dh = _transpose_matvec(self.recurrent, dz)
                 for matrix, gradient in ((self.recurrent, grad_u),
                                          (self.relation_projection, grad_v),
-                                         (self.context_projection, grad_c)):
+                                         (self.context_projection, grad_c),
+                                         (self.link_projection, grad_l)):
                     for i in range(self.dimension):
                         for j in range(self.dimension):
                             matrix[i][j] -= learning_rate * (
@@ -525,10 +618,11 @@ class NativeRelationalCompositionModel:
 
     def to_dict(self) -> dict:
         return {
-            "schema_version": 1, "model_type": MODEL_TYPE, "dimension": self.dimension,
+            "schema_version": 2, "model_type": MODEL_TYPE, "dimension": self.dimension,
             "vocabulary": list(self.vocabulary), "embeddings": self.embeddings,
             "recurrent": self.recurrent, "relation_projection": self.relation_projection,
-            "context_projection": self.context_projection, "recurrent_bias": self.recurrent_bias,
+            "context_projection": self.context_projection, "link_projection": self.link_projection,
+            "recurrent_bias": self.recurrent_bias,
             "output_weights": self.output_weights, "output_bias": self.output_bias,
             "trained_examples": self.trained_examples, "epochs": self.epochs,
             "confidence_threshold": self.confidence_threshold,
@@ -548,7 +642,7 @@ class NativeRelationalCompositionModel:
     @classmethod
     def load(cls, path: str | Path) -> "NativeRelationalCompositionModel":
         data = json.loads(Path(path).read_text(encoding="utf-8"))
-        if data.get("schema_version") != 1 or data.get("model_type") != MODEL_TYPE:
+        if data.get("schema_version") != 2 or data.get("model_type") != MODEL_TYPE:
             raise ValueError("unsupported native relational-composition checkpoint")
         dimension = data.get("dimension")
         if isinstance(dimension, bool) or not isinstance(dimension, int) or not 4 <= dimension <= 256:
@@ -574,6 +668,7 @@ class NativeRelationalCompositionModel:
             matrix("recurrent", dimension, dimension),
             matrix("relation_projection", dimension, dimension),
             matrix("context_projection", dimension, dimension),
+            matrix("link_projection", dimension, dimension),
             [float(x) for x in data["recurrent_bias"]],
             matrix("output_weights", 3, dimension),
             [float(x) for x in data["output_bias"]],

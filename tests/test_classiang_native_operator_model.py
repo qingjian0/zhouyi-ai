@@ -148,6 +148,68 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         self.assertTrue(all(item["from_relation_id"] == "r1" for item in result["composition_links"]))
         self.assertTrue(all(item["to_relation_id"] == "r2" for item in result["composition_links"]))
 
+
+    def test_shared_symbol_link_changes_the_forward_state(self):
+        graph = fixture()
+        # Keep both relation descriptors identical but replace r2's shared
+        # symbols. A relation-only sequence encoder cannot distinguish these.
+        disconnected_symbols = graph.symbols + (
+            Symbol("b2", "classical", "object", (("kind", "passive"),), ("e2",)),
+            Symbol("a2", "classical", "agent", (("kind", "active"),), ("e1",)),
+        )
+        disconnected_relations = (
+            graph.relations[0],
+            Relation("r2", "constrains", (("source", "b2"), ("target", "a2")), ("e2",)),
+        )
+        disconnected_graph = SymbolGraph(
+            graph.evidence, disconnected_symbols, disconnected_relations,
+        )
+        model = NativeRelationalCompositionModel.initialize(graph, dimension=8, seed=21)
+        model.embeddings = {token: [0.0] * model.dimension for token in model.vocabulary}
+        model.embeddings["composition-link:connected"][0] = 1.0
+        model.embeddings["composition-link:disconnected"][0] = -1.0
+        model.recurrent = [[0.0] * model.dimension for _ in range(model.dimension)]
+        model.relation_projection = [[0.0] * model.dimension for _ in range(model.dimension)]
+        model.context_projection = [[0.0] * model.dimension for _ in range(model.dimension)]
+        model.link_projection = [
+            [1.0 if row == col else 0.0 for col in range(model.dimension)]
+            for row in range(model.dimension)
+        ]
+        model.recurrent_bias = [0.0] * model.dimension
+        connected_state = model._forward_sequence(graph, ("r1", "r2"), ())[1][-1][1]
+        disconnected_state = model._forward_sequence(
+            disconnected_graph, ("r1", "r2"), (),
+        )[1][-1][1]
+        self.assertNotEqual(connected_state, disconnected_state)
+        self.assertGreater(connected_state[0], 0.0)
+        self.assertLess(disconnected_state[0], 0.0)
+
+    def test_unreviewed_candidate_graph_can_be_scored_without_gold_promotion(self):
+        graph = fixture()
+        evidence = graph.evidence + (
+            EvidenceRef("e3", "candidate-source", "candidate-family", "p.3", "CC-BY-4.0", False),
+        )
+        symbols = graph.symbols + (
+            Symbol("novel", "candidate-domain", "candidate-type",
+                   (("unseen-key", "unseen-value"),), ("e3",)),
+            Symbol("anchor", "classical", "agent", (("kind", "active"),), ("e1",)),
+        )
+        relations = graph.relations + (
+            Relation("r3", "candidate-relation",
+                     (("novel-role", "novel"), ("anchor-role", "anchor")), ("e3",)),
+        )
+        candidate_graph = SymbolGraph(evidence, symbols, relations)
+        model = NativeRelationalCompositionModel.initialize(graph, dimension=8, seed=4)
+        model.minimum_coverage = 1.0
+        result = model.predict_query(
+            candidate_graph, NativeCompositionQuery(("r1", "r3")),
+        )
+        self.assertEqual(result["gold_status"], "not_gold")
+        self.assertFalse(result["evidence_reviewed"])
+        self.assertIn("e3", result["unreviewed_evidence_ids"])
+        self.assertEqual(result["abstention_reason"], "LOW_TYPED_VOCABULARY_COVERAGE")
+        self.assertEqual(result["decision"], 2)
+
     def test_predict_query_does_not_require_gold_label_or_admission(self):
         graph = fixture()
         model = NativeRelationalCompositionModel.initialize(
@@ -169,16 +231,20 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         target = 1 if current == 0 else 0
         row = example(graph, "counterexample", ("r1", "r2"), target)
         before_projection = [values[:] for values in model.relation_projection]
+        before_link_projection = [values[:] for values in model.link_projection]
+        output_head_before = [values[:] for values in model.output_weights]
         revision = model.revise_from_counterexample(
-            graph, row, responsible_relation_id="r1", epochs=3, learning_rate=0.02,
+            graph, row, responsible_relation_id="r2", epochs=3, learning_rate=0.02,
         )
         self.assertEqual(revision.responsible_relation_id, "r1")
-        self.assertEqual(revision.hop_index, 0)
+        self.assertEqual(revision.hop_index, 1)
         self.assertEqual(revision.target_label, target)
         self.assertEqual(revision.evidence_ids, ("e1", "e2"))
         self.assertEqual(revision.source_lineage, ("work", "edition", "witness"))
         self.assertEqual(len(model.revision_history), 1)
         self.assertNotEqual(before_projection, model.relation_projection)
+        self.assertNotEqual(before_link_projection, model.link_projection)
+        self.assertEqual(output_head_before, model.output_weights)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "revised.json"
             model.save(path)
