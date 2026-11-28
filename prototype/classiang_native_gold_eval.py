@@ -34,6 +34,28 @@ def _require_digest(path: str | Path, expected: str, name: str) -> None:
         raise ValueError(f"{name} changed after native Gold preflight/checkpoint sealing")
 
 
+def _assert_train_test_graph_disjoint(train_validation_graph, locked_test_graph) -> None:
+    """Reject shared graph entities and provenance across train/dev and locked test."""
+    shared = {
+        "evidence_ids": ({row.evidence_id for row in train_validation_graph.evidence}
+                         & {row.evidence_id for row in locked_test_graph.evidence}),
+        "symbol_ids": ({row.symbol_id for row in train_validation_graph.symbols}
+                       & {row.symbol_id for row in locked_test_graph.symbols}),
+        "relation_ids": ({row.relation_id for row in train_validation_graph.relations}
+                         & {row.relation_id for row in locked_test_graph.relations}),
+        "source_ids": ({row.source_id for row in train_validation_graph.evidence}
+                       & {row.source_id for row in locked_test_graph.evidence}),
+        "source_families": ({row.source_family for row in train_validation_graph.evidence}
+                            & {row.source_family for row in locked_test_graph.evidence}),
+    }
+    overlap = {key: sorted(values) for key, values in shared.items() if values}
+    if overlap:
+        raise ValueError(
+            "train/validation graph contains locked-test data or shared provenance: "
+            f"{overlap}"
+        )
+
+
 def preflight_native_gold(
     *, graph_path: str | Path, test_graph_path: str | Path,
     train_labels_path: str | Path, validation_labels_path: str | Path,
@@ -62,19 +84,7 @@ def preflight_native_gold(
 
     graph = graph_from_json(graph_file)
     test_graph = graph_from_json(test_graph_file)
-    shared = {
-        "evidence_ids": ({row.evidence_id for row in graph.evidence}
-                         & {row.evidence_id for row in test_graph.evidence}),
-        "symbol_ids": ({row.symbol_id for row in graph.symbols}
-                       & {row.symbol_id for row in test_graph.symbols}),
-        "relation_ids": ({row.relation_id for row in graph.relations}
-                         & {row.relation_id for row in test_graph.relations}),
-        "source_families": ({row.source_family for row in graph.evidence}
-                            & {row.source_family for row in test_graph.evidence}),
-    }
-    overlap = {key: sorted(values) for key, values in shared.items() if values}
-    if overlap:
-        raise ValueError(f"train/validation graph contains locked-test data or shared provenance: {overlap}")
+    _assert_train_test_graph_disjoint(graph, test_graph)
 
     train_labels = labels_from_jsonl(train_labels_path)
     validation_labels = labels_from_jsonl(validation_labels_path)
