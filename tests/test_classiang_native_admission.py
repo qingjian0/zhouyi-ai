@@ -7,6 +7,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from prototype.classiang_native import EvidenceRef as NativeEvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_admission import (
@@ -455,19 +456,28 @@ class NativeGoldAdmissionTests(unittest.TestCase):
                     "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
                     encoding="utf-8",
                 )
-            report = train_verified_native_model(
-                graph_path=graph_path,
-                train_labels_path=train_labels_path,
-                validation_labels_path=validation_labels_path,
-                test_labels_path=test_labels_path,
-                train_admission_path=train_admission_path,
-                validation_admission_path=validation_admission_path,
-                test_admission_path=test_admission_path,
-                m1_database=self.database,
-                checkpoint_path=checkpoint_path,
-                report_path=report_path,
-                dimension=8, epochs=4, learning_rate=0.02, seed=19,
-            )
+            original_open = Path.open
+            protected_test_paths = {test_labels_path.resolve(), test_admission_path.resolve()}
+
+            def trainer_process_read_guard(path, mode="r", *args, **kwargs):
+                if path.resolve() in protected_test_paths and "r" in mode:
+                    raise AssertionError("training process must not open locked-test files")
+                return original_open(path, mode, *args, **kwargs)
+
+            with patch.object(Path, "open", trainer_process_read_guard):
+                report = train_verified_native_model(
+                    graph_path=graph_path,
+                    train_labels_path=train_labels_path,
+                    validation_labels_path=validation_labels_path,
+                    test_labels_path=test_labels_path,
+                    train_admission_path=train_admission_path,
+                    validation_admission_path=validation_admission_path,
+                    test_admission_path=test_admission_path,
+                    m1_database=self.database,
+                    checkpoint_path=checkpoint_path,
+                    report_path=report_path,
+                    dimension=8, epochs=4, learning_rate=0.02, seed=19,
+                )
             restored = NativeRelationalCompositionModel.load(checkpoint_path)
             saved_report = json.loads(report_path.read_text(encoding="utf-8"))
 
@@ -478,6 +488,10 @@ class NativeGoldAdmissionTests(unittest.TestCase):
         self.assertEqual(report["calibration_gold_classes"], [1])
         self.assertEqual(report["test_gold_classes"], [1])
         self.assertTrue(report["source_family_splits_disjoint"])
+        self.assertTrue(report["group_splits_disjoint"])
+        self.assertFalse(report["locked_test_loaded_by_training_process"])
+        self.assertEqual(report["test_evaluator_process"], "prototype.classiang_native_gold_eval evaluate")
+        self.assertEqual(report["preflight"]["process"], "prototype.classiang_native_gold_eval preflight")
         self.assertEqual(restored.trained_examples, 2)
         self.assertEqual(restored.epochs, 4)
         self.assertEqual(saved_report["checkpoint_sha256"], report["checkpoint_sha256"])
