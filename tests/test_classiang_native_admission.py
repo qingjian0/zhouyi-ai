@@ -431,10 +431,20 @@ class NativeGoldAdmissionTests(unittest.TestCase):
         add_pair("validation-positive", "family-validation", "validation", 1, 3)
         add_pair("test-positive", "family-test", "test", 1, 4)
 
-        graph = SymbolGraph(tuple(evidence), tuple(symbols), tuple(relations))
+        graph = SymbolGraph(
+            tuple(row for row in evidence if row.source_family != "family-test"),
+            tuple(row for row in symbols if row.evidence_ids[0].startswith(("train-positive", "train-negative", "validation-positive"))),
+            tuple(row for row in relations if row.evidence_ids[0].startswith(("train-positive", "train-negative", "validation-positive"))),
+        )
+        test_graph = SymbolGraph(
+            tuple(row for row in evidence if row.source_family == "family-test"),
+            tuple(row for row in symbols if row.evidence_ids[0].startswith("test-positive")),
+            tuple(row for row in relations if row.evidence_ids[0].startswith("test-positive")),
+        )
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            graph_path = root / "graph.json"
+            graph_path = root / "train-validation-graph.json"
+            test_graph_path = root / "locked-test-graph.json"
             train_labels_path = root / "train.jsonl"
             validation_labels_path = root / "validation.jsonl"
             test_labels_path = root / "test.jsonl"
@@ -444,6 +454,7 @@ class NativeGoldAdmissionTests(unittest.TestCase):
             checkpoint_path = root / "native-model.json"
             report_path = root / "training-report.json"
             graph_path.write_text(json.dumps(asdict(graph), ensure_ascii=False), encoding="utf-8")
+            test_graph_path.write_text(json.dumps(asdict(test_graph), ensure_ascii=False), encoding="utf-8")
             for path, rows in (
                 (train_labels_path, labels_by_split["train"]),
                 (validation_labels_path, labels_by_split["validation"]),
@@ -457,7 +468,9 @@ class NativeGoldAdmissionTests(unittest.TestCase):
                     encoding="utf-8",
                 )
             original_open = Path.open
-            protected_test_paths = {test_labels_path.resolve(), test_admission_path.resolve()}
+            protected_test_paths = {
+                test_graph_path.resolve(), test_labels_path.resolve(), test_admission_path.resolve(),
+            }
 
             def trainer_process_read_guard(path, mode="r", *args, **kwargs):
                 if path.resolve() in protected_test_paths and "r" in mode:
@@ -467,6 +480,7 @@ class NativeGoldAdmissionTests(unittest.TestCase):
             with patch.object(Path, "open", trainer_process_read_guard):
                 report = train_verified_native_model(
                     graph_path=graph_path,
+                    test_graph_path=test_graph_path,
                     train_labels_path=train_labels_path,
                     validation_labels_path=validation_labels_path,
                     test_labels_path=test_labels_path,
@@ -490,6 +504,8 @@ class NativeGoldAdmissionTests(unittest.TestCase):
         self.assertTrue(report["source_family_splits_disjoint"])
         self.assertTrue(report["group_splits_disjoint"])
         self.assertFalse(report["locked_test_loaded_by_training_process"])
+        self.assertIn("test_graph_sha256", report)
+        self.assertNotEqual(report["graph_sha256"], report["test_graph_sha256"])
         self.assertEqual(report["test_evaluator_process"], "prototype.classiang_native_gold_eval evaluate")
         self.assertEqual(report["preflight"]["process"], "prototype.classiang_native_gold_eval preflight")
         self.assertEqual(restored.trained_examples, 2)
