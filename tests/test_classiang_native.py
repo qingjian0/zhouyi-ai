@@ -117,7 +117,7 @@ class NativeClassiangTests(unittest.TestCase):
             ),
             ClassiangObservation(
                 observation_id="obs-2",
-                subject_id="pump-2",
+                subject_id="pump-1",
                 domain="mechanical",
                 evidence_refs=("text-span-2",),
                 features=(
@@ -138,6 +138,9 @@ class NativeClassiangTests(unittest.TestCase):
         )
         adapted.validate()
         self.assertEqual(len(adapted.relations), 2)
+        self.assertEqual(
+            len([item for item in adapted.symbols if item.symbol_type == "subject"]), 2,
+        )
         self.assertEqual({item.evidence_id for item in adapted.evidence}, {"m1-e1", "m1-e2"})
         feature_nodes = [
             item for item in adapted.symbols
@@ -198,7 +201,7 @@ class NativeClassiangTests(unittest.TestCase):
                 ),
             ),
         )
-        with self.assertRaisesRegex(ValueError, "without native mapping"):
+        with self.assertRaisesRegex(ValueError, "has no native mapping"):
             symbol_graph_from_observations((observation,), evidence_catalog={})
         with self.assertRaisesRegex(ValueError, "unused by observations"):
             symbol_graph_from_observations(
