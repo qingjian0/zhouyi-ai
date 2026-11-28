@@ -2,7 +2,10 @@ import unittest
 
 from prototype.classiang_native import (
     Decision, EvidenceRef, Relation, Symbol, SymbolGraph,
-    assess_relation_mapping, compose_relations,
+    assess_relation_mapping, compose_relations, symbol_graph_from_observations,
+)
+from prototype.classiang_engine import (
+    FeatureAtom, FeatureCandidate, Observation as ClassiangObservation,
 )
 
 
@@ -94,6 +97,116 @@ class NativeClassiangTests(unittest.TestCase):
                 source, source,
                 role_mapping=(("agent", "same"), ("patient", "same")),
                 evidence_ids=("e1",),
+            )
+
+
+    def test_existing_classiang_observations_adapt_to_shared_native_feature_nodes(self):
+        observations = (
+            ClassiangObservation(
+                observation_id="obs-1",
+                subject_id="pump-1",
+                domain="mechanical",
+                evidence_refs=("ref-1",),
+                features=(
+                    FeatureCandidate(
+                        "feature-1", FeatureAtom("function", "transfers-water"),
+                        ("ref-1",), (("diagnosis", 0.8),),
+                    ),
+                ),
+                context=("operating-state:normal",),
+            ),
+            ClassiangObservation(
+                observation_id="obs-2",
+                subject_id="pump-2",
+                domain="mechanical",
+                evidence_refs=("ref-2",),
+                features=(
+                    FeatureCandidate(
+                        "feature-2", FeatureAtom("function", "transfers-water"),
+                        ("ref-2",), (("diagnosis", 0.7),),
+                    ),
+                ),
+                context=("operating-state:loaded",),
+            ),
+        )
+        evidence_catalog = {
+            "ref-1": EvidenceRef("ref-1", "manual-1", "family-1", "p.1", "license-1", True),
+            "ref-2": EvidenceRef("ref-2", "manual-2", "family-2", "p.2", "license-2", True),
+        }
+        adapted = symbol_graph_from_observations(
+            observations, evidence_catalog=evidence_catalog,
+        )
+        adapted.validate()
+        self.assertEqual(len(adapted.relations), 2)
+        self.assertEqual({item.evidence_id for item in adapted.evidence}, {"ref-1", "ref-2"})
+        feature_nodes = [
+            item for item in adapted.symbols
+            if item.symbol_type == "feature"
+            and ("dimension", "function") in item.attributes
+            and ("value", "transfers-water") in item.attributes
+        ]
+        self.assertEqual(len(feature_nodes), 1)
+        shared_feature_id = feature_nodes[0].symbol_id
+        self.assertEqual(
+            sum(
+                1 for relation in adapted.relations
+                if ("feature", shared_feature_id) in relation.roles
+            ),
+            2,
+        )
+        self.assertEqual(
+            {relation.context[0] for relation in adapted.relations},
+            {"operating-state:normal", "operating-state:loaded"},
+        )
+
+    def test_observation_adapter_preserves_unreviewed_evidence_without_gold_promotion(self):
+        observation = ClassiangObservation(
+            observation_id="candidate-observation",
+            subject_id="candidate-subject",
+            domain="classical",
+            evidence_refs=("candidate-ref",),
+            features=(
+                FeatureCandidate(
+                    "candidate-feature", FeatureAtom("relation", "analogy-proposal"),
+                    ("candidate-ref",), (),
+                ),
+            ),
+        )
+        adapted = symbol_graph_from_observations(
+            (observation,),
+            evidence_catalog={
+                "candidate-ref": EvidenceRef(
+                    "candidate-ref", "candidate-source", "candidate-family",
+                    "loc:1", "license-pending", False,
+                ),
+            },
+        )
+        adapted.validate(require_reviewed=False)
+        with self.assertRaisesRegex(ValueError, "unreviewed"):
+            adapted.validate()
+
+    def test_observation_adapter_rejects_missing_or_unused_evidence_mapping(self):
+        observation = ClassiangObservation(
+            observation_id="obs-missing",
+            subject_id="subject-missing",
+            domain="mechanical",
+            evidence_refs=("span-ref",),
+            features=(
+                FeatureCandidate(
+                    "feature-missing", FeatureAtom("attribute", "rigid"),
+                    ("span-ref",), (),
+                ),
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "without native mapping"):
+            symbol_graph_from_observations((observation,), evidence_catalog={})
+        with self.assertRaisesRegex(ValueError, "unused by observations"):
+            symbol_graph_from_observations(
+                (observation,),
+                evidence_catalog={
+                    "span-ref": EvidenceRef("span-ref", "doc", "family", "p.1", "license", True),
+                    "unused": EvidenceRef("unused", "doc", "family", "p.2", "license", True),
+                },
             )
 
 
