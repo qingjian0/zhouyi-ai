@@ -45,6 +45,23 @@ their M1 evidence IDs; unreviewed evidence remains candidate-only and cannot
 pass the native M19/M1/M2 Gold admission gate. Ordered composition is still
 supplied by explicit M19 schema-v2 adjudication.
 
+## Review queue integrity
+
+Each native relation-pair queue item is now content-addressed by a canonical
+snapshot of the selected relation records, all referenced symbol fields
+(including attributes, context, version and evidence IDs), and the underlying
+evidence locators, source families and rights metadata. The human-review item
+ID therefore changes if the graph semantics or provenance changes, even when
+a symbol or relation ID is accidentally reused.
+
+The importer verifies both the item snapshot digest and the snapshot against
+the current graph before it accepts an M19 adjudication. A changed symbol,
+relation, evidence locator or source-family mapping invalidates the old queue
+item and requires a fresh review. The queue digest protects the queue file as a
+whole; the item digest separately binds each adjudication to the reviewed
+graph content. This remains a candidate-review protocol, not a Gold shortcut:
+M19/M1/M2 admission is still required.
+
 ## Training and evaluation inputs
 
 The operator learner requires all of the following:
