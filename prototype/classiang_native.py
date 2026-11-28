@@ -323,7 +323,7 @@ def symbol_graph_from_observations(
 
     required_source_refs: set[str] = set()
     native_evidence: dict[str, EvidenceRef] = {}
-    subject_rows: dict[tuple[str, str], dict] = {}
+    subject_rows: dict[tuple[str, str, str], dict] = {}
     feature_rows: dict[tuple[str, str, str], dict] = {}
     relation_rows: list[Relation] = []
     seen_observations: set[str] = set()
@@ -357,7 +357,7 @@ def symbol_graph_from_observations(
         if not observation.features:
             raise ValueError("every observation must contain at least one explicit feature")
 
-        subject_key = (observation.domain, observation.subject_id)
+        subject_key = (observation.domain, observation.subject_id, observation.observation_id)
         subject_symbol_id = stable_id("subject", *subject_key)
         observation_evidence_ids = map_source_refs(observation.evidence_refs)
         subject_row = subject_rows.setdefault(subject_key, {
