@@ -35,13 +35,15 @@ def _require_digest(path: str | Path, expected: str, name: str) -> None:
 
 
 def preflight_native_gold(
-    *, graph_path: str | Path, train_labels_path: str | Path,
-    validation_labels_path: str | Path, test_labels_path: str | Path,
+    *, graph_path: str | Path, test_graph_path: str | Path,
+    train_labels_path: str | Path, validation_labels_path: str | Path,
+    test_labels_path: str | Path,
     train_admission_path: str | Path, validation_admission_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
 ) -> dict[str, Any]:
     """Verify all Gold partitions in a non-training process; return metadata only."""
     graph = graph_from_json(graph_path)
+    test_graph = graph_from_json(test_graph_path)
     train_labels = labels_from_jsonl(train_labels_path)
     validation_labels = labels_from_jsonl(validation_labels_path)
     test_labels = labels_from_jsonl(test_labels_path)
@@ -59,7 +61,7 @@ def preflight_native_gold(
             m1_database=m1_database, split="validation",
         ),
         "test": build_examples_from_verified_admission(
-            graph=graph, labels=test_labels, admission_path=test_admission_path,
+            graph=test_graph, labels=test_labels, admission_path=test_admission_path,
             m1_database=m1_database, split="test",
         ),
     }
@@ -84,6 +86,7 @@ def preflight_native_gold(
 
     paths = {
         "graph": graph_path,
+        "test_graph": test_graph_path,
         "train_labels": train_labels_path,
         "validation_labels": validation_labels_path,
         "test_labels": test_labels_path,
@@ -109,7 +112,7 @@ def preflight_native_gold(
 
 
 def evaluate_locked_test(
-    *, graph_path: str | Path, test_labels_path: str | Path,
+    *, test_graph_path: str | Path, test_labels_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
     checkpoint_path: str | Path, expected_graph_sha256: str,
     expected_test_labels_sha256: str, expected_test_admission_sha256: str,
@@ -117,17 +120,17 @@ def evaluate_locked_test(
 ) -> dict[str, Any]:
     """Read test labels only in this post-seal, read-only evaluator process."""
     for path, expected, name in (
-        (graph_path, expected_graph_sha256, "graph"),
+        (test_graph_path, expected_graph_sha256, "test graph"),
         (test_labels_path, expected_test_labels_sha256, "test labels"),
         (test_admission_path, expected_test_admission_sha256, "test admission"),
         (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
     ):
         _require_digest(path, expected, name)
 
-    graph = graph_from_json(graph_path)
+    test_graph = graph_from_json(test_graph_path)
     test_labels = labels_from_jsonl(test_labels_path)
     test_examples = build_examples_from_verified_admission(
-        graph=graph, labels=test_labels, admission_path=test_admission_path,
+        graph=test_graph, labels=test_labels, admission_path=test_admission_path,
         m1_database=m1_database, split="test",
     )
     if not test_examples:
@@ -136,14 +139,14 @@ def evaluate_locked_test(
     model = NativeRelationalCompositionModel.load(checkpoint_path)
     # Close the TOCTOU window between hashing and parsing/loading the artifacts.
     for path, expected, name in (
-        (graph_path, expected_graph_sha256, "graph"),
+        (test_graph_path, expected_graph_sha256, "test graph"),
         (test_labels_path, expected_test_labels_sha256, "test labels"),
         (test_admission_path, expected_test_admission_sha256, "test admission"),
         (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
     ):
         _require_digest(path, expected, name)
 
-    predictions = [model.predict(graph, row) for row in test_examples]
+    predictions = [model.predict(test_graph, row) for row in test_examples]
     return {
         "format": "zhouyi-ai.native-classiang-locked-test-report",
         "schema_version": 1,
@@ -152,7 +155,7 @@ def evaluate_locked_test(
         "test_source_families": sorted({row.label.source_family for row in test_examples}),
         "test_group_count": len({row.label.group_id for row in test_examples}),
         "test_gold_classes": sorted({row.label.label for row in test_examples}),
-        "graph_sha256": expected_graph_sha256,
+        "test_graph_sha256": expected_graph_sha256,
         "test_labels_sha256": expected_test_labels_sha256,
         "test_admission_sha256": expected_test_admission_sha256,
         "checkpoint_sha256": expected_checkpoint_sha256,
@@ -171,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=("preflight", "evaluate"))
     for name in (
-        "graph", "train-labels", "validation-labels", "test-labels",
+        "graph", "test-graph", "train-labels", "validation-labels", "test-labels",
         "train-admission", "validation-admission", "test-admission",
         "m1-database", "checkpoint", "expected-graph-sha256",
         "expected-test-labels-sha256", "expected-test-admission-sha256",
@@ -182,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.phase == "preflight":
         required = (
-            "graph", "train_labels", "validation_labels", "test_labels",
+            "graph", "test_graph", "train_labels", "validation_labels", "test_labels",
             "train_admission", "validation_admission", "test_admission", "m1_database",
         )
         missing = [name for name in required if not getattr(args, name)]
@@ -190,6 +193,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("preflight missing: " + ", ".join(missing))
         report = preflight_native_gold(
             graph_path=args.graph,
+            test_graph_path=args.test_graph,
             train_labels_path=args.train_labels,
             validation_labels_path=args.validation_labels,
             test_labels_path=args.test_labels,
@@ -200,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     else:
         required = (
-            "graph", "test_labels", "test_admission", "m1_database", "checkpoint",
+            "test_graph", "test_labels", "test_admission", "m1_database", "checkpoint",
             "expected_graph_sha256", "expected_test_labels_sha256",
             "expected_test_admission_sha256", "expected_checkpoint_sha256",
         )
@@ -208,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
         if missing:
             parser.error("evaluate missing: " + ", ".join(missing))
         report = evaluate_locked_test(
-            graph_path=args.graph,
+            test_graph_path=args.test_graph,
             test_labels_path=args.test_labels,
             test_admission_path=args.test_admission,
             m1_database=args.m1_database,
