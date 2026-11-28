@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import tempfile
@@ -84,8 +85,13 @@ class NativeTrainValidationGraphMergeTests(unittest.TestCase):
             self.assertTrue(report["source_families_disjoint"])
             self.assertTrue(report["source_ids_disjoint"])
             self.assertFalse(report["locked_test_input_accepted"])
-            self.assertEqual(report["merged_graph_sha256"], report_path.parent.joinpath(output.name).read_bytes() and report["merged_graph_sha256"])
+            self.assertEqual(
+                report["merged_graph_sha256"],
+                hashlib.sha256(output.read_bytes()).hexdigest(),
+            )
             self.assertTrue(report_path.exists())
+            saved_report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(saved_report["merged_graph_sha256"], report["merged_graph_sha256"])
 
     def test_rejects_overlapping_source_family(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -130,6 +136,32 @@ class NativeTrainValidationGraphMergeTests(unittest.TestCase):
                     train, hardlink, graph_out=root / "out.json",
                     report_out=root / "report.json",
                 )
+
+    def test_cli_merges_train_and_dev_without_a_test_input_argument(self):
+        import subprocess
+        import sys
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            train = root / "train.json"
+            dev = root / "dev.json"
+            output = root / "merged.json"
+            report = root / "report.json"
+            _write_graph(train, _graph("train", "family-train"))
+            _write_graph(dev, _graph("dev", "family-dev"))
+            completed = subprocess.run(
+                [
+                    sys.executable, "-m", "prototype.classiang_native_graph_merge",
+                    str(train), str(dev),
+                    "--graph-out", str(output),
+                    "--report-out", str(report),
+                ],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            payload = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(len(payload["evidence"]), 2)
+            self.assertTrue(json.loads(report.read_text(encoding="utf-8"))["source_families_disjoint"])
 
     def test_rejects_output_aliasing_an_input(self):
         with tempfile.TemporaryDirectory() as directory:

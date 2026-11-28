@@ -63,8 +63,8 @@ def merge_train_validation_graphs(
             raise ValueError("merge outputs must not overwrite either input graph")
         if _same_file(output, train_path) or _same_file(output, validation_path):
             raise ValueError("merge outputs must not alias either input graph")
-    if output_path == report_path:
-        raise ValueError("merged graph and report must use different output paths")
+    if output_path == report_path or _same_file(output_path, report_path):
+        raise ValueError("merged graph and report must use different physical output files")
 
     initial_hashes = {
         "train": _sha256(train_path),
