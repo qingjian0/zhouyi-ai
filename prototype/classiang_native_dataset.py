@@ -31,6 +31,7 @@ def build_training_corpus(
     *,
     split: str = "train",
     max_pairs_per_record: int = 256,
+    graph_only: bool = False,
 ) -> tuple[SymbolGraph, tuple[CompositionLabel, ...], dict]:
     """Export co-observed positive pairs and cross-observation hard negatives.
 
@@ -38,9 +39,18 @@ def build_training_corpus(
     one observed subject; negative pairs combine aspects from distinct records
     in the same source family. This removes the explicit negative-marker
     shortcut from the first-generation training objective.
+
+    The locked-test-only graph_only mode emits evidence-bound graph features
+    without creating any CompositionLabel or learner label artifact. It is
+    intended to run as a separate evaluator/preflight process.
     """
-    if split not in {"train", "dev"}:
-        raise ValueError("only train and dev splits may be exported to the learner")
+    if not isinstance(graph_only, bool):
+        raise ValueError("graph_only must be a boolean")
+    if graph_only:
+        if split != "locked_test":
+            raise ValueError("graph-only export is reserved for the locked_test split")
+    elif split not in {"train", "dev"}:
+        raise ValueError("only train and dev splits may be exported to the learner; locked_test requires graph_only=True")
     if isinstance(max_pairs_per_record, bool) or not isinstance(max_pairs_per_record, int) or max_pairs_per_record < 1:
         raise ValueError("max_pairs_per_record must be a positive integer")
     manifest_file = Path(manifest_path).resolve()
@@ -136,29 +146,30 @@ def build_training_corpus(
             (("subject_id", record.subject_id),),
             tuple(sorted(set(subject_evidence))), record.context,
         ))
-        record_positive_pairs = list(combinations(positive_relations, 2))
-        for index, pair in enumerate(record_positive_pairs):
-            relation_ids = tuple(sorted(pair))
-            evidence_ids = tuple(sorted({
-                evidence_id
-                for relation in relations if relation.relation_id in relation_ids
-                for evidence_id in relation.evidence_ids
-            }))
-            labels.append(CompositionLabel(
-                example_id=_stable_id("example", record.observation_id, "positive", str(index)),
-                group_id=record.group_id, source_family=family,
-                relation_ids=relation_ids, evidence_ids=evidence_ids,
-                label=1, reviewed=False, label_basis="weak_cooccurrence_proxy",
-            ))
-        family_records.setdefault(family, []).append({
-            "observation_id": record.observation_id,
-            "group_id": record.group_id,
-            "relation_ids": tuple(positive_relations),
-        })
+        if not graph_only:
+            record_positive_pairs = list(combinations(positive_relations, 2))
+            for index, pair in enumerate(record_positive_pairs):
+                relation_ids = tuple(sorted(pair))
+                evidence_ids = tuple(sorted({
+                    evidence_id
+                    for relation in relations if relation.relation_id in relation_ids
+                    for evidence_id in relation.evidence_ids
+                }))
+                labels.append(CompositionLabel(
+                    example_id=_stable_id("example", record.observation_id, "positive", str(index)),
+                    group_id=record.group_id, source_family=family,
+                    relation_ids=relation_ids, evidence_ids=evidence_ids,
+                    label=1, reviewed=False, label_basis="weak_cooccurrence_proxy",
+                ))
+            family_records.setdefault(family, []).append({
+                "observation_id": record.observation_id,
+                "group_id": record.group_id,
+                "relation_ids": tuple(positive_relations),
+            })
         used_records += 1
 
     negative_examples = 0
-    for family, family_rows in sorted(family_records.items()):
+    for family, family_rows in (() if graph_only else sorted(family_records.items())):
         cross_record_pairs = [
             (left, right)
             for left_index, left_row in enumerate(family_rows)
@@ -201,7 +212,12 @@ def build_training_corpus(
         relations=tuple(relations),
     )
     graph.validate()
-    if not labels or not any(row.label == 1 for row in labels) or not any(row.label == 0 for row in labels):
+    if graph_only:
+        if not graph.relations or not graph.evidence:
+            raise ValueError("locked_test graph-only split must contain reviewed evidence and relations")
+        if labels:
+            raise AssertionError("locked_test graph-only export must never create labels")
+    elif not labels or not any(row.label == 1 for row in labels) or not any(row.label == 0 for row in labels):
         raise ValueError(
             f"{split} split must contain within-record positive pairs and "
             "cross-record negatives from the same source family"
@@ -221,10 +237,12 @@ def build_training_corpus(
         "excluded_locked_test_records": admission["records_by_split"]["locked_test"],
         "exporter_loaded_split_only": split,
         "other_split_records_loaded_by_exporter": False,
+        "graph_only_locked_test": graph_only,
+        "labels_exported": not graph_only,
         "exported_source_family_count": family_count,
         "positive_examples": sum(row.label == 1 for row in labels),
         "negative_examples": sum(row.label == 0 for row in labels),
-        "negative_sampling": "cross_observation_same_source_family_unreviewed_candidate_only",
+        "negative_sampling": "disabled_for_graph_only" if graph_only else "cross_observation_same_source_family_unreviewed_candidate_only",
         "training_eligible": False,
         "label_basis": "weak_cooccurrence_proxy",
         "label_shortcut_control": {
@@ -267,11 +285,18 @@ def main() -> int:
     parser.add_argument("--labels-out", default="artifacts/classiang-native-train-labels.jsonl")
     parser.add_argument("--report-out", default="artifacts/classiang-native-dataset-report.json")
     parser.add_argument("--max-pairs-per-record", type=int, default=256)
-    parser.add_argument("--split", choices=("train", "dev"), default="train")
+    parser.add_argument("--split", choices=("train", "dev", "locked_test"), default="train")
+    parser.add_argument("--graph-only", action="store_true",
+                        help="locked-test-only mode: export evidence-bound features without labels")
     args = parser.parse_args()
+    if args.split == "locked_test" and not args.graph_only:
+        parser.error("locked_test requires --graph-only; labels are never exported")
+    if args.split != "locked_test" and args.graph_only:
+        parser.error("--graph-only is reserved for locked_test")
     graph, labels, report = build_training_corpus(
         args.manifest, split=args.split,
         max_pairs_per_record=args.max_pairs_per_record,
+        graph_only=args.graph_only,
     )
     graph_payload = {
         "schema_version": 1,
@@ -280,12 +305,13 @@ def main() -> int:
         "relations": [asdict(item) for item in graph.relations],
     }
     _write_json(args.graph_out, graph_payload)
-    labels_path = Path(args.labels_out)
-    labels_path.parent.mkdir(parents=True, exist_ok=True)
-    encoded = "".join(json.dumps(asdict(row), ensure_ascii=False, sort_keys=True) + "\n" for row in labels)
-    labels_path.write_text(encoded, encoding="utf-8")
+    if not args.graph_only:
+        labels_path = Path(args.labels_out)
+        labels_path.parent.mkdir(parents=True, exist_ok=True)
+        encoded = "".join(json.dumps(asdict(row), ensure_ascii=False, sort_keys=True) + "\n" for row in labels)
+        labels_path.write_text(encoded, encoding="utf-8")
+        report["labels_sha256"] = hashlib.sha256(labels_path.read_bytes()).hexdigest()
     report["graph_sha256"] = hashlib.sha256(Path(args.graph_out).read_bytes()).hexdigest()
-    report["labels_sha256"] = hashlib.sha256(labels_path.read_bytes()).hexdigest()
     _write_json(args.report_out, report)
     print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
     return 0

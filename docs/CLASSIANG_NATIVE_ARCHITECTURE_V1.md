@@ -184,7 +184,7 @@ graph.validate()
 
 ## 13. Gold 文本数据到原生训练图
 
-`prototype/classiang_native_dataset.py` 只接受 Gold manifest v2：train、dev、locked_test 必须为三个物理隔离文件。完整准入验证在独立子进程运行；导出进程只读取所请求的 train 或 dev 文件，不打开其他分区，也不允许导出 locked-test：
+`prototype/classiang_native_dataset.py` 只接受 Gold manifest v2：train、dev、locked_test 必须为三个物理隔离文件。完整准入验证在独立子进程运行；导出进程只读取所请求的 train 或 dev 文件，不打开其他分区，也locked-test 只允许以 `--graph-only` 模式在独立进程导出证据绑定的特征图，永不生成 CompositionLabel 或训练标签文件：
 
 ```bash
 python -m prototype.classiang_native_dataset path/to/manifest.json \\
@@ -192,6 +192,19 @@ python -m prototype.classiang_native_dataset path/to/manifest.json \\
   --labels-out artifacts/native-train-labels.jsonl \\
   --report-out artifacts/native-dataset-report.json
 ```
+
+Locked-test 特征图必须由隔离进程单独生成：
+
+```bash
+python -m prototype.classiang_native_dataset manifest.json \\
+  --split locked_test --graph-only \\
+  --graph-out artifacts/classiang-native-locked-test-graph.json \\
+  --report-out artifacts/classiang-native-locked-test-graph-report.json
+```
+
+该命令只输出图结构及其证据元数据，不写 labels JSONL；训练入口只接收
+train/validation 图。locked-test 图交给独立预检进程验证、哈希封存，再由
+检查点封存后的 evaluator 读取。
 
 也可以使用隔离编排入口一次完成数据准备和训练：
 

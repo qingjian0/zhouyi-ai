@@ -153,6 +153,23 @@ class NativeDatasetBuilderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "only train and dev"):
                 build_training_corpus(manifest, split="locked_test")
 
+    def test_locked_test_graph_only_export_never_creates_labels(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = _write_manifest(root)
+            graph, labels, report = build_training_corpus(
+                manifest, split="locked_test", graph_only=True,
+            )
+            self.assertEqual(labels, ())
+            self.assertTrue(graph.evidence)
+            self.assertTrue(graph.relations)
+            self.assertEqual({row.source_family for row in graph.evidence}, {"family-d"})
+            self.assertTrue(report["graph_only_locked_test"])
+            self.assertFalse(report["labels_exported"])
+            self.assertFalse(report["training_eligible"])
+            with self.assertRaisesRegex(ValueError, "locked_test requires graph_only=True"):
+                build_training_corpus(manifest, split="locked_test")
+
     def test_cli_exports_round_trip_compatible_training_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
