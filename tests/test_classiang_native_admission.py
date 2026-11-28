@@ -10,8 +10,8 @@ from pathlib import Path
 
 from prototype.classiang_native import EvidenceRef as NativeEvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_admission import (
-    NativeGoldAdmissionError, verify_native_gold_admission,
-    verify_native_gold_admission_jsonl,
+    NativeGoldAdmissionError, assert_native_gold_split_disjoint,
+    verify_native_gold_admission, verify_native_gold_admission_jsonl,
 )
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
@@ -487,6 +487,44 @@ class NativeGoldAdmissionTests(unittest.TestCase):
         self.assertEqual(sum(
             sum(row.values()) for row in report["test_confusion_matrix"].values()
         ), 1)
+
+
+    def test_three_way_split_guard_rejects_train_test_m1_document_reuse(self):
+        base = self.record()
+        validation_ref = replace(self.m1_ref, document_id="validation-document")
+        validation = replace(
+            base,
+            case=ExtractionGoldCase("case-validation", "classical", base.case.expected_units),
+            split=DatasetSplit.VALIDATION,
+            source_lineage_ids=("work-validation", "edition-validation", "witness-validation"),
+            evidence_refs=(validation_ref,),
+            gold_evidence_spans=(
+                replace(base.gold_evidence_spans[0], evidence_ref=validation_ref),
+            ),
+        )
+        locked_test = replace(
+            base,
+            case=ExtractionGoldCase("case-test", "classical", base.case.expected_units),
+            split=DatasetSplit.TEST,
+            source_lineage_ids=("work-test", "edition-test", "witness-test"),
+        )
+
+        paths = {
+            "train": self.database.parent / "train-admission.jsonl",
+            "validation": self.database.parent / "validation-admission.jsonl",
+            "test": self.database.parent / "test-admission.jsonl",
+        }
+        for name, record in (("train", base), ("validation", validation), ("test", locked_test)):
+            paths[name].write_text(
+                json.dumps({"example_id": f"example-{name}", "m2": asdict(record)}, ensure_ascii=False)
+                + "\n",
+                encoding="utf-8",
+            )
+
+        with self.assertRaisesRegex(NativeGoldAdmissionError, "M1 evidence documents leak across train/test"):
+            assert_native_gold_split_disjoint(
+                paths["train"], paths["validation"], paths["test"],
+            )
 
 
 if __name__ == "__main__":
