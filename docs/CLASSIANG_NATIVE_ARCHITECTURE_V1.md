@@ -557,3 +557,59 @@ reason. It must never convert a prediction into Gold.
 
 This is an integration boundary and implementation contract, not a claim that
 the trainable native core or a foundation model has already been delivered.
+
+## 19. First trainable native relational-composition operator core
+
+Implementation added in:
+- `prototype/classiang_native_operator_model.py`
+- `tests/test_classiang_native_operator_model.py`
+
+The model is a backend-neutral recurrent operator network over native typed
+relations. It does not tokenize prose or use attention. The per-relation
+representation is composed from relation type, named role slots, symbol type,
+domain, typed attributes, relation conditions and context. A learned recurrent
+composition operator consumes the adjudicated relation sequence; a three-way
+softmax head predicts explicit-negative, positive, or unknown.
+
+### Training contract
+
+- Every example requires a typed `NativeGoldAdmissionReceipt` produced by the
+  existing M19/M1/M2 admission path.
+- Every order-sensitive example requires an explicit `OrderAdjudication`
+  containing the exact relation sequence, order evidence IDs, reviewer,
+  adjudicator and scope. It must match the M19 label reviewers/adjudicator, and
+  its evidence must be covered by the admission receipt.
+- `fit` accepts train-split receipts only. `calibrate` accepts development
+  receipts only. Locked examples are not used by either method.
+- Relation IDs are never sorted to infer order. The exact sequence is retained
+  in prediction traces.
+- The model exposes deterministic initialization, SGD training, typed
+  vocabulary coverage, confidence/coverage abstention, JSON checkpoint
+  serialization and load.
+
+### Current scope and limitations
+
+This is the first executable trainable operator core, not a completed
+foundation model. The initial implementation is a small recurrent network with
+typed feature embeddings and a learned composition transition. It has not yet
+demonstrated robust multi-hop reasoning, general counterexample-driven
+operator revision, calibrated real-domain OOD rejection, or cross-domain
+historical-text generalization. The current `OrderAdjudication` is an explicit
+typed interface; the M19 importer still needs a versioned field that exports
+this adjudication directly from the independent human review packet. A caller
+must not fabricate a receipt or order record: production training must obtain
+both from the audited M19/M1/M2 workflow and preserve the source artifacts.
+
+### Immediate validation gates
+
+- Train/serialization round trip and evidence-gate rejection tests.
+- Gradient/finite-value checks and deterministic replay.
+- Role reversal and order permutation controls on matched graph structures.
+- Context intervention and multi-hop composition tests.
+- Counterexample revision and explicit unknown/OOD abstention tests.
+- A real Gold training run only after order annotations are admitted through
+  M19/M1/M2; current unreviewed corpus assets remain ineligible.
+
+The existence of this module must not be reported as a trained historical
+knowledge model. It is an initial native operator learner whose controlled
+synthetic/fixture tests establish implementation behavior only.
