@@ -296,14 +296,14 @@ def symbol_graph_from_observations(
     This is a structural adapter, not a semantic relation extractor. Each
     explicitly annotated FeatureCandidate becomes a typed feature symbol and
     an explicit has_observed_feature(subject, feature) relation. Equal
-    dimension/value labels share a feature node across observations to expose
-    a candidate for comparison; this does not assert semantic equivalence.
-    Relation order is never inferred here.
+    dimension/value labels share a feature node only within the same source
+    domain. This is a candidate representation, not proof of semantic
+    equivalence; cross-domain mapping and relation order are never inferred.
 
-    evidence_catalog must map every source evidence reference used by a
-    feature to its exact native EvidenceRef. Unreviewed evidence is preserved
-    for candidate exploration; Gold training still requires reviewed evidence
-    and the separate M19/M1/M2 admission gate.
+    evidence_catalog maps each classiang source-reference string to the
+    corresponding immutable native EvidenceRef. Its key need not equal the
+    native evidence ID. Unreviewed evidence is preserved for exploration;
+    Gold training still requires reviewed evidence and M19/M1/M2 admission.
     """
     from prototype.classiang_engine import Observation as ClassiangObservation
 
@@ -314,15 +314,38 @@ def symbol_graph_from_observations(
     if not evidence_catalog:
         raise ValueError("evidence_catalog must not be empty")
 
-    required_evidence: set[str] = set()
+    for source_ref, reference in evidence_catalog.items():
+        if not isinstance(source_ref, str) or not source_ref.strip():
+            raise ValueError("evidence_catalog keys must be non-empty source references")
+        if not isinstance(reference, EvidenceRef):
+            raise ValueError(f"evidence_catalog[{source_ref!r}] must be EvidenceRef")
+        reference.validate()
+
+    required_source_refs: set[str] = set()
+    native_evidence: dict[str, EvidenceRef] = {}
     subject_rows: dict[tuple[str, str], dict] = {}
-    feature_rows: dict[tuple[str, str], dict] = {}
+    feature_rows: dict[tuple[str, str, str], dict] = {}
     relation_rows: list[Relation] = []
     seen_observations: set[str] = set()
 
     def stable_id(prefix: str, *parts: str) -> str:
         payload = chr(0).join(parts).encode("utf-8")
         return f"{prefix}:{hashlib.sha256(payload).hexdigest()[:24]}"
+
+    def map_source_refs(source_refs: Sequence[str]) -> tuple[str, ...]:
+        mapped = []
+        for source_ref in source_refs:
+            if source_ref not in evidence_catalog:
+                raise ValueError(f"source evidence reference has no native mapping: {source_ref}")
+            reference = evidence_catalog[source_ref]
+            prior = native_evidence.setdefault(reference.evidence_id, reference)
+            if prior != reference:
+                raise ValueError(
+                    f"conflicting native EvidenceRef values share evidence_id {reference.evidence_id!r}"
+                )
+            required_source_refs.add(source_ref)
+            mapped.append(reference.evidence_id)
+        return tuple(sorted(set(mapped)))
 
     for observation in observations:
         if not isinstance(observation, ClassiangObservation):
@@ -336,28 +359,23 @@ def symbol_graph_from_observations(
 
         subject_key = (observation.domain, observation.subject_id)
         subject_symbol_id = stable_id("subject", *subject_key)
+        observation_evidence_ids = map_source_refs(observation.evidence_refs)
         subject_row = subject_rows.setdefault(subject_key, {
             "symbol_id": subject_symbol_id,
             "domain": observation.domain,
             "evidence_ids": set(),
         })
+        subject_row["evidence_ids"].update(observation_evidence_ids)
 
         for feature in observation.features:
-            missing = sorted(set(feature.evidence_refs) - set(evidence_catalog))
-            if missing:
-                raise ValueError(
-                    f"feature {feature.feature_id} has evidence without native mapping: {missing}"
-                )
-            required_evidence.update(feature.evidence_refs)
-            subject_row["evidence_ids"].update(feature.evidence_refs)
-
-            feature_key = (feature.atom.dimension, feature.atom.value)
+            feature_evidence_ids = map_source_refs(feature.evidence_refs)
+            feature_key = (observation.domain, feature.atom.dimension, feature.atom.value)
             feature_symbol_id = stable_id("feature", *feature_key)
             feature_row = feature_rows.setdefault(feature_key, {
                 "symbol_id": feature_symbol_id,
                 "evidence_ids": set(),
             })
-            feature_row["evidence_ids"].update(feature.evidence_refs)
+            feature_row["evidence_ids"].update(feature_evidence_ids)
 
             relation_id = stable_id(
                 "observed-feature", observation.observation_id, feature.feature_id,
@@ -366,25 +384,16 @@ def symbol_graph_from_observations(
                 relation_id=relation_id,
                 relation_type="has_observed_feature",
                 roles=(("subject", subject_symbol_id), ("feature", feature_symbol_id)),
-                evidence_ids=tuple(sorted(feature.evidence_refs)),
+                evidence_ids=feature_evidence_ids,
                 context=tuple(observation.context),
             ))
 
-    unused_catalog_entries = set(evidence_catalog) - required_evidence
+    unused_catalog_entries = set(evidence_catalog) - required_source_refs
     if unused_catalog_entries:
         raise ValueError(
             f"evidence_catalog contains references unused by observations: {sorted(unused_catalog_entries)}"
         )
-    for evidence_id, reference in evidence_catalog.items():
-        if not isinstance(reference, EvidenceRef):
-            raise ValueError(f"evidence_catalog[{evidence_id!r}] must be EvidenceRef")
-        if reference.evidence_id != evidence_id:
-            raise ValueError(
-                f"evidence_catalog key {evidence_id!r} must equal its EvidenceRef.evidence_id"
-            )
-        reference.validate()
 
-    evidence = tuple(evidence_catalog[key] for key in sorted(required_evidence))
     symbols = [
         Symbol(
             symbol_id=row["symbol_id"],
@@ -398,15 +407,15 @@ def symbol_graph_from_observations(
     symbols.extend(
         Symbol(
             symbol_id=row["symbol_id"],
-            domain="classiang_feature_space",
+            domain=key[0],
             symbol_type="feature",
-            attributes=(("dimension", key[0]), ("value", key[1])),
+            attributes=(("dimension", key[1]), ("value", key[2])),
             evidence_ids=tuple(sorted(row["evidence_ids"])),
         )
         for key, row in sorted(feature_rows.items())
     )
     graph = SymbolGraph(
-        evidence=evidence,
+        evidence=tuple(native_evidence[key] for key in sorted(native_evidence)),
         symbols=tuple(symbols),
         relations=tuple(sorted(relation_rows, key=lambda item: item.relation_id)),
     )
