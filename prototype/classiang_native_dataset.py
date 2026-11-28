@@ -13,9 +13,10 @@ import json
 from itertools import combinations
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
 
 from prototype.classiang_learning import load_records
-from prototype.classiang_dataset_manifest import validate_manifest
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_learning import CompositionLabel
 
@@ -43,13 +44,46 @@ def build_training_corpus(
     if isinstance(max_pairs_per_record, bool) or not isinstance(max_pairs_per_record, int) or max_pairs_per_record < 1:
         raise ValueError("max_pairs_per_record must be a positive integer")
     manifest_file = Path(manifest_path).resolve()
-    admission = validate_manifest(manifest_file)
+    # Run complete v2 admission (including locked-test validation) in a
+    # short-lived preflight process. This exporter receives only hashes and
+    # aggregate counts; it never loads the other split files.
+    completed = subprocess.run(
+        [
+            sys.executable, "-m", "prototype.classiang_dataset_manifest",
+            str(manifest_file), "--json",
+        ],
+        check=False, capture_output=True, text=True,
+    )
+    if completed.returncode != 0:
+        detail = completed.stderr.strip() or completed.stdout.strip()
+        raise ValueError(f"Gold manifest preflight rejected the dataset: {detail}")
+    try:
+        admission = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("Gold manifest preflight returned invalid JSON") from exc
+    if (admission.get("schema_version") != 2
+            or admission.get("split_files_disjoint") is not True):
+        raise ValueError("native dataset export requires an admitted v2 split-isolated manifest")
+    manifest_digest = hashlib.sha256(manifest_file.read_bytes()).hexdigest()
+    if manifest_digest != admission.get("manifest_sha256"):
+        raise ValueError("Gold manifest changed after preflight")
+
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    dataset_path = (manifest_file.parent / manifest["dataset"]["path"]).resolve()
+    dataset_item = admission["datasets"][split]
+    dataset_path = (manifest_file.parent / dataset_item["path"]).resolve()
+    if manifest_file.parent not in dataset_path.parents:
+        raise ValueError("selected dataset path escapes manifest directory")
+    if hashlib.sha256(dataset_path.read_bytes()).hexdigest() != dataset_item["sha256"]:
+        raise ValueError(f"{split} dataset changed after manifest preflight")
     groups = {row["group_id"]: row for row in manifest["groups"]}
     sources = {row["source_id"]: row for row in manifest["sources"]}
     records = load_records(dataset_path)
-    split_records = tuple(row for row in records if groups[row.group_id]["split"] == split)
+    if hashlib.sha256(dataset_path.read_bytes()).hexdigest() != dataset_item["sha256"]:
+        raise ValueError(f"{split} dataset changed while being loaded")
+    for record in records:
+        if record.group_id not in groups or groups[record.group_id]["split"] != split:
+            raise ValueError(f"{split} dataset contains a record assigned to another split")
+    split_records = tuple(records)
 
     evidence_by_id: dict[str, EvidenceRef] = {}
     symbols: list[Symbol] = []
@@ -175,14 +209,18 @@ def build_training_corpus(
     family_count = len({row.source_family for row in labels})
     report = {
         "schema_version": 1,
-        "dataset_sha256": admission["dataset_sha256"],
-        "dataset_record_count": admission["record_count"],
+        "manifest_sha256": admission["manifest_sha256"],
+        "dataset_sha256": dataset_item["sha256"],
+        "dataset_record_count": len(split_records),
+        "manifest_record_counts": admission["records_by_split"],
         "exported_split": split,
         "exported_record_count": len(split_records),
         "records_used": used_records,
         "excluded_train_records": admission["records_by_split"]["train"] if split != "train" else 0,
         "excluded_dev_records": admission["records_by_split"]["dev"] if split != "dev" else 0,
         "excluded_locked_test_records": admission["records_by_split"]["locked_test"],
+        "exporter_loaded_split_only": split,
+        "other_split_records_loaded_by_exporter": False,
         "exported_source_family_count": family_count,
         "positive_examples": sum(row.label == 1 for row in labels),
         "negative_examples": sum(row.label == 0 for row in labels),
