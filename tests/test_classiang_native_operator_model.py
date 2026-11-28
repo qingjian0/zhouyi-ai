@@ -184,6 +184,81 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         self.assertGreater(connected_state[0], 0.0)
         self.assertLess(disconnected_state[0], 0.0)
 
+    def test_context_intervention_changes_composition_state(self):
+        graph = fixture()
+        model = NativeRelationalCompositionModel.initialize(
+            graph, dimension=8, seed=31,
+            context_values=("season:spring", "season:winter"),
+        )
+        model.embeddings = {token: [0.0] * model.dimension for token in model.vocabulary}
+        model.embeddings["composition-context:season:spring"][0] = 1.0
+        model.embeddings["composition-context:season:winter"][0] = -1.0
+        model.recurrent = [[0.0] * model.dimension for _ in range(model.dimension)]
+        model.relation_projection = [[0.0] * model.dimension for _ in range(model.dimension)]
+        model.link_projection = [[0.0] * model.dimension for _ in range(model.dimension)]
+        model.context_projection = [
+            [1.0 if row == col else 0.0 for col in range(model.dimension)]
+            for row in range(model.dimension)
+        ]
+        spring = model._forward_sequence(
+            graph, ("r1", "r2"), ("season:spring",),
+        )[1][-1][1]
+        winter = model._forward_sequence(
+            graph, ("r1", "r2"), ("season:winter",),
+        )[1][-1][1]
+        self.assertNotEqual(spring, winter)
+        self.assertGreater(spring[0], 0.0)
+        self.assertLess(winter[0], 0.0)
+
+    def test_relation_order_permutation_changes_composed_state(self):
+        graph = fixture()
+        model = NativeRelationalCompositionModel.initialize(graph, dimension=8, seed=37)
+        forward = model._forward_sequence(graph, ("r1", "r2"), ())[1][-1][1]
+        reverse = model._forward_sequence(graph, ("r2", "r1"), ())[1][-1][1]
+        self.assertNotEqual(forward, reverse)
+
+    def test_three_hop_path_coherence_detects_disconnected_transition(self):
+        graph = fixture()
+        connected_r3 = Relation(
+            "r3", "transforms", (("input", "a"), ("output", "b")), ("e1", "e2"),
+        )
+        connected_graph = SymbolGraph(
+            graph.evidence, graph.symbols, graph.relations + (connected_r3,),
+        )
+        model = NativeRelationalCompositionModel.initialize(
+            connected_graph, dimension=8, seed=41,
+        )
+        connected = model.predict_query(
+            connected_graph, NativeCompositionQuery(("r1", "r2", "r3")),
+        )
+        self.assertTrue(connected["structural_path_complete"])
+        self.assertEqual(len(connected["operator_trace"]), 3)
+        self.assertEqual(
+            [(item["from_relation_id"], item["to_relation_id"])
+             for item in connected["composition_links"]
+             if item["from_relation_id"] != "r1"],
+            [("r2", "r3"), ("r2", "r3")],
+        )
+
+        disconnected_symbols = graph.symbols + (
+            Symbol("c", "classical", "agent", (("kind", "active"),), ("e1",)),
+            Symbol("d", "classical", "object", (("kind", "passive"),), ("e2",)),
+        )
+        disconnected_r3 = Relation(
+            "r3", "transforms", (("input", "c"), ("output", "d")), ("e1", "e2"),
+        )
+        disconnected_graph = SymbolGraph(
+            graph.evidence, disconnected_symbols, graph.relations + (disconnected_r3,),
+        )
+        disconnected = model.predict_query(
+            disconnected_graph, NativeCompositionQuery(("r1", "r2", "r3")),
+        )
+        self.assertFalse(disconnected["structural_path_complete"])
+        self.assertFalse(any(
+            item["from_relation_id"] == "r2" and item["to_relation_id"] == "r3"
+            for item in disconnected["composition_links"]
+        ))
+
     def test_unreviewed_candidate_graph_can_be_scored_without_gold_promotion(self):
         graph = fixture()
         evidence = graph.evidence + (
