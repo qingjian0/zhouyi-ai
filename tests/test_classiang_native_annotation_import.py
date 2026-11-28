@@ -97,6 +97,7 @@ class NativeAnnotationImportTests(unittest.TestCase):
         packet = self.packet()
         final = replace(
             packet.adjudication,
+            evidence_refs=("decision:1", "passage:1"),
             ordered_relation_ids=tuple(reversed(self.item["relation_ids"])),
             order_evidence_refs=("passage:1",),
             annotation_schema_version=2,
