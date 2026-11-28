@@ -75,5 +75,26 @@ class NativeRelationReviewQueueTests(unittest.TestCase):
             build_native_relation_review_queue(_graph(), max_items=0)
 
 
+    def test_queue_skips_relations_with_unreviewed_symbol_provenance(self) -> None:
+        base = _graph(include_unreviewed=True)
+        symbols = tuple(
+            Symbol(
+                item.symbol_id, item.domain, item.symbol_type, item.attributes,
+                ("e1", "e4") if item.symbol_id == "s1" else item.evidence_ids,
+                item.context, item.version,
+            )
+            for item in base.symbols
+        )
+        graph = SymbolGraph(base.evidence, symbols, base.relations)
+        queue = build_native_relation_review_queue(graph)
+
+        self.assertEqual(queue["candidate_count"], 0)
+        self.assertEqual(queue["selected_count"], 0)
+        self.assertIn(
+            {"relation_id": "r1", "reason": "unreviewed_evidence"},
+            queue["skipped_relations"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
