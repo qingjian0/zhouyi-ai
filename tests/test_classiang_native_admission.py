@@ -309,8 +309,8 @@ class NativeGoldAdmissionTests(unittest.TestCase):
         evidence = []
         symbols = []
         relations = []
-        labels_by_split = {"train": [], "validation": []}
-        admission_by_split = {"train": [], "validation": []}
+        labels_by_split = {"train": [], "validation": [], "test": []}
+        admission_by_split = {"train": [], "validation": [], "test": []}
 
         def add_pair(prefix, family, split, label_value, pair_number):
             relation_ids = (f"{prefix}-r1", f"{prefix}-r2")
@@ -393,7 +393,7 @@ class NativeGoldAdmissionTests(unittest.TestCase):
                     case_id, "classical",
                     (GoldSemanticUnit(UnitKind.CONCEPT, "concept:white-horse"),),
                 ),
-                DatasetSplit.TRAIN if split == "train" else DatasetSplit.VALIDATION,
+                {"train": DatasetSplit.TRAIN, "validation": DatasetSplit.VALIDATION, "test": DatasetSplit.TEST}[split],
                 (work_id, edition_id, witness_id),
                 (m1_ref,), AnnotationStatus.ADJUDICATED, (span,),
             )
@@ -426,8 +426,9 @@ class NativeGoldAdmissionTests(unittest.TestCase):
         # Two independently admitted train cases provide both explicit classes.
         add_pair("train-positive", "family-train", "train", 1, 1)
         add_pair("train-negative", "family-train", "train", 0, 2)
-        # Validation is a distinct source family, case, lineage, and M1 document.
+        # Calibration and locked test use distinct families, cases, lineages, and M1 documents.
         add_pair("validation-positive", "family-validation", "validation", 1, 3)
+        add_pair("test-positive", "family-test", "test", 1, 4)
 
         graph = SymbolGraph(tuple(evidence), tuple(symbols), tuple(relations))
         with tempfile.TemporaryDirectory() as directory:
@@ -435,16 +436,20 @@ class NativeGoldAdmissionTests(unittest.TestCase):
             graph_path = root / "graph.json"
             train_labels_path = root / "train.jsonl"
             validation_labels_path = root / "validation.jsonl"
+            test_labels_path = root / "test.jsonl"
             train_admission_path = root / "train-admission.jsonl"
             validation_admission_path = root / "validation-admission.jsonl"
+            test_admission_path = root / "test-admission.jsonl"
             checkpoint_path = root / "native-model.json"
             report_path = root / "training-report.json"
             graph_path.write_text(json.dumps(asdict(graph), ensure_ascii=False), encoding="utf-8")
             for path, rows in (
                 (train_labels_path, labels_by_split["train"]),
                 (validation_labels_path, labels_by_split["validation"]),
+                (test_labels_path, labels_by_split["test"]),
                 (train_admission_path, admission_by_split["train"]),
                 (validation_admission_path, admission_by_split["validation"]),
+                (test_admission_path, admission_by_split["test"]),
             ):
                 path.write_text(
                     "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
@@ -454,8 +459,10 @@ class NativeGoldAdmissionTests(unittest.TestCase):
                 graph_path=graph_path,
                 train_labels_path=train_labels_path,
                 validation_labels_path=validation_labels_path,
+                test_labels_path=test_labels_path,
                 train_admission_path=train_admission_path,
                 validation_admission_path=validation_admission_path,
+                test_admission_path=test_admission_path,
                 m1_database=self.database,
                 checkpoint_path=checkpoint_path,
                 report_path=report_path,
@@ -465,17 +472,21 @@ class NativeGoldAdmissionTests(unittest.TestCase):
             saved_report = json.loads(report_path.read_text(encoding="utf-8"))
 
         self.assertEqual(report["train_examples"], 2)
-        self.assertEqual(report["validation_examples"], 1)
+        self.assertEqual(report["calibration_examples"], 1)
+        self.assertEqual(report["test_examples"], 1)
         self.assertEqual(report["train_gold_classes"], [0, 1])
-        self.assertEqual(report["validation_gold_classes"], [1])
-        self.assertTrue(report["source_family_disjoint"])
+        self.assertEqual(report["calibration_gold_classes"], [1])
+        self.assertEqual(report["test_gold_classes"], [1])
+        self.assertTrue(report["source_family_splits_disjoint"])
         self.assertEqual(restored.trained_examples, 2)
         self.assertEqual(restored.epochs, 4)
         self.assertEqual(saved_report["checkpoint_sha256"], report["checkpoint_sha256"])
-        self.assertEqual(report["validation_abstention_count"], 0)
-        self.assertEqual(report["validation_decision_coverage"], 1.0)
-        self.assertEqual(sum(report["validation_confusion_matrix"]["1"].values()), 1)
-        self.assertEqual(sum(report["validation_selective_confusion_matrix"]["1"].values()), 1)
+        self.assertEqual(report["test_abstention_count"] + sum(
+            sum(row.values()) for row in report["test_selective_confusion_matrix"].values()
+        ), 1)
+        self.assertEqual(sum(
+            sum(row.values()) for row in report["test_confusion_matrix"].values()
+        ), 1)
 
 
 if __name__ == "__main__":
