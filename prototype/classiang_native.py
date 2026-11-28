@@ -8,9 +8,10 @@ observations and feature proposals with evidence provenance.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 from enum import Enum
 from itertools import combinations
-from typing import Iterable
+from typing import Iterable, Mapping, Sequence
 
 
 class Decision(str, Enum):
@@ -283,3 +284,131 @@ def assess_relation_mapping(
         Decision.ACCEPT, matched, (), (), tuple(sorted(set(evidence))),
         ("EXPLICIT_ROLE_STRUCTURE_PRESERVED_ONLY",),
     )
+
+
+def symbol_graph_from_observations(
+    observations: Sequence[object],
+    *,
+    evidence_catalog: Mapping[str, EvidenceRef],
+) -> SymbolGraph:
+    """Adapt classiang Observations into a native evidence graph.
+
+    This is a structural adapter, not a semantic relation extractor. Each
+    explicitly annotated FeatureCandidate becomes a typed feature symbol and
+    an explicit has_observed_feature(subject, feature) relation. Equal
+    dimension/value labels share a feature node across observations to expose
+    a candidate for comparison; this does not assert semantic equivalence.
+    Relation order is never inferred here.
+
+    evidence_catalog must map every source evidence reference used by a
+    feature to its exact native EvidenceRef. Unreviewed evidence is preserved
+    for candidate exploration; Gold training still requires reviewed evidence
+    and the separate M19/M1/M2 admission gate.
+    """
+    from prototype.classiang_engine import Observation as ClassiangObservation
+
+    if not isinstance(observations, (tuple, list)) or not observations:
+        raise ValueError("observations must be a non-empty sequence")
+    if not isinstance(evidence_catalog, Mapping):
+        raise ValueError("evidence_catalog must map source references to EvidenceRef")
+    if not evidence_catalog:
+        raise ValueError("evidence_catalog must not be empty")
+
+    required_evidence: set[str] = set()
+    subject_rows: dict[tuple[str, str], dict] = {}
+    feature_rows: dict[tuple[str, str], dict] = {}
+    relation_rows: list[Relation] = []
+    seen_observations: set[str] = set()
+
+    def stable_id(prefix: str, *parts: str) -> str:
+        payload = chr(0).join(parts).encode("utf-8")
+        return f"{prefix}:{hashlib.sha256(payload).hexdigest()[:24]}"
+
+    for observation in observations:
+        if not isinstance(observation, ClassiangObservation):
+            raise ValueError("observations must contain classiang Observation values")
+        observation.validate()
+        if observation.observation_id in seen_observations:
+            raise ValueError("observation IDs must be unique")
+        seen_observations.add(observation.observation_id)
+        if not observation.features:
+            raise ValueError("every observation must contain at least one explicit feature")
+
+        subject_key = (observation.domain, observation.subject_id)
+        subject_symbol_id = stable_id("subject", *subject_key)
+        subject_row = subject_rows.setdefault(subject_key, {
+            "symbol_id": subject_symbol_id,
+            "domain": observation.domain,
+            "evidence_ids": set(),
+        })
+
+        for feature in observation.features:
+            missing = sorted(set(feature.evidence_refs) - set(evidence_catalog))
+            if missing:
+                raise ValueError(
+                    f"feature {feature.feature_id} has evidence without native mapping: {missing}"
+                )
+            required_evidence.update(feature.evidence_refs)
+            subject_row["evidence_ids"].update(feature.evidence_refs)
+
+            feature_key = (feature.atom.dimension, feature.atom.value)
+            feature_symbol_id = stable_id("feature", *feature_key)
+            feature_row = feature_rows.setdefault(feature_key, {
+                "symbol_id": feature_symbol_id,
+                "evidence_ids": set(),
+            })
+            feature_row["evidence_ids"].update(feature.evidence_refs)
+
+            relation_id = stable_id(
+                "observed-feature", observation.observation_id, feature.feature_id,
+            )
+            relation_rows.append(Relation(
+                relation_id=relation_id,
+                relation_type="has_observed_feature",
+                roles=(("subject", subject_symbol_id), ("feature", feature_symbol_id)),
+                evidence_ids=tuple(sorted(feature.evidence_refs)),
+                context=tuple(observation.context),
+            ))
+
+    unused_catalog_entries = set(evidence_catalog) - required_evidence
+    if unused_catalog_entries:
+        raise ValueError(
+            f"evidence_catalog contains references unused by observations: {sorted(unused_catalog_entries)}"
+        )
+    for evidence_id, reference in evidence_catalog.items():
+        if not isinstance(reference, EvidenceRef):
+            raise ValueError(f"evidence_catalog[{evidence_id!r}] must be EvidenceRef")
+        if reference.evidence_id != evidence_id:
+            raise ValueError(
+                f"evidence_catalog key {evidence_id!r} must equal its EvidenceRef.evidence_id"
+            )
+        reference.validate()
+
+    evidence = tuple(evidence_catalog[key] for key in sorted(required_evidence))
+    symbols = [
+        Symbol(
+            symbol_id=row["symbol_id"],
+            domain=row["domain"],
+            symbol_type="subject",
+            attributes=(),
+            evidence_ids=tuple(sorted(row["evidence_ids"])),
+        )
+        for _, row in sorted(subject_rows.items())
+    ]
+    symbols.extend(
+        Symbol(
+            symbol_id=row["symbol_id"],
+            domain="classiang_feature_space",
+            symbol_type="feature",
+            attributes=(("dimension", key[0]), ("value", key[1])),
+            evidence_ids=tuple(sorted(row["evidence_ids"])),
+        )
+        for key, row in sorted(feature_rows.items())
+    )
+    graph = SymbolGraph(
+        evidence=evidence,
+        symbols=tuple(symbols),
+        relations=tuple(sorted(relation_rows, key=lambda item: item.relation_id)),
+    )
+    graph.validate(require_reviewed=False)
+    return graph
