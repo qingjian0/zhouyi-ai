@@ -14,6 +14,7 @@ from prototype.classiang_native_admission import (
     verify_native_gold_admission_jsonl,
 )
 from prototype.classiang_native_learning import CompositionLabel
+from prototype.classiang_native_operator_model import train_verified_native_model
 from prototype.evidence_ref_resolver import SQLiteEvidenceRefResolver
 from prototype.m2_extraction_dataset import (
     AnnotationStatus, AnnotatedExtractionRecord, DatasetSplit, GoldUnitEvidenceSpan,
@@ -298,6 +299,184 @@ class NativeGoldAdmissionTests(unittest.TestCase):
                 native_evidence_map={"native-e1": (self.m1_ref,), "native-e2": (self.m1_ref,)},
                 expected_split=DatasetSplit.TRAIN,
             )
+
+
+
+    def test_verified_m19_m1_m2_training_pipeline_writes_checkpoint_and_report(self):
+        token = "白马".encode("utf-8")
+        evidence = []
+        symbols = []
+        relations = []
+        labels_by_split = {"train": [], "validation": []}
+        admission_by_split = {"train": [], "validation": []}
+
+        def add_pair(prefix, family, split, label_value, pair_number):
+            relation_ids = (f"{prefix}-r1", f"{prefix}-r2")
+            evidence_ids = (f"{prefix}-e1", f"{prefix}-e2")
+            shared_symbol = f"{prefix}-shared"
+            left_symbol = f"{prefix}-left"
+            right_symbol = f"{prefix}-right"
+            work_id = f"work-{prefix}"
+            edition_id = f"edition-{prefix}"
+            witness_id = f"witness-{prefix}"
+            case_id = f"case-{prefix}"
+            reviewer_ids = ("reviewer-a", "reviewer-b")
+            scan_ref = f"scan:{prefix}"
+            passage_ref = f"passage:{prefix}"
+            adjudication_ref = f"adjudication:{prefix}"
+            order_ref = f"order:{prefix}"
+
+            evidence.extend((
+                NativeEvidenceRef(evidence_ids[0], work_id, family, "span:0", "fixture-license", True),
+                NativeEvidenceRef(evidence_ids[1], work_id, family, "span:1", "fixture-license", True),
+            ))
+            symbols.extend((
+                Symbol(shared_symbol, "classical", "entity", (("kind", "shared"),), evidence_ids),
+                Symbol(left_symbol, "classical", "entity", (("kind", "input"),), (evidence_ids[0],)),
+                Symbol(right_symbol, "classical", "entity", (("kind", "output"),), (evidence_ids[1],)),
+            ))
+            relations.extend((
+                Relation(relation_ids[0], "initiates",
+                         (("agent", shared_symbol), ("patient", left_symbol)),
+                         (evidence_ids[0],)),
+                Relation(relation_ids[1], "transforms",
+                         (("source", shared_symbol), ("target", right_symbol)),
+                         (evidence_ids[1],)),
+            ))
+
+            text_bytes = "白马，马也。".encode("utf-8")
+            ingest_result = self.ingestor.ingest(
+                work_id, f"{prefix}.txt", io.BytesIO(text_bytes), chunk_bytes=64,
+            )
+            self.assertTrue(ingest_result.complete)
+            chunk = self.ingestor.get_chunks(work_id)[0]
+            m1_ref = self.resolver.make_reference(work_id, chunk.chunk_id)
+
+            decision = "accept" if label_value == 1 else "reject"
+            claim = f"关系组合案例 {prefix} 在限定范围内的判定。"
+            shared_basis = ("共享角色保持且转换关系在本例成立",) if label_value == 1 else ()
+            non_shared_basis = () if label_value == 1 else ("指定关系不满足裁定的组合条件",)
+
+            source = SourceVerification(
+                "critical_edition", work_id, edition_id, witness_id,
+                "卷一/白马条", "白马，马也。",
+                (scan_ref,), ("collator-a",), "测试夹具：转录逐字绑定到 M1/M2 证据。",
+            )
+            annotations = tuple(
+                IndependentAnnotation(
+                    reviewer_id, decision, claim, "main_text",
+                    shared_basis, non_shared_basis, (), ("role-preservation",), (),
+                    "unknown", (passage_ref,),
+                    "测试夹具的独立标注依据与范围均已明确。",
+                )
+                for reviewer_id in reviewer_ids
+            )
+            adjudication = FinalAdjudication(
+                decision, "adjudicator-c", "测试夹具中最终裁定及证据映射已明确。",
+                (adjudication_ref, order_ref, passage_ref), claim, "main_text",
+                ("structural",), shared_basis, non_shared_basis, (),
+                ("role-preservation",), (), "unknown",
+                relation_ids, (order_ref,), 2,
+            )
+            packet = ReviewPacket(
+                case_id, "structural_similarity", f"group-{prefix}",
+                source, annotations, adjudication,
+            )
+
+            span = GoldUnitEvidenceSpan(
+                0, m1_ref, 0, len(token), hashlib.sha256(token).hexdigest(),
+            )
+            record = AnnotatedExtractionRecord(
+                ExtractionGoldCase(
+                    case_id, "classical",
+                    (GoldSemanticUnit(UnitKind.CONCEPT, "concept:white-horse"),),
+                ),
+                DatasetSplit.TRAIN if split == "train" else DatasetSplit.VALIDATION,
+                (work_id, edition_id, witness_id),
+                (m1_ref,), AnnotationStatus.ADJUDICATED, (span,),
+            )
+            label = CompositionLabel(
+                example_id=f"example-{prefix}", group_id=f"group-{prefix}",
+                source_family=family, relation_ids=relation_ids,
+                evidence_ids=evidence_ids, label=label_value, reviewed=True,
+                label_basis="human_reviewed_pair", reviewer_id="reviewer-a",
+                adjudication_id="adjudicator-c", scope=claim,
+                conditions=("unconditional",), annotation_schema_version=2,
+                composition_order=relation_ids,
+                composition_order_evidence_ids=evidence_ids,
+            )
+            m19_map = {
+                ref: asdict(m1_ref)
+                for ref in (scan_ref, passage_ref, adjudication_ref, order_ref)
+            }
+            native_map = {
+                native_id: [asdict(m1_ref)] for native_id in evidence_ids
+            }
+            labels_by_split[split].append(asdict(label))
+            admission_by_split[split].append({
+                "example_id": label.example_id,
+                "m19": asdict(packet),
+                "m19_reference_map": m19_map,
+                "native_evidence_map": native_map,
+                "m2": asdict(record),
+            })
+
+        # Two independently admitted train cases provide both explicit classes.
+        add_pair("train-positive", "family-train", "train", 1, 1)
+        add_pair("train-negative", "family-train", "train", 0, 2)
+        # Validation is a distinct source family, case, lineage, and M1 document.
+        add_pair("validation-positive", "family-validation", "validation", 1, 3)
+
+        graph = SymbolGraph(tuple(evidence), tuple(symbols), tuple(relations))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            graph_path = root / "graph.json"
+            train_labels_path = root / "train.jsonl"
+            validation_labels_path = root / "validation.jsonl"
+            train_admission_path = root / "train-admission.jsonl"
+            validation_admission_path = root / "validation-admission.jsonl"
+            checkpoint_path = root / "native-model.json"
+            report_path = root / "training-report.json"
+            graph_path.write_text(json.dumps(asdict(graph), ensure_ascii=False), encoding="utf-8")
+            for path, rows in (
+                (train_labels_path, labels_by_split["train"]),
+                (validation_labels_path, labels_by_split["validation"]),
+                (train_admission_path, admission_by_split["train"]),
+                (validation_admission_path, admission_by_split["validation"]),
+            ):
+                path.write_text(
+                    "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
+                    encoding="utf-8",
+                )
+            report = train_verified_native_model(
+                graph_path=graph_path,
+                train_labels_path=train_labels_path,
+                validation_labels_path=validation_labels_path,
+                train_admission_path=train_admission_path,
+                validation_admission_path=validation_admission_path,
+                m1_database=self.database,
+                checkpoint_path=checkpoint_path,
+                report_path=report_path,
+                dimension=8, epochs=4, learning_rate=0.02, seed=19,
+            )
+            restored = __import__(
+                "prototype.classiang_native_operator_model",
+                fromlist=["NativeRelationalCompositionModel"],
+            ).NativeRelationalCompositionModel.load(checkpoint_path)
+            saved_report = json.loads(report_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(report["train_examples"], 2)
+        self.assertEqual(report["validation_examples"], 1)
+        self.assertEqual(report["train_gold_classes"], [0, 1])
+        self.assertEqual(report["validation_gold_classes"], [1])
+        self.assertTrue(report["source_family_disjoint"])
+        self.assertEqual(restored.trained_examples, 2)
+        self.assertEqual(restored.epochs, 4)
+        self.assertEqual(saved_report["checkpoint_sha256"], report["checkpoint_sha256"])
+        self.assertEqual(report["validation_abstention_count"], 1)
+        self.assertEqual(report["validation_decision_coverage"], 0.0)
+        self.assertEqual(report["validation_confusion_matrix"]["1"]["1"], 1)
+        self.assertEqual(report["validation_selective_confusion_matrix"]["1"]["1"], 0)
 
 
 if __name__ == "__main__":
