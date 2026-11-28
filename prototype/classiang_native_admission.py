@@ -142,8 +142,14 @@ def verify_native_gold_admission(
     # carried by each selected relation. Otherwise a caller could omit a
     # relation's own provenance while retaining a superficially valid label.
     selected_native = set(label.evidence_ids)
+    symbol_by_id = {item.symbol_id: item for item in graph.symbols}
     for relation_id in label.relation_ids:
-        selected_native.update(relation_by_id[relation_id].evidence_ids)
+        relation = relation_by_id[relation_id]
+        selected_native.update(relation.evidence_ids)
+        for _, symbol_id in relation.roles:
+            # Symbol provenance is part of the relation trace used at
+            # inference time, so it must pass the same M1/M2 admission gate.
+            selected_native.update(symbol_by_id[symbol_id].evidence_ids)
     if not selected_native <= graph_evidence:
         raise NativeGoldAdmissionError("label or selected relation references native evidence absent from graph")
     missing_native = sorted(item for item in selected_native if item not in native_evidence_map)
