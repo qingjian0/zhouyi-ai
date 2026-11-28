@@ -851,8 +851,9 @@ def _sha256_file(path: str | Path) -> str:
 
 
 def _run_native_gold_preflight(
-    *, graph_path: str | Path, train_labels_path: str | Path,
-    validation_labels_path: str | Path, test_labels_path: str | Path,
+    *, graph_path: str | Path, test_graph_path: str | Path,
+    train_labels_path: str | Path, validation_labels_path: str | Path,
+    test_labels_path: str | Path,
     train_admission_path: str | Path, validation_admission_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
 ) -> dict:
@@ -862,6 +863,7 @@ def _run_native_gold_preflight(
     command = [
         sys.executable, "-m", "prototype.classiang_native_gold_eval", "preflight",
         "--graph", str(graph_path),
+        "--test-graph", str(test_graph_path),
         "--train-labels", str(train_labels_path),
         "--validation-labels", str(validation_labels_path),
         "--test-labels", str(test_labels_path),
@@ -886,7 +888,7 @@ def _run_native_gold_preflight(
 
 
 def _run_native_locked_test_evaluator(
-    *, graph_path: str | Path, test_labels_path: str | Path,
+    *, test_graph_path: str | Path, test_labels_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
     checkpoint_path: str | Path, preflight: dict, checkpoint_sha256: str,
 ) -> dict:
@@ -896,7 +898,7 @@ def _run_native_locked_test_evaluator(
     hashes = preflight["artifact_sha256"]
     command = [
         sys.executable, "-m", "prototype.classiang_native_gold_eval", "evaluate",
-        "--graph", str(graph_path),
+        "--test-graph", str(test_graph_path),
         "--test-labels", str(test_labels_path),
         "--test-admission", str(test_admission_path),
         "--m1-database", str(m1_database),
@@ -923,8 +925,9 @@ def _run_native_locked_test_evaluator(
 
 
 def train_verified_native_model(
-    *, graph_path: str | Path, train_labels_path: str | Path,
-    validation_labels_path: str | Path, test_labels_path: str | Path,
+    *, graph_path: str | Path, test_graph_path: str | Path,
+    train_labels_path: str | Path, validation_labels_path: str | Path,
+    test_labels_path: str | Path,
     train_admission_path: str | Path, validation_admission_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
     checkpoint_path: str | Path, report_path: str | Path,
@@ -935,7 +938,8 @@ def train_verified_native_model(
     from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
 
     preflight = _run_native_gold_preflight(
-        graph_path=graph_path, train_labels_path=train_labels_path,
+        graph_path=graph_path, test_graph_path=test_graph_path,
+        train_labels_path=train_labels_path,
         validation_labels_path=validation_labels_path, test_labels_path=test_labels_path,
         train_admission_path=train_admission_path,
         validation_admission_path=validation_admission_path,
@@ -1012,7 +1016,7 @@ def train_verified_native_model(
     # locked-test labels and M2 admission receipts.
     checkpoint_sha256 = model.save(checkpoint_path)
     test_report = _run_native_locked_test_evaluator(
-        graph_path=graph_path, test_labels_path=test_labels_path,
+        test_graph_path=test_graph_path, test_labels_path=test_labels_path,
         test_admission_path=test_admission_path, m1_database=m1_database,
         checkpoint_path=checkpoint_path, preflight=preflight,
         checkpoint_sha256=checkpoint_sha256,
@@ -1058,6 +1062,7 @@ def train_verified_native_model(
                "test_examples", "test_source_families", "test_group_count", "test_gold_classes",
            }},
         "graph_sha256": hashes["graph"],
+        "test_graph_sha256": hashes["test_graph"],
         "train_labels_sha256": hashes["train_labels"],
         "validation_labels_sha256": hashes["validation_labels"],
         "test_labels_sha256": hashes["test_labels"],
@@ -1095,6 +1100,8 @@ def main(argv: list[str] | None = None) -> int:
         description="Train the native Classiang operator core from M19/M1/M2-admitted Gold."
     )
     parser.add_argument("--graph", required=True, type=Path)
+    parser.add_argument("--test-graph", required=True, type=Path,
+                        help="locked-test-only graph; opened only in preflight/evaluator subprocesses")
     parser.add_argument("--train-labels", required=True, type=Path)
     parser.add_argument("--validation-labels", required=True, type=Path,
                         help="M2 validation labels used only for confidence calibration")
@@ -1113,7 +1120,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--target-coverage", type=float, default=0.9)
     args = parser.parse_args(argv)
     report = train_verified_native_model(
-        graph_path=args.graph, train_labels_path=args.train_labels,
+        graph_path=args.graph, test_graph_path=args.test_graph,
+        train_labels_path=args.train_labels,
         validation_labels_path=args.validation_labels, test_labels_path=args.test_labels,
         train_admission_path=args.train_admission,
         validation_admission_path=args.validation_admission,
