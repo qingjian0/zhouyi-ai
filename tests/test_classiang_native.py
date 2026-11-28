@@ -106,11 +106,11 @@ class NativeClassiangTests(unittest.TestCase):
                 observation_id="obs-1",
                 subject_id="pump-1",
                 domain="mechanical",
-                evidence_refs=("ref-1",),
+                evidence_refs=("text-span-1",),
                 features=(
                     FeatureCandidate(
                         "feature-1", FeatureAtom("function", "transfers-water"),
-                        ("ref-1",), (("diagnosis", 0.8),),
+                        ("text-span-1",), (("diagnosis", 0.8),),
                     ),
                 ),
                 context=("operating-state:normal",),
@@ -119,26 +119,26 @@ class NativeClassiangTests(unittest.TestCase):
                 observation_id="obs-2",
                 subject_id="pump-2",
                 domain="mechanical",
-                evidence_refs=("ref-2",),
+                evidence_refs=("text-span-2",),
                 features=(
                     FeatureCandidate(
                         "feature-2", FeatureAtom("function", "transfers-water"),
-                        ("ref-2",), (("diagnosis", 0.7),),
+                        ("text-span-2",), (("diagnosis", 0.7),),
                     ),
                 ),
                 context=("operating-state:loaded",),
             ),
         )
         evidence_catalog = {
-            "ref-1": EvidenceRef("ref-1", "manual-1", "family-1", "p.1", "license-1", True),
-            "ref-2": EvidenceRef("ref-2", "manual-2", "family-2", "p.2", "license-2", True),
+            "text-span-1": EvidenceRef("m1-e1", "manual-1", "family-1", "p.1", "license-1", True),
+            "text-span-2": EvidenceRef("m1-e2", "manual-2", "family-2", "p.2", "license-2", True),
         }
         adapted = symbol_graph_from_observations(
             observations, evidence_catalog=evidence_catalog,
         )
         adapted.validate()
         self.assertEqual(len(adapted.relations), 2)
-        self.assertEqual({item.evidence_id for item in adapted.evidence}, {"ref-1", "ref-2"})
+        self.assertEqual({item.evidence_id for item in adapted.evidence}, {"m1-e1", "m1-e2"})
         feature_nodes = [
             item for item in adapted.symbols
             if item.symbol_type == "feature"
@@ -164,19 +164,19 @@ class NativeClassiangTests(unittest.TestCase):
             observation_id="candidate-observation",
             subject_id="candidate-subject",
             domain="classical",
-            evidence_refs=("candidate-ref",),
+            evidence_refs=("candidate-text-span",),
             features=(
                 FeatureCandidate(
                     "candidate-feature", FeatureAtom("relation", "analogy-proposal"),
-                    ("candidate-ref",), (),
+                    ("candidate-text-span",), (),
                 ),
             ),
         )
         adapted = symbol_graph_from_observations(
             (observation,),
             evidence_catalog={
-                "candidate-ref": EvidenceRef(
-                    "candidate-ref", "candidate-source", "candidate-family",
+                "candidate-text-span": EvidenceRef(
+                    "candidate-native-evidence", "candidate-source", "candidate-family",
                     "loc:1", "license-pending", False,
                 ),
             },
@@ -190,11 +190,11 @@ class NativeClassiangTests(unittest.TestCase):
             observation_id="obs-missing",
             subject_id="subject-missing",
             domain="mechanical",
-            evidence_refs=("span-ref",),
+            evidence_refs=("text-span-ref",),
             features=(
                 FeatureCandidate(
                     "feature-missing", FeatureAtom("attribute", "rigid"),
-                    ("span-ref",), (),
+                    ("text-span-ref",), (),
                 ),
             ),
         )
@@ -204,8 +204,8 @@ class NativeClassiangTests(unittest.TestCase):
             symbol_graph_from_observations(
                 (observation,),
                 evidence_catalog={
-                    "span-ref": EvidenceRef("span-ref", "doc", "family", "p.1", "license", True),
-                    "unused": EvidenceRef("unused", "doc", "family", "p.2", "license", True),
+                    "text-span-ref": EvidenceRef("native-span-evidence", "doc", "family", "p.1", "license", True),
+                    "unused-source-ref": EvidenceRef("unused-native-evidence", "doc", "family", "p.2", "license", True),
                 },
             )
 
