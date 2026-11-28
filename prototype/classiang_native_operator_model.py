@@ -357,7 +357,7 @@ class NativeRelationalCompositionModel:
             m2_verification_sha256=example.receipt.m2_verification_sha256,
             update_steps=epochs,
         )
-        self.revision_history.append(asdict(record))
+        self.revision_history.append(json.loads(json.dumps(asdict(record))))
         return record
 
     def _assert_finite_parameters(self) -> None:
@@ -560,3 +560,194 @@ def build_examples_from_verified_admission(
         example.validate(graph)
         examples.append(example)
     return tuple(examples)
+
+
+def project_graph_for_examples(
+    graph: SymbolGraph, examples: Sequence[AdmittedCompositionExample],
+) -> SymbolGraph:
+    """Project only train-admitted relations/symbols/evidence for vocabulary init."""
+    from prototype.classiang_native import Symbol
+    graph.validate()
+    if not examples:
+        raise ValueError("training graph projection requires admitted examples")
+    relation_map = {item.relation_id: item for item in graph.relations}
+    symbol_map = {item.symbol_id: item for item in graph.symbols}
+    evidence_map = {item.evidence_id: item for item in graph.evidence}
+    selected_relations: set[str] = set()
+    selected_symbols: set[str] = set()
+    selected_evidence: set[str] = set()
+    for example in examples:
+        example.validate(graph)
+        if example.receipt.split != "train":
+            raise ValueError("training projection refuses validation/test/OOD examples")
+        selected_relations.update(example.order.relation_ids)
+        selected_evidence.update(example.label.evidence_ids)
+    for relation_id in selected_relations:
+        relation = relation_map[relation_id]
+        selected_evidence.update(relation.evidence_ids)
+        selected_symbols.update(symbol_id for _, symbol_id in relation.roles)
+    for symbol_id in selected_symbols:
+        selected_evidence.update(symbol_map[symbol_id].evidence_ids)
+    missing = selected_evidence - set(evidence_map)
+    if missing:
+        raise ValueError(f"training projection references missing evidence: {sorted(missing)}")
+    projected = SymbolGraph(
+        evidence=tuple(evidence_map[key] for key in sorted(selected_evidence)),
+        symbols=tuple(symbol_map[key] for key in sorted(selected_symbols)),
+        relations=tuple(relation_map[key] for key in sorted(selected_relations)),
+        schema_version=graph.schema_version,
+    )
+    projected.validate()
+    return projected
+
+
+def train_verified_native_model(
+    *, graph_path: str | Path, train_labels_path: str | Path,
+    validation_labels_path: str | Path, train_admission_path: str | Path,
+    validation_admission_path: str | Path, m1_database: str | Path,
+    checkpoint_path: str | Path, report_path: str | Path,
+    dimension: int = 24, epochs: int = 80, learning_rate: float = 0.025,
+    seed: int = 17, target_coverage: float = 0.9,
+) -> dict:
+    """Live M19/M1/M2 verification, leakage checks, fit, calibration and save."""
+    from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
+    from prototype.classiang_native_admission import assert_native_gold_split_disjoint
+
+    graph = graph_from_json(graph_path)
+    train_labels = labels_from_jsonl(train_labels_path)
+    validation_labels = labels_from_jsonl(validation_labels_path)
+    assert_native_gold_split_disjoint(train_admission_path, validation_admission_path)
+    train_examples = build_examples_from_verified_admission(
+        graph=graph, labels=train_labels, admission_path=train_admission_path,
+        m1_database=m1_database, split="train",
+    )
+    validation_examples = build_examples_from_verified_admission(
+        graph=graph, labels=validation_labels, admission_path=validation_admission_path,
+        m1_database=m1_database, split="validation",
+    )
+    if not train_examples or not validation_examples:
+        raise ValueError("train and validation admitted Gold sets must both be non-empty")
+    train_families = {row.label.source_family for row in train_examples}
+    validation_families = {row.label.source_family for row in validation_examples}
+    if train_families & validation_families:
+        raise ValueError("native Gold source_family leakage across train/validation")
+    train_groups = {row.label.group_id for row in train_examples}
+    validation_groups = {row.label.group_id for row in validation_examples}
+    if train_groups & validation_groups:
+        raise ValueError("native Gold group_id leakage across train/validation")
+
+    # No validation relations, symbols, evidence or context values are exposed
+    # during vocabulary creation or parameter initialization.
+    training_graph = project_graph_for_examples(graph, train_examples)
+    train_context_values = sorted({value for row in train_examples for value in row.context})
+    model = NativeRelationalCompositionModel.initialize(
+        training_graph, dimension=dimension, seed=seed,
+        context_values=train_context_values,
+    )
+    losses = model.fit(
+        training_graph, train_examples, epochs=epochs,
+        learning_rate=learning_rate, seed=seed,
+    )
+    calibrated_threshold = model.calibrate(
+        graph, validation_examples, target_coverage=target_coverage,
+    )
+    predictions = [model.predict(graph, row) for row in validation_examples]
+    confusion = {str(actual): {str(predicted): 0 for predicted in CLASSES}
+                 for actual in CLASSES}
+    for row, prediction in zip(validation_examples, predictions):
+        confusion[str(row.label.label)][str(prediction["decision"])] += 1
+    selective = [
+        (row.label.label, prediction["decision"])
+        for row, prediction in zip(validation_examples, predictions)
+        if prediction["abstention_reason"] is None
+    ]
+    report = {
+        "schema_version": 1,
+        "model_type": MODEL_TYPE,
+        "seed": seed,
+        "dimension": dimension,
+        "epochs": epochs,
+        "learning_rate": learning_rate,
+        "train_examples": len(train_examples),
+        "validation_examples": len(validation_examples),
+        "train_source_families": sorted(train_families),
+        "validation_source_families": sorted(validation_families),
+        "source_family_disjoint": not bool(train_families & validation_families),
+        "train_group_count": len(train_groups),
+        "validation_group_count": len(validation_groups),
+        "training_graph_relation_count": len(training_graph.relations),
+        "full_graph_relation_count": len(graph.relations),
+        "training_vocabulary_size": len(model.vocabulary),
+        "vocabulary_initialization": "train-only graph projection; validation-only fields remain OOV",
+        "train_gold_classes": sorted({row.label.label for row in train_examples}),
+        "validation_gold_classes": sorted({row.label.label for row in validation_examples}),
+        "initial_train_loss": losses[0],
+        "final_train_loss": losses[-1],
+        "calibrated_confidence_threshold": calibrated_threshold,
+        "target_validation_coverage": target_coverage,
+        "validation_confusion_matrix": confusion,
+        "validation_abstention_count": sum(
+            item["abstention_reason"] is not None for item in predictions
+        ),
+        "validation_selective_accuracy": (
+            sum(actual == predicted for actual, predicted in selective) / len(selective)
+            if selective else None
+        ),
+        "graph_sha256": hashlib.sha256(Path(graph_path).read_bytes()).hexdigest(),
+        "train_labels_sha256": hashlib.sha256(Path(train_labels_path).read_bytes()).hexdigest(),
+        "validation_labels_sha256": hashlib.sha256(Path(validation_labels_path).read_bytes()).hexdigest(),
+        "train_admission_sha256": hashlib.sha256(Path(train_admission_path).read_bytes()).hexdigest(),
+        "validation_admission_sha256": hashlib.sha256(Path(validation_admission_path).read_bytes()).hexdigest(),
+        "m1_database_name": Path(m1_database).name,
+        "limitations": [
+            "results apply only to the explicitly admitted source/domain/split in these inputs",
+            "validation-only graph fields are held out of vocabulary initialization",
+            "OOD and counterfactual performance require separate locked evaluation",
+            "this does not establish a trained natural-language foundation model",
+        ],
+    }
+    report["checkpoint_sha256"] = model.save(checkpoint_path)
+    report_file = Path(report_path)
+    report_file.parent.mkdir(parents=True, exist_ok=True)
+    report_file.write_text(
+        json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    parser = argparse.ArgumentParser(
+        description="Train the native Classiang operator core from M19/M1/M2-admitted Gold."
+    )
+    parser.add_argument("--graph", required=True, type=Path)
+    parser.add_argument("--train-labels", required=True, type=Path)
+    parser.add_argument("--validation-labels", required=True, type=Path)
+    parser.add_argument("--train-admission", required=True, type=Path)
+    parser.add_argument("--validation-admission", required=True, type=Path)
+    parser.add_argument("--m1-database", required=True, type=Path)
+    parser.add_argument("--checkpoint", type=Path, default=Path("artifacts/classiang-native-operator.json"))
+    parser.add_argument("--report", type=Path, default=Path("artifacts/classiang-native-operator-report.json"))
+    parser.add_argument("--dimension", type=int, default=24)
+    parser.add_argument("--epochs", type=int, default=80)
+    parser.add_argument("--learning-rate", type=float, default=0.025)
+    parser.add_argument("--seed", type=int, default=17)
+    parser.add_argument("--target-coverage", type=float, default=0.9)
+    args = parser.parse_args(argv)
+    report = train_verified_native_model(
+        graph_path=args.graph, train_labels_path=args.train_labels,
+        validation_labels_path=args.validation_labels,
+        train_admission_path=args.train_admission,
+        validation_admission_path=args.validation_admission,
+        m1_database=args.m1_database, checkpoint_path=args.checkpoint,
+        report_path=args.report, dimension=args.dimension, epochs=args.epochs,
+        learning_rate=args.learning_rate, seed=args.seed,
+        target_coverage=args.target_coverage,
+    )
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

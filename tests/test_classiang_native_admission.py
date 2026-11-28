@@ -199,6 +199,68 @@ class NativeGoldAdmissionTests(unittest.TestCase):
         )
         self.assertEqual(len(receipts), 1)
         self.assertEqual(receipts[0].example_id, label.example_id)
+
+    def ordered_packet_and_label(self):
+        graph, label = self.graph_and_label()
+        packet = self.packet()
+        final = replace(
+            packet.adjudication,
+            ordered_relation_ids=("relation-1", "relation-2"),
+            order_evidence_refs=("adjudication:record-1",),
+            annotation_schema_version=2,
+        )
+        packet = replace(packet, adjudication=final)
+        label = replace(
+            label, annotation_schema_version=2,
+            composition_order=("relation-1", "relation-2"),
+            composition_order_evidence_ids=("native-e1", "native-e2"),
+        )
+        return graph, label, packet
+
+    def test_accepts_schema_v2_only_when_m19_order_and_evidence_match_native_label(self):
+        graph, label, packet = self.ordered_packet_and_label()
+        receipt = verify_native_gold_admission(
+            packet=packet, record=self.record(), graph=graph, label=label,
+            resolver=self.resolver,
+            m19_reference_map={
+                key: self.m1_ref
+                for key in ("scan:page-11", "passage:3", "adjudication:record-1")
+            },
+            native_evidence_map={"native-e1": (self.m1_ref,), "native-e2": (self.m1_ref,)},
+            expected_split=DatasetSplit.TRAIN,
+        )
+        self.assertEqual(receipt.native_evidence_ids, ("native-e1", "native-e2"))
+
+    def test_rejects_schema_v2_relation_order_tampering_after_import(self):
+        graph, label, packet = self.ordered_packet_and_label()
+        tampered = replace(label, composition_order=("relation-2", "relation-1"))
+        with self.assertRaisesRegex(NativeGoldAdmissionError, "differs from the final M19"):
+            verify_native_gold_admission(
+                packet=packet, record=self.record(), graph=graph, label=tampered,
+                resolver=self.resolver,
+                m19_reference_map={
+                    key: self.m1_ref
+                    for key in ("scan:page-11", "passage:3", "adjudication:record-1")
+                },
+                native_evidence_map={"native-e1": (self.m1_ref,), "native-e2": (self.m1_ref,)},
+                expected_split=DatasetSplit.TRAIN,
+            )
+
+    def test_rejects_schema_v2_order_evidence_mapping_tampering(self):
+        graph, label, packet = self.ordered_packet_and_label()
+        tampered = replace(label, composition_order_evidence_ids=("native-e1",))
+        with self.assertRaisesRegex(NativeGoldAdmissionError, "evidence IDs differ"):
+            verify_native_gold_admission(
+                packet=packet, record=self.record(), graph=graph, label=tampered,
+                resolver=self.resolver,
+                m19_reference_map={
+                    key: self.m1_ref
+                    for key in ("scan:page-11", "passage:3", "adjudication:record-1")
+                },
+                native_evidence_map={"native-e1": (self.m1_ref,), "native-e2": (self.m1_ref,)},
+                expected_split=DatasetSplit.TRAIN,
+            )
+
     def test_m19_abstention_is_preserved_as_reviewed_unknown(self):
         graph, label = self.graph_and_label()
         unknown = CompositionLabel(**{**label.__dict__, "label": 2})

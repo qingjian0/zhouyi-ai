@@ -111,6 +111,28 @@ def verify_native_gold_admission(
 
     graph.validate()
     label.validate(graph)
+    if final.annotation_schema_version == 2:
+        if label.annotation_schema_version != 2:
+            raise NativeGoldAdmissionError("M19 schema-v2 order must be preserved in the native label")
+        if label.composition_order != final.ordered_relation_ids:
+            raise NativeGoldAdmissionError("native ordered relation sequence differs from the final M19 adjudication")
+        order_m1_refs = {m19_reference_map[item] for item in final.order_evidence_refs}
+        if not order_m1_refs:
+            raise NativeGoldAdmissionError("M19 composition order has no mapped M1 evidence")
+        mapped_order_native_ids: set[str] = set()
+        for native_id, refs in native_evidence_map.items():
+            if not isinstance(refs, (tuple, list)):
+                raise NativeGoldAdmissionError(f"native evidence mapping must be a sequence: {native_id}")
+            if any(not isinstance(ref, EvidenceRef) for ref in refs):
+                raise NativeGoldAdmissionError(f"native evidence mapping contains a non-M1 reference: {native_id}")
+            if any(ref in order_m1_refs for ref in refs):
+                mapped_order_native_ids.add(native_id)
+        if mapped_order_native_ids != set(label.composition_order_evidence_ids):
+            raise NativeGoldAdmissionError(
+                "native composition-order evidence IDs differ from the M19->M1->native evidence mapping"
+            )
+    elif label.annotation_schema_version != 1 or label.composition_order or label.composition_order_evidence_ids:
+        raise NativeGoldAdmissionError("M19 schema-v1 labels cannot contain inferred composition order")
     graph_evidence = {item.evidence_id for item in graph.evidence}
     relation_by_id = {item.relation_id: item for item in graph.relations}
     missing_relations = sorted(set(label.relation_ids) - set(relation_by_id))

@@ -664,3 +664,36 @@ leaves unrelated relation embeddings and the output head fixed, and persists
 the target relation, hop index, Gold label, evidence IDs, source lineage,
 M2 verification digest and before/after probabilities in the checkpoint's
 revision history. It cannot ingest model-generated labels as counterexamples.
+
+
+## 22. Verified training CLI and strict split isolation
+
+The end-to-end runner is now implemented in
+`prototype/classiang_native_operator_model.py`:
+
+```bash
+python -m prototype.classiang_native_operator_model \\
+  --graph graph.json \\
+  --train-labels train-gold.jsonl \\
+  --validation-labels validation-gold.jsonl \\
+  --train-admission train-admission.jsonl \\
+  --validation-admission validation-admission.jsonl \\
+  --m1-database evidence.sqlite3 \\
+  --checkpoint artifacts/classiang-native-operator.json \\
+  --report artifacts/classiang-native-operator-report.json
+```
+
+The command invokes the live M1 SQLite/M2 byte-span verifier, checks train vs
+validation lineage/document/case separation and native source-family/group
+separation, initializes vocabulary and parameters from a train-only graph
+projection, fits train examples, calibrates only on M2 validation and writes a
+checkpoint plus a digest-bearing evaluation report. Validation-only graph
+fields remain out of the training vocabulary and therefore contribute to
+coverage/abstention behavior. The command deliberately has no synthetic-data
+fallback; it must stop when real Gold and byte-verifiable admission bundles
+are absent.
+
+The authoritative admission gate now also cross-checks schema-v2 relation
+sequence and order evidence after import. This prevents a modified native
+label from changing M19's order while reusing the original M1/M2 admission
+bundle.

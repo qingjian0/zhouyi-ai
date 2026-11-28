@@ -6,7 +6,8 @@ from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGrap
 from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
-    AdmittedCompositionExample, NativeCompositionQuery, NativeRelationalCompositionModel, OrderAdjudication,
+    AdmittedCompositionExample, NativeCompositionQuery, NativeRelationalCompositionModel,
+    OrderAdjudication, project_graph_for_examples,
 )
 
 
@@ -98,6 +99,24 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         self.assertGreaterEqual(threshold, 0.0)
         self.assertLessEqual(threshold, 1.0)
 
+
+
+    def test_training_projection_excludes_validation_only_graph_assets(self):
+        graph = fixture()
+        extra_evidence = EvidenceRef("e3", "src-validation", "family-validation", "p.3", "CC-BY-4.0", True)
+        extra_symbol = Symbol("validation-only", "classical", "novel", (("kind", "unseen"),), ("e3",))
+        extra_relation = Relation("r3", "validation-only-relation",
+                                  (("source", "validation-only"), ("target", "a")), ("e3",))
+        full_graph = SymbolGraph(
+            graph.evidence + (extra_evidence,), graph.symbols + (extra_symbol,),
+            graph.relations + (extra_relation,),
+        )
+        training_example = example(full_graph, "train-projection", ("r1", "r2"), 1)
+        projected = project_graph_for_examples(full_graph, (training_example,))
+        self.assertEqual({item.relation_id for item in projected.relations}, {"r1", "r2"})
+        self.assertNotIn("r3", {item.relation_id for item in projected.relations})
+        self.assertNotIn("e3", {item.evidence_id for item in projected.evidence})
+        self.assertEqual({item.symbol_id for item in projected.symbols}, {"a", "b"})
 
     def test_predict_query_does_not_require_gold_label_or_admission(self):
         graph = fixture()
