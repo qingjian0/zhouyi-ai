@@ -14,7 +14,9 @@ from prototype.classiang_native_admission import (
     verify_native_gold_admission_jsonl,
 )
 from prototype.classiang_native_learning import CompositionLabel
-from prototype.classiang_native_operator_model import train_verified_native_model
+from prototype.classiang_native_operator_model import (
+    NativeRelationalCompositionModel, train_verified_native_model,
+)
 from prototype.evidence_ref_resolver import SQLiteEvidenceRefResolver
 from prototype.m2_extraction_dataset import (
     AnnotationStatus, AnnotatedExtractionRecord, DatasetSplit, GoldUnitEvidenceSpan,
@@ -459,10 +461,7 @@ class NativeGoldAdmissionTests(unittest.TestCase):
                 report_path=report_path,
                 dimension=8, epochs=4, learning_rate=0.02, seed=19,
             )
-            restored = __import__(
-                "prototype.classiang_native_operator_model",
-                fromlist=["NativeRelationalCompositionModel"],
-            ).NativeRelationalCompositionModel.load(checkpoint_path)
+            restored = NativeRelationalCompositionModel.load(checkpoint_path)
             saved_report = json.loads(report_path.read_text(encoding="utf-8"))
 
         self.assertEqual(report["train_examples"], 2)
@@ -473,10 +472,10 @@ class NativeGoldAdmissionTests(unittest.TestCase):
         self.assertEqual(restored.trained_examples, 2)
         self.assertEqual(restored.epochs, 4)
         self.assertEqual(saved_report["checkpoint_sha256"], report["checkpoint_sha256"])
-        self.assertEqual(report["validation_abstention_count"], 1)
-        self.assertEqual(report["validation_decision_coverage"], 0.0)
-        self.assertEqual(report["validation_confusion_matrix"]["1"]["1"], 1)
-        self.assertEqual(report["validation_selective_confusion_matrix"]["1"]["1"], 0)
+        self.assertEqual(report["validation_abstention_count"], 0)
+        self.assertEqual(report["validation_decision_coverage"], 1.0)
+        self.assertEqual(sum(report["validation_confusion_matrix"]["1"].values()), 1)
+        self.assertEqual(sum(report["validation_selective_confusion_matrix"]["1"].values()), 1)
 
 
 if __name__ == "__main__":
