@@ -697,3 +697,15 @@ The authoritative admission gate now also cross-checks schema-v2 relation
 sequence and order evidence after import. This prevents a modified native
 label from changing M19's order while reusing the original M1/M2 admission
 bundle.
+
+
+## 23. Role-binding representation and auditable inference trace
+
+The per-relation representation now includes composite role-bound tokens
+(`role-binding`, `role-attribute`, and `role-context`). This prevents the
+previous bag-of-fields encoding from losing which attribute/context belonged
+to which named argument. Inference returns a structured operator trace for
+each relation and explicit adjacent composition links (source/target relation,
+source/target role, shared symbol ID, evidence IDs). It also reports whether
+every adjacent pair is structurally linked. This is a graph-connectivity
+observation only: it does not claim causal direction or historical truth.

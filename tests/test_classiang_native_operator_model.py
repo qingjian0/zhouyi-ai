@@ -7,7 +7,7 @@ from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample, NativeCompositionQuery, NativeRelationalCompositionModel,
-    OrderAdjudication, project_graph_for_examples,
+    OrderAdjudication, _tokens, project_graph_for_examples,
 )
 
 
@@ -118,6 +118,36 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         self.assertNotIn("e3", {item.evidence_id for item in projected.evidence})
         self.assertEqual({item.symbol_id for item in projected.symbols}, {"a", "b"})
 
+
+    def test_role_bound_attribute_features_distinguish_argument_reversal(self):
+        graph = fixture()
+        swapped = Relation(
+            "r-swapped", "initiates",
+            (("agent", "b"), ("patient", "a")), ("e1", "e2"),
+        )
+        swapped_graph = SymbolGraph(
+            graph.evidence, graph.symbols, graph.relations + (swapped,),
+        )
+        tokens = _tokens(swapped_graph)
+        self.assertNotEqual(tokens["r1"], tokens["r-swapped"])
+        self.assertIn("role-attribute:agent|kind=active", tokens["r1"])
+        self.assertIn("role-attribute:agent|kind=passive", tokens["r-swapped"])
+
+    def test_prediction_trace_exposes_role_bindings_and_adjacent_composition_links(self):
+        graph = fixture()
+        model = NativeRelationalCompositionModel.initialize(graph, dimension=8, seed=6)
+        result = model.predict_query(
+            graph, NativeCompositionQuery(("r1", "r2")),
+        )
+        self.assertEqual(len(result["operator_trace"]), 2)
+        self.assertEqual(result["operator_trace"][0]["role_bindings"][0]["role"], "agent")
+        self.assertTrue(result["structural_path_complete"])
+        self.assertEqual(
+            {item["symbol_id"] for item in result["composition_links"]}, {"a", "b"},
+        )
+        self.assertTrue(all(item["from_relation_id"] == "r1" for item in result["composition_links"]))
+        self.assertTrue(all(item["to_relation_id"] == "r2" for item in result["composition_links"]))
+
     def test_predict_query_does_not_require_gold_label_or_admission(self):
         graph = fixture()
         model = NativeRelationalCompositionModel.initialize(
@@ -157,7 +187,7 @@ class NativeRelationalCompositionTests(unittest.TestCase):
 
     def test_fit_rejects_non_train_receipts(self):
         graph = fixture()
-        row = example(graph, "dev-row", ("r1", "r2"), 1, split="development")
+        row = example(graph, "validation-row", ("r1", "r2"), 1, split="validation")
         model = NativeRelationalCompositionModel.initialize(graph, dimension=8)
         with self.assertRaisesRegex(ValueError, "train-split"):
             model.fit(graph, (row,), epochs=1)

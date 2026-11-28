@@ -57,10 +57,17 @@ def _tokens(graph: SymbolGraph) -> dict[str, tuple[str, ...]]:
             values.extend((
                 f"role:{role}", f"symbol-type:{symbol.symbol_type}",
                 f"domain:{symbol.domain}",
+                f"role-binding:{role}|type={symbol.symbol_type}|domain={symbol.domain}",
             ))
             values.extend(f"symbol-context:{item}" for item in symbol.context)
+            values.extend(
+                f"role-context:{role}|{item}" for item in symbol.context
+            )
             for key, value in symbol.attributes:
-                values.extend((f"attribute-key:{key}", f"attribute-value:{key}={value}"))
+                values.extend((
+                    f"attribute-key:{key}", f"attribute-value:{key}={value}",
+                    f"role-attribute:{role}|{key}={value}",
+                ))
         result[relation.relation_id] = tuple(values)
     return result
 
@@ -262,9 +269,49 @@ class NativeRelationalCompositionModel:
             else None
         )
         relation_map = {item.relation_id: item for item in graph.relations}
+        symbol_map = {item.symbol_id: item for item in graph.symbols}
         evidence_ids = sorted(set().union(*(
             set(relation_map[item].evidence_ids) for item in query.ordered_relation_ids
         )))
+        operator_trace = []
+        for relation_id in query.ordered_relation_ids:
+            relation = relation_map[relation_id]
+            operator_trace.append({
+                "relation_id": relation_id,
+                "relation_type": relation.relation_type,
+                "role_bindings": [
+                    {
+                        "role": role,
+                        "symbol_id": symbol_id,
+                        "symbol_type": symbol_map[symbol_id].symbol_type,
+                        "domain": symbol_map[symbol_id].domain,
+                        "attributes": [list(pair) for pair in symbol_map[symbol_id].attributes],
+                        "context": list(symbol_map[symbol_id].context),
+                    }
+                    for role, symbol_id in relation.roles
+                ],
+                "conditions": list(relation.conditions),
+                "context": list(relation.context),
+                "evidence_ids": list(relation.evidence_ids),
+            })
+        composition_links = []
+        for left_id, right_id in zip(
+            query.ordered_relation_ids, query.ordered_relation_ids[1:],
+        ):
+            left, right = relation_map[left_id], relation_map[right_id]
+            left_symbols = {symbol_id: role for role, symbol_id in left.roles}
+            right_symbols = {symbol_id: role for role, symbol_id in right.roles}
+            for symbol_id in sorted(set(left_symbols) & set(right_symbols)):
+                composition_links.append({
+                    "from_relation_id": left_id,
+                    "from_role": left_symbols[symbol_id],
+                    "to_relation_id": right_id,
+                    "to_role": right_symbols[symbol_id],
+                    "symbol_id": symbol_id,
+                    "evidence_ids": sorted(
+                        set(left.evidence_ids) | set(right.evidence_ids)
+                    ),
+                })
         return {
             "decision": 2 if abstention_reason else CLASSES[best],
             "predicted_class": CLASSES[best],
@@ -273,6 +320,16 @@ class NativeRelationalCompositionModel:
             "abstention_reason": abstention_reason,
             "ordered_relation_ids": list(query.ordered_relation_ids),
             "order_basis": "explicit_inference_hypothesis",
+            "operator_trace": operator_trace,
+            "composition_links": composition_links,
+            "structural_path_complete": all(
+                any(link["from_relation_id"] == left_id
+                    and link["to_relation_id"] == right_id
+                    for link in composition_links)
+                for left_id, right_id in zip(
+                    query.ordered_relation_ids, query.ordered_relation_ids[1:],
+                )
+            ),
             "context": list(query.context),
             "evidence_ids": evidence_ids,
             "gold_status": "not_gold",
