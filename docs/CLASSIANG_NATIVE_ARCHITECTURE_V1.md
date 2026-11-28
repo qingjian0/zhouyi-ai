@@ -184,7 +184,7 @@ graph.validate()
 
 ## 13. Gold 文本数据到原生训练图
 
-`prototype/classiang_native_dataset.py` 是数据准备阶段，先调用 Gold manifest 准入校验，再按 `--split train` 或 `--split dev` 分别导出原生图和标签；不允许导出 locked-test：
+`prototype/classiang_native_dataset.py` 只接受 Gold manifest v2：train、dev、locked_test 必须为三个物理隔离文件。完整准入验证在独立子进程运行；导出进程只读取所请求的 train 或 dev 文件，不打开其他分区，也不允许导出 locked-test：
 
 ```bash
 python -m prototype.classiang_native_dataset path/to/manifest.json \\
@@ -201,7 +201,7 @@ python -m prototype.classiang_native_train path/to/manifest.json \\
   --training-report artifacts/classiang-native-training-report.json
 ```
 
-该命令分别启动 train 与 dev 数据准备子进程。**当前 exporter 只产生弱共现候选，不产生人工仲裁的关系对标签，因此编排器会在启动学习器前 fail-closed，不会生成模型检查点。** 只有接入独立审核的 relation-pair compatibility annotations、且 train/dev 均满足准入契约后，才允许启动学习器；locked-test 标签永不传入学习器。
+该命令分别启动 train 与 dev 数据准备子进程。导出器使用 v2 manifest 的 `datasets.train` 或 `datasets.dev` 项，并在打开所选文件前后验证 SHA-256。**当前 exporter 只产生弱共现候选，不产生人工仲裁的关系对标签，因此编排器会在启动学习器前 fail-closed，不会生成模型检查点。** 只有接入独立审核的 relation-pair compatibility annotations、且 train/dev 均满足准入契约后，才允许启动学习器；locked-test 标签永不传入学习器。
 
 当前第一版监督语义明确限定为：
 
@@ -213,6 +213,7 @@ python -m prototype.classiang_native_train path/to/manifest.json \\
 **重要限制：当前负例不是经过语义仲裁的 hard negative。** 它只是从同一来源族的不同 observation 中抽取关系对。正例共享 observed subject，负例不共享 observed subject，因此 shared-subject overlap 与标签完全混杂。模型可以只学习“关系对是否共享主体”而不学习类象兼容性或组合规律。当前数据只能用于验证数据管线和结构特征的可学习性，不得作为类象组合能力的证据。
 
 下一阶段必须在 Gold schema 中加入独立人工审核的 relation-pair compatibility annotation（positive / explicit-negative / unknown，带 reviewer、adjudication、证据和条件范围），并按 source family、对象族和关系模板族隔离切分。只有这类独立标签才可用于组合泛化训练；跨记录抽样只能作为未标注候选，不得自动赋负标签。真实任务能力仍需独立 Gold、OOD、反事实和反例评测证明。
+
 
 ## 14. 当前可执行训练接口
 
@@ -626,29 +627,13 @@ synthetic/fixture tests establish implementation behavior only.
 
 ## 20. Verified training CLI, unlabelled inference and counterexample revision
 
-The shared label JSONL loader now reads both schema-v1 unordered labels and
+The shared label JSONL loader reads both schema-v1 unordered labels and
 schema-v2 explicitly adjudicated relation sequences. Schema-v1 remains
-unordered and cannot be silently upgraded. The native operator runner exposes
-an end-to-end training entry point:
+unordered and cannot be silently upgraded.
 
-```bash
-python -m prototype.classiang_native_operator_model \\
-  --graph graph.json \\
-  --train-labels train-gold.jsonl \\
-  --validation-labels validation-gold.jsonl \\
-  --train-admission train-admission.jsonl \\
-  --validation-admission validation-admission.jsonl \\
-  --m1-database evidence.sqlite3 \\
-  --checkpoint artifacts/classiang-native-operator.json \\
-  --report artifacts/classiang-native-operator-report.json
-```
-
-The runner checks train/validation source-lineage and M1-document separation,
-reconstructs typed receipts by resolving M1 SQLite references and verifying M2
-byte spans, fits train-only examples, calibrates only on M2 validation, and
-writes a checkpoint plus a report containing input digests and selective
-validation metrics. It must stop when real admitted Gold files do not exist;
-there is no synthetic fallback.
+The earlier two-split command is superseded by the process-isolated three-way
+training interface in §22. Do not use a command that omits a locked-test
+partition for final model acceptance.
 
 For normal inference, callers use `NativeCompositionQuery` and
 `predict_query`. This path takes only a graph, an explicit ordered relation
@@ -666,37 +651,49 @@ M2 verification digest and before/after probabilities in the checkpoint's
 revision history. It cannot ingest model-generated labels as counterexamples.
 
 
-## 22. Verified training CLI and strict split isolation
+## 22. Verified training CLI and process-isolated locked-test
 
-The end-to-end runner is now implemented in
-`prototype/classiang_native_operator_model.py`:
+The end-to-end runner is implemented in
+`prototype/classiang_native_operator_model.py`. It requires train, validation
+and locked-test labels plus their corresponding M19/M1/M2 admission bundles:
 
 ```bash
 python -m prototype.classiang_native_operator_model \\
   --graph graph.json \\
   --train-labels train-gold.jsonl \\
   --validation-labels validation-gold.jsonl \\
+  --test-labels locked-test-gold.jsonl \\
   --train-admission train-admission.jsonl \\
   --validation-admission validation-admission.jsonl \\
+  --test-admission locked-test-admission.jsonl \\
   --m1-database evidence.sqlite3 \\
   --checkpoint artifacts/classiang-native-operator.json \\
   --report artifacts/classiang-native-operator-report.json
 ```
 
-The command invokes the live M1 SQLite/M2 byte-span verifier, checks train vs
-validation lineage/document/case separation and native source-family/group
-separation, initializes vocabulary and parameters from a train-only graph
-projection, fits train examples, calibrates only on M2 validation and writes a
-checkpoint plus a digest-bearing evaluation report. Validation-only graph
-fields remain out of the training vocabulary and therefore contribute to
-coverage/abstention behavior. The command deliberately has no synthetic-data
-fallback; it must stop when real Gold and byte-verifiable admission bundles
-are absent.
+Execution is process-isolated:
 
-The authoritative admission gate now also cross-checks schema-v2 relation
-sequence and order evidence after import. This prevents a modified native
-label from changing M19's order while reusing the original M1/M2 admission
-bundle.
+1. A short-lived preflight process reads all three partitions, verifies M19/M1/M2
+   evidence, and checks case, lineage, M1-document, source-family and
+   adjudication-group separation. It returns hashes and aggregate counts only.
+2. The trainer process opens graph, train and validation artifacts only. It
+   initializes vocabulary from a train-only graph projection, fits train
+   examples and calibrates on validation. An automated guard test fails if
+   this process attempts to open locked-test labels or admission files.
+3. The checkpoint is saved and SHA-256 sealed.
+4. A separate read-only evaluator opens locked-test labels/admission only
+   after sealing, verifies graph/test/checkpoint hashes before and after load,
+   reruns M1/M2 verification, and reports final test metrics. It cannot update
+   model parameters.
+
+There is no synthetic-data fallback. Training stops when real admitted Gold
+and byte-verifiable admission bundles do not exist. Current repository
+candidate assets do not meet this condition, so this interface is implemented
+but a real historical-text model has not been trained.
+
+The authoritative admission gate also cross-checks schema-v2 relation
+sequence and order evidence after import, preventing modified native labels
+from changing M19 order while reusing the original M1/M2 admission bundle.
 
 
 ## 23. Role-binding representation and auditable inference trace
