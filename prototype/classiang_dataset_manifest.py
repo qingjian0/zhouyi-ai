@@ -67,14 +67,16 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
     datasets_raw = _object(manifest["datasets"], set(_SPLITS), "datasets")
     datasets: dict[str, tuple[str, Path, str]] = {}
     resolved_paths: set[Path] = set()
+    file_identities: list[Path] = []
     for split in _SPLITS:
         item = _object(datasets_raw[split], {"path", "sha256"}, f"datasets.{split}")
         relative, path = _safe_dataset_path(
             manifest_file.parent, item["path"], f"datasets.{split}"
         )
-        if path in resolved_paths:
+        if path in resolved_paths or any(path.samefile(other) for other in file_identities):
             raise ValueError("train, dev and locked_test must use separate dataset files")
         resolved_paths.add(path)
+        file_identities.append(path)
         expected = _sha256(item["sha256"], f"datasets.{split}.sha256")
         try:
             raw = path.read_bytes()
