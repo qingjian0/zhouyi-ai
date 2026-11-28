@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -325,6 +326,32 @@ class NativeRelationalCompositionTests(unittest.TestCase):
             model.save(path)
             restored = NativeRelationalCompositionModel.load(path)
             self.assertEqual(restored.revision_history, model.revision_history)
+
+    def test_checkpoint_loader_rejects_malformed_shapes_and_duplicate_vocabulary(self):
+        graph = fixture()
+        model = NativeRelationalCompositionModel.initialize(graph, dimension=8, seed=43)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "checkpoint.json"
+            model.save(path)
+            original = json.loads(path.read_text(encoding="utf-8"))
+
+            malformed_bias = dict(original)
+            malformed_bias["output_bias"] = [0.0, 0.0]
+            path.write_text(json.dumps(malformed_bias), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "output_bias"):
+                NativeRelationalCompositionModel.load(path)
+
+            duplicate_vocab = dict(original)
+            duplicate_vocab["vocabulary"] = list(original["vocabulary"]) + [original["vocabulary"][0]]
+            path.write_text(json.dumps(duplicate_vocab), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "vocabulary"):
+                NativeRelationalCompositionModel.load(path)
+
+            invalid_threshold = dict(original)
+            invalid_threshold["minimum_coverage"] = 1.5
+            path.write_text(json.dumps(invalid_threshold), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "threshold"):
+                NativeRelationalCompositionModel.load(path)
 
     def test_fit_rejects_non_train_receipts(self):
         graph = fixture()
