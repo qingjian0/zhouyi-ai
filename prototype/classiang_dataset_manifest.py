@@ -1,7 +1,9 @@
-"""Auditable admission gate for reviewed Classiang training corpora.
+"""Auditable Gold admission for source-grounded Classiang corpora.
 
-This validates provenance and group/source-family splits before a corpus is
-eligible for training. It does not create labels or certify semantic truth.
+The v2 manifest stores train, dev and locked-test records in separate files.
+The validator is intended to run as a short-lived gate process; a trainer must
+load only train/dev files and delegate locked-test evaluation to another
+process after checkpoint sealing.
 """
 from __future__ import annotations
 
@@ -14,9 +16,8 @@ from typing import Any
 
 from prototype.classiang_learning import load_records
 
-
-_SPLITS = {"train", "dev", "locked_test"}
-_TOP_KEYS = {"schema_version", "dataset", "split_policy", "sources", "groups"}
+_SPLITS = ("train", "dev", "locked_test")
+_TOP_KEYS = {"schema_version", "datasets", "split_policy", "sources", "groups"}
 
 
 def _object(value: Any, keys: set[str], where: str) -> dict[str, Any]:
@@ -38,35 +39,63 @@ def _sha256(value: Any, where: str) -> str:
     return value
 
 
+def _safe_dataset_path(manifest_dir: Path, value: Any, where: str) -> tuple[str, Path]:
+    relative = _text(value, f"{where}.path")
+    candidate = Path(relative)
+    if candidate.is_absolute() or ".." in candidate.parts:
+        raise ValueError(f"{where}.path must be a safe relative path")
+    resolved = (manifest_dir / candidate).resolve()
+    if manifest_dir not in resolved.parents:
+        raise ValueError(f"{where}.path escapes the manifest directory")
+    return relative, resolved
+
+
 def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
-    """Validate one dataset against its provenance and split manifest."""
+    """Validate three physically separate split files and their provenance."""
     manifest_file = Path(manifest_path).resolve()
     try:
-        manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+        manifest_raw = manifest_file.read_bytes()
+        manifest = json.loads(manifest_raw.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("manifest must be readable UTF-8 JSON") from exc
     _object(manifest, _TOP_KEYS, "manifest")
-    if manifest["schema_version"] != 1 or isinstance(manifest["schema_version"], bool):
-        raise ValueError("unsupported manifest schema_version")
-    if manifest["split_policy"] != "source_family_disjoint_v1":
-        raise ValueError("split_policy must be source_family_disjoint_v1")
+    if manifest["schema_version"] != 2 or isinstance(manifest["schema_version"], bool):
+        raise ValueError("unsupported manifest schema_version; expected 2")
+    if manifest["split_policy"] != "source_family_disjoint_v2":
+        raise ValueError("split_policy must be source_family_disjoint_v2")
 
-    dataset = _object(manifest["dataset"], {"path", "sha256"}, "dataset")
-    relative_path = _text(dataset["path"], "dataset.path")
-    dataset_path = Path(relative_path)
-    if dataset_path.is_absolute() or ".." in dataset_path.parts:
-        raise ValueError("dataset.path must be a safe path relative to the manifest")
-    dataset_path = (manifest_file.parent / dataset_path).resolve()
-    if manifest_file.parent not in dataset_path.parents:
-        raise ValueError("dataset.path escapes the manifest directory")
-    try:
-        raw = dataset_path.read_bytes()
-    except OSError as exc:
-        raise ValueError("dataset.path cannot be read") from exc
-    digest = hashlib.sha256(raw).hexdigest()
-    expected_digest = _sha256(dataset["sha256"], "dataset.sha256")
-    if digest != expected_digest:
-        raise ValueError("dataset SHA-256 mismatch")
+    datasets_raw = _object(manifest["datasets"], set(_SPLITS), "datasets")
+    datasets: dict[str, tuple[str, Path, str]] = {}
+    resolved_paths: set[Path] = set()
+    for split in _SPLITS:
+        item = _object(datasets_raw[split], {"path", "sha256"}, f"datasets.{split}")
+        relative, path = _safe_dataset_path(
+            manifest_file.parent, item["path"], f"datasets.{split}"
+        )
+        if path in resolved_paths:
+            raise ValueError("train, dev and locked_test must use separate dataset files")
+        resolved_paths.add(path)
+        expected = _sha256(item["sha256"], f"datasets.{split}.sha256")
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            raise ValueError(f"datasets.{split}.path cannot be read") from exc
+        actual = hashlib.sha256(raw).hexdigest()
+        if actual != expected:
+            raise ValueError(f"datasets.{split} SHA-256 mismatch")
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"datasets.{split} must be UTF-8 JSON") from exc
+        if not isinstance(payload, dict) or not isinstance(payload.get("examples"), list):
+            raise ValueError(f"datasets.{split} must use the Classiang text examples schema")
+        # The validator process checks every split, including locked_test. The
+        # learner process invokes this CLI as a subprocess and receives only
+        # this metadata report; it never loads the locked-test records.
+        records = load_records(path)
+        if not records:
+            raise ValueError(f"datasets.{split} must contain at least one record")
+        datasets[split] = (relative, path, actual)
 
     sources_raw = manifest["sources"]
     groups_raw = manifest["groups"]
@@ -112,70 +141,81 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
             raise ValueError(f"group {group_id} is not human_reviewed")
         family = sources[source_id]["source_family_id"]
         family_splits[family].add(split)
-        groups[group_id] = {"source_id": source_id, "split": split, "source_family_id": family}
+        groups[group_id] = {
+            "source_id": source_id, "split": split, "source_family_id": family,
+        }
 
     leaked = sorted(family for family, splits in family_splits.items() if len(splits) > 1)
     if leaked:
         raise ValueError(f"source-family leakage across splits: {', '.join(leaked)}")
     present_splits = {row["split"] for row in groups.values()}
-    if present_splits != _SPLITS:
-        raise ValueError("manifest must contain train, dev, and locked_test groups")
+    if present_splits != set(_SPLITS):
+        raise ValueError("manifest must contain train, dev and locked_test groups")
 
-    # Require explicit group IDs in source records; the legacy loader's
-    # subject_id fallback is useful for prototypes but unsafe for Gold admission.
-    try:
-        payload = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError("dataset must be UTF-8 JSON") from exc
-    if not isinstance(payload, dict) or not isinstance(payload.get("examples"), list):
-        raise ValueError("dataset must use the Classiang text examples schema")
-    records = load_records(dataset_path)
-    observed_groups: set[str] = set()
+    observed_groups: dict[str, set[str]] = {split: set() for split in _SPLITS}
     observed_sources: set[str] = set()
     record_counts: Counter[str] = Counter()
-    for index, item in enumerate(payload["examples"]):
-        if not isinstance(item, dict) or "group_id" not in item:
-            raise ValueError(f"examples[{index}] must declare group_id explicitly")
-        group_id = _text(item["group_id"], f"examples[{index}].group_id")
-        source_id = _text(item.get("source_id"), f"examples[{index}].source_id")
-        if group_id not in groups:
-            raise ValueError(f"example references unmanifested group_id {group_id}")
-        if groups[group_id]["source_id"] != source_id:
-            raise ValueError(f"group {group_id} mixes source identities")
-        observed_groups.add(group_id)
-        observed_sources.add(source_id)
-        record_counts[groups[group_id]["split"]] += 1
-    if observed_groups != set(groups):
-        raise ValueError("manifest contains groups absent from the dataset")
+    for split in _SPLITS:
+        relative, path, _digest = datasets[split]
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"datasets.{split} cannot be decoded") from exc
+        for index, item in enumerate(payload["examples"]):
+            where = f"datasets.{split}.examples[{index}]"
+            if not isinstance(item, dict) or "group_id" not in item:
+                raise ValueError(f"{where} must declare group_id explicitly")
+            group_id = _text(item["group_id"], f"{where}.group_id")
+            source_id = _text(item.get("source_id"), f"{where}.source_id")
+            if group_id not in groups:
+                raise ValueError(f"example references unmanifested group_id {group_id}")
+            if groups[group_id]["split"] != split:
+                raise ValueError(f"group {group_id} is assigned to {groups[group_id]['split']}, not {split}")
+            if groups[group_id]["source_id"] != source_id:
+                raise ValueError(f"group {group_id} mixes source identities")
+            observed_groups[split].add(group_id)
+            observed_sources.add(source_id)
+            record_counts[split] += 1
+
+    expected_groups = {
+        split: {group_id for group_id, row in groups.items() if row["split"] == split}
+        for split in _SPLITS
+    }
+    for split in _SPLITS:
+        if observed_groups[split] != expected_groups[split]:
+            raise ValueError(f"datasets.{split} group coverage does not match the manifest")
+        if not record_counts[split]:
+            raise ValueError(f"datasets.{split} contains no records")
     if observed_sources != set(sources):
-        raise ValueError("manifest contains sources absent from the dataset")
-    if not records:
-        raise ValueError("dataset contains no records")
+        raise ValueError("manifest contains sources absent from the split datasets")
 
     group_counts = Counter(row["split"] for row in groups.values())
     return {
         "format": "zhouyi-ai.classiang-dataset-admission-report",
-        "schema_version": 1,
-        "dataset_path": relative_path,
-        "dataset_sha256": digest,
-        "record_count": len(records),
+        "schema_version": 2,
+        "manifest_sha256": hashlib.sha256(manifest_raw).hexdigest(),
+        "datasets": {
+            split: {"path": datasets[split][0], "sha256": datasets[split][2]}
+            for split in _SPLITS
+        },
         "source_count": len(sources),
         "source_family_count": len(family_splits),
         "group_count": len(groups),
-        "groups_by_split": {split: group_counts[split] for split in sorted(_SPLITS)},
-        "records_by_split": {split: record_counts[split] for split in sorted(_SPLITS)},
+        "groups_by_split": {split: group_counts[split] for split in _SPLITS},
+        "records_by_split": {split: record_counts[split] for split in _SPLITS},
         "source_family_disjoint": True,
+        "split_files_disjoint": True,
         "all_sources_license_verified": True,
         "all_sources_training_use_allowed": True,
         "all_groups_human_reviewed": True,
-        "locked_test_role": "evaluation-only; keep labels outside learner/training process",
+        "locked_test_role": "separate file; validator-only before training; evaluator-only after checkpoint sealing",
         "claim_boundary": "Admission checks validate declared provenance and split contracts; they do not independently prove source ownership, license interpretation, annotation quality, or semantic truth.",
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", help="UTF-8 JSON provenance/split manifest")
+    parser.add_argument("manifest", help="UTF-8 JSON v2 provenance/split manifest")
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     args = parser.parse_args()
     report = validate_manifest(args.manifest)
