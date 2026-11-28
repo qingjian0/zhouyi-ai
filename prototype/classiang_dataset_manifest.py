@@ -121,6 +121,8 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
     if present_splits != _SPLITS:
         raise ValueError("manifest must contain train, dev, and locked_test groups")
 
+    # Require explicit group IDs in source records; the legacy loader's
+    # subject_id fallback is useful for prototypes but unsafe for Gold admission.
     try:
         payload = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
