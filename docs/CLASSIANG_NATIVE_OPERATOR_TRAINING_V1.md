@@ -5,6 +5,44 @@ This document describes the native relational-composition learner in
 legacy `NativeRoleBindingModel` scorer and from the older
 `prototype.classiang_native_train` manifest/export wrapper.
 
+## Connect the existing classiang text-learning path
+
+The repository already provides `classiang_learning_workflow`: its reviewed
+text-span learner emits evidence-grounded `classiang_engine.Observation`
+objects. These can now be converted into the native relational graph without
+creating a second text encoder:
+
+```python
+from prototype.classiang_native import symbol_graph_from_observations
+from prototype.classiang_learning import TrainableTextEncoder
+
+encoder = TrainableTextEncoder.load("artifacts/classiang-text.json")
+observation = encoder.predict(
+    observation_id="query-1",
+    subject_id="object-1",
+    domain="mechanical",
+    source_id="licensed-source-1",
+    text="A pump transfers water through a pipe.",
+)
+graph = symbol_graph_from_observations(
+    (observation,),
+    evidence_catalog={
+        # Keys are the Observation source-reference strings; values are
+        # immutable native M1 EvidenceRef objects for the referenced chunks.
+        # Fill this mapping from the verified M1 resolver, not from guesses.
+    },
+)
+```
+
+The adapter creates one subject node per observation, domain-scoped feature
+nodes for identical explicit dimension/value labels, and evidence-bound
+`has_observed_feature` edges. It does not infer semantic relations, causal
+links, or relation order. Equal labels are only a structural comparison
+candidate, not proof of semantic equivalence. Source references are mapped to
+their M1 evidence IDs; unreviewed evidence remains candidate-only and cannot
+pass the native M19/M1/M2 Gold admission gate. Ordered composition is still
+supplied by explicit M19 schema-v2 adjudication.
+
 ## Training and evaluation inputs
 
 The operator learner requires all of the following:
