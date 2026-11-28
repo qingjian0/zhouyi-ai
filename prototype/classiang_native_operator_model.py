@@ -386,7 +386,10 @@ class NativeRelationalCompositionModel:
                     ),
                 })
         return {
-            "decision": 2 if abstention_reason else CLASSES[best],
+            # Raw argmax and selective decision are distinct: unknown class 2
+            # must not be conflated with an abstention/rejection.
+            "decision": None if abstention_reason else CLASSES[best],
+            "decision_status": "abstained" if abstention_reason else "classified",
             "predicted_class": CLASSES[best],
             "probabilities": {str(label): probabilities[label] for label in CLASSES},
             "coverage": coverage,
@@ -792,6 +795,54 @@ def project_graph_for_examples(
     return projected
 
 
+
+def _summarize_validation_predictions(
+    examples: Sequence[AdmittedCompositionExample], predictions: Sequence[dict],
+) -> dict:
+    """Report raw class predictions separately from selective abstentions."""
+    if not examples or len(examples) != len(predictions):
+        raise ValueError("validation examples and predictions must be non-empty and aligned")
+    confusion = {
+        str(actual): {str(predicted): 0 for predicted in CLASSES}
+        for actual in CLASSES
+    }
+    selective_confusion = {
+        str(actual): {str(predicted): 0 for predicted in CLASSES}
+        for actual in CLASSES
+    }
+    abstention_by_gold_class = {str(label): 0 for label in CLASSES}
+    selective_correct = 0
+    selective_count = 0
+    for example, prediction in zip(examples, predictions):
+        actual = example.label.label
+        predicted = prediction.get("predicted_class")
+        if actual not in CLASSES or predicted not in CLASSES:
+            raise ValueError("validation labels and predicted classes must be known Classiang classes")
+        confusion[str(actual)][str(predicted)] += 1
+        if prediction.get("abstention_reason") is None:
+            if prediction.get("decision_status") == "abstained" or prediction.get("decision") != predicted:
+                raise ValueError("classified validation prediction has inconsistent decision metadata")
+            selective_confusion[str(actual)][str(predicted)] += 1
+            selective_count += 1
+            selective_correct += int(actual == predicted)
+        else:
+            if prediction.get("decision_status") != "abstained" or prediction.get("decision") is not None:
+                raise ValueError("abstained validation prediction must not emit a class decision")
+            abstention_by_gold_class[str(actual)] += 1
+    abstention_count = sum(abstention_by_gold_class.values())
+    return {
+        "validation_confusion_matrix": confusion,
+        "validation_selective_confusion_matrix": selective_confusion,
+        "validation_abstention_count": abstention_count,
+        "validation_abstention_by_gold_class": abstention_by_gold_class,
+        "validation_decision_coverage": selective_count / len(examples),
+        "validation_selective_accuracy": (
+            selective_correct / selective_count if selective_count else None
+        ),
+    }
+
+
+
 def train_verified_native_model(
     *, graph_path: str | Path, train_labels_path: str | Path,
     validation_labels_path: str | Path, train_admission_path: str | Path,
@@ -843,15 +894,7 @@ def train_verified_native_model(
         graph, validation_examples, target_coverage=target_coverage,
     )
     predictions = [model.predict(graph, row) for row in validation_examples]
-    confusion = {str(actual): {str(predicted): 0 for predicted in CLASSES}
-                 for actual in CLASSES}
-    for row, prediction in zip(validation_examples, predictions):
-        confusion[str(row.label.label)][str(prediction["decision"])] += 1
-    selective = [
-        (row.label.label, prediction["decision"])
-        for row, prediction in zip(validation_examples, predictions)
-        if prediction["abstention_reason"] is None
-    ]
+    metrics = _summarize_validation_predictions(validation_examples, predictions)
     report = {
         "schema_version": 1,
         "model_type": MODEL_TYPE,
@@ -876,14 +919,7 @@ def train_verified_native_model(
         "final_train_loss": losses[-1],
         "calibrated_confidence_threshold": calibrated_threshold,
         "target_validation_coverage": target_coverage,
-        "validation_confusion_matrix": confusion,
-        "validation_abstention_count": sum(
-            item["abstention_reason"] is not None for item in predictions
-        ),
-        "validation_selective_accuracy": (
-            sum(actual == predicted for actual, predicted in selective) / len(selective)
-            if selective else None
-        ),
+        **metrics,
         "graph_sha256": hashlib.sha256(Path(graph_path).read_bytes()).hexdigest(),
         "train_labels_sha256": hashlib.sha256(Path(train_labels_path).read_bytes()).hexdigest(),
         "validation_labels_sha256": hashlib.sha256(Path(validation_labels_path).read_bytes()).hexdigest(),
