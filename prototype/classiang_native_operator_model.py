@@ -967,6 +967,15 @@ def train_verified_native_model(
         graph=graph, labels=validation_labels, admission_path=validation_admission_path,
         m1_database=m1_database, split="validation",
     )
+    for name, path in (
+        ("graph", graph_path),
+        ("train_labels", train_labels_path),
+        ("validation_labels", validation_labels_path),
+        ("train_admission", train_admission_path),
+        ("validation_admission", validation_admission_path),
+    ):
+        if _sha256_file(path) != hashes[name]:
+            raise ValueError(f"{name} changed while native training examples were being admitted")
     if not train_examples or not validation_examples:
         raise ValueError("train and calibration validation Gold partitions must be non-empty")
 
@@ -1041,6 +1050,8 @@ def train_verified_native_model(
         "evaluation_split": "M2_test",
         "test_evaluator_process": "prototype.classiang_native_gold_eval evaluate",
         "locked_test_loaded_by_training_process": False,
+        "locked_test_checkpoint_sealed_before_evaluation": test_report["checkpoint_sealed_before_test_load"],
+        "locked_test_evaluation_read_only": test_report["model_parameters_updated"] is False,
         "checkpoint_sha256": checkpoint_sha256,
         **{key: value for key, value in test_report.items()
            if key.startswith("test_") and key not in {
