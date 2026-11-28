@@ -27,6 +27,10 @@ def evaluate_locked_test(
     if checkpoint_digest != expected_checkpoint_sha256:
         raise ValueError("checkpoint changed after training seal")
     records = load_records(dataset_file)
+    if hashlib.sha256(dataset_file.read_bytes()).hexdigest() != expected_dataset_sha256:
+        raise ValueError("locked-test dataset changed while it was being loaded")
+    if hashlib.sha256(checkpoint_file.read_bytes()).hexdigest() != expected_checkpoint_sha256:
+        raise ValueError("checkpoint changed while it was being loaded")
     if not any(row.annotations or row.negative_annotations for row in records):
         raise ValueError("locked_test contains no reviewed labels for evaluation")
     model = TrainableTextEncoder.load(checkpoint_file)
