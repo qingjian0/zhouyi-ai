@@ -8,7 +8,7 @@ from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample, NativeCompositionQuery, NativeRelationalCompositionModel,
-    OrderAdjudication, _tokens, project_graph_for_examples,
+    OrderAdjudication, _summarize_validation_predictions, _tokens, project_graph_for_examples,
 )
 
 
@@ -284,7 +284,8 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         self.assertFalse(result["evidence_reviewed"])
         self.assertIn("e3", result["unreviewed_evidence_ids"])
         self.assertEqual(result["abstention_reason"], "LOW_TYPED_VOCABULARY_COVERAGE")
-        self.assertEqual(result["decision"], 2)
+        self.assertIsNone(result["decision"])
+        self.assertEqual(result["decision_status"], "abstained")
 
     def test_predict_query_does_not_require_gold_label_or_admission(self):
         graph = fixture()
@@ -359,6 +360,60 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         model = NativeRelationalCompositionModel.initialize(graph, dimension=8)
         with self.assertRaisesRegex(ValueError, "train-split"):
             model.fit(graph, (row,), epochs=1)
+
+
+    def test_adjudicated_unknown_class_is_distinct_from_abstention(self):
+        graph = fixture()
+        model = NativeRelationalCompositionModel.initialize(graph, dimension=8, seed=53)
+        model.output_weights = [[0.0] * model.dimension for _ in range(3)]
+        model.output_bias = [0.0, 0.0, 12.0]
+        model.confidence_threshold = 0.5
+        model.minimum_coverage = 0.0
+        result = model.predict_query(graph, NativeCompositionQuery(("r1", "r2")))
+        self.assertEqual(result["predicted_class"], 2)
+        self.assertEqual(result["decision"], 2)
+        self.assertEqual(result["decision_status"], "classified")
+        self.assertIsNone(result["abstention_reason"])
+
+    def test_validation_metrics_do_not_count_abstention_as_unknown_class(self):
+        graph = fixture()
+        rows = (
+            example(graph, "val-positive-abstained", ("r1", "r2"), 1, split="validation"),
+            example(graph, "val-unknown-classified", ("r1", "r2"), 2, split="validation"),
+            example(graph, "val-negative-classified", ("r1", "r2"), 0, split="validation"),
+        )
+        predictions = (
+            {
+                "predicted_class": 1, "decision": None,
+                "decision_status": "abstained", "abstention_reason": "LOW_PREDICTIVE_CONFIDENCE",
+            },
+            {
+                "predicted_class": 2, "decision": 2,
+                "decision_status": "classified", "abstention_reason": None,
+            },
+            {
+                "predicted_class": 1, "decision": 1,
+                "decision_status": "classified", "abstention_reason": None,
+            },
+        )
+        metrics = _summarize_validation_predictions(rows, predictions)
+        self.assertEqual(metrics["validation_confusion_matrix"]["1"]["1"], 1)
+        self.assertEqual(metrics["validation_confusion_matrix"]["2"]["2"], 1)
+        self.assertEqual(metrics["validation_selective_confusion_matrix"]["1"]["1"], 0)
+        self.assertEqual(metrics["validation_abstention_count"], 1)
+        self.assertEqual(metrics["validation_abstention_by_gold_class"]["1"], 1)
+        self.assertAlmostEqual(metrics["validation_decision_coverage"], 2 / 3)
+        self.assertEqual(metrics["validation_selective_accuracy"], 0.5)
+
+    def test_validation_metrics_reject_ambiguous_abstention_metadata(self):
+        graph = fixture()
+        row = example(graph, "val-ambiguous", ("r1", "r2"), 1, split="validation")
+        ambiguous = {
+            "predicted_class": 1, "decision": 2,
+            "decision_status": "abstained", "abstention_reason": "LOW_PREDICTIVE_CONFIDENCE",
+        }
+        with self.assertRaisesRegex(ValueError, "must not emit a class decision"):
+            _summarize_validation_predictions((row,), (ambiguous,))
 
 
 if __name__ == "__main__":
