@@ -820,7 +820,7 @@ def _summarize_validation_predictions(
             raise ValueError("validation labels and predicted classes must be known Classiang classes")
         confusion[str(actual)][str(predicted)] += 1
         if prediction.get("abstention_reason") is None:
-            if prediction.get("decision_status") == "abstained" or prediction.get("decision") != predicted:
+            if prediction.get("decision_status") != "classified" or prediction.get("decision") != predicted:
                 raise ValueError("classified validation prediction has inconsistent decision metadata")
             selective_confusion[str(actual)][str(predicted)] += 1
             selective_count += 1
