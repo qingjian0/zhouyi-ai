@@ -461,3 +461,99 @@ M1 references, fabricate M2 spans, or certify Gold. The resulting admission
 JSONL must still pass `classiang_native_admission.py` against the real M1
 SQLite database, including byte-level M2 verification and train/dev isolation,
 before any training command can consume it.
+
+## 18. CPG-EI and existing yixiang asset integration boundary
+
+This section records the reuse decision after auditing the existing `dev`
+branch. It is specifically intended to prevent another parallel implementation
+of capabilities already present in the repository.
+
+### Existing assets to reuse
+
+| Existing module | Existing capability | Native-core use |
+|---|---|---|
+| `prototype/cpg_ei_relation_operators.py` | Typed Boolean operators; ordered support for implication; explicit conditional context | Operator semantics and synthetic operator controls; do not reimplement its truth tables |
+| `prototype/cpg_ei_generic_learner.py` | Dimension-generic Boolean monomial basis and trainable multi-output learner | Synthetic finite-state baseline and regression control only; it is a fixed feature-basis linear learner, not the native semantic core |
+| `prototype/cpg_ei_mixed_operator_trainable_baseline.py` | Trainable mixed-operator polynomial baseline with train/dev/locked reporting | Matched synthetic baseline; do not promote its per-family supervised scores to transfer claims |
+| `prototype/cpg_ei_compositional_ood.py` | Composed Boolean teacher benchmark and explicit claim boundary | Composition-OOD diagnostic; current protocol still adapts per family and is not zero-shot family transfer |
+| `prototype/yixiang_role_transform.py` | Versioned argument permutations and transform composition | Reuse as the formal role-permutation primitive and reversal control |
+| `prototype/yixiang_role_conditioned_transfer.py` | Joint role topology, ordered mechanism steps, context transforms, evidence-bound scoped transfer | Reuse as the structural constraint/evaluation contract for transfer |
+| `prototype/yixiang_relation_invariants.py` | Role-typed edges, polarity, order, context and invariant checks | Reuse for relation-preservation and counterexample checks |
+| `prototype/classiang_contrastive.py` | Evidence-grounded text-span encoder with explicitly reviewed hard negatives | Keep as the text observation encoder; it is not the relation-composition learner |
+| `prototype/classiang_native.py` | Evidence-bound symbols, typed roles, conditions, contexts and bounded relation-set enumeration | Keep as the native graph/data substrate |
+| `prototype/classiang_native_admission.py` | M19/M1/M2 Gold admission and byte verification | Sole native Gold admission gate; do not create another gate |
+
+### Actual integration gap
+
+The repository already has (a) typed finite relation semantics, (b) trainable
+finite Boolean baselines, (c) role-permutation and role-conditioned transfer
+contracts, (d) text-span contrastive learning, and (e) evidence-bound native
+graphs. The missing component is not another taxonomy, queue, benchmark
+catalogue, or embedding table. It is the trainable bridge that learns
+compositional operators over the native graph while preserving the semantics
+and evidence constraints of these existing assets.
+
+The current `NativeRoleBindingModel` is not that bridge: it averages categorical
+symbol embeddings and scores role bindings with a simple bilinear energy. It
+does not learn a general relation operator, compose ordered relation sequences,
+condition composition on typed context, propagate multi-hop state, or revise a
+candidate structure from a counterexample. The current five-feature logistic
+scorer is an even smaller baseline.
+
+### Canonical architecture decision
+
+Implement one native relational-composition core against the existing
+`SymbolGraph` contract. Its stages are:
+
+1. **Typed symbol state** — represent symbol type, typed attributes, domain,
+   context and evidence lineage without treating source text tokens as the
+   model's ontology.
+2. **Role-conditioned relation operator** — each relation applies a learned
+   operator to its named role-bound symbol states; argument permutations are
+   explicit transforms, never inferred from identifier order.
+3. **Explicit composition contract** — distinguish an unordered relation set
+   from an ordered composition sequence. Canonically sorted relation IDs are
+   only stable set identifiers and MUST NOT be interpreted as temporal,
+   causal, or semantic order. An ordered sequence must be present in a
+   versioned annotation/graph field and supported by the adjudicated claim.
+   Legacy schema-v1 labels remain unordered; they must not be silently upgraded
+   by sorting IDs or guessing from graph traversal.
+4. **Context and scope operator** — condition relation application on typed
+   context axes and adjudicated scope conditions; context mismatch is a
+   defeater, not a low-confidence positive.
+5. **Multi-hop composition** — compose intermediate role bindings while
+   checking endpoint compatibility, polarity, order and source lineage at each
+   hop. Reuse the existing role-transfer and invariant contracts for checks.
+6. **Counterexample revision** — preserve the failed candidate and its
+   counterexample, then update the responsible operator/constraint rather than
+   only shifting a global pair score.
+7. **Unknown/OOD head** — separate positive, explicit-negative and unknown;
+   estimate calibration on a disjoint development set and abstain when evidence,
+   vocabulary coverage, context or structural identifiability is insufficient.
+
+The model must expose deterministic initialization, train, inference,
+checkpoint save/load, operator inspection, and an auditable per-decision trace.
+The trace must identify the applied operators, role bindings, ordered inputs,
+context predicates, hop path, evidence IDs, counterexamples and abstention
+reason. It must never convert a prediction into Gold.
+
+### Integration sequence and acceptance
+
+- Keep `classiang_native_review_queue.py`, the M19 importer, and the existing
+  M1/M2 admission verifier as the only review-to-Gold path.
+- Extend the typed graph/annotation contract with an explicitly versioned
+  composition-order field before training any order-sensitive objective.
+- Build the trainable operator core as a single implementation; adapt existing
+  CPG-EI operators and yixiang role transforms through adapters rather than
+  copying their semantics.
+- Use CPG-EI finite Boolean datasets for deterministic operator/unit tests and
+  matched baselines only. Synthetic success is not historical-text learning.
+- Require role reversal, order permutation, context on/off, multi-hop path
+  coherence, counterexample revision, unknown/OOD abstention, and provenance
+  preservation tests before calling the core usable.
+- Real model training remains blocked on licensed, source-verified, M19
+  adjudicated historical-text Gold admitted through M1/M2. No current corpus
+  candidate or unreviewed record satisfies this gate.
+
+This is an integration boundary and implementation contract, not a claim that
+the trainable native core or a foundation model has already been delivered.
