@@ -527,5 +527,35 @@ class NativeGoldAdmissionTests(unittest.TestCase):
             )
 
 
+    def test_requires_m1_mapping_for_evidence_carried_by_selected_symbols(self):
+        graph, label = self.graph_and_label()
+        extra = NativeEvidenceRef(
+            "native-e3", "source-1", "family-1", "span:2", "license-1", True,
+        )
+        subject = replace(
+            graph.symbols[0],
+            evidence_ids=("native-e1", "native-e2", "native-e3"),
+        )
+        graph = SymbolGraph(
+            evidence=graph.evidence + (extra,),
+            symbols=(subject, *graph.symbols[1:]),
+            relations=graph.relations,
+        )
+        with self.assertRaisesRegex(NativeGoldAdmissionError, "native graph evidence"):
+            verify_native_gold_admission(
+                packet=self.packet(), record=self.record(), graph=graph, label=label,
+                resolver=self.resolver,
+                m19_reference_map={
+                    key: self.m1_ref
+                    for key in ("scan:page-11", "passage:3", "adjudication:record-1")
+                },
+                native_evidence_map={
+                    "native-e1": (self.m1_ref,),
+                    "native-e2": (self.m1_ref,),
+                },
+                expected_split=DatasetSplit.TRAIN,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
