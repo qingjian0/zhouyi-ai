@@ -372,10 +372,22 @@ def verify_native_gold_admission_jsonl(
 def assert_native_gold_split_disjoint(
     train_admission_path: str | Path,
     dev_admission_path: str | Path,
+    test_admission_path: str | Path | None = None,
 ) -> None:
-    """Reject source-lineage, M1-document, and case reuse across train/dev."""
-    partitions = []
-    for split_name, path in (("train", train_admission_path), ("dev", dev_admission_path)):
+    """Reject M2 case, source-lineage, and M1-document reuse across splits.
+
+    The optional third path adds a locked test partition while preserving the
+    original two-argument train/dev validation contract.
+    """
+    split_specs = [
+        ("train", DatasetSplit.TRAIN, train_admission_path),
+        ("dev", DatasetSplit.VALIDATION, dev_admission_path),
+    ]
+    if test_admission_path is not None:
+        split_specs.append(("test", DatasetSplit.TEST, test_admission_path))
+
+    partitions: dict[str, list[AnnotatedExtractionRecord]] = {}
+    for split_name, expected_split, path in split_specs:
         source = Path(path)
         if not source.is_file():
             raise NativeGoldAdmissionError(f"{split_name} admission JSONL does not exist: {source}")
@@ -390,21 +402,30 @@ def assert_native_gold_split_disjoint(
                 raise NativeGoldAdmissionError(
                     f"invalid {split_name} M2 record at line {line_number}: {exc}"
                 ) from exc
-            if record.split is not (DatasetSplit.TRAIN if split_name == "train" else DatasetSplit.VALIDATION):
-                raise NativeGoldAdmissionError(f"{split_name} admission contains a record assigned to {record.split.value}")
+            if record.split is not expected_split:
+                raise NativeGoldAdmissionError(
+                    f"{split_name} admission contains a record assigned to {record.split.value}"
+                )
             records.append(record)
-        partitions.append(records)
+        if not records:
+            raise NativeGoldAdmissionError(f"{split_name} admission JSONL must not be empty")
+        partitions[split_name] = records
 
-    train, dev = partitions
-    train_cases = {row.case.case_id for row in train}
-    dev_cases = {row.case.case_id for row in dev}
-    if train_cases & dev_cases:
-        raise NativeGoldAdmissionError("M2 case IDs leak across train/dev")
-    train_lineage = {item for row in train for item in row.source_lineage_ids}
-    dev_lineage = {item for row in dev for item in row.source_lineage_ids}
-    if train_lineage & dev_lineage:
-        raise NativeGoldAdmissionError("M2 source lineage leaks across train/dev")
-    train_documents = {ref.document_id for row in train for ref in row.evidence_refs}
-    dev_documents = {ref.document_id for row in dev for ref in row.evidence_refs}
-    if train_documents & dev_documents:
-        raise NativeGoldAdmissionError("M1 evidence documents leak across train/dev")
+    names = tuple(partitions)
+    for left_index, left_name in enumerate(names):
+        left = partitions[left_name]
+        left_cases = {row.case.case_id for row in left}
+        left_lineage = {item for row in left for item in row.source_lineage_ids}
+        left_documents = {ref.document_id for row in left for ref in row.evidence_refs}
+        for right_name in names[left_index + 1:]:
+            right = partitions[right_name]
+            right_cases = {row.case.case_id for row in right}
+            right_lineage = {item for row in right for item in row.source_lineage_ids}
+            right_documents = {ref.document_id for row in right for ref in row.evidence_refs}
+            pair_name = f"{left_name}/{right_name}"
+            if left_cases & right_cases:
+                raise NativeGoldAdmissionError(f"M2 case IDs leak across {pair_name}")
+            if left_lineage & right_lineage:
+                raise NativeGoldAdmissionError(f"M2 source lineage leaks across {pair_name}")
+            if left_documents & right_documents:
+                raise NativeGoldAdmissionError(f"M1 evidence documents leak across {pair_name}")
