@@ -53,6 +53,8 @@ def _load_verified_split(manifest_file: Path, admission: dict, split: str):
     if actual != expected:
         raise ValueError(f"{split} dataset changed after manifest admission")
     records = load_records(path)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+        raise ValueError(f"{split} dataset changed while it was being loaded")
     if not records or not any(row.annotations or row.negative_annotations for row in records):
         raise ValueError(f"{split} contains no reviewed records")
     return path, records
