@@ -6,7 +6,7 @@ from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGrap
 from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
-    AdmittedCompositionExample, NativeRelationalCompositionModel, OrderAdjudication,
+    AdmittedCompositionExample, NativeCompositionQuery, NativeRelationalCompositionModel, OrderAdjudication,
 )
 
 
@@ -97,6 +97,44 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         threshold = model.calibrate(graph, (validation,))
         self.assertGreaterEqual(threshold, 0.0)
         self.assertLessEqual(threshold, 1.0)
+
+
+    def test_predict_query_does_not_require_gold_label_or_admission(self):
+        graph = fixture()
+        model = NativeRelationalCompositionModel.initialize(
+            graph, dimension=8, seed=3, context_values=("season:spring",),
+        )
+        query = NativeCompositionQuery(("r1", "r2"), ("season:spring",))
+        result = model.predict_query(graph, query)
+        self.assertEqual(result["gold_status"], "not_gold")
+        self.assertEqual(result["ordered_relation_ids"], ["r1", "r2"])
+        self.assertEqual(result["order_basis"], "explicit_inference_hypothesis")
+        self.assertEqual(set(result["evidence_ids"]), {"e1", "e2"})
+        self.assertNotIn("admission_verification_sha256", result)
+
+    def test_counterexample_revision_targets_one_hop_and_persists_provenance(self):
+        graph = fixture()
+        model = NativeRelationalCompositionModel.initialize(graph, dimension=8, seed=12)
+        query = NativeCompositionQuery(("r1", "r2"))
+        current = model.predict_query(graph, query)["predicted_class"]
+        target = 1 if current == 0 else 0
+        row = example(graph, "counterexample", ("r1", "r2"), target)
+        before_projection = [values[:] for values in model.relation_projection]
+        revision = model.revise_from_counterexample(
+            graph, row, responsible_relation_id="r1", epochs=3, learning_rate=0.02,
+        )
+        self.assertEqual(revision.responsible_relation_id, "r1")
+        self.assertEqual(revision.hop_index, 0)
+        self.assertEqual(revision.target_label, target)
+        self.assertEqual(revision.evidence_ids, ("e1", "e2"))
+        self.assertEqual(revision.source_lineage, ("work", "edition", "witness"))
+        self.assertEqual(len(model.revision_history), 1)
+        self.assertNotEqual(before_projection, model.relation_projection)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "revised.json"
+            model.save(path)
+            restored = NativeRelationalCompositionModel.load(path)
+            self.assertEqual(restored.revision_history, model.revision_history)
 
     def test_fit_rejects_non_train_receipts(self):
         graph = fixture()

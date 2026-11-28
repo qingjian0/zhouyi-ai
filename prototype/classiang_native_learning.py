@@ -417,6 +417,8 @@ def labels_from_jsonl(path: str | Path) -> tuple[CompositionLabel, ...]:
                 scope=item.get("scope"),
                 conditions=tuple(item.get("conditions", ())),
                 annotation_schema_version=item.get("annotation_schema_version", 1),
+                composition_order=tuple(item.get("composition_order", ())),
+                composition_order_evidence_ids=tuple(item.get("composition_order_evidence_ids", ())),
             ))
         except (KeyError, TypeError, json.JSONDecodeError) as exc:
             raise ValueError(f"invalid label JSONL at line {line_number}: {exc}") from exc

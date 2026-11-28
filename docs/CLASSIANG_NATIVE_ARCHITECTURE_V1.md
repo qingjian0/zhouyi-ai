@@ -622,3 +622,45 @@ artifacts.
 The existence of this module must not be reported as a trained historical
 knowledge model. It is an initial native operator learner whose controlled
 synthetic/fixture tests establish implementation behavior only.
+
+
+## 20. Verified training CLI, unlabelled inference and counterexample revision
+
+The shared label JSONL loader now reads both schema-v1 unordered labels and
+schema-v2 explicitly adjudicated relation sequences. Schema-v1 remains
+unordered and cannot be silently upgraded. The native operator runner exposes
+an end-to-end training entry point:
+
+```bash
+python -m prototype.classiang_native_operator_model \\
+  --graph graph.json \\
+  --train-labels train-gold.jsonl \\
+  --validation-labels validation-gold.jsonl \\
+  --train-admission train-admission.jsonl \\
+  --validation-admission validation-admission.jsonl \\
+  --m1-database evidence.sqlite3 \\
+  --checkpoint artifacts/classiang-native-operator.json \\
+  --report artifacts/classiang-native-operator-report.json
+```
+
+The runner checks train/validation source-lineage and M1-document separation,
+reconstructs typed receipts by resolving M1 SQLite references and verifying M2
+byte spans, fits train-only examples, calibrates only on M2 validation, and
+writes a checkpoint plus a report containing input digests and selective
+validation metrics. It must stop when real admitted Gold files do not exist;
+there is no synthetic fallback.
+
+For normal inference, callers use `NativeCompositionQuery` and
+`predict_query`. This path takes only a graph, an explicit ordered relation
+hypothesis and optional context; it does not require Gold labels or admission
+receipts. Its result states `gold_status=not_gold`, retains evidence IDs and
+reports an abstention reason. The supplied sequence is a query hypothesis, not
+a claim that the source proves that order.
+
+`revise_from_counterexample` accepts only explicit positive/negative Gold
+examples with train-split M19/M1/M2 admission. It targets the recurrent
+transition and relation/context projections at a caller-identified hop,
+leaves unrelated relation embeddings and the output head fixed, and persists
+the target relation, hop index, Gold label, evidence IDs, source lineage,
+M2 verification digest and before/after probabilities in the checkpoint's
+revision history. It cannot ingest model-generated labels as counterexamples.

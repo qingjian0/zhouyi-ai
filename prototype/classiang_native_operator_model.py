@@ -9,7 +9,7 @@ model; it is the first trainable operator core for controlled validation.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, asdict
 import hashlib
 import json
 import math
@@ -79,12 +79,14 @@ class OrderAdjudication:
             raise ValueError("ordered composition requires at least two relation IDs")
         if len(set(self.relation_ids)) != len(self.relation_ids):
             raise ValueError("ordered composition relation IDs must be unique")
-        if set(self.relation_ids) != set(label.relation_ids):
-            raise ValueError("ordered sequence must contain exactly the label relation set")
+        if self.relation_ids != label.composition_order:
+            raise ValueError("ordered sequence must exactly match the M19-adjudicated relation sequence")
         if not isinstance(self.evidence_ids, tuple) or not self.evidence_ids:
             raise ValueError("composition order requires explicit evidence IDs")
         if not set(self.evidence_ids) <= set(receipt.native_evidence_ids):
             raise ValueError("composition-order evidence is not covered by M19/M1/M2 admission")
+        if self.evidence_ids != label.composition_order_evidence_ids:
+            raise ValueError("composition-order evidence must exactly match the M19-adjudicated evidence mapping")
         if self.reviewer_id != label.reviewer_id or self.adjudicator_id != label.adjudication_id:
             raise ValueError("composition-order adjudicators must match the admitted M19 label")
         if not self.scope or not self.scope.strip():
@@ -102,9 +104,6 @@ class AdmittedCompositionExample:
         self.label.validate(graph)
         if self.label.annotation_schema_version != 2:
             raise ValueError("order-sensitive native training requires M19 composition annotation schema-v2")
-        if (self.order.relation_ids != self.label.composition_order
-                or self.order.evidence_ids != self.label.composition_order_evidence_ids):
-            raise ValueError("operator order must exactly match the M19-adjudicated label sequence and evidence")
         if self.label.label_basis != "human_reviewed_pair" or not self.label.reviewed:
             raise ValueError("native operator training only accepts adjudicated Gold")
         if not isinstance(self.receipt, NativeGoldAdmissionReceipt):
@@ -118,6 +117,44 @@ class AdmittedCompositionExample:
         if not isinstance(self.context, tuple) or any(not isinstance(x, str) or not x.strip() for x in self.context):
             raise ValueError("context must be a tuple of non-empty strings")
         self.order.validate(self.label, self.receipt)
+
+
+@dataclass(frozen=True)
+class NativeCompositionQuery:
+    """Unlabelled inference input; its sequence is a hypothesis, not Gold."""
+    ordered_relation_ids: tuple[str, ...]
+    context: tuple[str, ...] = ()
+
+    def validate(self, graph: SymbolGraph) -> None:
+        graph.validate()
+        if not isinstance(self.ordered_relation_ids, tuple) or len(self.ordered_relation_ids) < 2:
+            raise ValueError("an inference query requires at least two explicitly ordered relation IDs")
+        if any(not isinstance(item, str) or not item.strip() for item in self.ordered_relation_ids):
+            raise ValueError("inference relation IDs must be non-empty strings")
+        if len(set(self.ordered_relation_ids)) != len(self.ordered_relation_ids):
+            raise ValueError("inference relation sequence cannot repeat relation IDs")
+        known = {item.relation_id for item in graph.relations}
+        if not set(self.ordered_relation_ids) <= known:
+            raise ValueError("inference query references an unknown relation ID")
+        if not isinstance(self.context, tuple) or any(not isinstance(item, str) or not item.strip() for item in self.context):
+            raise ValueError("inference context must be a tuple of non-empty strings")
+        if len(set(self.context)) != len(self.context):
+            raise ValueError("inference context values must be unique")
+
+
+@dataclass(frozen=True)
+class CounterexampleRevision:
+    revision_id: str
+    example_id: str
+    responsible_relation_id: str
+    hop_index: int
+    target_label: int
+    before_probabilities: tuple[float, float, float]
+    after_probabilities: tuple[float, float, float]
+    evidence_ids: tuple[str, ...]
+    source_lineage: tuple[str, ...]
+    m2_verification_sha256: str
+    update_steps: int
 
 
 @dataclass
@@ -135,6 +172,7 @@ class NativeRelationalCompositionModel:
     epochs: int = 0
     confidence_threshold: float = 0.55
     minimum_coverage: float = 0.8
+    revision_history: list[dict] = field(default_factory=list)
 
     @classmethod
     def initialize(cls, graph: SymbolGraph, *, dimension: int = 24, seed: int = 17, context_values: Sequence[str] = ()):
@@ -172,18 +210,18 @@ class NativeRelationalCompositionModel:
                   for i in range(self.dimension)]
         return vector, coverage
 
-    def _forward(self, graph: SymbolGraph, example: AdmittedCompositionExample):
+    def _forward_sequence(self, graph: SymbolGraph, relation_ids: tuple[str, ...], context: tuple[str, ...]):
         token_map = _tokens(graph)
-        context_tokens = tuple(f"composition-context:{item}" for item in example.context)
         relation_vectors, coverages = [], []
-        for relation_id in example.order.relation_ids:
+        for relation_id in relation_ids:
             vector, coverage = self._relation_vector(relation_id, token_map)
             relation_vectors.append(vector)
             coverages.append(coverage)
+        context_tokens = tuple(f"composition-context:{item}" for item in context)
         context_vector = [0.0] * self.dimension
         known_context = [token for token in context_tokens if token in self.embeddings]
         if known_context:
-            context_vector = [sum(self.embeddings[t][i] for t in known_context) / len(known_context)
+            context_vector = [sum(self.embeddings[token][i] for token in known_context) / len(known_context)
                               for i in range(self.dimension)]
         h = [0.0] * self.dimension
         states = []
@@ -203,27 +241,132 @@ class NativeRelationalCompositionModel:
         logits = [self.output_bias[k] + sum(w * x for w, x in zip(self.output_weights[k], h))
                   for k in range(3)]
         probabilities = _softmax(logits)
-        relation_coverage = (sum(coverages) / len(coverages)) if coverages else 0.0
-        context_coverage = (len(known_context) / len(context_tokens)) if context_tokens else 1.0
+        relation_coverage = sum(coverages) / len(coverages) if coverages else 0.0
+        context_coverage = len(known_context) / len(context_tokens) if context_tokens else 1.0
         coverage = (relation_coverage + context_coverage) / 2.0
         return probabilities, states, context_vector, coverage, token_map
 
-    def predict(self, graph: SymbolGraph, example: AdmittedCompositionExample) -> dict:
-        example.validate(graph)
-        probabilities, _, _, coverage, _ = self._forward(graph, example)
-        best = max(range(3), key=lambda i: probabilities[i])
-        abstain = coverage < self.minimum_coverage or probabilities[best] < self.confidence_threshold
+    def _forward(self, graph: SymbolGraph, example: AdmittedCompositionExample):
+        return self._forward_sequence(graph, example.order.relation_ids, example.context)
+
+    def predict_query(self, graph: SymbolGraph, query: NativeCompositionQuery) -> dict:
+        """Predict on an unlabelled candidate without a Gold label or M1/M2 receipt."""
+        query.validate(graph)
+        probabilities, _, _, coverage, _ = self._forward_sequence(
+            graph, query.ordered_relation_ids, query.context,
+        )
+        best = max(range(3), key=lambda index: probabilities[index])
+        abstention_reason = (
+            "LOW_TYPED_VOCABULARY_COVERAGE" if coverage < self.minimum_coverage
+            else "LOW_PREDICTIVE_CONFIDENCE" if probabilities[best] < self.confidence_threshold
+            else None
+        )
+        relation_map = {item.relation_id: item for item in graph.relations}
+        evidence_ids = sorted(set().union(*(
+            set(relation_map[item].evidence_ids) for item in query.ordered_relation_ids
+        )))
         return {
-            "decision": 2 if abstain else CLASSES[best],
+            "decision": 2 if abstention_reason else CLASSES[best],
+            "predicted_class": CLASSES[best],
             "probabilities": {str(label): probabilities[label] for label in CLASSES},
             "coverage": coverage,
-            "abstention_reason": (
-                "LOW_TYPED_VOCABULARY_COVERAGE" if coverage < self.minimum_coverage
-                else "LOW_PREDICTIVE_CONFIDENCE" if abstain else None
-            ),
-            "ordered_relation_ids": list(example.order.relation_ids),
-            "evidence_ids": sorted(set(example.label.evidence_ids) | set(example.order.evidence_ids)),
+            "abstention_reason": abstention_reason,
+            "ordered_relation_ids": list(query.ordered_relation_ids),
+            "order_basis": "explicit_inference_hypothesis",
+            "context": list(query.context),
+            "evidence_ids": evidence_ids,
+            "gold_status": "not_gold",
+            "interpretation_ceiling": "candidate_compatibility_under_explicit_order_hypothesis",
         }
+
+    def predict(self, graph: SymbolGraph, example: AdmittedCompositionExample) -> dict:
+        """Predict a verified example; use predict_query for general inference."""
+        example.validate(graph)
+        result = self.predict_query(
+            graph, NativeCompositionQuery(example.order.relation_ids, example.context),
+        )
+        result["order_basis"] = "M19_adjudicated_training_or_validation_example"
+        result["evidence_ids"] = sorted(set(result["evidence_ids"]) | set(example.order.evidence_ids))
+        result["admission_verification_sha256"] = example.receipt.m2_verification_sha256
+        return result
+
+    def revise_from_counterexample(
+        self, graph: SymbolGraph, example: AdmittedCompositionExample, *,
+        responsible_relation_id: str, epochs: int = 5,
+        learning_rate: float = 0.01, l2: float = 1e-5,
+    ) -> CounterexampleRevision:
+        """Target a reviewed counterexample update at one explicitly named hop."""
+        example.validate(graph)
+        if example.receipt.split != "train":
+            raise ValueError("counterexample revision requires a train-split M19/M1/M2 admission")
+        if example.label.label not in (0, 1):
+            raise ValueError("counterexample revision requires explicit positive or negative Gold")
+        if responsible_relation_id not in example.order.relation_ids:
+            raise ValueError("responsible relation must identify a hop in the adjudicated composition")
+        if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
+            raise ValueError("revision epochs must be positive")
+        if (isinstance(learning_rate, bool) or not isinstance(learning_rate, (int, float))
+                or not math.isfinite(learning_rate) or learning_rate <= 0
+                or isinstance(l2, bool) or not isinstance(l2, (int, float))
+                or not math.isfinite(l2) or l2 < 0):
+            raise ValueError("invalid counterexample optimizer configuration")
+        before, _, _, _, _ = self._forward(graph, example)
+        if max(range(3), key=lambda index: before[index]) == example.label.label:
+            raise ValueError("the supplied Gold example does not contradict the model's current top prediction")
+        target_step = example.order.relation_ids.index(responsible_relation_id)
+        context_tokens = tuple(f"composition-context:{item}" for item in example.context)
+        for _ in range(epochs):
+            probabilities, states, context_vector, _, token_map = self._forward(graph, example)
+            delta = probabilities[:]
+            delta[example.label.label] -= 1.0
+            dh = _transpose_matvec(self.output_weights, delta)
+            for step in range(len(states) - 1, -1, -1):
+                previous, state, relation_vector = states[step]
+                dz = [dh[index] * (1.0 - state[index] * state[index]) for index in range(self.dimension)]
+                if step == target_step:
+                    dr = _transpose_matvec(self.relation_projection, dz)
+                    dc = _transpose_matvec(self.context_projection, dz)
+                    for i in range(self.dimension):
+                        self.recurrent_bias[i] -= learning_rate * dz[i]
+                        for j in range(self.dimension):
+                            self.recurrent[i][j] -= learning_rate * (dz[i] * previous[j] + l2 * self.recurrent[i][j])
+                            self.relation_projection[i][j] -= learning_rate * (dz[i] * relation_vector[j] + l2 * self.relation_projection[i][j])
+                            self.context_projection[i][j] -= learning_rate * (dz[i] * context_vector[j] + l2 * self.context_projection[i][j])
+                    relation_id = example.order.relation_ids[step]
+                    relation_tokens = [token for token in token_map[relation_id] if token in self.embeddings]
+                    for token in relation_tokens:
+                        for j in range(self.dimension):
+                            self.embeddings[token][j] -= learning_rate * (dr[j] / max(1, len(relation_tokens)) + l2 * self.embeddings[token][j])
+                    known_context = [token for token in context_tokens if token in self.embeddings]
+                    for token in known_context:
+                        for j in range(self.dimension):
+                            self.embeddings[token][j] -= learning_rate * (dc[j] / max(1, len(known_context)) + l2 * self.embeddings[token][j])
+                    break
+                dh = _transpose_matvec(self.recurrent, dz)
+        self.epochs += epochs
+        after, _, _, _, _ = self._forward(graph, example)
+        self._assert_finite_parameters()
+        record = CounterexampleRevision(
+            revision_id=f"{example.label.example_id}:revision:{len(self.revision_history) + 1}",
+            example_id=example.label.example_id,
+            responsible_relation_id=responsible_relation_id,
+            hop_index=target_step, target_label=example.label.label,
+            before_probabilities=tuple(before), after_probabilities=tuple(after),
+            evidence_ids=tuple(sorted(set(example.label.evidence_ids) | set(example.order.evidence_ids))),
+            source_lineage=example.receipt.source_lineage,
+            m2_verification_sha256=example.receipt.m2_verification_sha256,
+            update_steps=epochs,
+        )
+        self.revision_history.append(asdict(record))
+        return record
+
+    def _assert_finite_parameters(self) -> None:
+        vectors = list(self.embeddings.values()) + [self.recurrent_bias, self.output_bias]
+        matrices = (self.recurrent, self.relation_projection, self.context_projection, self.output_weights)
+        if any(not math.isfinite(value) for vector in vectors for value in vector):
+            raise ValueError("model update produced a non-finite parameter")
+        if any(not math.isfinite(value) for matrix in matrices for row in matrix for value in row):
+            raise ValueError("model update produced a non-finite matrix parameter")
 
     def fit(self, graph: SymbolGraph, examples: Sequence[AdmittedCompositionExample], *,
             epochs: int = 80, learning_rate: float = 0.025, l2: float = 1e-5,
@@ -333,6 +476,7 @@ class NativeRelationalCompositionModel:
             "trained_examples": self.trained_examples, "epochs": self.epochs,
             "confidence_threshold": self.confidence_threshold,
             "minimum_coverage": self.minimum_coverage,
+            "revision_history": self.revision_history,
         }
 
     def save(self, path: str | Path) -> str:
@@ -379,6 +523,7 @@ class NativeRelationalCompositionModel:
             int(data.get("trained_examples", 0)), int(data.get("epochs", 0)),
             float(data.get("confidence_threshold", 0.55)),
             float(data.get("minimum_coverage", 0.8)),
+            list(data.get("revision_history", [])),
         )
 
 
