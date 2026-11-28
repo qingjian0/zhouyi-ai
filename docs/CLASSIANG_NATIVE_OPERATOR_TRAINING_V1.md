@@ -5,25 +5,34 @@ This document describes the native relational-composition learner in
 legacy `NativeRoleBindingModel` scorer and from the older
 `prototype.classiang_native_train` manifest/export wrapper.
 
-## Training inputs
+## Training and evaluation inputs
 
 The operator learner requires all of the following:
 
 - One schema-v1 native graph JSON containing the relations/symbols/evidence
-  referenced by both train and validation annotations.
-- Train and validation JSONL labels using M19 annotation schema v2, including
-  explicit `composition_order` and `composition_order_evidence_ids`.
-- Separate train and validation admission JSONL files.
+  referenced by all three data partitions.
+- Train, calibration-validation, and locked-test JSONL labels using M19
+  annotation schema v2, including explicit `composition_order` and
+  `composition_order_evidence_ids`.
+- Separate M19/M1/M2 admission JSONL files for train, validation, and test.
 - The M1 SQLite evidence database used to re-verify immutable evidence and M2
-  byte spans at training time.
+  byte spans at execution time.
 
-The admission verifier must confirm each label against M19 adjudication, M1
-evidence references, and M2 exact byte spans. The training path rejects
-non-human-reviewed labels, missing order evidence, split leakage, and
-validation/test examples in the fit set. Validation-only graph features are
-excluded from vocabulary initialization and parameter fitting.
+Every label is re-admitted against the actual M19 packet, M1 SQLite references,
+and M2 byte-exact spans. The split gate rejects reuse of case IDs, source
+lineage, or M1 documents across the three partitions. Source families and
+adjudication groups must also be mutually disjoint.
 
-## Train
+The roles of each partition are intentionally different:
+
+- **Train:** the only partition used for parameter fitting and vocabulary
+  initialization.
+- **Validation:** calibration of the selective-classification confidence
+  threshold only. No final accuracy claim is computed on this partition.
+- **Test:** locked evaluation after calibration; it is never used for fitting
+  or threshold selection.
+
+## Train and evaluate
 
 From the repository root:
 
@@ -32,8 +41,10 @@ python -m prototype.classiang_native_operator_model \
   --graph artifacts/classiang-native-combined-graph.json \
   --train-labels artifacts/gold/train.jsonl \
   --validation-labels artifacts/gold/validation.jsonl \
+  --test-labels artifacts/gold/test.jsonl \
   --train-admission artifacts/admission/train.jsonl \
   --validation-admission artifacts/admission/validation.jsonl \
+  --test-admission artifacts/admission/test.jsonl \
   --m1-database artifacts/evidence/m1.sqlite \
   --checkpoint artifacts/classiang-native-operator.json \
   --report artifacts/classiang-native-operator-report.json \
@@ -41,14 +52,15 @@ python -m prototype.classiang_native_operator_model \
 ```
 
 The command writes a schema-versioned checkpoint and a report containing input
-hashes, split/family counts, loss, raw predicted-class confusion matrix,
-selective confusion matrix, abstention count by Gold class, decision coverage,
-selective accuracy, and the known evaluation limitations. Abstentions are
-excluded from the selective confusion matrix and are never counted as predicted
-class 2. A successful
-run proves only that the supplied, independently admitted dataset trained and
-validated through this pipeline; it does not by itself prove broad semantic
-generalization.
+hashes, partition/family counts, training loss, calibration threshold, locked
+test confusion matrices, test abstention count by Gold class, test decision
+coverage, and selective test accuracy. Raw predicted classes and accepted
+decisions are reported separately. Abstentions are excluded from the selective
+confusion matrix and are never counted as predicted class 2.
+
+A successful run proves only that the supplied, independently admitted dataset
+trained, calibrated, and evaluated through this pipeline. It does not by itself
+prove broad semantic generalization.
 
 ## Inference
 
