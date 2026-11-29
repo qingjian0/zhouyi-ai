@@ -28,8 +28,8 @@ The step rejects batches without at least two admitted examples, non-train split
 The joint text-batch loader:
 - requires train-only AdmittedCompositionExample objects;
 - reuses the existing full native Gold preflight report;
-- runs the existing training-rights verifier separately for native language-model training and native structural-model training;
-- requires both rights checks to bind the same admission and rights-receipt snapshots;
+- runs the existing three-split training-rights preflight separately for native language-model training and native structural-model training;
+- requires both rights checks to bind the same train/validation/locked-test admission and rights-receipt snapshots;
 - re-verifies each M2 record against its NativeGoldAdmissionReceipt;
 - resolves every candidate M2 span against immutable M1 bytes, checks exact byte offsets and SHA-256, and only then tokenizes;
 - records the selected M1 chunk ID, M2 span digest, admission digest, rights receipt digest, and native preflight digest.
