@@ -5,6 +5,7 @@ from pathlib import Path
 
 from prototype.upstream_classical_corpus import (
     WORK_SOURCES,
+    audit_zhouyi_source_records,
     build_candidate_manifest,
     parse_gujilab_records,
     stage_cinaclassics_work,
@@ -58,11 +59,57 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertEqual(record["text_sha256"], result["records"][0]["text_sha256"])
         self.assertEqual(
             record["upstream_metadata"],
-            {"author": "佚名", "era": "周", "category": "经", "chapter": "乾", "section": 1},
+            {
+                "author": "佚名",
+                "era": "周",
+                "category": "经",
+                "chapter": "乾",
+                "section": 1,
+            },
         )
         self.assertNotIn("content", record["upstream_metadata"])
         self.assertFalse(record["gold_admitted"])
+        self.assertIn("source_quality_audit", result)
+        self.assertEqual(
+            result["source_quality_audit"]["status"],
+            "requires_record_repair_and_witness_review",
+        )
         self.assertFalse(result["training_eligible"])
+
+    def test_zhouyi_audit_detects_merged_and_duplicate_hexagram_records(self):
+        records = [
+            {
+                "id": "zhouyi#2",
+                "chapter": "02. 坤（卦二）",
+                "content": "《坤》：元亨。\n《屯》：元亨。\n《彖》曰：至哉坤元。",
+            },
+            {
+                "id": "zhouyi#68",
+                "chapter": "03. 屯（卦三）",
+                "content": "屯：元亨，利贞。",
+            },
+            {
+                "id": "zhouyi#33",
+                "chapter": "33. 遯（卦三十三）",
+                "content": "《遯》：亨。小利贞。",
+            },
+            {
+                "id": "zhouyi#64",
+                "chapter": "系辞下",
+                "content": "天尊地卑，乾坤定矣。",
+            },
+        ]
+        report = audit_zhouyi_source_records(records)
+        self.assertEqual(report["status"], "requires_record_repair_and_witness_review")
+        self.assertEqual(report["merged_records"][0]["record_id"], "zhouyi#2")
+        self.assertEqual(report["merged_records"][0]["embedded_hexagrams"], ["坤", "屯"])
+        self.assertEqual(report["duplicate_hexagrams"]["屯"], ["zhouyi#2", "zhouyi#68"])
+        self.assertEqual(report["explicit_ten_wing_chapters"], ["系辞下"])
+        self.assertNotIn("遁", report["missing_hexagrams"])
+        self.assertEqual(report["embedded_wing_markers"]["彖"], 1)
+        self.assertIn("edition", report["missing_edition_witness_fields"])
+        self.assertFalse(report["gold_admitted"])
+        self.assertFalse(report["training_eligible"])
 
     def test_cinaclassics_is_quarantined_and_never_sent_to_m1(self):
         raw = "# 荀子\n\n天论。\n".encode("utf-8")
@@ -148,6 +195,24 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no source content"):
             parse_gujilab_records(b'[{"id":"x#1","source":"x","content":""}]')
 
+    def test_pinned_zhouyi_quality_audit_stays_quarantined(self):
+        repo_root = Path(__file__).resolve().parents[1]
+        audit = json.loads(
+            (repo_root / "data" / "zhouyi_upstream_source_quality_audit_v1.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(audit["source"]["commit"],
+                         "09a6873e46760f20027e20bf48814f5c5cc05d66")
+        self.assertEqual(audit["metrics"]["record_count"], 69)
+        self.assertEqual(audit["metrics"]["unique_hexagrams"], 64)
+        self.assertEqual(audit["metrics"]["duplicate_hexagrams"]["屯"],
+                         ["zhouyi#2", "zhouyi#68"])
+        self.assertEqual(audit["metrics"]["merged_records"][0]["record_id"], "zhouyi#2")
+        self.assertEqual(audit["status"], "requires_record_repair_and_witness_review")
+        self.assertFalse(audit["boundaries"]["gold_admitted"])
+        self.assertFalse(audit["boundaries"]["training_eligible"])
+
     def test_all_fifteen_work_ids_are_in_authoritative_source_catalog(self):
         repo_root = Path(__file__).resolve().parents[1]
         catalog = json.loads(
@@ -157,6 +222,16 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         )
         catalog_ids = {item["work_id"] for item in catalog["works"]}
         self.assertTrue(set(WORK_SOURCES).issubset(catalog_ids))
+        source_map = json.loads(
+            (repo_root / "data" / "upstream_classical_gold_reuse_v1.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        zhouyi = next(item for item in source_map["works"] if item["work_id"] == "zhouyi_jing")
+        self.assertEqual(
+            zhouyi["source_quality_audit"]["artifact"],
+            "data/zhouyi_upstream_source_quality_audit_v1.json",
+        )
         laozi = next(item for item in catalog["works"] if item["work_id"] == "laozi")
         self.assertEqual(laozi["ingestion_status"], "candidate_not_ingested")
         self.assertIsNone(laozi["edition"])

@@ -17,7 +17,7 @@
 - Gold / 原生模型主线：PR #617（Gold 准入门禁）、#606（E09 SQLite 原子快照）、#620（原生有序关系组合）、#621（CPG-EI 互操作）、#622（M58 证据约束非路径映射）和 #627（原生结构+UTF-8 byte 语言模型及 Gold-gated 训练入口）已合并到 dev。PR #627 合并提交 `0cbc73fbaf56e911d6f9b3ae03f1d547646410cb`；精确头 `da1d7c4d55c60666de37a1a4a427c560c1386e41` 的原生语言专项 CI #46248124904 与整仓 CI #46248124877 全部成功。原生结构编码器仍是独立手工梯度实现，尚未与 PyTorch 语言分支形成端到端联合梯度；Gold-gated trainer 已实现，但当前没有真实 Gold 训练结果。
 - PR #624 已合并到 `dev`（合并提交 `53392b0e90131edf8aa7cca5e6b9fc60604f514b`）：加入非自回归稀疏高阶组合头、NumPy CPU 向量化前向、易象/动态状态上下文适配、证据约束反例修正及 held-out context-intervention sensitivity evaluator。合并前精确头 `559282ca7a149d56ded1d1cc82e71099e8acef51` 的 Actions [#46230939550](https://github.com/qingjian0/zhouyi-ai/actions/runs/46230939550) 中 unit-tests、E12-A6 RSS、M2 RSS 和 research detection 全部成功；research-evaluations 按路径条件跳过。该模型仍是研究学习器，不是完成的 CPG-EI 生成器或通用基础模型；真实古籍 Gold、强基线对照、目标设备性能和 A–F 科学验收仍未完成。
 - Omega 模型：PR #618 保留为混合 Transformer/GRU 消融基线，CI 通过仅证明小规模工程冒烟路径，不代表真实语言学习或最终基础模型；不作为类象主线替代架构。
-- Stage B 古籍候选：PR #629/#631 已建立 UTF-8 文本优先规范和上游复用。15 部候选中，7 部 Gujilab 候选已暂存至 M1（524 文档、657 证据块、1,699,629 UTF-8 字节）；7 部 Cinaclassics 因许可待核验隔离，十翼因 CC BY-NC-SA 4.0 隔离。正式 Gold 准入仍为 0；候选入库不等于底本、转录、版权和人工审定通过。
+- Stage B 古籍候选：PR #629/#631 已建立 UTF-8 文本优先规范和上游复用。15 部候选中，7 部 Gujilab 候选已暂存至 M1（524 文档、657 证据块、1,699,629 UTF-8 字节）；7 部 Cinaclassics 因许可待核验隔离，十翼因 CC BY-NC-SA 4.0 隔离。正式 Gold 准入仍为 0；候选入库不等于底本、转录、版权和人工审定通过。周易原始候选另发现 69 条记录中存在 `zhouyi#2` 坤/屯合并、`zhouyi#68` 屯重复及五篇十翼层次内嵌，缺少版本/见证本/页码字段，已形成 [源数据质量审计](docs/ZHOUYI_UPSTREAM_SOURCE_AUDIT_V1.md)，不得直接升格 Gold。
 - CI 按变更路径执行必要验证；dev 集成提交仍须通过全量测试。研究评测只在对应研究路径变更时触发。
 - 科学边界：合成基准、有限规则语法和声明审计原型不等同于真实古籍 Gold 证据、自然语言能力、因果发现或通用认知能力。
 
@@ -48,6 +48,7 @@
 - [Classiang 原生关系组合模型与数据隔离架构](docs/CLASSIANG_NATIVE_ARCHITECTURE_V1.md)
 - [原生 Classiang 结构/语言模型 E 阶段契约](docs/CLASSIANG_NATIVE_FOUNDATION_MODEL_E_V1.md)
 - [原生语言 Gold-gated 训练入口](docs/CLASSIANG_NATIVE_LANGUAGE_TRAINING_V1.md)
+- [周易上游原始文本质量审计](docs/ZHOUYI_UPSTREAM_SOURCE_AUDIT_V1.md)
 - [非自回归稀疏高阶超边组合模型 v1](docs/CLASSIANG_PARALLEL_HYPEREDGE_V1.md)
 - [并行稀疏超边 CPU 推理基准](benchmarks/benchmark_classiang_parallel.py)
 
