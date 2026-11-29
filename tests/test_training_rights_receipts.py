@@ -160,9 +160,9 @@ class TrainingRightsReceiptTests(unittest.TestCase):
             root = Path(directory)
             admission_path = root / "admission.jsonl"
             rights_path = root / "rights.jsonl"
-            admission_bytes = (json.dumps(admission, ensure_ascii=False) + "\\n").encode("utf-8")
+            admission_bytes = (json.dumps(admission, ensure_ascii=False) + "\n").encode("utf-8")
             rights_bytes = ("".join(
-                json.dumps(item, ensure_ascii=False) + "\\n" for item in receipts
+                json.dumps(item, ensure_ascii=False) + "\n" for item in receipts
             )).encode("utf-8")
             admission_path.write_bytes(admission_bytes)
             rights_path.write_bytes(rights_bytes)
@@ -202,8 +202,8 @@ class TrainingRightsReceiptTests(unittest.TestCase):
             root = Path(directory)
             admission_path = root / "admission.jsonl"
             rights_path = root / "rights.jsonl"
-            admission_path.write_text(json.dumps(admission) + "\\n", encoding="utf-8")
-            rights_path.write_text(json.dumps(_receipt()) + "\\n", encoding="utf-8")
+            admission_path.write_text(json.dumps(admission) + "\n", encoding="utf-8")
+            rights_path.write_text(json.dumps(_receipt()) + "\n", encoding="utf-8")
             with patch(
                 "prototype.classiang_native_admission._m2_record_from_json",
                 return_value=record,
