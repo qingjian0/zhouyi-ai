@@ -80,7 +80,7 @@ class ClassicalTextSeedTests(unittest.TestCase):
         self.assertFalse(manifest["formal_semantic_gold_admitted"])
         self.assertFalse(manifest["training_eligible"])
         self.assertEqual(manifest["work_count"], 5)
-        self.assertEqual(manifest["exclusions"]["shuowen_placeholder_record"], 1)
+        self.assertEqual(manifest["exclusions"]["shuowen_placeholder_record"], 0)
         self.assertNotIn("zhouyi_jing", manifest["included_works"])
         self.assertNotIn("guliangzhuan", manifest["included_works"])
         self.assertNotIn("xunzi", manifest["included_works"])
