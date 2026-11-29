@@ -832,8 +832,10 @@ def parse_ect_krp_jsonl(raw: bytes, expected_series: str) -> list[dict]:
             raise ValueError(f"duplicate ECT-KRP record id: {record_id}")
         if series != expected_series or not record_id.startswith(expected_series + "_"):
             raise ValueError(f"ECT-KRP record {record_id} belongs to an unexpected series")
-        if not isinstance(content, str) or not content:
-            raise ValueError(f"ECT-KRP record {record_id} has no source text")
+        if not isinstance(content, str):
+            raise ValueError(f"ECT-KRP record {record_id} has a non-string source text")
+        # ECT-KRP contains a small number of explicit empty placeholder records.
+        # Keep their stable IDs in the raw source, but do not fabricate M1 text.
         seen_ids.add(record_id)
         checked.append(record)
     if not checked:
@@ -1236,6 +1238,9 @@ def stage_gujilab_work(
         "upstream_license_declaration": "CC0-1.0 (upstream dataset declaration; source-level lineage remains recorded per work)",
         "m1_document_id": m1_document_id if ingestor is not None else None,
         "m1_document_bytes": m1_offset,
+        "source_record_count": len(records),
+        "empty_record_count": len(empty_record_ids),
+        "empty_record_ids": empty_record_ids,
         "records": artifacts,
         "gold_admitted": False,
         "training_eligible": False,
@@ -1354,7 +1359,11 @@ def stage_ect_krp_work(
     m1_parts: list[bytes] = []
     m1_document_id = f"upstream-candidate:ect-krp:{work_id}:{raw_digest[:16]}"
     m1_offset = 0
+    empty_record_ids = []
     for record in records:
+        if not record["text"].strip():
+            empty_record_ids.append(record["id"])
+            continue
         text_bytes = record["text"].encode("utf-8")
         text_digest = sha256_bytes(text_bytes)
         record_key = _safe_component(record["id"])
