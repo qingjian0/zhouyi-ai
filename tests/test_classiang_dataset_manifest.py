@@ -132,6 +132,7 @@ def _v3_fixture(root: Path, *, historical_gold: bool = False, tamper: str | None
                 "schema_version": 1,
                 "receipt_id": f"manifest-v3-test-rights-{index}",
                 "source_id": source["source_id"],
+                "source_uri": source["source_uri"],
                 "source_text_sha256": source["source_text_sha256"],
                 "source_lineage": [source["work_id"], source["edition_id"], source["witness_id"]],
                 "object_kind": source["object_kind"],
