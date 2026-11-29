@@ -448,6 +448,57 @@ def load_verified_joint_text_batch(
     return batch
 
 
+def load_joint_split_from_verified_admission(
+    *,
+    graph: SymbolGraph,
+    labels: Sequence[CompositionLabel],
+    admission_path: str | Path,
+    m1_database: str | Path,
+    train_admission_path: str | Path,
+    validation_admission_path: str | Path,
+    test_admission_path: str | Path,
+    train_rights_receipts_path: str | Path,
+    validation_rights_receipts_path: str | Path,
+    test_rights_receipts_path: str | Path,
+    m1_resolver,
+    native_preflight_report: Mapping,
+    max_seq_len: int,
+    split: str,
+) -> tuple[tuple[AdmittedCompositionExample, ...], VerifiedJointTextBatch]:
+    """Use the canonical M19/M1/M2 admission builder, then bind exact text spans."""
+    if split not in {"train", "validation", "test"}:
+        raise ValueError("split must be train, validation, or test")
+    admission_paths = {
+        "train": train_admission_path,
+        "validation": validation_admission_path,
+        "test": test_admission_path,
+    }
+    if Path(admission_path).resolve() != Path(admission_paths[split]).resolve():
+        raise ValueError("selected admission path does not match the requested split snapshot")
+    examples = build_examples_from_verified_admission(
+        graph=graph,
+        labels=labels,
+        admission_path=admission_path,
+        m1_database=m1_database,
+        split=split,
+    )
+    batch = load_verified_joint_text_batch(
+        graph=graph,
+        examples=examples,
+        train_admission_path=train_admission_path,
+        validation_admission_path=validation_admission_path,
+        test_admission_path=test_admission_path,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+        m1_resolver=m1_resolver,
+        native_preflight_report=native_preflight_report,
+        max_seq_len=max_seq_len,
+        split=split,
+    )
+    return examples, batch
+
+
 def _module_grad_norm(module: nn.Module) -> float:
     squares = [
         float(torch.sum(parameter.grad.detach() ** 2).cpu())
