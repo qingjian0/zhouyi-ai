@@ -4,7 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from prototype.classiang_native_graph_rights import (\n    validate_graph_rights_manifest, validate_synthetic_fixture_inputs,\n)
+from prototype.classiang_native_graph_rights import (
+    validate_graph_rights_manifest, validate_synthetic_fixture_inputs,
+)
 from prototype.classiang_source_rights import NATIVE_GRAPH_TRAINING
 
 
@@ -127,7 +129,7 @@ class ClassiangNativeGraphRightsTests(unittest.TestCase):
             labels_path = root / "labels.jsonl"
             label = json.loads(labels_path.read_text(encoding="utf-8"))
             label["source_family"] = "synthetic:family-a"
-            labels_path.write_text(json.dumps(label) + "\\n", encoding="utf-8")
+            labels_path.write_text(json.dumps(label) + "\n", encoding="utf-8")
             report = validate_synthetic_fixture_inputs(
                 graph_path=graph_path, labels_path=labels_path,
             )
