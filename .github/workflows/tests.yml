@@ -58,6 +58,17 @@ jobs:
         run: python -m unittest tests.test_m2_semantic_unit_store.PersistentSemanticUnitCandidateStoreTests.test_real_process_distinct_writers_reconcile_stale_sequence tests.test_m2_semantic_unit_store.PersistentSemanticUnitCandidateStoreTests.test_real_process_identical_writers_commit_one_event tests.test_m2_semantic_unit_store.PersistentSemanticUnitCandidateStoreTests.test_real_process_conflicting_same_id_writer_fails_closed -v
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+      - name: Run paired Classiang scalar and NumPy CPU inference benchmark
+        timeout-minutes: 3
+        run: python -m benchmarks.benchmark_classiang_parallel --dimensions 16,32 --orders 2,4,8 --warmup 10 --repeats 100 --output classiang-parallel-cpu-benchmark.json
+      - name: Upload paired Classiang CPU inference benchmark
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: classiang-parallel-cpu-inference-benchmark
+          path: classiang-parallel-cpu-benchmark.json
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Run four-scale synthetic Classiang training
         timeout-minutes: 5
         run: python -m prototype.classiang_multiscale_training --output-dir artifacts/classiang-multiscale | tee classiang-multiscale-training-report.json
