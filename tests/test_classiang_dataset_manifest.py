@@ -162,7 +162,7 @@ def _v3_fixture(root: Path, *, historical_gold: bool = False, tamper: str | None
         elif tamper == "extra":
             receipts.append(dict(receipts[0], source_id="unmanifested-source", receipt_id="extra-rights"))
         raw = "".join(
-            json.dumps(row, ensure_ascii=False, sort_keys=True) + "\\n"
+            json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n"
             for row in receipts
         ).encode("utf-8")
         (root / "rights.jsonl").write_bytes(raw)
