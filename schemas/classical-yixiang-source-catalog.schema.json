@@ -3,40 +3,214 @@
   "$id": "https://zhouyi-ai.local/schemas/classical-yixiang-source-catalog.schema.json",
   "title": "Classical Yixiang Source Catalog",
   "type": "object",
-  "required": ["schema_version", "catalog_id", "policy", "status_legend", "works"],
+  "required": [
+    "schema_version",
+    "catalog_id",
+    "policy",
+    "status_legend",
+    "works"
+  ],
   "properties": {
-    "schema_version": { "type": "string", "minLength": 1 },
-    "catalog_id": { "type": "string", "minLength": 1 },
+    "schema_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "catalog_id": {
+      "type": "string",
+      "minLength": 1
+    },
     "policy": {
       "type": "object",
-      "required": ["primary_period", "supplement_periods", "default_ingestion_status", "textual_claims_require_exact_edition_and_locator", "do_not_back_project_later_interpretations"],
+      "required": [
+        "primary_period",
+        "supplement_periods",
+        "default_ingestion_status",
+        "textual_claims_require_exact_edition_and_locator",
+        "do_not_back_project_later_interpretations"
+      ],
       "properties": {
-        "primary_period": { "const": "pre-Qing" },
-        "supplement_periods": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-        "supplement_role": { "type": "array", "items": { "type": "string" } },
-        "default_ingestion_status": { "const": "candidate_not_ingested" },
-        "textual_claims_require_exact_edition_and_locator": { "const": true },
-        "do_not_back_project_later_interpretations": { "const": true }
+        "primary_period": {
+          "const": "pre-Qing"
+        },
+        "supplement_periods": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "supplement_role": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "default_ingestion_status": {
+          "const": "candidate_not_ingested"
+        },
+        "textual_claims_require_exact_edition_and_locator": {
+          "const": true
+        },
+        "do_not_back_project_later_interpretations": {
+          "const": true
+        }
       },
       "additionalProperties": true
     },
-    "status_legend": { "type": "object", "minProperties": 1 },
+    "status_legend": {
+      "type": "object",
+      "minProperties": 1
+    },
     "works": {
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["work_id", "title", "period_tier", "priority", "focus", "target_sections", "ingestion_status", "edition", "locator_policy"],
+        "required": [
+          "work_id",
+          "title",
+          "period_tier",
+          "priority",
+          "focus",
+          "target_sections",
+          "ingestion_status",
+          "edition",
+          "locator_policy"
+        ],
         "properties": {
-          "work_id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
-          "title": { "type": "string", "minLength": 1 },
-          "period_tier": { "type": "string", "minLength": 1 },
-          "priority": { "enum": ["P0", "P1", "P2"] },
-          "focus": { "type": "string", "minLength": 1 },
-          "target_sections": { "type": "string", "minLength": 1 },
-          "ingestion_status": { "enum": ["candidate_not_ingested", "metadata_reviewed", "text_sampled", "chapter_indexed", "fully_collated"] },
-          "edition": { "type": ["string", "null"] },
-          "locator_policy": { "type": "string", "minLength": 1 }
+          "work_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "period_tier": {
+            "type": "string",
+            "minLength": 1
+          },
+          "priority": {
+            "enum": [
+              "P0",
+              "P1",
+              "P2"
+            ]
+          },
+          "focus": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_sections": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ingestion_status": {
+            "enum": [
+              "candidate_not_ingested",
+              "metadata_reviewed",
+              "text_sampled",
+              "chapter_indexed",
+              "fully_collated"
+            ]
+          },
+          "edition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "locator_policy": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title_aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          },
+          "textual_witnesses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "witness_id",
+                "textual_layer",
+                "status"
+              ],
+              "properties": {
+                "witness_id": {
+                  "type": "string"
+                },
+                "textual_layer": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "commentary_layers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "layer_id",
+                "title",
+                "status"
+              ],
+              "properties": {
+                "layer_id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "work_aliases": {
+      "type": "object",
+      "description": "Legacy machine identifiers and alternate titles that resolve to one canonical work; aliases never create independent training/source families.",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "canonical_work_id",
+          "relationship",
+          "independent_work"
+        ],
+        "properties": {
+          "canonical_work_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$"
+          },
+          "alias_titles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "relationship": {
+            "type": "string"
+          },
+          "independent_work": {
+            "const": false
+          },
+          "compatibility_note": {
+            "type": "string"
+          }
         },
         "additionalProperties": true
       }
