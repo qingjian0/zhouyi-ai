@@ -5,6 +5,7 @@ from pathlib import Path
 
 from prototype.upstream_classical_corpus import (
     WORK_SOURCES,
+    audit_zhouyi_source_records,
     build_candidate_manifest,
     parse_gujilab_records,
     stage_cinaclassics_work,
@@ -57,7 +58,41 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertEqual(ingestor.calls[0][2], text.encode("utf-8"))
         self.assertEqual(record["text_sha256"], result["records"][0]["text_sha256"])
         self.assertFalse(record["gold_admitted"])
+        self.assertIn("source_quality_audit", result)
+        self.assertEqual(
+            result["source_quality_audit"]["status"],
+            "requires_record_repair_and_witness_review",
+        )
         self.assertFalse(result["training_eligible"])
+
+    def test_zhouyi_audit_detects_merged_and_duplicate_hexagram_records(self):
+        records = [
+            {
+                "id": "zhouyi#2",
+                "chapter": "02. 坤（卦二）",
+                "content": "《坤》：元亨。\\n《屯》：元亨。\\n《彖》曰：至哉坤元。",
+            },
+            {
+                "id": "zhouyi#68",
+                "chapter": "03. 屯（卦三）",
+                "content": "屯：元亨，利贞。",
+            },
+            {
+                "id": "zhouyi#64",
+                "chapter": "系辞下",
+                "content": "天尊地卑，乾坤定矣。",
+            },
+        ]
+        report = audit_zhouyi_source_records(records)
+        self.assertEqual(report["status"], "requires_record_repair_and_witness_review")
+        self.assertEqual(report["merged_records"][0]["record_id"], "zhouyi#2")
+        self.assertEqual(report["merged_records"][0]["embedded_hexagrams"], ["坤", "屯"])
+        self.assertEqual(report["duplicate_hexagrams"]["屯"], ["zhouyi#2", "zhouyi#68"])
+        self.assertEqual(report["explicit_ten_wing_chapters"], ["系辞下"])
+        self.assertEqual(report["embedded_wing_markers"]["彖"], 1)
+        self.assertIn("edition", report["missing_edition_witness_fields"])
+        self.assertFalse(report["gold_admitted"])
+        self.assertFalse(report["training_eligible"])
 
     def test_cinaclassics_is_quarantined_and_never_sent_to_m1(self):
         raw = "# 荀子\n\n天论。\n".encode("utf-8")
