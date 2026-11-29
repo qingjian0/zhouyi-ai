@@ -69,7 +69,7 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
 
     exclusions = dict(EXCLUDED_WORKS)
     exclusions["non_gujilab_or_non_cc0_source_family"] = "kept in the candidate/M1 pack; this seed is limited to Gujilab CC0-declared records"
-    exclusions["shuowen_placeholder_record"] = "record contains unresolved □ glyph placeholder"
+    exclusions["shuowen_placeholder_record"] = 0
     included = []
     used_works = set()
     families = []
@@ -124,7 +124,6 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
                 raise ValueError(f"duplicate candidate record key: {record_key}")
             seen_record_ids.add(record_key)
             family = _family_for(work_id)
-            family_ids = record.get("upstream_metadata", {})
             item = {
                 "source_text_id": record_key,
                 "work_id": work_id,
