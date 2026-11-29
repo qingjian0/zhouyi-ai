@@ -7,7 +7,8 @@ autoregressive state.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
+import copy
 import hashlib
 import json
 import math
@@ -111,6 +112,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
 
     def _validate_training_inputs(
         self,
+        graph: SymbolGraph,
         examples: Sequence[AdmittedCompositionExample],
         task_targets: Mapping[str, Mapping[str, str]],
     ) -> dict[str, dict[str, str]]:
@@ -124,6 +126,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 raise TypeError("foundation examples must be typed admitted examples")
             if example.label.example_id in by_id:
                 raise ValueError("foundation example IDs must be unique")
+            example.validate(graph)
             if example.receipt.split != "train":
                 raise ValueError("foundation fitting accepts train-split receipts only")
             by_id[example.label.example_id] = example
@@ -189,7 +192,6 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                     total_loss -= math.log(max(1e-12, probabilities[target]))
                     delta = probabilities[:]
                     delta[target] -= 1.0
-                    weights_before = [row[:] for row in head["weights"]]
                     for class_index in range(len(labels)):
                         for feature_index, feature in enumerate(features):
                             head["weights"][class_index][feature_index] -= learning_rate * (
@@ -230,34 +232,40 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
         explicit inputs; this method never synthesizes semantic annotations.
         """
         graph.validate()
-        normalized = self._validate_training_inputs(examples, task_targets)
+        normalized = self._validate_training_inputs(graph, examples, task_targets)
         if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
             raise ValueError("epochs must be a positive integer")
         if not _finite(learning_rate) or learning_rate <= 0:
             raise ValueError("learning_rate must be finite and positive")
         if not _finite(l2) or l2 < 0:
             raise ValueError("l2 must be finite and non-negative")
-        composition_losses = super().fit(
-            graph, examples, epochs=epochs, learning_rate=learning_rate,
-            l2=l2, seed=seed,
-        )
-        task_reports = self._fit_task_heads(
-            graph, examples, normalized, epochs=epochs,
-            learning_rate=learning_rate, l2=l2, seed=seed + 1,
-        )
-        self.model_version += 1
-        self._assert_finite_parameters()
-        return {
-            "model_type": MODEL_TYPE,
-            "model_version": self.model_version,
-            "architecture": ARCHITECTURE,
-            "composition_training_examples": len(examples),
-            "composition_initial_loss": composition_losses[0],
-            "composition_final_loss": composition_losses[-1],
-            "task_reports": task_reports,
-            "training_split": "train",
-            "task_targets_are_explicit": True,
-        }
+        previous_state = copy.deepcopy(self.__dict__)
+        try:
+            composition_losses = super().fit(
+                graph, examples, epochs=epochs, learning_rate=learning_rate,
+                l2=l2, seed=seed,
+            )
+            task_reports = self._fit_task_heads(
+                graph, examples, normalized, epochs=epochs,
+                learning_rate=learning_rate, l2=l2, seed=seed + 1,
+            )
+            self.model_version += 1
+            self._assert_finite_parameters()
+            return {
+                "model_type": MODEL_TYPE,
+                "model_version": self.model_version,
+                "architecture": ARCHITECTURE,
+                "composition_training_examples": len(examples),
+                "composition_initial_loss": composition_losses[0],
+                "composition_final_loss": composition_losses[-1],
+                "task_reports": task_reports,
+                "training_split": "train",
+                "task_targets_are_explicit": True,
+            }
+        except Exception:
+            self.__dict__.clear()
+            self.__dict__.update(previous_state)
+            raise
 
     def update_task_heads(
         self,
@@ -285,6 +293,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 raise ValueError("incremental update rejected: insufficient trained-vocabulary coverage")
         previous_heads = json.loads(json.dumps(self.task_heads))
         previous_version = self.model_version
+        previous_history = copy.deepcopy(self.update_history)
         try:
             reports = self._fit_task_heads(
                 graph, examples, normalized, epochs=epochs,
@@ -324,6 +333,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
         except Exception:
             self.task_heads = previous_heads
             self.model_version = previous_version
+            self.update_history = previous_history
             raise
 
     def predict_query(
