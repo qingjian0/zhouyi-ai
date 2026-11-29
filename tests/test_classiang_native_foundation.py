@@ -11,6 +11,7 @@ from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample, NativeCompositionQuery, OrderAdjudication,
 )
+from prototype.classiang_native_parallel import ParallelSparseHyperedgeModel
 
 
 def _graph():
@@ -152,6 +153,8 @@ class NativeClassiangFoundationTests(unittest.TestCase):
             seed=31,
             context_values=("season:spring", "season:winter"),
         )
+        initial_embeddings = {key: value[:] for key, value in model.embeddings.items()}
+        self.assertNotIsInstance(model, ParallelSparseHyperedgeModel)
         report = model.fit_foundation(
             graph,
             examples,
@@ -169,6 +172,8 @@ class NativeClassiangFoundationTests(unittest.TestCase):
             seed=31,
         )
         self.assertEqual(report["model_type"], MODEL_TYPE)
+        self.assertNotEqual(model.to_dict()["model_type"], ParallelSparseHyperedgeModel.initialize(graph, dimension=8, max_order=4, seed=31, context_values=("season:spring", "season:winter")).to_dict()["model_type"])
+        self.assertNotEqual(initial_embeddings, model.embeddings)
         self.assertEqual(set(report["task_reports"]), {"aspect_selection", "transfer_validity"})
         prediction = model.predict_query(
             graph,
@@ -213,7 +218,11 @@ class NativeClassiangFoundationTests(unittest.TestCase):
             epochs=2,
             seed=37,
         )
-        before = [row[:] for row in model.factors]
+        before = {
+            "embeddings": {key: value[:] for key, value in model.embeddings.items()},
+            "slot_projection": [row[:] for row in model.slot_projection],
+            "position_embeddings": [row[:] for row in model.position_embeddings],
+        }
         report = model.update_task_heads(
             graph,
             examples,
@@ -227,7 +236,9 @@ class NativeClassiangFoundationTests(unittest.TestCase):
         self.assertEqual(report["update"]["previous_model_version"], 2)
         self.assertEqual(report["update"]["model_version"], 3)
         self.assertTrue(report["update"]["shared_encoder_frozen"])
-        self.assertEqual(before, model.factors)
+        self.assertEqual(before["embeddings"], model.embeddings)
+        self.assertEqual(before["slot_projection"], model.slot_projection)
+        self.assertEqual(before["position_embeddings"], model.position_embeddings)
         self.assertEqual(len(model.update_history), 1)
         self.assertEqual(
             [row["m2_verification_sha256"] for row in model.update_history[0]["evidence_records"]],
