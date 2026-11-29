@@ -125,27 +125,32 @@ def _load_admitted_text_spans(
 
 
 def _batches(spans, resolver, *, max_seq_len, batch_size, seed, epoch):
-    ordered = list(spans)
-    random.Random(seed + epoch).shuffle(ordered)
+    grouped: dict[EvidenceRef, list[AdmittedTextSpan]] = {}
+    for span in spans:
+        grouped.setdefault(span.reference, []).append(span)
+    references = list(grouped)
+    random.Random(seed + epoch).shuffle(references)
     pending = []
-    for span in ordered:
-        resolved = resolver.resolve(span.reference)
-        if resolved.reference != span.reference:
+    for reference in references:
+        resolved = resolver.resolve(reference)
+        if resolved.reference != reference:
             raise ValueError("M1 resolver returned a different EvidenceRef")
         raw = resolved.text.encode("utf-8")
-        start = span.byte_start - span.reference.byte_start
-        end = span.byte_end - span.reference.byte_start
-        if start < 0 or end <= start or end > len(raw):
-            raise ValueError("M2 byte span is outside its resolved M1 chunk")
-        payload = raw[start:end]
-        if hashlib.sha256(payload).hexdigest() != span.span_sha256:
-            raise ValueError("M2 byte-span digest changed after admission")
-        text = payload.decode("utf-8", errors="strict")
-        for window in iter_token_windows(text, max_seq_len=max_seq_len):
-            pending.append(window)
-            if len(pending) == batch_size:
-                yield collate_token_windows(pending)
-                pending = []
+        ordered_spans = sorted(grouped[reference], key=lambda row: (row.byte_start, row.byte_end))
+        for span in ordered_spans:
+            start = span.byte_start - reference.byte_start
+            end = span.byte_end - reference.byte_start
+            if start < 0 or end <= start or end > len(raw):
+                raise ValueError("M2 byte span is outside its resolved M1 chunk")
+            payload = raw[start:end]
+            if hashlib.sha256(payload).hexdigest() != span.span_sha256:
+                raise ValueError("M2 byte-span digest changed after admission")
+            text = payload.decode("utf-8", errors="strict")
+            for window in iter_token_windows(text, max_seq_len=max_seq_len):
+                pending.append(window)
+                if len(pending) == batch_size:
+                    yield collate_token_windows(pending)
+                    pending = []
     if pending:
         yield collate_token_windows(pending)
 
