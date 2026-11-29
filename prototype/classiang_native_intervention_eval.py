@@ -13,7 +13,7 @@ from typing import Sequence
 
 from prototype.classiang_native import SymbolGraph
 from prototype.classiang_native_context import validate_context_revision_pair_context
-from prototype.yixiang_context_revision_m22 import ContextRevision
+from prototype.yixiang_context_revision_m22 import ContextRevision, assess_context_revision
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample,
     NativeCompositionQuery,
@@ -100,6 +100,12 @@ class ContextInterventionPair:
                 self.context_revision,
                 claim_id=self.claim_id,
             )
+            admitted_evidence = (
+                set(self.base.receipt.native_evidence_ids)
+                | set(self.intervened.receipt.native_evidence_ids)
+            )
+            if not set(self.context_revision.trigger_evidence_refs) <= admitted_evidence:
+                raise ValueError("M22 trigger evidence must be covered by the paired M1/M2 admission receipts")
         actual_delta = set(self.base.context).symmetric_difference(self.intervened.context)
         if actual_delta != set(self.changed_context_tokens):
             raise ValueError("declared changed tokens must equal the exact context symmetric difference")
@@ -150,7 +156,7 @@ def evaluate_context_interventions(
             "intervention_description": pair.intervention_description,
             "changed_context_tokens": list(pair.changed_context_tokens),
             "context_revision_id": pair.context_revision.revision_id if pair.context_revision else None,
-            "context_revision_reviewed": pair.context_revision.reviewed if pair.context_revision else None,
+            "context_revision_status": assess_context_revision(pair.context_revision).status.value if pair.context_revision else None,
             "claim_id_in_model_tokens": False,
             "base_gold": base_label,
             "gold_label_changed": base_label != intervened_label,
