@@ -300,31 +300,26 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 learning_rate=learning_rate, l2=l2, seed=seed,
             )
             self.model_version += 1
-            evidence_ids = sorted({
-                evidence_id
-                for example in examples
-                for evidence_id in (
-                    *example.label.evidence_ids,
-                    *example.order.evidence_ids,
-                )
-            })
-            lineage = sorted({
-                item
-                for example in examples
-                for item in example.receipt.source_lineage
-            })
-            receipts = sorted({
-                example.receipt.m2_verification_sha256 for example in examples
-            })
+            evidence_records = [
+                {
+                    "example_id": example.label.example_id,
+                    "group_id": example.label.group_id,
+                    "source_family": example.label.source_family,
+                    "evidence_ids": sorted(set(
+                        example.label.evidence_ids + example.order.evidence_ids
+                    )),
+                    "source_lineage": list(example.receipt.source_lineage),
+                    "m2_verification_sha256": example.receipt.m2_verification_sha256,
+                }
+                for example in sorted(examples, key=lambda row: row.label.example_id)
+            ]
             record = {
                 "model_version": self.model_version,
                 "previous_model_version": previous_version,
                 "update_kind": "evidence_bound_task_head_update",
                 "example_ids": sorted(example.label.example_id for example in examples),
                 "task_names": sorted(normalized),
-                "evidence_ids": evidence_ids,
-                "source_lineage": lineage,
-                "m2_verification_sha256": receipts,
+                "evidence_records": evidence_records,
                 "shared_encoder_frozen": True,
             }
             self.update_history.append(record)
