@@ -171,7 +171,7 @@ def validate_manifest(
         if previous != split:
             raise ValueError(f"source {source_id} cannot move between split scopes")
     if set(source_scopes) != set(sources):
-        raise ValueError("source split-scope coverage must exactly match manifest sources")
+        raise ValueError("group references unknown source_id or source split-scope coverage does not match manifest sources")
     rights_report = validate_source_receipts(
         sources=list(sources.values()),
         receipts_path=rights_path,
