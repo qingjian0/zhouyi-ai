@@ -177,6 +177,28 @@ class ClassiangGoldTrainingTests(unittest.TestCase):
                 )
             self.assertFalse(checkpoint.exists())
 
+    def test_locked_evaluator_rejects_mutated_rights_receipt_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = _fixture(root)
+            report = train_gold_from_manifest(
+                manifest, checkpoint_path=root / "model.json",
+                report_path=root / "report.json",
+            )
+            with (root / "rights.jsonl").open("ab") as handle:
+                handle.write(b" ")
+            with self.assertRaisesRegex(ValueError, "receipt file SHA-256 mismatch"):
+                evaluate_locked_test(
+                    dataset_path=root / "locked_test.json",
+                    checkpoint_path=root / "model.json",
+                    manifest_path=manifest,
+                    rights_receipts_path=root / "rights.jsonl",
+                    expected_manifest_sha256=report["manifest_sha256"],
+                    expected_rights_receipts_sha256=report["rights_receipts_sha256"],
+                    expected_dataset_sha256=report["dataset_sha256"]["locked_test"],
+                    expected_checkpoint_sha256=report["checkpoint_sha256"],
+                )
+
     def test_locked_evaluator_rejects_changed_or_unsealed_checkpoint(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
