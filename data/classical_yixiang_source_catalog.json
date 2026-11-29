@@ -192,7 +192,24 @@
           "metadata_evidence": [
             "NDL Search records for pid/2543692 [1] and pid/2543693 [2]: 1605, Fushimi movable-type edition, Wang Bi commentary, plain-text data and PDM metadata",
             "Wikimedia Commons digital witness metadata: part [1] 81 pages; part [2] 85 pages; both marked PD-scan / PDM"
-          ]
+          ],
+          "candidate_text_extraction_path": {
+            "provider": "National Diet Library Next Digital Library (NDL Lab)",
+            "availability_status": "not_verified_for_this_pid",
+            "fulltext_json_api_template": "https://lab.ndl.go.jp/dl/api/book/fulltext-json/{pid}",
+            "fulltext_zip_api_template": "https://lab.ndl.go.jp/dl/api/book/fulltext/{pid}",
+            "candidate_pids": [
+              "2543692",
+              "2543693"
+            ],
+            "expected_payload": "per-frame OCR text (contents) and text-to-page coordinate data; availability and payload completeness for these PIDs must be tested",
+            "quality_gate": "OCR is a discovery/transcription candidate only; it may contain recognition and reading-order errors. Compare every admitted span against the corresponding printed witness page and preserve page/frame provenance.",
+            "terms_of_use_url": "https://lab.ndl.go.jp/service/tsugidigi/tsugidigi_en/",
+            "api_documentation_url": "https://lab.ndl.go.jp/service/tsugidigi/apiinfo/",
+            "api_use_note": "NDL states API use is generally free without application except commercial and continuous use; document processing/editing, preserve public-domain notices, and do not imply NDL authored edited text. Confirm exact current terms before operational use.",
+            "gold_admission": false,
+            "training_eligible": false
+          }
         }
       ]
     },
