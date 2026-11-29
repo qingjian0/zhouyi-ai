@@ -30,7 +30,9 @@ from prototype.classiang_native_language import (
     causal_language_loss,
     encode_utf8_bytes,
 )
-from prototype.classiang_native_operator_model import AdmittedCompositionExample, _tokens
+from prototype.classiang_native_operator_model import (
+    AdmittedCompositionExample, _tokens, build_examples_from_verified_admission,
+)
 from prototype.classiang_native_language_train import collate_token_windows
 from prototype.classiang_native_admission import _m2_record_from_json
 from prototype.m2_gold_evidence_verifier import verify_gold_evidence_spans
