@@ -110,7 +110,7 @@ def _write_manifest(root):
     # A source can cover multiple records in one split; retain one receipt per
     # unique source/split pair rather than duplicating receipt coverage.
     unique_receipts = {(row["source_id"], row["split_scope"]): row for row in receipt_rows}
-    rights_raw = "".join(json.dumps(row, sort_keys=True) + "\\n" for row in unique_receipts.values()).encode()
+    rights_raw = "".join(json.dumps(row, sort_keys=True) + "\n" for row in unique_receipts.values()).encode()
     (root / "rights.jsonl").write_bytes(rights_raw)
     manifest = {
         "schema_version": 2,
