@@ -299,6 +299,9 @@ def validate_synthetic_fixture_inputs(
     graph_sources = _collect_graph_sources(graph_raw, "synthetic train graph")
     if any(not source_id.startswith("synthetic:") for source_id in graph_sources):
         raise ValueError("synthetic fixture graph contains a non-synthetic source_id")
+    if any(not item["source_family_id"].startswith("synthetic:")
+           for item in graph_sources.values()):
+        raise ValueError("synthetic fixture graph contains a non-synthetic source_family")
     for index, label in enumerate(_read_labels(labels_raw, "synthetic train labels")):
         if not isinstance(label.get("source_family"), str) or not label["source_family"].startswith("synthetic:"):
             raise ValueError(f"synthetic train label {index} has a non-synthetic source_family")
@@ -313,6 +316,9 @@ def validate_synthetic_fixture_inputs(
         validation_sources = _collect_graph_sources(validation_graph_raw, "synthetic validation graph")
         if any(not source_id.startswith("synthetic:") for source_id in validation_sources):
             raise ValueError("synthetic validation graph contains a non-synthetic source_id")
+        if any(not item["source_family_id"].startswith("synthetic:")
+               for item in validation_sources.values()):
+            raise ValueError("synthetic validation graph contains a non-synthetic source_family")
         for index, label in enumerate(_read_labels(validation_labels_raw, "synthetic validation labels")):
             if not isinstance(label.get("source_family"), str) or not label["source_family"].startswith("synthetic:"):
                 raise ValueError(f"synthetic validation label {index} has a non-synthetic source_family")
