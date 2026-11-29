@@ -76,6 +76,80 @@ def _sha256_file(path: str | Path) -> str:
     return digest.hexdigest()
 
 
+def _verify_rights_for_admission_file(
+    *, admission_path: str | Path, rights_receipts_path: str | Path, split: str,
+) -> dict:
+    """Verify source rights using M2 metadata only, before any M1 text is resolved."""
+    if split not in {"train", "validation", "test"}:
+        raise ValueError("split must be train, validation, or test")
+    required_documents: dict[str, tuple[str, tuple[str, str, str]]] = {}
+    seen_examples = set()
+    for number, line in enumerate(Path(admission_path).read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        bundle = json.loads(line)
+        if not isinstance(bundle, dict) or not isinstance(bundle.get("example_id"), str):
+            raise ValueError(f"invalid {split} admission bundle at line {number}")
+        example_id = bundle["example_id"]
+        if example_id in seen_examples:
+            raise ValueError(f"duplicate {split} admission example {example_id}")
+        seen_examples.add(example_id)
+        if not isinstance(bundle.get("m2"), dict):
+            raise ValueError(f"missing M2 record for {example_id}")
+        record = _m2_record_from_json(bundle["m2"])
+        if record.split.value != split or not record.gold_evidence_spans:
+            raise ValueError(f"M2 split or Gold spans are invalid for {example_id}")
+        lineage = tuple(record.source_lineage_ids)
+        if len(lineage) != 3:
+            raise ValueError(f"M2 source lineage must bind work/edition/witness: {example_id}")
+        for span in record.gold_evidence_spans:
+            reference = span.evidence_ref
+            expected = (reference.source_version, lineage)
+            previous = required_documents.setdefault(reference.document_id, expected)
+            if previous != expected:
+                raise ValueError(f"conflicting source identity for M1 document {reference.document_id}")
+    if not seen_examples or not required_documents:
+        raise ValueError(f"{split} admission contains no M2 Gold text spans")
+    receipts = verify_training_rights_receipts(
+        rights_receipts_path, required_documents=required_documents,
+    )
+    return {
+        "split": split,
+        "receipt_ids": [receipt.receipt_id for receipt in receipts],
+        "rights_file_sha256": _sha256_file(rights_receipts_path),
+        "m1_document_count": len(required_documents),
+    }
+
+
+def _run_rights_preflight(
+    *, train_admission_path, validation_admission_path, test_admission_path,
+    train_rights_receipts_path, validation_rights_receipts_path, test_rights_receipts_path,
+) -> dict:
+    """Isolate rights checks for all splits before the M1/M2 Gold preflight opens text."""
+    command = [
+        sys.executable, "-m", "prototype.classiang_native_language_train", "preflight-rights",
+        "--train-admission", str(train_admission_path),
+        "--validation-admission", str(validation_admission_path),
+        "--test-admission", str(test_admission_path),
+        "--train-rights-receipts", str(train_rights_receipts_path),
+        "--validation-rights-receipts", str(validation_rights_receipts_path),
+        "--test-rights-receipts", str(test_rights_receipts_path),
+    ]
+    result = subprocess.run(command, check=False, capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError("source-rights preflight rejected a split: " +
+                         (result.stderr.strip() or result.stdout.strip()))
+    try:
+        report = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("source-rights preflight returned invalid JSON") from exc
+    if report.get("schema_version") != 1 or set(report.get("splits", {})) != {
+        "train", "validation", "test"
+    }:
+        raise ValueError("source-rights preflight did not attest all three splits")
+    return report
+
+
 def _load_admitted_text_spans(
     *, graph_path: str | Path, labels_path: str | Path,
     admission_path: str | Path, rights_receipts_path: str | Path,
@@ -84,6 +158,10 @@ def _load_admitted_text_spans(
     """Return exact M2 Gold spans only after live M19/M2/M1 admission succeeds."""
     if split not in {"train", "validation", "test"}:
         raise ValueError("split must be train, validation, or test")
+    rights_result = _verify_rights_for_admission_file(
+        admission_path=admission_path, rights_receipts_path=rights_receipts_path,
+        split=split,
+    )
     graph = graph_from_json(graph_path)
     labels = labels_from_jsonl(labels_path)
     examples = build_examples_from_verified_admission(
@@ -102,7 +180,6 @@ def _load_admitted_text_spans(
             raise ValueError(f"invalid or duplicate {split} admission bundle at line {number}")
         bundles[example_id] = bundle
     spans: dict[tuple[str, str, int, int], AdmittedTextSpan] = {}
-    required_documents: dict[str, tuple[str, tuple[str, str, str]]] = {}
     families = set()
     for example in examples:
         bundle = bundles.get(example.label.example_id)
@@ -114,15 +191,8 @@ def _load_admitted_text_spans(
         if not record.evidence_refs or not record.gold_evidence_spans:
             raise ValueError(f"M2 record lacks byte-exact evidence spans: {example.label.example_id}")
         families.add(example.label.source_family)
-        lineage = tuple(record.source_lineage_ids)
-        if len(lineage) != 3:
-            raise ValueError(f"M2 source lineage must bind work/edition/witness: {example.label.example_id}")
         for span in record.gold_evidence_spans:
             reference = span.evidence_ref
-            expected = (reference.source_version, lineage)
-            previous = required_documents.setdefault(reference.document_id, expected)
-            if previous != expected:
-                raise ValueError(f"conflicting source identity for M1 document {reference.document_id}")
             key = (reference.document_id, reference.chunk_id, span.byte_start, span.byte_end)
             row = AdmittedTextSpan(reference, span.byte_start, span.byte_end, span.span_sha256)
             previous = spans.setdefault(key, row)
@@ -131,11 +201,8 @@ def _load_admitted_text_spans(
     ordered = tuple(spans[key] for key in sorted(spans))
     if not ordered:
         raise ValueError(f"{split} contains no byte-exact M2 text spans")
-    rights = verify_training_rights_receipts(
-        rights_receipts_path, required_documents=required_documents,
-    )
     return ordered, tuple(sorted(families)), len(examples), tuple(
-        receipt.receipt_id for receipt in rights
+        rights_result["receipt_ids"]
     )
 
 
@@ -255,6 +322,15 @@ def train_native_language_from_verified_gold(
         raise ValueError("invalid learning rate or weight decay")
     if Path(checkpoint_path).resolve() == Path(report_path).resolve():
         raise ValueError("checkpoint and report paths must differ")
+    rights_preflight = _run_rights_preflight(
+        train_admission_path=train_admission_path,
+        validation_admission_path=validation_admission_path,
+        test_admission_path=test_admission_path,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+    )
+    rights_hashes = rights_preflight["rights_file_sha256"]
     preflight = _run_native_gold_preflight(
         graph_path=graph_path, test_graph_path=test_graph_path,
         train_labels_path=train_labels_path, validation_labels_path=validation_labels_path,
@@ -263,10 +339,16 @@ def train_native_language_from_verified_gold(
         test_admission_path=test_admission_path, m1_database=m1_database,
     )
     hashes = preflight["artifact_sha256"]
+    if rights_hashes != {
+        "train": _sha256_file(train_rights_receipts_path),
+        "validation": _sha256_file(validation_rights_receipts_path),
+        "test": _sha256_file(test_rights_receipts_path),
+    }:
+        raise ValueError("rights receipt files changed after isolated rights preflight")
     rights_hashes = {
-        "train_rights_receipts": _sha256_file(train_rights_receipts_path),
-        "validation_rights_receipts": _sha256_file(validation_rights_receipts_path),
-        "test_rights_receipts": _sha256_file(test_rights_receipts_path),
+        "train_rights_receipts": rights_hashes["train"],
+        "validation_rights_receipts": rights_hashes["validation"],
+        "test_rights_receipts": rights_hashes["test"],
     }
     for name, path in (
         ("graph", graph_path), ("train_labels", train_labels_path),
@@ -416,6 +498,11 @@ def main(argv=None):
     train.add_argument("--learning-rate", type=float, default=2e-4)
     train.add_argument("--weight-decay", type=float, default=0.01)
     train.add_argument("--seed", type=int, default=17)
+    rights_preflight_parser = sub.add_parser("preflight-rights")
+    for name in ("train-admission", "validation-admission", "test-admission",
+                 "train-rights-receipts", "validation-rights-receipts",
+                 "test-rights-receipts"):
+        rights_preflight_parser.add_argument("--" + name, required=True)
     evaluate = sub.add_parser("evaluate")
     for name in ("test-graph", "test-labels", "test-admission", "test-rights-receipts",
                  "expected-test-rights-sha256", "m1-database", "checkpoint",
@@ -425,7 +512,29 @@ def main(argv=None):
     evaluate.add_argument("--max-seq-len", type=int, default=512)
     evaluate.add_argument("--batch-size", type=int, default=8)
     args = parser.parse_args(argv)
-    if args.command == "evaluate":
+    if args.command == "preflight-rights":
+        report = {
+            "format": "zhouyi-ai.native-classiang-language-rights-preflight",
+            "schema_version": 1,
+            "splits": {
+                "train": _verify_rights_for_admission_file(
+                    admission_path=args.train_admission,
+                    rights_receipts_path=args.train_rights_receipts, split="train"),
+                "validation": _verify_rights_for_admission_file(
+                    admission_path=args.validation_admission,
+                    rights_receipts_path=args.validation_rights_receipts, split="validation"),
+                "test": _verify_rights_for_admission_file(
+                    admission_path=args.test_admission,
+                    rights_receipts_path=args.test_rights_receipts, split="test"),
+            },
+            "claim_boundary": "Rights receipts are checked against M2 source lineage before any M1 text is resolved; this is an auditable human attestation, not cryptographic identity proof.",
+        }
+        report["rights_file_sha256"] = {
+            "train": report["splits"]["train"]["rights_file_sha256"],
+            "validation": report["splits"]["validation"]["rights_file_sha256"],
+            "test": report["splits"]["test"]["rights_file_sha256"],
+        }
+    elif args.command == "evaluate":
         report = evaluate_locked_test(
             test_graph=args.test_graph, test_labels=args.test_labels,
             test_admission=args.test_admission,
