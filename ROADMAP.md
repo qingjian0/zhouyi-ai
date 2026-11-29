@@ -4,9 +4,9 @@
 
 ## 最新集成与验收状态（2026-11-29）
 
-- `dev` 当前集成头：`8636d5f7ed1ace0e53f043dd4d449a2e4948428f`。PR #617（Gold 准入）、PR #606（E09 原子快照发布）和 PR #620（原生有序关系组合原型）均已合并；`main` 未修改，当前 HEAD 仍为 `c4cc2e7836aa46e61c9bde7bf29d5fe6607677d5`。
-- PR #620 的原生类象算子已经进入 dev：typed symbol/relation graph、显式有序关系组合、train-only 初始化、validation-only 校准、M19/M1/M2 证据绑定、进程隔离的 locked-test、manifest v2 和图 role metadata 均已集成。图合并器只接收 train/dev；locked-test graph 只以 graph-only 形式生成并在检查点封存后由独立 evaluator 读取。
-- 精确提交 `3c57cb48f84071b7072b3f00ea568e46420a2bc8` 的整仓工作流 [#46206401098](https://github.com/qingjian0/zhouyi-ai/actions/runs/46206401098) 全部必需检查通过：2,739 项单元测试（366.830 秒）、E12-A6 RSS、M2 candidate-store 1k/10k/50k/100k RSS。M2 100k 子进程峰值 RSS 约 38.2 MB；索引点查约 0.8 ms；完整流式扫描约 29.5 秒。研究矩阵因路径过滤跳过，不计为研究评测通过。
+- `dev` 当前集成头：`59f8013c6b4ab7ed56e54c1fe6fbb699a8c1b8b1`（2026-11-29）。PR #617（Gold 准入）、#606（E09 原子快照发布）、#620（原生有序关系组合原型）、#621（原生算子 CPG-EI 互操作）和 #622（原生非路径映射复用 M58）均已合并；`main` 未修改，当前 HEAD 仍为 `c4cc2e7836aa46e61c9bde7bf29d5fe6607677d5`。
+- PR #620 的原生类象算子已经进入 dev：typed symbol/relation graph、显式有序关系组合、train-only 初始化、validation-only 校准、M19/M1/M2 证据绑定、进程隔离的 locked-test、manifest v2 和图 role metadata 均已集成。PR #621 将原生算子输出接入共享 CPG-EI DTO，模型版本绑定完整参数快照摘要，保留 ordered relation hypotheses、evidence refs、abstention、unknown/inconsistent 区分与 evidence reveal。PR #622 复用 M58 实现原生 SymbolGraph 的有序二元/高阶非路径映射、预算约束与证据保真，不创建第二套搜索引擎/候选注册表。
+- 精确提交 `3c57cb48f84071b7072b3f00ea568e46420a2bc8` 的整仓工作流 [#46206401098](https://github.com/qingjian0/zhouyi-ai/actions/runs/46206401098) 全部必需检查通过：2,739 项单元测试（366.830 秒）、E12-A6 RSS、M2 candidate-store 1k/10k/50k/100k RSS。PR #622 精确头 `4cb643129e2ce1fdad7e439fc09e09c58602ba75` 的 [#46209435479](https://github.com/qingjian0/zhouyi-ai/actions/runs/46209435479) 单测、E12-A6 RSS、M2 RSS 与 research detection 均通过；research-evaluations 按路径条件跳过。合并提交 `59f8013c6b4ab7ed56e54c1fe6fbb699a8c1b8b1` 的整仓集成工作流 [#46213539690](https://github.com/qingjian0/zhouyi-ai/actions/runs/46213539690) 已启动，尚待最终结论。
 - PR #618（Omega）保留为研究消融基线。其确切头 `9712863defc206430bc54dbf2ed670102015053f` 的工作流 #46087519402 通过工程测试，但模型仍是 Transformer 注意力 + GRU + 潜在类象槽、字符级 tokenizer 和微型合成冒烟训练；这不是最终基础模型，也没有证明真实类象语义能力。
 - Gold 数据状态没有改变：来源目录中的 148 项仍为候选未导入；43 条语料记录含 52 条未审阅 claims；26 个案例未完成审阅。当前没有通过 M19/M1/M2 且获准训练的历史文本 Gold 集，因此不能声称已经训练出真实古籍知识模型。
 - 项目核心仍是领域无关类象认知，不是把通用语言模型换名。现有 CPG-EI 布尔算子、组合 OOD、角色变换、关系不变量和 M7/M50 研究资产必须作为可复用的后端/对照；已审计的合成结果不能替代真实文献 Gold、跨域迁移和组合泛化验收。
