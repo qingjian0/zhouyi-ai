@@ -75,3 +75,29 @@ order-preserving query scoring.
   tests exist; report actual CPU/GPU utilization and throughput.
 - Do not claim broad cognition or a native foundation model from synthetic
   fixtures or CI success.
+
+
+## Verified Gold training integration
+
+From the repository root, use the existing native Gold inputs and add:
+
+```bash
+python -m prototype.classiang_native_operator_model \
+  --graph artifacts/native-train-validation-graph.json \
+  --test-graph artifacts/native-locked-test-graph.json \
+  --train-labels artifacts/gold/train.jsonl \
+  --validation-labels artifacts/gold/validation.jsonl \
+  --test-labels artifacts/gold/locked-test.jsonl \
+  --train-admission artifacts/admission/train.jsonl \
+  --validation-admission artifacts/admission/validation.jsonl \
+  --test-admission artifacts/admission/locked-test.jsonl \
+  --m1-database artifacts/evidence/m1.sqlite \
+  --model-backend parallel_sparse_hyperedge \
+  --max-order 8 --dimension 24 --epochs 80 \
+  --checkpoint artifacts/classiang-parallel-hyperedge.json \
+  --report artifacts/classiang-parallel-hyperedge-report.json
+```
+
+This command is an interface integration, not a claim that a qualifying real
+Gold corpus is currently present. It will fail closed if the existing admission
+inputs are absent, unreviewed, invalid, or split-leaking.
