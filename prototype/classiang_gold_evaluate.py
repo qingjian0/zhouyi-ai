@@ -69,12 +69,39 @@ def evaluate_locked_test(
     payload = json.loads(dataset_raw.decode("utf-8"))
     if not isinstance(payload, dict) or not isinstance(payload.get("examples"), list):
         raise ValueError("locked-test dataset has an invalid examples payload")
-    observed_sources = {
-        row.get("source_id") for row in payload["examples"]
+    source_rows = {
+        row["source_id"]: row for row in manifest.get("sources", [])
         if isinstance(row, dict) and isinstance(row.get("source_id"), str)
     }
-    if not observed_sources or not observed_sources <= set(rights_report["source_ids"]):
-        raise ValueError("locked-test dataset references source objects without rights receipts")
+    observed_sources: set[str] = set()
+    source_bytes_by_id: dict[str, bytes] = {}
+    for index, row in enumerate(payload["examples"]):
+        if not isinstance(row, dict):
+            raise ValueError(f"locked-test example {index} must be an object")
+        source_id = row.get("source_id")
+        if not isinstance(source_id, str) or source_id not in rights_report["source_ids"]:
+            raise ValueError(f"locked-test example {index} references a source without rights")
+        source = source_rows.get(source_id)
+        if source is None:
+            raise ValueError(f"locked-test example {index} references an unknown source object")
+        source_path = (manifest_file.parent / source["source_object_path"]).resolve()
+        source_bytes = source_bytes_by_id.setdefault(source_id, source_path.read_bytes())
+        start_byte, end_byte = row.get("source_start_byte"), row.get("source_end_byte")
+        text_value = row.get("text")
+        if (isinstance(start_byte, bool) or not isinstance(start_byte, int)
+                or isinstance(end_byte, bool) or not isinstance(end_byte, int)
+                or start_byte < 0 or end_byte <= start_byte or end_byte > len(source_bytes)
+                or not isinstance(text_value, str)):
+            raise ValueError(f"locked-test example {index} has an invalid source byte span")
+        try:
+            exact_source_text = source_bytes[start_byte:end_byte].decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"locked-test example {index} source byte span is not UTF-8 aligned") from exc
+        if exact_source_text != text_value:
+            raise ValueError(f"locked-test example {index} text does not match its source object")
+        observed_sources.add(source_id)
+    if not observed_sources:
+        raise ValueError("locked-test dataset contains no source-backed examples")
     records = load_records(dataset_file)
     if hashlib.sha256(dataset_file.read_bytes()).hexdigest() != expected_dataset_sha256:
         raise ValueError("locked-test dataset changed while it was being loaded")
