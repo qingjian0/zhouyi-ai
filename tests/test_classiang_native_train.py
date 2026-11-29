@@ -24,6 +24,26 @@ def _gold_arguments():
 
 
 class LegacyNativeTrainerRightsTests(unittest.TestCase):
+    def test_candidate_export_mode_remains_available_without_training_rights(self):
+        args = {
+            "manifest": "candidates.json",
+            "graph_out": "train-graph.json",
+            "labels_out": "train-labels.jsonl",
+            "dataset_report": "train-report.json",
+            "validation_graph_out": "dev-graph.json",
+            "validation_labels_out": "dev-labels.jsonl",
+            "validation_dataset_report": "dev-report.json",
+            "checkpoint": "checkpoint.json",
+            "training_report": "training-report.json",
+        }
+        with patch("prototype.classiang_native_train.subprocess.run") as prepare, patch(
+            "prototype.classiang_native_train.verify_training_rights_for_admission_file"
+        ) as rights:
+            with self.assertRaisesRegex(RuntimeError, "only unreviewed candidate pairs"):
+                run_native_training(**args)
+        self.assertEqual(prepare.call_count, 2)
+        rights.assert_not_called()
+
     def test_legacy_gold_training_requires_separate_train_and_dev_rights_files(self):
         with patch("prototype.classiang_native_train.subprocess.run") as run:
             with self.assertRaisesRegex(ValueError, "must be supplied together"):
