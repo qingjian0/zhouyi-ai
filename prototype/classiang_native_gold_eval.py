@@ -133,6 +133,9 @@ def preflight_native_gold(
         "train_labels": train_labels_path, "validation_labels": validation_labels_path,
         "test_labels": test_labels_path, "train_admission": train_admission_path,
         "validation_admission": validation_admission_path, "test_admission": test_admission_path,
+        "train_rights_receipts": train_rights_receipts_path,
+        "validation_rights_receipts": validation_rights_receipts_path,
+        "test_rights_receipts": test_rights_receipts_path,
     }
     if test_task_annotations_path is not None:
         paths["test_task_annotations"] = Path(test_task_annotations_path)
@@ -344,6 +347,7 @@ def evaluate_locked_test(
         (test_graph_path, expected_test_graph_sha256, "test graph"),
         (test_labels_path, expected_test_labels_sha256, "test labels"),
         (test_admission_path, expected_test_admission_sha256, "test admission"),
+        (test_rights_receipts_path, expected_test_rights_receipts_sha256, "test rights receipts"),
         (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
     ]
     if test_task_annotations_path is not None:
@@ -390,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
     for name in (
         "graph", "test-graph", "train-labels", "validation-labels", "test-labels",
         "train-admission", "validation-admission", "test-admission",
+        "train-rights-receipts", "validation-rights-receipts", "test-rights-receipts",
+        "expected-test-rights-receipts-sha256",
         "m1-database", "checkpoint", "expected-test-graph-sha256",
         "expected-test-labels-sha256", "expected-test-admission-sha256",
         "expected-checkpoint-sha256", "expected-manifest-sha256",
@@ -401,7 +407,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.phase == "preflight":
         required = (
             "graph", "test_graph", "train_labels", "validation_labels", "test_labels",
-            "train_admission", "validation_admission", "test_admission", "m1_database",
+            "train_admission", "validation_admission", "test_admission",
+            "train_rights_receipts", "validation_rights_receipts",
+            "test_rights_receipts", "m1_database",
         )
         missing = [name for name in required if not getattr(args, name)]
         if missing:
