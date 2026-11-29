@@ -223,6 +223,7 @@ def preflight_native_gold(
         "source_family_count_by_split": {key: len(families[key]) for key in splits},
         "group_count_by_split": {key: len(groups[key]) for key in splits},
         "artifact_sha256": initial_hashes,
+        "rights_required_use": required_use,
         "rights_receipt_sha256": {
             "train": rights_summaries["train"]["rights_file_sha256"],
             "validation": rights_summaries["validation"]["rights_file_sha256"],
@@ -378,6 +379,7 @@ def evaluate_locked_test(
         "manifest_sha256": expected_manifest_sha256,
         "test_labels_sha256": expected_test_labels_sha256,
         "test_admission_sha256": expected_test_admission_sha256,
+        "test_rights_required_use": required_use,
         "test_rights_receipts_sha256": expected_test_rights_receipts_sha256,
         "test_rights_receipt_ids": rights_summary["receipt_ids"],
         "checkpoint_sha256": expected_checkpoint_sha256,
