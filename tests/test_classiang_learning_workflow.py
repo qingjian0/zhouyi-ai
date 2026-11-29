@@ -17,7 +17,7 @@ def sample_records():
         start = text.index("transfers water")
         rows.append({
             "observation_id": f"obs-{i}", "subject_id": f"subject-{i}",
-            "domain": domain, "source_id": f"src-{i}", "text": text,
+            "domain": domain, "source_id": f"synthetic:src-{i}", "text": text,
             "group_id": f"group-{i}",
             "negative_annotations": [{
                 "start_char": text.index("object"),
@@ -164,6 +164,32 @@ class ClassiangLearningWorkflowTests(unittest.TestCase):
         self.assertEqual(result.candidates[0].status, "unreviewed_candidate")
         self.assertTrue(result.candidates[0].evidence_refs)
 
+    def test_training_workflow_rejects_non_synthetic_sources(self):
+        payload = sample_records()
+        payload["examples"][0]["source_id"] = "wikisource:zhouyi-page-9"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dataset = root / "dataset.json"
+            dataset.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "synthetic: namespace"):
+                train_deploy_workflow(
+                    dataset, checkpoint_path=root / "model.json",
+                    report_path=root / "report.json",
+                    input_profile="synthetic_fixture",
+                )
+
+    def test_training_workflow_rejects_source_rights_profile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dataset = root / "dataset.json"
+            dataset.write_text(json.dumps(sample_records()), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "only accepts synthetic_fixture"):
+                train_deploy_workflow(
+                    dataset, checkpoint_path=root / "model.json",
+                    report_path=root / "report.json",
+                    input_profile="source_rights_admitted",
+                )
+
     def test_training_workflow_saves_checkpoint_and_report(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -172,9 +198,12 @@ class ClassiangLearningWorkflowTests(unittest.TestCase):
             model, report = train_deploy_workflow(
                 dataset, checkpoint_path=root / "model.json",
                 report_path=root / "report.json", seed=5,
+                input_profile="synthetic_fixture",
             )
             self.assertTrue((root / "model.json").exists())
             self.assertTrue((root / "report.json").exists())
+            self.assertEqual(report["input_profile"], "synthetic_fixture")
+            self.assertFalse(report["historical_gold_claim"])
             self.assertEqual(report["training"]["records"], 6)
             self.assertEqual(report["validation"]["records"], 2)
             self.assertEqual(report["cross_domain"]["evaluated_folds"], 2)
