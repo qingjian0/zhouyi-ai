@@ -42,6 +42,25 @@ def _fixture(root: Path) -> Path:
         "dev": [_record(2, "source-dev", "dev-group")],
         "locked_test": [_record(3, "source-test", "test-group")],
     }
+    source_texts = {}
+    rows_by_source = {}
+    for rows in split_rows.values():
+        for row in rows:
+            rows_by_source.setdefault(row["source_id"], []).append(row)
+    for source_id, rows in rows_by_source.items():
+        pieces = []
+        offset = 0
+        for index, row in enumerate(rows):
+            if index:
+                pieces.append(b"\\n")
+                offset += 1
+            text_bytes = row["text"].encode("utf-8")
+            row["source_start_byte"] = offset
+            row["source_end_byte"] = offset + len(text_bytes)
+            pieces.append(text_bytes)
+            offset += len(text_bytes)
+        source_texts[source_id] = b"".join(pieces)
+
     datasets = {}
     for split, rows in split_rows.items():
         raw = json.dumps(
@@ -62,7 +81,7 @@ def _fixture(root: Path) -> Path:
         ("source-test", "family-test", "https://example.test/test"),
     ):
         source_object_path = f"source-objects/{source_id}.txt"
-        source_object_bytes = f"source-object:{source_id}".encode()
+        source_object_bytes = source_texts[source_id]
         source_object_file = root / source_object_path
         source_object_file.parent.mkdir(parents=True, exist_ok=True)
         source_object_file.write_bytes(source_object_bytes)
