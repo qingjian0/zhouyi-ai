@@ -243,6 +243,29 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "coverage mismatch"):
                 validate_manifest(manifest_path)
 
+    def test_rejects_multiple_source_ids_for_the_same_immutable_object(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["sources"][1]["source_object_id"] = manifest["sources"][0]["source_object_id"]
+            manifest["sources"][1]["source_version"] = manifest["sources"][0]["source_version"]
+            manifest["sources"][1]["textual_layer"] = manifest["sources"][0]["textual_layer"]
+            manifest["sources"][1]["edition_witness_id"] = manifest["sources"][0]["edition_witness_id"]
+            receipt_rows = [json.loads(line) for line in (root / "rights.jsonl").read_text().splitlines()]
+            for row in receipt_rows:
+                if row["source_id"] == manifest["sources"][1]["source_id"]:
+                    row["source_object_id"] = manifest["sources"][1]["source_object_id"]
+                    row["source_version"] = manifest["sources"][1]["source_version"]
+                    row["textual_layer"] = manifest["sources"][1]["textual_layer"]
+                    row["edition_witness_id"] = manifest["sources"][1]["edition_witness_id"]
+            raw = "".join(json.dumps(row, sort_keys=True) + "\n" for row in receipt_rows).encode()
+            (root / "rights.jsonl").write_bytes(raw)
+            manifest["rights_receipts"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "aliased by multiple source IDs"):
+                validate_manifest(manifest_path)
+
     def test_rejects_path_escape(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

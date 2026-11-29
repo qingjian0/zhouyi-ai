@@ -484,18 +484,24 @@ def main() -> None:
                 raise ValueError("graph or labels changed after source-rights preflight")
         if hashlib.sha256(Path(args.rights_receipts).read_bytes()).hexdigest() != source_rights_preflight["rights_receipts_sha256"]:
             raise ValueError("graph source-rights receipts changed after preflight")
+        input_snapshots = source_rights_preflight["graph_inputs"]
     else:
         if args.rights_receipts:
             parser.error("--rights-receipts is only valid with source_rights_admitted")
         # Synthetic status must be explicit in each graph artifact too; a CLI flag
         # alone must not silently relabel an unclassified graph as synthetic.
-        for graph_path, _ in input_pairs:
+        input_snapshots = []
+        for graph_path, labels_path in input_pairs:
             try:
                 profile_data = json.loads(Path(graph_path).read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise ValueError("synthetic graph input must be readable UTF-8 JSON") from exc
             if not isinstance(profile_data, dict) or profile_data.get("input_profile") != "synthetic_research":
                 raise ValueError("synthetic_research CLI profile requires graph input_profile=synthetic_research")
+            input_snapshots.append({
+                "graph_sha256": hashlib.sha256(Path(graph_path).read_bytes()).hexdigest(),
+                "labels_sha256": hashlib.sha256(Path(labels_path).read_bytes()).hexdigest(),
+            })
 
     # Source-derived files are opened by the learner only after the isolated rights preflight.
     graph = graph_from_json(args.graph)
@@ -519,11 +525,12 @@ def main() -> None:
             learning_rate=args.learning_rate,
             validation_fraction=args.validation_fraction, threshold=args.threshold,
         )
-    for (graph_path, labels_path), snapshot in zip(input_pairs, source_rights_preflight["graph_inputs"] if source_rights_preflight else [
-        {"graph_sha256": hashlib.sha256(Path(g).read_bytes()).hexdigest(),
-         "labels_sha256": hashlib.sha256(Path(l).read_bytes()).hexdigest()}
-        for g, l in input_pairs
-    ]):
+    # Verify again immediately after the learner has parsed the exact bytes.
+    for (graph_path, labels_path), snapshot in zip(input_pairs, input_snapshots):
+        if (hashlib.sha256(Path(graph_path).read_bytes()).hexdigest() != snapshot["graph_sha256"]
+                or hashlib.sha256(Path(labels_path).read_bytes()).hexdigest() != snapshot["labels_sha256"]):
+            raise ValueError("graph or labels changed while being loaded")
+    for (graph_path, labels_path), snapshot in zip(input_pairs, input_snapshots):
         if (hashlib.sha256(Path(graph_path).read_bytes()).hexdigest() != snapshot["graph_sha256"]
                 or hashlib.sha256(Path(labels_path).read_bytes()).hexdigest() != snapshot["labels_sha256"]):
             raise ValueError("graph or labels changed during model training")

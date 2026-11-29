@@ -264,6 +264,7 @@ def verify_manifest_source_rights(
         raise SourceRightsError("manifest groups must be a non-empty list")
 
     sources: dict[str, dict[str, str]] = {}
+    source_object_owners: dict[tuple[str, str, str, str], str] = {}
     for index, row in enumerate(sources_raw):
         if not isinstance(row, dict) or set(row) != _TEXT_SOURCE_FIELDS:
             raise SourceRightsError(
@@ -279,6 +280,15 @@ def verify_manifest_source_rights(
             for field in _TEXT_SOURCE_FIELDS
         }
         _sha256_text(normalized["source_version"], f"sources[{index}].source_version", prefix="sha256:")
+        immutable_identity = (
+            normalized["source_object_id"], normalized["source_version"],
+            normalized["textual_layer"], normalized["edition_witness_id"],
+        )
+        owner = source_object_owners.setdefault(immutable_identity, source_id)
+        if owner != source_id:
+            raise SourceRightsError(
+                f"one immutable source object is aliased by multiple source IDs: {owner}, {source_id}"
+            )
         sources[source_id] = normalized
 
     required: set[tuple[str, str]] = set()

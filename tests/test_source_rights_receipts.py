@@ -126,6 +126,33 @@ class GraphSourceRightsTests(unittest.TestCase):
             with self.assertRaisesRegex(SourceRightsError, "rights coverage mismatch"):
                 verify_graph_source_rights([graph], [labels], rights_receipts_path=rights)
 
+    def test_rejects_expired_rights_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph, labels, rights, _ = self._write_inputs(Path(directory))
+            row = json.loads(rights.read_text(encoding="utf-8"))
+            row["expires_at"] = "2026-11-28T00:00:00Z"
+            rights.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(SourceRightsError, "has expired"):
+                verify_graph_source_rights([graph], [labels], rights_receipts_path=rights)
+
+    def test_rejects_revoked_rights_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph, labels, rights, _ = self._write_inputs(Path(directory))
+            row = json.loads(rights.read_text(encoding="utf-8"))
+            row["revoked_at"] = "2026-11-28T00:00:00Z"
+            rights.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(SourceRightsError, "has been revoked"):
+                verify_graph_source_rights([graph], [labels], rights_receipts_path=rights)
+
+    def test_rejects_noncommercial_only_rights(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph, labels, rights, _ = self._write_inputs(Path(directory))
+            row = json.loads(rights.read_text(encoding="utf-8"))
+            row["noncommercial_only"] = True
+            rights.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(SourceRightsError, "non-commercial-only"):
+                verify_graph_source_rights([graph], [labels], rights_receipts_path=rights)
+
     def test_rejects_label_evidence_not_present_in_graph(self):
         with tempfile.TemporaryDirectory() as directory:
             graph, labels, rights, _ = self._write_inputs(Path(directory))
