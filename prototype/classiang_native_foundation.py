@@ -596,10 +596,10 @@ class NativeClassiangFoundationModel(NativeStructureEncoder):
         l2: float = 1e-5,
         seed: int = 17,
     ) -> dict:
-        """Fit the shared composition trunk, then task-specific readout heads.
+        """Jointly optimize the shared native encoder and every supervised task head.
 
-        All records must carry train-split M19/M1/M2 receipts. Task labels are
-        explicit inputs; this method never synthesizes semantic annotations.
+        Composition labels and independently reviewed task annotations contribute
+        gradients to the same native structural representation in each example step.
         """
         graph.validate()
         normalized = self._validate_training_inputs(graph, examples, task_targets)
@@ -611,14 +611,118 @@ class NativeClassiangFoundationModel(NativeStructureEncoder):
             raise ValueError("l2 must be finite and non-negative")
         previous_state = copy.deepcopy(self.__dict__)
         try:
-            composition_losses = super().fit(
-                graph, examples, epochs=epochs, learning_rate=learning_rate,
-                l2=l2, seed=seed,
-            )
-            task_reports = self._fit_task_heads(
-                graph, examples, normalized, epochs=epochs,
-                learning_rate=learning_rate, l2=l2, seed=seed + 1,
-            )
+            rng = random.Random(seed)
+            example_by_id = {row.label.example_id: row for row in examples}
+            task_label_indices = {
+                task: {label: index for index, label in enumerate(self.task_heads[task]["labels"])}
+                for task in normalized
+            }
+            task_epoch_losses = {task: [] for task in normalized}
+            task_counts = {task: len(targets) for task, targets in normalized.items()}
+            composition_epoch_losses: list[float] = []
+            for _epoch in range(epochs):
+                order = list(range(len(examples)))
+                rng.shuffle(order)
+                composition_total = 0.0
+                task_totals = {task: 0.0 for task in normalized}
+                task_seen = {task: 0 for task in normalized}
+                for row_index in order:
+                    example = examples[row_index]
+                    features, _slots, _bases, _coverage, _tokens, cache = self._forward_cache(
+                        graph, example.order.relation_ids, example.context,
+                    )
+                    feature_gradient = [0.0] * self.feature_count
+
+                    # Composition objective contributes to the shared trunk.
+                    composition_logits = [
+                        self.output_bias[class_index]
+                        + sum(weight * feature for weight, feature in zip(
+                            self.output_weights[class_index], features,
+                        ))
+                        for class_index in range(3)
+                    ]
+                    composition_probabilities = _softmax(composition_logits)
+                    composition_target = example.label.label
+                    composition_total -= math.log(max(1e-12, composition_probabilities[composition_target]))
+                    composition_delta = composition_probabilities[:]
+                    composition_delta[composition_target] -= 1.0
+                    for feature_index in range(self.feature_count):
+                        feature_gradient[feature_index] += sum(
+                            self.output_weights[class_index][feature_index] * composition_delta[class_index]
+                            for class_index in range(3)
+                        )
+                    for class_index in range(3):
+                        for feature_index, feature in enumerate(features):
+                            self.output_weights[class_index][feature_index] -= learning_rate * (
+                                composition_delta[class_index] * feature
+                                + l2 * self.output_weights[class_index][feature_index]
+                            )
+                        self.output_bias[class_index] -= learning_rate * composition_delta[class_index]
+
+                    # Each independently reviewed task objective contributes to
+                    # the same feature gradient before the encoder is updated.
+                    example_id = example.label.example_id
+                    for task, targets in normalized.items():
+                        target_label = targets.get(example_id)
+                        if target_label is None:
+                            continue
+                        head = self.task_heads[task]
+                        labels = head["labels"]
+                        target = task_label_indices[task][target_label]
+                        logits = [
+                            head["bias"][class_index]
+                            + sum(weight * feature for weight, feature in zip(
+                                head["weights"][class_index], features,
+                            ))
+                            for class_index in range(len(labels))
+                        ]
+                        probabilities = _softmax(logits)
+                        task_totals[task] -= math.log(max(1e-12, probabilities[target]))
+                        delta = probabilities[:]
+                        delta[target] -= 1.0
+                        for feature_index in range(self.feature_count):
+                            feature_gradient[feature_index] += sum(
+                                head["weights"][class_index][feature_index] * delta[class_index]
+                                for class_index in range(len(labels))
+                            )
+                        for class_index in range(len(labels)):
+                            for feature_index, feature in enumerate(features):
+                                head["weights"][class_index][feature_index] -= learning_rate * (
+                                    delta[class_index] * feature
+                                    + l2 * head["weights"][class_index][feature_index]
+                                )
+                            head["bias"][class_index] -= learning_rate * delta[class_index]
+                        head["updates"] += 1
+                        task_seen[task] += 1
+                        if any(
+                            not _finite(value)
+                            for row in head["weights"] for value in row
+                        ) or any(not _finite(value) for value in head["bias"]):
+                            raise ValueError(f"task head {task!r} produced non-finite parameters")
+
+                    self._backprop_core(
+                        cache, feature_gradient, learning_rate=learning_rate, l2=l2,
+                    )
+
+                composition_epoch_losses.append(composition_total / len(examples))
+                for task in normalized:
+                    if task_seen[task] == 0:
+                        raise ValueError(f"task {task!r} had no supervised updates in this epoch")
+                    task_epoch_losses[task].append(task_totals[task] / task_seen[task])
+
+            self.trained_examples += len(examples) * epochs
+            self.epochs += epochs
+            task_reports = {
+                task: {
+                    "training_examples": task_counts[task],
+                    "epochs": epochs,
+                    "initial_loss": task_epoch_losses[task][0],
+                    "final_loss": task_epoch_losses[task][-1],
+                    "labels": list(self.task_heads[task]["labels"]),
+                    "joint_shared_encoder_optimization": True,
+                }
+                for task in normalized
+            }
             self.model_version += 1
             self._assert_finite_parameters()
             return {
@@ -636,11 +740,13 @@ class NativeClassiangFoundationModel(NativeStructureEncoder):
                 "m2_verification_sha256": sorted({
                     row.receipt.m2_verification_sha256 for row in examples
                 }),
-                "composition_initial_loss": composition_losses[0],
-                "composition_final_loss": composition_losses[-1],
+                "composition_initial_loss": composition_epoch_losses[0],
+                "composition_final_loss": composition_epoch_losses[-1],
                 "task_reports": task_reports,
                 "training_split": "train",
                 "task_targets_are_explicit": True,
+                "joint_shared_encoder_optimization": True,
+                "training_objectives": ["composition", *sorted(normalized)],
                 "task_annotation_provenance": [
                     {
                         "task": task,
