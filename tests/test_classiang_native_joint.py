@@ -293,6 +293,128 @@ class NativeJointGradientTests(unittest.TestCase):
             float(actual["vocabulary_coverage"][0]), coverage, places=6,
         )
 
+
+    def test_epoch_runner_selects_on_validation_tests_once_and_resumes_optimizer(self):
+        torch.manual_seed(17)
+        graphs = {
+            "train": make_graph("family-train"),
+            "validation": make_graph("family-validation"),
+            "test": make_graph("family-test"),
+        }
+        contexts = (("season:spring",), ("season:autumn",))
+        examples = {
+            "train": (
+                make_example("train-1", "train-case-1", 1, contexts[0],
+                             source_family="family-train", split="train"),
+                make_example("train-2", "train-case-2", 0, contexts[1],
+                             source_family="family-train", split="train"),
+            ),
+            "validation": (
+                make_example("validation-1", "validation-case-1", 1, contexts[0],
+                             source_family="family-validation", split="validation"),
+                make_example("validation-2", "validation-case-2", 0, contexts[1],
+                             source_family="family-validation", split="validation"),
+            ),
+            "test": (
+                make_example("test-1", "test-case-1", 1, contexts[0],
+                             source_family="family-test", split="test"),
+                make_example("test-2", "test-case-2", 0, contexts[1],
+                             source_family="family-test", split="test"),
+            ),
+        }
+        encoder = NativeStructureEncoder.initialize(
+            graphs["train"], dimension=8, max_order=2, seed=19,
+            context_values=("season:spring", "season:autumn"),
+        )
+        structure_model = TorchNativeStructureEncoder(encoder, output_dimension=8)
+        language_model = NativeClassiangLanguageModel(
+            NativeLanguageConfig(
+                vocab_size=259, d_model=8, n_layers=1, num_classiang_slots=2,
+                max_seq_len=24, dropout=0.0,
+            )
+        )
+        texts = {
+            "train": ("乾元亨利貞", "坤元亨利貞"),
+            "validation": ("屯蒙", "需訟"),
+            "test": ("師比", "小畜"),
+        }
+        shared_native_digest = "c" * 64
+        shared_rights_digest = "d" * 64
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = {}
+            rights_paths = {}
+            batches = {}
+            for split in ("train", "validation", "test"):
+                paths[split] = root / f"{split}.jsonl"
+                rights_paths[split] = root / f"{split}-rights.json"
+                paths[split].write_text(f"{split}-admission-snapshot", encoding="utf-8")
+                rights_paths[split].write_text(f"{split}-rights-snapshot", encoding="utf-8")
+                batches[split] = VerifiedJointTextBatch(
+                    input_ids=collate_token_windows([
+                        encode_utf8_bytes(text) for text in texts[split]
+                    ]),
+                    example_ids=tuple(row.label.example_id for row in examples[split]),
+                    m1_chunk_ids=(f"{split}-m1-1", f"{split}-m1-2"),
+                    span_sha256s=tuple(
+                        hashlib.sha256(text.encode("utf-8")).hexdigest()
+                        for text in texts[split]
+                    ),
+                    split=split,
+                    admission_sha256=hashlib.sha256(paths[split].read_bytes()).hexdigest(),
+                    rights_sha256=hashlib.sha256(rights_paths[split].read_bytes()).hexdigest(),
+                    required_uses=(LANGUAGE_USE, STRUCTURE_USE),
+                    native_preflight_sha256=shared_native_digest,
+                    rights_preflight_sha256=shared_rights_digest,
+                )
+
+            optimizer = torch.optim.AdamW(
+                list(language_model.parameters()) + list(structure_model.parameters()),
+                lr=1e-3,
+            )
+            checkpoint = root / "joint-resume.pt"
+            report = train_joint_epochs(
+                language_model=language_model,
+                structure_model=structure_model,
+                train_graph=graphs["train"],
+                validation_graph=graphs["validation"],
+                test_graph=graphs["test"],
+                train_examples=examples["train"],
+                validation_examples=examples["validation"],
+                test_examples=examples["test"],
+                train_batch=batches["train"],
+                validation_batch=batches["validation"],
+                test_batch=batches["test"],
+                optimizer=optimizer,
+                train_admission_path=paths["train"],
+                train_rights_receipts_path=rights_paths["train"],
+                validation_admission_path=paths["validation"],
+                validation_rights_receipts_path=rights_paths["validation"],
+                test_admission_path=paths["test"],
+                test_rights_receipts_path=rights_paths["test"],
+                checkpoint_path=checkpoint,
+                epochs=2,
+                batch_size=2,
+                seed=23,
+                patience=2,
+            )
+            self.assertEqual(report["test_evaluation_count"], 1)
+            self.assertTrue(report["locked_test_used_for_model_selection"] is False)
+            self.assertTrue(report["test_report"]["locked_test_used"])
+            self.assertTrue(report["optimizer_state_saved"])
+            self.assertTrue(checkpoint.is_file())
+
+            restored_language, restored_structure, restored_optimizer, payload = load_joint_checkpoint(
+                path=checkpoint, graph=graphs["train"],
+            )
+            for key, value in language_model.state_dict().items():
+                self.assertTrue(torch.equal(value, restored_language.state_dict()[key]), key)
+            for key, value in structure_model.state_dict().items():
+                self.assertTrue(torch.equal(value, restored_structure.state_dict()[key]), key)
+            self.assertTrue(restored_optimizer.state_dict()["state"])
+            self.assertEqual(payload["training_report"]["test_evaluation_count"], 1)
+
     def test_joint_batch_rejects_non_train_split_and_missing_rights_purpose(self):
         graph = make_graph()
         examples = (
