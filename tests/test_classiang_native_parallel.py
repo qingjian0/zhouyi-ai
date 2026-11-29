@@ -204,6 +204,15 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
         model = ParallelSparseHyperedgeModel.initialize(
             graph, dimension=8, max_order=4, seed=19,
         )
+        high_offset = (
+            model.max_order + model.max_order * (model.max_order - 1) // 2
+        ) * model.dimension
+        for row in model.output_weights:
+            for column in range(len(row)):
+                row[column] = 0.0
+        for coordinate in range(model.dimension):
+            model.output_weights[0][high_offset + coordinate] = -0.5
+            model.output_weights[1][high_offset + coordinate] = 0.5
         before = [row[:] for row in model.factors]
         examples = []
         for index, label_value in enumerate((0, 1)):
