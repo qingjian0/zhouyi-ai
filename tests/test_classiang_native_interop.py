@@ -1,3 +1,5 @@
+import hashlib
+import json
 import unittest
 
 from prototype.cpg_interop import EvidenceSplit, InferenceStatus, validate_reveal_binding
@@ -99,8 +101,8 @@ class NativeCpgInteropTests(unittest.TestCase):
         self.assertTrue(exchange.commit.model_version.startswith("fake-native-model-v1@sha256:"))
         self.assertEqual(
             exchange.commit.model_version.rsplit("@sha256:", 1)[1],
-            __import__("hashlib").sha256(
-                __import__("json").dumps(
+            hashlib.sha256(
+                json.dumps(
                     FakeNativeModel().to_dict(),
                     sort_keys=True,
                     separators=(",", ":"),
