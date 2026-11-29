@@ -16,6 +16,10 @@ from typing import Any
 
 TEXT_SPAN_TRAINING = "classiang_text_span_training"
 NATIVE_GRAPH_TRAINING = "classiang_native_graph_training"
+_ALLOWED_TEXTUAL_LAYERS = {
+    "received-base-text-only", "diplomatic-transcription",
+    "critical-edition-text", "normalized-text",
+}
 
 _RECEIPT_KEYS = {
     "schema_version", "receipt_id", "source_id", "source_family_id",
@@ -109,6 +113,10 @@ def validate_source_receipts(
         ):
             raise ValueError(f"source {source_id} object content digest mismatch")
         _http_uri(source["source_uri"], f"source {source_id}.source_uri")
+        if source["textual_layer"] not in _ALLOWED_TEXTUAL_LAYERS:
+            raise ValueError(f"source {source_id} is not an eligible transcription text layer")
+        if "NC" in str(source["license_id"]).upper() or "NONCOMMERCIAL" in str(source["license_id"]).upper():
+            raise ValueError(f"source {source_id} has a non-commercial-only license scope")
 
     receipt_map: dict[str, dict[str, Any]] = {}
     receipt_ids: set[str] = set()
