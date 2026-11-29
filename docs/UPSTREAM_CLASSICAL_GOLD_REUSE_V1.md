@@ -1,6 +1,6 @@
 # Upstream classical source acquisition v3
 
-The first-stage source corpus reuses two pinned public GitHub collections through the existing M1 evidence store. It now stages **95 source work items**: 30 Gujilab files, all 64 ECT-KRP files, and one derived Ten-Wings layer. Alternate ECT witnesses map back to canonical catalog work IDs rather than creating duplicate canonical works.
+The first-stage source corpus reuses two pinned public GitHub collections through the existing M1 evidence store. It now stages **95 source work items**: 30 Gujilab files, all 64 ECT-KRP files, and one derived Ten-Wings layer. Empty ECT-KRP placeholder rows are retained by ID in the raw source audit but skipped from M1 text spans. Alternate ECT witnesses map back to canonical catalog work IDs rather than creating duplicate canonical works.
 
 ## Sources
 
