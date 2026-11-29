@@ -90,8 +90,32 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertTrue(all(not work["gold_admitted"] for work in manifest["works"]))
         self.assertTrue(all(not work["training_eligible"] for work in manifest["works"]))
         statuses = {work["work_id"]: work["status"] for work in manifest["works"]}
-        self.assertEqual(statuses["zhouyi_shiyi"], "blocked_upstream_layer_separation")
+        self.assertEqual(statuses["zhouyi_shiyi"], "quarantined_license_restricted")
         self.assertEqual(statuses["xunzi"], "quarantined_rights_pending")
+
+
+    def test_ten_wings_are_separately_keyed_but_quarantined_under_nc_sa(self):
+        keys = {
+            "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
+            "xici_upper", "xici_lower", "wenyan", "shuogua", "xugua", "zagua",
+        }
+        raw = json.dumps({
+            "title": "十翼",
+            "source": "gushiwen.cn",
+            "wings": {key: {"title": key, "content": "原文"} for key in keys},
+        }, ensure_ascii=False).encode("utf-8")
+        result = build_candidate_manifest(
+            self.root,
+            include_work_ids={"zhouyi_shiyi"},
+            fetcher=lambda url: raw,
+        )["works"][0]
+        self.assertEqual(result["status"], "quarantined_license_restricted")
+        self.assertEqual(result["upstream_license_declaration"], "CC BY-NC-SA 4.0")
+        self.assertEqual(set(result["separately_keyed_wings"]), keys)
+        self.assertEqual(Path(result["upstream_raw_path"]).read_bytes(), raw)
+        self.assertFalse(result["gold_admitted"])
+        self.assertFalse(result["training_eligible"])
+
 
     def test_invalid_json_records_fail_closed(self):
         with self.assertRaisesRegex(ValueError, "duplicate upstream record id"):
