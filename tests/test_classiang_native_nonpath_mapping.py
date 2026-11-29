@@ -9,6 +9,12 @@ from prototype.classiang_native_nonpath_mapping import (
 )
 
 
+def _search_with_projection(pattern, target, **kwargs):
+    """Use an explicit cross-domain object-to-entity type projection."""
+    kwargs.setdefault("source_type_projection", {"object": "entity"})
+    return search_native_nonpath_mappings(pattern, target, **kwargs)
+
+
 def _evidence(prefix: str, count: int, *, reviewed: bool = True):
     return tuple(
         EvidenceRef(
@@ -97,7 +103,7 @@ def _target_graph(*, include_hyperedge=True, duplicate_solution=False, reviewed=
 
 class NativeNonpathMappingTests(unittest.TestCase):
     def test_reuses_m58_to_find_unique_disconnected_binary_plus_hyperedge_mapping(self):
-        result = search_native_nonpath_mappings(
+        result = _search_with_projection(
             _pattern_graph(), _target_graph(),
         )
         self.assertEqual(result.status, "unique")
@@ -131,7 +137,7 @@ class NativeNonpathMappingTests(unittest.TestCase):
             "prototype.classiang_native_nonpath_mapping.enumerate_mappings",
             side_effect=fake_search,
         ):
-            search_native_nonpath_mappings(_pattern_graph(), _target_graph())
+            _search_with_projection(_pattern_graph(), _target_graph())
 
         pattern_edge = captured["case"]["pattern"]["hyperedges"][0]
         target_edge = captured["case"]["target_graph"]["hyperedges"][0]
@@ -141,14 +147,14 @@ class NativeNonpathMappingTests(unittest.TestCase):
         self.assertNotIn("roles", target_edge)
 
     def test_nary_hyperedge_breaks_binary_path_ambiguity(self):
-        result = search_native_nonpath_mappings(
+        result = _search_with_projection(
             _pattern_graph(), _target_graph(include_hyperedge=False),
         )
         self.assertEqual(result.status, "no_solution")
         self.assertEqual(result.candidates, ())
 
     def test_two_valid_nonpath_mappings_are_reported_ambiguous(self):
-        result = search_native_nonpath_mappings(
+        result = _search_with_projection(
             _pattern_graph(),
             _target_graph(include_hyperedge=True, duplicate_solution=True),
         )
@@ -175,7 +181,7 @@ class NativeNonpathMappingTests(unittest.TestCase):
         )
 
     def test_unreviewed_evidence_is_retained_but_never_promoted(self):
-        result = search_native_nonpath_mappings(
+        result = _search_with_projection(
             _pattern_graph(),
             _target_graph(reviewed=False),
         )
@@ -185,7 +191,7 @@ class NativeNonpathMappingTests(unittest.TestCase):
         self.assertEqual(result.candidates[0].gold_status, "not_gold")
 
     def test_search_budget_exhaustion_is_not_mislabeled_as_no_solution(self):
-        result = search_native_nonpath_mappings(
+        result = _search_with_projection(
             _pattern_graph(), _target_graph(), max_states=1,
         )
         self.assertEqual(result.status, "budget_exhausted")
@@ -194,18 +200,18 @@ class NativeNonpathMappingTests(unittest.TestCase):
 
     def test_relation_selector_rejects_duplicates_and_unknown_ids(self):
         with self.assertRaisesRegex(ValueError, "unique"):
-            search_native_nonpath_mappings(
+            _search_with_projection(
                 _pattern_graph(), _target_graph(),
                 pattern_relation_ids=("p-supports", "p-supports"),
             )
         with self.assertRaisesRegex(ValueError, "unknown relation IDs"):
-            search_native_nonpath_mappings(
+            _search_with_projection(
                 _pattern_graph(), _target_graph(),
                 pattern_relation_ids=("does-not-exist",),
             )
 
     def test_nonpath_candidates_and_results_use_shared_cpg_interop_dtos(self):
-        result = search_native_nonpath_mappings(_pattern_graph(), _target_graph())
+        result = _search_with_projection(_pattern_graph(), _target_graph())
         proposal = to_cpg_candidate_proposal(
             result.candidates[0],
             scope="domain-transfer:source-to-target",
@@ -226,7 +232,7 @@ class NativeNonpathMappingTests(unittest.TestCase):
         self.assertEqual(dict(inference.budget_used)["m58_search_states"], result.evaluated_states)
 
     def test_ambiguous_and_budget_exhausted_states_survive_shared_interop(self):
-        ambiguous = search_native_nonpath_mappings(
+        ambiguous = _search_with_projection(
             _pattern_graph(),
             _target_graph(include_hyperedge=True, duplicate_solution=True),
         )
@@ -236,7 +242,7 @@ class NativeNonpathMappingTests(unittest.TestCase):
         self.assertEqual(ambiguous_result.status, InferenceStatus.AMBIGUOUS)
         self.assertEqual(len(ambiguous_result.ranked_hypothesis_refs), 2)
 
-        exhausted = search_native_nonpath_mappings(
+        exhausted = _search_with_projection(
             _pattern_graph(), _target_graph(), max_states=1,
         )
         exhausted_result = to_cpg_inference_result(
@@ -246,7 +252,7 @@ class NativeNonpathMappingTests(unittest.TestCase):
         self.assertEqual(exhausted_result.ranked_hypothesis_refs, ())
 
     def test_open_world_no_solution_maps_to_unknown_not_inconsistent(self):
-        no_match = search_native_nonpath_mappings(
+        no_match = _search_with_projection(
             _pattern_graph(), _target_graph(include_hyperedge=False),
         )
         inference = to_cpg_inference_result(
@@ -257,7 +263,7 @@ class NativeNonpathMappingTests(unittest.TestCase):
 
     def test_invalid_type_projection_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "non-empty strings"):
-            search_native_nonpath_mappings(
+            _search_with_projection(
                 _pattern_graph(), _target_graph(),
                 source_type_projection={"object": ""},
             )
