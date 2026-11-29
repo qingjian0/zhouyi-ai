@@ -567,7 +567,7 @@ class ParallelSparseHyperedgeModel:
             m2_verification_sha256=example.receipt.m2_verification_sha256,
             update_steps=epochs,
         )
-        self.revision_history.append(asdict(record))
+        self.revision_history.append(json.loads(json.dumps(asdict(record))))
         return record
 
     def _assert_finite_parameters(self) -> None:
