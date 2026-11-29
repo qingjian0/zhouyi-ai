@@ -1,6 +1,6 @@
 # Stage E — Native language/structure joint gradient path v1
 
-Status: joint optimizer primitive and provenance-bound batch loader implemented; exact-head CI pending. This is not a completed end-to-end corpus training run.
+Status: canonical M19/M1/M2 admission-builder adapter, split-aware provenance-bound loader, joint optimizer, validation-selected epoch trainer, locked-test-once evaluation, and model/optimizer checkpoint restore implemented. This is not a completed real-corpus training run.
 
 ## Existing components reused
 
@@ -40,12 +40,15 @@ The batch loader assumes its examples were created by the existing build_example
 
 Focused tests compare the differentiable structural mirror against the existing encoder logits/coverage and verify non-zero gradients in both language and structural branches after one synthetic optimizer step. These are software/gradient-path tests only.
 
+## Checkpoint boundary
+
+- The checkpoint contains optimizer state and restores both native branches for a continued run.
+- The current runner writes its checkpoint after a completed run; automatic mid-epoch recovery and scheduler-state restoration are not claimed.
+- A checkpoint whose locked test has already been evaluated must not be used to tune against that same test set.
+
 ## Remaining acceptance
 
-- Add an epoch-level trainer and deterministic train/dev/locked-test orchestration that calls the existing preflight once and never tunes on locked test.
-- Add a loader that directly materializes examples and per-example M2 spans from the repository's canonical admission bundle, rather than requiring callers to pass prebuilt objects.
-- Add resume-safe joint checkpoint loading and optimizer-state checkpointing.
-- Run on real M19-adjudicated examples only after independent source transcription, two independent reviews, adjudication, and rights clearance.
-- Report multi-seed metrics, calibration, ablations, failure cases, and comparison against the separate native branches.
+- Run on real M19-adjudicated examples only after source/edition rights clearance, independent transcription review, and adjudication.
+- Report multi-seed metrics, calibration, ablations, failure cases, and comparisons against the separate native branches and M58.
 
 No real historical Gold or training-eligible data is created by this implementation.
