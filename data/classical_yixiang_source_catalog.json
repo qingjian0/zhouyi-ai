@@ -78,10 +78,13 @@
         },
         "rights_review": {
           "scan_license": "Commons marks the scan PD-scan and Public Domain Mark 1.0; the Commons file page states it is a mechanical scan of a public-domain original.",
-          "training_use_allowed_for_scan": true,
           "transcription_source_reused": false,
           "wikisource_transcription_license": "Wikisource page text is offered under CC BY-SA; its transcription is not imported into the project's training corpus.",
-          "caveat": "The training-eligible object is the public-domain scan, not an unreviewed third-party transcription. Produce and review an independent transcription from the scan; preserve jurisdiction-specific copyright caveats and source attribution."
+          "caveat": "The scan is an optional human-verification witness, not a model training input. The training payload is a project-owned, independently transcribed UTF-8 text object whose own rights, accuracy, textual-layer attribution and exact source spans must be reviewed. The existing Wikisource transcription is not imported; preserve jurisdiction-specific copyright caveats and source attribution.",
+          "scan_use_allowed_for_human_verification": true,
+          "scan_use_allowed_as_model_input": false,
+          "independent_transcription_required": true,
+          "transcription_rights_status": "not_yet_reviewed"
         },
         "accessed_at": "2026-11-29"
       }
