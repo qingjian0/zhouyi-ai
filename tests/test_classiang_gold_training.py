@@ -75,10 +75,10 @@ def _fixture(root: Path) -> Path:
         }
     sources = []
     receipts = []
-    for source_id, family_id, source_uri in (
-        ("source-train", "family-train", "https://example.test/train"),
-        ("source-dev", "family-dev", "https://example.test/dev"),
-        ("source-test", "family-test", "https://example.test/test"),
+    for source_id, family_id, source_uri, split in (
+        ("source-train", "family-train", "https://example.test/train", "train"),
+        ("source-dev", "family-dev", "https://example.test/dev", "dev"),
+        ("source-test", "family-test", "https://example.test/test", "locked_test"),
     ):
         source_object_path = f"source-objects/{source_id}.txt"
         source_object_bytes = source_texts[source_id]
