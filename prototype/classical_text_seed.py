@@ -120,6 +120,9 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
         work_id = work.get("work_id")
         if work_id in EXCLUDED_WORKS:
             continue
+        if work.get("seed_include") is False:
+            exclusions["alternate_ect_witness_not_seeded"] = exclusions.get("alternate_ect_witness_not_seeded", 0) + len(work.get("records") or [])
+            continue
         source_family = work.get("source_family")
         license_note = str(work.get("upstream_license_declaration", ""))
         if source_family == "gujilab" and "CC0-1.0" in license_note:
@@ -178,10 +181,12 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
                 raise ValueError(f"duplicate candidate record key: {record_key}")
             seen_record_ids.add(record_key)
 
-            family = _family_for(work_id)
+            family = work.get("source_family_id") or _family_for(work_id)
             item = {
                 "source_text_id": record_key,
-                "work_id": work_id,
+                "work_id": work.get("catalog_work_id") or work_id,
+                "catalog_work_id": work.get("catalog_work_id") or work_id,
+                "source_candidate_id": work_id,
                 "work_title": work.get("title"),
                 "source_family_id": family,
                 "upstream_record_id": upstream_record_id,
