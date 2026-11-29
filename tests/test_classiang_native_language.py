@@ -77,6 +77,11 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at least one"):
             self.model(torch.tensor([[0, 0, 0]], dtype=torch.long))
 
+    def test_generation_rejects_padded_prompts(self):
+        padded = torch.tensor([[1, 20, 0]], dtype=torch.long)
+        with self.assertRaisesRegex(ValueError, "must not contain padding"):
+            self.model.generate(padded, max_new_tokens=1)
+
     def test_generation_is_bounded_and_preserves_input(self):
         prefix = torch.tensor([[1, 20, 21]], dtype=torch.long)
         generated = self.model.generate(prefix, max_new_tokens=4)
