@@ -115,9 +115,15 @@ class ClassiangSourceRightsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source, rights_path, digest = _fixture(root)
+            (root / "source-b.txt").write_bytes((root / "source.txt").read_bytes())
+            source_b = {
+                **source, "source_id": "source-b",
+                "source_object_path": "source-b.txt",
+                "source_object_id": "transcription-b",
+            }
             with self.assertRaisesRegex(ValueError, "missing source rights receipts"):
                 validate_source_receipts(
-                    sources=[source, {**source, "source_id": "source-b"}],
+                    sources=[source, source_b],
                     receipts_path=rights_path, expected_sha256=digest,
                     required_use=TEXT_SPAN_TRAINING, base_dir=root,
                 )
