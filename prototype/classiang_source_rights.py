@@ -93,6 +93,7 @@ def validate_source_receipts(
     current = current.astimezone(timezone.utc)
 
     source_map: dict[str, dict[str, Any]] = {}
+    source_paths: list[Path] = []
     for index, source in enumerate(sources):
         if not isinstance(source, dict) or set(source) != _SOURCE_KEYS:
             raise ValueError(f"sources[{index}] must contain exactly the source-object identity fields")
@@ -109,6 +110,11 @@ def validate_source_receipts(
         source_path = (Path(base_dir).resolve() / source_relative).resolve()
         if Path(base_dir).resolve() not in source_path.parents:
             raise ValueError(f"source {source_id} object path escapes the manifest directory")
+        if any(source_path == previous or (
+            source_path.exists() and previous.exists() and source_path.samefile(previous)
+        ) for previous in source_paths):
+            raise ValueError("each source_id must bind a distinct transcription object file")
+        source_paths.append(source_path)
         source_bytes = source_path.read_bytes()
         if hashlib.sha256(source_bytes).hexdigest() != _digest(
             source["source_content_sha256"], f"source {source_id}.source_content_sha256",
