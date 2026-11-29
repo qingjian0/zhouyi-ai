@@ -74,6 +74,25 @@ class ClassiangSourceRightsTests(unittest.TestCase):
                     base_dir=root,
                 )
 
+    def test_rejects_one_immutable_source_object_aliased_by_multiple_source_ids(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, rights_path, digest = _fixture(root)
+            source_b = {
+                **source,
+                "source_id": "source-b",
+                "source_family_id": "family-b",
+                "source_uri": "https://example.test/catalog/source-b",
+                "source_object_path": "source-b.txt",
+            }
+            (root / "source-b.txt").write_bytes((root / "source.txt").read_bytes())
+            with self.assertRaisesRegex(ValueError, "aliased by multiple source IDs"):
+                validate_source_receipts(
+                    sources=[source, source_b], receipts_path=rights_path,
+                    expected_sha256=digest, required_use=TEXT_SPAN_TRAINING,
+                    base_dir=root,
+                )
+
     def test_rejects_source_object_byte_mutation(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

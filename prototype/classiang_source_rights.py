@@ -95,6 +95,7 @@ def validate_source_receipts(
 
     source_map: dict[str, dict[str, Any]] = {}
     source_paths: list[Path] = []
+    immutable_object_owners: dict[tuple[str, str, str, str], str] = {}
     for index, source in enumerate(sources):
         if not isinstance(source, dict) or set(source) != _SOURCE_KEYS:
             raise ValueError(f"sources[{index}] must contain exactly the source-object identity fields")
@@ -102,6 +103,17 @@ def validate_source_receipts(
         if source_id in source_map:
             raise ValueError(f"duplicate source_id: {source_id}")
         source_map[source_id] = source
+        immutable_identity = (
+            _text(source["source_object_id"], f"source {source_id}.source_object_id"),
+            _digest(source["source_content_sha256"], f"source {source_id}.source_content_sha256"),
+            _text(source["textual_layer"], f"source {source_id}.textual_layer"),
+            _text(source["edition_or_witness_id"], f"source {source_id}.edition_or_witness_id"),
+        )
+        owner = immutable_object_owners.setdefault(immutable_identity, source_id)
+        if owner != source_id:
+            raise ValueError(
+                f"one immutable source object is aliased by multiple source IDs: {owner}, {source_id}"
+            )
         for key in _SOURCE_KEYS - {"source_content_sha256"}:
             _text(source[key], f"source {source_id}.{key}")
         source_path_raw = _text(source["source_object_path"], f"source {source_id}.source_object_path")
