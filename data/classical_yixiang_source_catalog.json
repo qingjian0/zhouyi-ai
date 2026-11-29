@@ -156,6 +156,17 @@
       "locator_policy": "必须在具体主张入库前填写可复核底本与篇章定位"
     },
     {
+      "work_id": "laozi",
+      "title": "老子",
+      "period_tier": "pre_qin_han_excavated",
+      "priority": "P0",
+      "focus": "道、自然、无为、反者道之动、柔弱等概念及其类象关系；区分帛书与传世文本层次",
+      "target_sections": "马王堆帛书乙本逐章；与传世本、河上公本、王弼本分层对读",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "上游候选文件《马王堆帛书之老子乙本》尚未完成底本、释文版本、图版定位及权利核验；不得据文件标题直接认定为马王堆原始释文或 Gold。具体主张入库前须登记考古/图版见证、整理本、释文层次、精确篇章与字节跨度。"
+    },
+    {
       "work_id": "zhuangzi",
       "title": "庄子",
       "period_tier": "pre_qin_textual_layers",
