@@ -410,11 +410,7 @@ class ContextInterventionEvaluationTests(unittest.TestCase):
             composition_order=("r1", "r2"),
             composition_order_evidence_ids=("e1", "e2"),
         )
-        changed_order = OrderAdjudication(
-            relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
-            reviewer_id="reviewer-2", adjudicator_id="adjudicator-2",
-            scope="context-intervention",
-        )
+        changed_order = base.order
         changed = AdmittedCompositionExample(
             changed_label, changed.receipt, changed_order, changed.context,
         )
