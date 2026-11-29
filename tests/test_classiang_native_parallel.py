@@ -177,6 +177,25 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
         shared_metrics = _summarize_test_predictions((example,), (prediction,))
         self.assertIn("test_decision_coverage", shared_metrics)
         self.assertEqual(prediction["order_basis"], "M19_adjudicated_Gold_order")
+        for row in model.output_weights:
+            for column in range(len(row)):
+                row[column] = 0.0
+        model.output_weights[0][model.dimension] = -0.5
+        model.output_weights[1][model.dimension] = 0.5
+        model.output_bias = [2.0, -2.0, 0.0]
+        before_position = model.position_bias[1][:]
+        revision = model.revise_from_counterexample(
+            graph, example, responsible_relation_id="r2", epochs=1,
+            learning_rate=0.005,
+        )
+        self.assertEqual(revision.responsible_relation_id, "r2")
+        self.assertEqual(revision.hop_index, 1)
+        self.assertGreater(revision.before_probabilities[0], revision.before_probabilities[1])
+        self.assertNotEqual(before_position, model.position_bias[1])
+        self.assertEqual(
+            model.revision_history[-1]["m2_verification_sha256"],
+            receipt.m2_verification_sha256,
+        )
         validation_label = CompositionLabel(
             example_id="parallel-validation-1", group_id="group-2",
             source_family="family1", relation_ids=("r1", "r2"),
