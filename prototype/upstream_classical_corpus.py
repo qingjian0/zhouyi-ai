@@ -188,14 +188,14 @@ TEN_WING_TITLES = (
     "彖传上", "彖传下", "象传上", "象传下", "文言",
     "系辞上", "系辞下", "说卦", "序卦", "杂卦",
 )
-_BRACKETED_HEXAGRAM = re.compile(r"^\\s*《([^》]{1,3})》\\s*[：:]")
+_BRACKETED_HEXAGRAM = re.compile(r"^\s*《([^》]{1,3})》\s*[：:]")
 _PLAIN_HEXAGRAM = re.compile(
-    r"^\\s*(乾|坤|屯|蒙|需|讼|师|比|小畜|履|泰|否|同人|大有|谦|豫|随|蛊|临|观|"
+    r"^\s*(乾|坤|屯|蒙|需|讼|师|比|小畜|履|泰|否|同人|大有|谦|豫|随|蛊|临|观|"
     r"噬嗑|贲|剥|复|无妄|大畜|颐|大过|坎|离|咸|恒|遁|大壮|晋|明夷|家人|睽|"
     r"蹇|解|损|益|夬|姤|萃|升|困|井|革|鼎|震|艮|渐|归妹|丰|旅|巽|兑|涣|"
-    r"节|中孚|小过|既济|未济)\\s*[：:]"
+    r"节|中孚|小过|既济|未济)\s*[：:]"
 )
-_CHAPTER_TITLE = re.compile(r"^\\s*\\d+[.．、]\\s*([^\\s（(]+)")
+_CHAPTER_TITLE = re.compile(r"^\s*\d+[.．、]\s*([^\s（(]+)")
 
 
 def audit_zhouyi_source_records(records: list[dict]) -> dict:
