@@ -121,6 +121,51 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
             audit = json.loads((queue / "existing_claim_alignment_audit.jsonl").read_text(encoding="utf-8"))
             self.assertEqual(audit["status"], "outside_16_book_scope")
 
+
+    def test_punctuation_normalized_match_preserves_exact_m1_source_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            corpus = [{
+                "record_id": "xunzi-punctuation",
+                "work": {"title": "荀子·正名"},
+                "text": "子，文本。",
+                "claims": [{"claim_id": "c1", "review_status": "unreviewed"}],
+            }]
+            queue, corpus_path = self._write_inputs(root, [self._queue_row()], corpus)
+            report = build_existing_claim_reuse(
+                review_queue_dir=queue,
+                existing_corpus_path=corpus_path,
+            )
+            self.assertEqual(report["normalized_match_record_count"], 1)
+            self.assertEqual(report["suggestion_count"], 1)
+            row = json.loads((queue / "existing_claim_suggestions.jsonl").read_text(encoding="utf-8"))
+            self.assertEqual(row["match_method"], "punctuation_whitespace_and_optional_s2t_normalized")
+            self.assertEqual(row["original_candidate_quote"], "子，文本。")
+            self.assertEqual(row["matched_m1_source_text"], "子文本")
+            self.assertEqual(row["m1_quote_span"]["byte_start"], 103)
+            self.assertEqual(row["m1_quote_span"]["byte_end"], 112)
+
+    def test_ellipsis_is_a_hard_boundary_not_removed_during_normalization(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            row = self._queue_row(text="甲乙……丙丁")
+            raw = row["text"].encode("utf-8")
+            row["text_sha256"] = hashlib.sha256(raw).hexdigest()
+            row["m1_record_span"]["byte_end"] = row["m1_record_span"]["byte_start"] + len(raw)
+            corpus = [{
+                "record_id": "xunzi-ellipsis",
+                "work": {"title": "荀子·正名"},
+                "text": "乙丙",
+                "claims": [{"claim_id": "c1"}],
+            }]
+            queue, corpus_path = self._write_inputs(root, [row], corpus)
+            report = build_existing_claim_reuse(
+                review_queue_dir=queue,
+                existing_corpus_path=corpus_path,
+            )
+            self.assertEqual(report["suggestion_count"], 0)
+            self.assertEqual(report["unmatched_record_count"], 1)
+
     def test_ambiguous_exact_match_is_reported_without_attaching_claims(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
