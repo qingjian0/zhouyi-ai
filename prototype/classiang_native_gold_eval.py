@@ -144,6 +144,20 @@ def preflight_native_gold(
     if test_task_annotations_path is not None:
         paths["test_task_annotations"] = Path(test_task_annotations_path)
     initial_hashes = {key: _sha256(path) for key, path in paths.items()}
+    rights_admission_hashes = {
+        "train": rights_summaries["train"]["admission_file_sha256"],
+        "validation": rights_summaries["validation"]["admission_file_sha256"],
+        "test": rights_summaries["test"]["admission_file_sha256"],
+    }
+    for split, key in (
+        ("train", "train_admission"),
+        ("validation", "validation_admission"),
+        ("test", "test_admission"),
+    ):
+        if initial_hashes[key] != rights_admission_hashes[split]:
+            raise ValueError(
+                f"{split} admission changed between rights verification and native Gold preflight"
+            )
 
     graph = graph_from_json(graph_file)
     test_graph = graph_from_json(test_graph_file)
@@ -233,6 +247,7 @@ def preflight_native_gold(
             split: rights_summaries[split]["receipt_ids"]
             for split in ("train", "validation", "test")
         },
+        "rights_admission_sha256": rights_admission_hashes,
         "locked_test_task_annotations_preflighted": test_task_annotations_path is not None,
         "locked_test_opened_by_process": "native_gold_preflight",
         "claim_boundary": (
@@ -278,6 +293,8 @@ def evaluate_locked_test(
     )
     if rights_summary["rights_file_sha256"] != expected_test_rights_receipts_sha256:
         raise ValueError("test rights receipt file changed after locked evaluation sealing")
+    if rights_summary["admission_file_sha256"] != expected_test_admission_sha256:
+        raise ValueError("test admission changed between rights verification and locked evaluation")
 
     test_graph_metadata = read_graph_artifact_metadata(
         test_graph_path, expected_role="locked_test", expected_graph_only=True,
