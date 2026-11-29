@@ -164,7 +164,7 @@ def load_records(path: str | Path) -> tuple[TextRecord, ...]:
     records = []
     required = {"observation_id", "subject_id", "domain", "source_id", "text", "annotations"}
     for index, item in enumerate(payload["examples"]):
-        if not isinstance(item, dict) or not required <= set(item) or set(item) - (required | {"context", "group_id", "negative_annotations"}):
+        if not isinstance(item, dict) or not required <= set(item) or set(item) - (required | {"context", "group_id", "negative_annotations", "source_start_byte", "source_end_byte"}):
             raise ValueError(f"examples[{index}] has missing or unknown fields")
         annotations = item["annotations"]
         if not isinstance(annotations, list):
