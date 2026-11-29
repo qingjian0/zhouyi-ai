@@ -39,6 +39,14 @@ def _sha256(value: Any, where: str) -> str:
     return value
 
 
+def _same_file(left: Path, right: Path) -> bool:
+    """Return whether two existing paths resolve to the same physical file."""
+    try:
+        return left.samefile(right)
+    except OSError:
+        return False
+
+
 def _safe_dataset_path(manifest_dir: Path, value: Any, where: str) -> tuple[str, Path]:
     relative = _text(value, f"{where}.path")
     candidate = Path(relative)
