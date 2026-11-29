@@ -36,9 +36,12 @@ def evaluate_locked_test(
     descriptor = manifest.get("rights_receipts")
     if not isinstance(descriptor, dict) or descriptor.get("sha256") != expected_rights_receipts_sha256:
         raise ValueError("manifest does not bind the expected source rights receipt digest")
-    expected_rights_path = (manifest_file.parent / descriptor.get("path", "")).resolve()
-    if expected_rights_path != rights_file:
-        raise ValueError("locked-test evaluator received a different rights receipt file")
+    rights_relative = Path(descriptor.get("path", ""))
+    if rights_relative.is_absolute() or ".." in rights_relative.parts:
+        raise ValueError("manifest rights receipt path is unsafe")
+    expected_rights_path = (manifest_file.parent / rights_relative).resolve()
+    if manifest_file.parent not in expected_rights_path.parents or expected_rights_path != rights_file:
+        raise ValueError("locked-test evaluator received a different or unsafe rights receipt file")
     rights_report = validate_source_receipts(
         sources=manifest.get("sources", []),
         receipts_path=rights_file,
@@ -48,8 +51,13 @@ def evaluate_locked_test(
     )
 
     locked_item = manifest.get("datasets", {}).get("locked_test", {})
-    expected_locked_path = (manifest_file.parent / locked_item.get("path", "")).resolve()
-    if expected_locked_path != dataset_file or locked_item.get("sha256") != expected_dataset_sha256:
+    locked_relative = Path(locked_item.get("path", ""))
+    if locked_relative.is_absolute() or ".." in locked_relative.parts:
+        raise ValueError("manifest locked-test path is unsafe")
+    expected_locked_path = (manifest_file.parent / locked_relative).resolve()
+    if (manifest_file.parent not in expected_locked_path.parents
+            or expected_locked_path != dataset_file
+            or locked_item.get("sha256") != expected_dataset_sha256):
         raise ValueError("locked-test evaluator dataset does not match the sealed manifest entry")
     dataset_raw = dataset_file.read_bytes()
     dataset_digest = hashlib.sha256(dataset_raw).hexdigest()
