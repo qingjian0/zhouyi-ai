@@ -19,7 +19,7 @@ NATIVE_GRAPH_TRAINING = "classiang_native_graph_training"
 
 _RECEIPT_KEYS = {
     "schema_version", "receipt_id", "source_id", "source_family_id",
-    "source_uri", "source_object_id", "source_content_sha256",
+    "source_uri", "source_object_path", "source_object_id", "source_content_sha256",
     "textual_layer", "edition_or_witness_id", "license_id", "decision",
     "allowed_uses", "rights_basis", "evidence_uris", "reviewer_ids",
     "adjudicator_id", "reviewed_at", "expires_at", "revoked_at",
@@ -72,6 +72,7 @@ def validate_source_receipts(
     receipts_path: str | Path,
     expected_sha256: str,
     required_use: str,
+    base_dir: str | Path,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Validate exact source coverage and return the parsed immutable snapshot."""
@@ -95,6 +96,19 @@ def validate_source_receipts(
         if source_id in source_map:
             raise ValueError(f"duplicate source_id: {source_id}")
         source_map[source_id] = source
+        source_path_raw = _text(source["source_object_path"], f"source {source_id}.source_object_path")
+        source_relative = Path(source_path_raw)
+        if source_relative.is_absolute() or ".." in source_relative.parts:
+            raise ValueError(f"source {source_id} object path must be a safe relative path")
+        source_path = (Path(base_dir).resolve() / source_relative).resolve()
+        if Path(base_dir).resolve() not in source_path.parents:
+            raise ValueError(f"source {source_id} object path escapes the manifest directory")
+        source_bytes = source_path.read_bytes()
+        if hashlib.sha256(source_bytes).hexdigest() != _digest(
+            source["source_content_sha256"], f"source {source_id}.source_content_sha256",
+        ):
+            raise ValueError(f"source {source_id} object content digest mismatch")
+        _http_uri(source["source_uri"], f"source {source_id}.source_uri")
 
     receipt_map: dict[str, dict[str, Any]] = {}
     receipt_ids: set[str] = set()
