@@ -159,11 +159,32 @@ def validate_graph_rights_manifest(
         base_dir=manifest_file.parent,
     )
 
-    observed: dict[str, dict] = {}
+    observed_by_split: dict[str, dict[str, dict]] = {}
     for name, raw in (("train", graph_raw), ("validation", validation_graph_raw)):
-        if raw is None:
-            continue
-        for source_id, entry in _collect_graph_sources(raw, name).items():
+        if raw is not None:
+            observed_by_split[name] = _collect_graph_sources(raw, name)
+    train_evidence = {
+        evidence_id for item in observed_by_split["train"].values()
+        for evidence_id in item["evidence_ids"]
+    }
+    validation_evidence = {
+        evidence_id for item in observed_by_split.get("validation", {}).values()
+        for evidence_id in item["evidence_ids"]
+    }
+    if train_evidence & validation_evidence:
+        raise ValueError("evidence IDs must not cross train/validation graph splits")
+    train_families = {
+        item["source_family_id"] for item in observed_by_split["train"].values()
+    }
+    validation_families = {
+        item["source_family_id"] for item in observed_by_split.get("validation", {}).values()
+    }
+    if train_families & validation_families:
+        raise ValueError("source families must not cross train/validation graph splits")
+
+    observed: dict[str, dict] = {}
+    for split_sources in observed_by_split.values():
+        for source_id, entry in split_sources.items():
             current = observed.setdefault(source_id, {
                 "source_family_id": entry["source_family_id"],
                 "license_id": entry["license_id"],
@@ -189,16 +210,18 @@ def validate_graph_rights_manifest(
         if row["source_family_id"] != entry["source_family_id"] or row["license_id"] != entry["license_id"]:
             raise ValueError(f"source {source_id} family/license does not match graph evidence")
 
-    label_sets = [("train labels", labels_raw)]
-    if validation_labels_raw is not None:
-        label_sets.append(("validation labels", validation_labels_raw))
-    all_evidence = {evidence_id for item in observed.values() for evidence_id in item["evidence_ids"]}
-    source_family_by_evidence = {
-        evidence_id: item["source_family_id"]
-        for source_id, item in observed.items()
-        for evidence_id in item["evidence_ids"]
-    }
-    for where, raw in label_sets:
+    all_evidence = train_evidence | validation_evidence
+    for where, raw, allowed_evidence in (
+        ("train labels", labels_raw, train_evidence),
+        ("validation labels", validation_labels_raw, validation_evidence),
+    ):
+        if raw is None:
+            continue
+        source_family_by_evidence = {
+            evidence_id: entry["source_family_id"]
+            for entry in observed_by_split[where.split()[0]].values()
+            for evidence_id in entry["evidence_ids"]
+        }
         for index, label in enumerate(_read_labels(raw, where)):
             ids = label.get("evidence_ids")
             family = label.get("source_family")
@@ -206,8 +229,8 @@ def validate_graph_rights_manifest(
                     or any(not isinstance(value, str) or not value for value in ids)
                     or len(ids) != len(set(ids))):
                 raise ValueError(f"{where}[{index}] has invalid evidence_ids")
-            if not set(ids) <= all_evidence:
-                raise ValueError(f"{where}[{index}] references evidence without source rights")
+            if not set(ids) <= allowed_evidence:
+                raise ValueError(f"{where}[{index}] references evidence outside its admitted split")
             if not isinstance(family, str) or any(source_family_by_evidence[item] != family for item in ids):
                 raise ValueError(f"{where}[{index}] source_family does not match its evidence")
 
