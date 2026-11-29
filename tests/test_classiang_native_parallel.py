@@ -199,6 +199,53 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
                 model.predict_query(graph, query),
             )
 
+    def test_fit_updates_parameters_on_three_way_disconnected_composition(self):
+        graph = graph_fixture(disconnected=True)
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=19,
+        )
+        before = [row[:] for row in model.factors]
+        examples = []
+        for index, label_value in enumerate((0, 1)):
+            example_id = f"three-way-{index}"
+            group_id = f"three-way-group-{index}"
+            evidence_ids = ("e1", "e2", "e3")
+            label = CompositionLabel(
+                example_id=example_id, group_id=group_id,
+                source_family="family1", relation_ids=("r1", "r2", "r3"),
+                evidence_ids=evidence_ids, label=label_value, reviewed=True,
+                label_basis="human_reviewed_pair", reviewer_id=f"reviewer-{index}",
+                adjudication_id=f"adjudicator-{index}", scope="three-way-mechanism",
+                conditions=("unconditional",), annotation_schema_version=2,
+                composition_order=("r1", "r2", "r3"),
+                composition_order_evidence_ids=evidence_ids,
+            )
+            receipt = NativeGoldAdmissionReceipt(
+                example_id=example_id, case_id=group_id, split="train",
+                source_lineage=(f"work-{index}", f"edition-{index}", f"witness-{index}"),
+                native_evidence_ids=evidence_ids, m1_reference_count=3,
+                verified_span_count=3,
+                m2_record_sha256=str(index + 1) * 64,
+                m2_verification_sha256=str(index + 3) * 64,
+            )
+            order = OrderAdjudication(
+                relation_ids=("r1", "r2", "r3"), evidence_ids=evidence_ids,
+                reviewer_id=f"reviewer-{index}", adjudicator_id=f"adjudicator-{index}",
+                scope="three-way-mechanism",
+            )
+            examples.append(AdmittedCompositionExample(label, receipt, order))
+        losses = model.fit(graph, tuple(examples), epochs=4, learning_rate=0.01, seed=3)
+        self.assertEqual(len(losses), 4)
+        self.assertNotEqual(before, model.factors)
+        features, projected, *_ = model._forward_features(
+            graph, ("r1", "r2", "r3"), (),
+        )
+        self.assertEqual(len(projected), 3)
+        high_offset = (
+            model.max_order + model.max_order * (model.max_order - 1) // 2
+        ) * model.dimension
+        self.assertTrue(any(value != 0.0 for value in features[high_offset:]))
+
     def test_predict_many_is_independent_and_order_preserving(self):
         graph = graph_fixture()
         model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8, seed=9)
