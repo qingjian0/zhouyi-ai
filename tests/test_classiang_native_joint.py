@@ -152,6 +152,30 @@ class NativeJointGradientTests(unittest.TestCase):
             self.assertTrue(checkpoint.is_file())
             self.assertGreater(checkpoint.stat().st_size, 0)
 
+
+    def test_torch_structure_mirror_matches_existing_native_encoder_logits(self):
+        graph = make_graph()
+        example = make_example("ex-1", "case-1", 1, ("season:spring",))
+        encoder = NativeStructureEncoder.initialize(
+            graph, dimension=8, max_order=2, seed=13,
+            context_values=("season:spring",),
+        )
+        mirror = TorchNativeStructureEncoder(encoder, output_dimension=8)
+        features, _slots, _bases, coverage, _tokens = encoder._forward_features(
+            graph, example.order.relation_ids, example.context,
+        )
+        expected = [
+            encoder.output_bias[index]
+            + sum(weight * value for weight, value in zip(encoder.output_weights[index], features))
+            for index in range(3)
+        ]
+        actual = mirror(graph, (example,))
+        for left, right in zip(actual["logits"][0].detach().tolist(), expected):
+            self.assertAlmostEqual(left, right, places=5)
+        self.assertAlmostEqual(
+            float(actual["vocabulary_coverage"][0]), coverage, places=6,
+        )
+
     def test_joint_batch_rejects_non_train_split_and_missing_rights_purpose(self):
         graph = make_graph()
         examples = (
