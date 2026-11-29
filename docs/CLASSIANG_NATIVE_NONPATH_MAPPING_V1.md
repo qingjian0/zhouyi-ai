@@ -39,8 +39,11 @@ Each mapping can be projected into the shared CPG-EI CandidateProposal DTO via
 InferenceResult DTO via `to_cpg_inference_result`. The adapter therefore reuses
 the single cross-track candidate and inference contracts rather than creating
 another registry or result protocol.
-The adapter checks finite structural correspondence only; it does not establish
-semantic equivalence, historical interpretation, causality or valid analogy.
+The adapter checks finite structural correspondence only. Under the open-world
+policy, no supported mapping becomes UNKNOWN rather than INCONSISTENT; only an
+explicitly adjudicated contradiction could justify an inconsistent status. The
+adapter does not establish semantic equivalence, historical interpretation,
+causality or valid analogy.
 
 ## Reproducible API
 

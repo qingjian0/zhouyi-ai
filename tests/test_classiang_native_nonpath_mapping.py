@@ -219,6 +219,16 @@ class NativeNonpathMappingTests(unittest.TestCase):
         self.assertEqual(exhausted_result.status, InferenceStatus.BUDGET_EXHAUSTED)
         self.assertEqual(exhausted_result.ranked_hypothesis_refs, ())
 
+    def test_open_world_no_solution_maps_to_unknown_not_inconsistent(self):
+        no_match = search_native_nonpath_mappings(
+            _pattern_graph(), _target_graph(include_hyperedge=False),
+        )
+        inference = to_cpg_inference_result(
+            no_match, query_id="no-match", scope="worldline:test",
+        )
+        self.assertEqual(inference.status, InferenceStatus.UNKNOWN)
+        self.assertEqual(inference.ranked_hypothesis_refs, ())
+
     def test_invalid_type_projection_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "non-empty strings"):
             search_native_nonpath_mappings(

@@ -415,7 +415,7 @@ def to_cpg_inference_result(
     status_map = {
         "unique": InferenceStatus.IDENTIFIED,
         "ambiguous": InferenceStatus.AMBIGUOUS,
-        "no_solution": InferenceStatus.INCONSISTENT,
+        "no_solution": InferenceStatus.UNKNOWN,
         "budget_exhausted": InferenceStatus.BUDGET_EXHAUSTED,
     }
     try:
