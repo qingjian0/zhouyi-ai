@@ -1,6 +1,6 @@
 # Stage E — Native language/structure joint gradient path v1
 
-Status: joint optimizer primitive and provenance-bound batch loader implemented; exact-head CI pending. This is not a completed end-to-end corpus training run.
+Status: joint optimizer, split-aware provenance-bound loader, validation-selected epoch trainer, locked-test-once evaluation, and optimizer-state resume checkpoint implemented. This is not a completed real-corpus training run.
 
 ## Existing components reused
 
@@ -42,10 +42,8 @@ Focused tests compare the differentiable structural mirror against the existing 
 
 ## Remaining acceptance
 
-- Add an epoch-level trainer and deterministic train/dev/locked-test orchestration that calls the existing preflight once and never tunes on locked test.
-- Add a loader that directly materializes examples and per-example M2 spans from the repository's canonical admission bundle, rather than requiring callers to pass prebuilt objects.
-- Add resume-safe joint checkpoint loading and optimizer-state checkpointing.
-- Run on real M19-adjudicated examples only after independent source transcription, two independent reviews, adjudication, and rights clearance.
-- Report multi-seed metrics, calibration, ablations, failure cases, and comparison against the separate native branches.
+- Add a direct canonical admission-bundle adapter that builds AdmittedCompositionExample objects itself instead of requiring callers to pass examples created by the existing builder.
+- Run on real M19-adjudicated examples only after source/edition rights clearance, independent transcription review, and adjudication.
+- Report multi-seed metrics, calibration, ablations, failure cases, and comparisons against the separate native branches and M58.
 
 No real historical Gold or training-eligible data is created by this implementation.
