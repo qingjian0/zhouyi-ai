@@ -153,7 +153,7 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
         prediction = model.predict(graph, example)
         shared_metrics = _summarize_test_predictions((example,), (prediction,))
         self.assertIn("test_decision_coverage", shared_metrics)
-        self.assertEqual(prediction["order_basis"], "M19_adjudicated_training_or_validation_example")
+        self.assertEqual(prediction["order_basis"], "M19_adjudicated_Gold_order")
         validation_label = CompositionLabel(
             example_id="parallel-validation-1", group_id="group-2",
             source_family="family1", relation_ids=("r1", "r2"),
