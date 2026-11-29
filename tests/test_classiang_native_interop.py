@@ -10,13 +10,20 @@ from prototype.classiang_native_interop import (
 
 
 class FakeNativeModel:
-    def __init__(self, *, predicted_class=1, abstain=False, evidence_ids=None):
+    def __init__(
+        self, *, predicted_class=1, abstain=False, evidence_ids=None,
+        parameter_marker="weights-a",
+    ):
         self.predicted_class = predicted_class
         self.abstain = abstain
         self.evidence_ids = evidence_ids
+        self.parameter_marker = parameter_marker
 
     def to_dict(self):
-        return {"model_type": "fake-native-model-v1"}
+        return {
+            "model_type": "fake-native-model-v1",
+            "parameter_marker": self.parameter_marker,
+        }
 
     def predict_query(self, graph, query):
         if self.abstain:
@@ -97,6 +104,14 @@ class NativeCpgInteropTests(unittest.TestCase):
         self.assertNotEqual(forward.candidate.definition_digest, reverse.candidate.definition_digest)
         self.assertNotEqual(forward.candidate.candidate_ref, reverse.candidate.candidate_ref)
         self.assertNotEqual(forward.commit.input_digest, reverse.commit.input_digest)
+
+    def test_candidate_identity_is_bound_to_exact_model_parameter_snapshot(self):
+        first = _exchange(model=FakeNativeModel(parameter_marker="weights-a"))
+        second = _exchange(model=FakeNativeModel(parameter_marker="weights-b"))
+        self.assertNotEqual(first.commit.model_version, second.commit.model_version)
+        self.assertNotEqual(first.candidate.definition_digest, second.candidate.definition_digest)
+        self.assertNotEqual(first.candidate.candidate_ref, second.candidate.candidate_ref)
+        self.assertIn("@sha256:", first.commit.model_version)
 
     def test_abstention_is_not_collapsed_into_adjudicated_unknown(self):
         exchange = _exchange(model=FakeNativeModel(abstain=True))

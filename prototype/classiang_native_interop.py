@@ -144,14 +144,21 @@ def build_native_interop_exchange(
     model_payload = model.to_dict()
     if not isinstance(model_payload, dict):
         raise ValueError("model.to_dict() must return a dictionary")
-    resolved_model_version = model_version or model_payload.get("model_type")
-    if not isinstance(resolved_model_version, str) or not resolved_model_version.strip():
+    model_type = model_payload.get("model_type")
+    declared_model_version = model_version or model_type
+    if not isinstance(declared_model_version, str) or not declared_model_version.strip():
         raise ValueError("model version must be declared by the model or caller")
+    # Bind model identity to the complete serialized parameter snapshot, not
+    # merely the architecture name. Two checkpoints of the same model type
+    # must never share an immutable candidate version accidentally.
+    model_digest = digest_json(model_payload)
+    resolved_model_version = f"{declared_model_version}@sha256:{model_digest}"
 
     graph_slice = _graph_slice(graph, query)
     evidence_refs = tuple(sorted(row["evidence_id"] for row in graph_slice["evidence"]))
     definition_digest = digest_json({
         "model_version": resolved_model_version,
+        "model_digest": model_digest,
         "grammar_version": grammar_version,
         "scope": scope,
         "graph_slice": graph_slice,
@@ -206,6 +213,7 @@ def build_native_interop_exchange(
         prediction_json = canonical_json({
             "candidate_ref": resolved_candidate_ref,
             "model_version": resolved_model_version,
+            "model_digest": model_digest,
             "input_digest": digest_json({
                 "query_id": query_id,
                 "scope": scope,
