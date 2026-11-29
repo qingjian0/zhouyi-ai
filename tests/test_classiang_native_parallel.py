@@ -396,27 +396,22 @@ class ContextInterventionEvaluationTests(unittest.TestCase):
         self.assertIn("prediction_change_rate", report)
         self.assertIn("mean_probability_l1_delta", report)
 
-    def test_context_intervention_rejects_mismatched_adjudication(self):
+    def test_context_intervention_rejects_mismatched_source_family(self):
         graph = graph_fixture()
         base = self._example("base-review", ("season:spring",), 1)
         changed = self._example("changed-review", ("season:winter",), 1)
         changed_label = CompositionLabel(
             example_id="changed-review", group_id="paired-group",
-            source_family="family1", relation_ids=("r1", "r2"),
+            source_family="family2", relation_ids=("r1", "r2"),
             evidence_ids=("e1", "e2"), label=1, reviewed=True,
-            label_basis="human_reviewed_pair", reviewer_id="reviewer-2",
-            adjudication_id="adjudicator-2", scope="context-intervention",
+            label_basis="human_reviewed_pair", reviewer_id="reviewer-1",
+            adjudication_id="adjudicator-1", scope="context-intervention",
             conditions=("matched-relation-order",), annotation_schema_version=2,
             composition_order=("r1", "r2"),
             composition_order_evidence_ids=("e1", "e2"),
         )
-        changed_order = OrderAdjudication(
-            relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
-            reviewer_id="reviewer-2", adjudicator_id="adjudicator-2",
-            scope="context-intervention",
-        )
         changed = AdmittedCompositionExample(
-            changed_label, changed.receipt, changed_order, changed.context,
+            changed_label, changed.receipt, base.order, changed.context,
         )
         pair = ContextInterventionPair(
             "pair-review", base, changed, "replace spring with winter",
