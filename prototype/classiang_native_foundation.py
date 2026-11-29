@@ -97,8 +97,6 @@ class ReviewedTaskAnnotation:
             raise ValueError("task annotation requires independent human review and adjudication")
 
 
-@dataclass
-
 STRUCTURE_ENCODER_MODEL_TYPE = "zhouyi-classiang-native-structure-encoder-v1"
 
 
