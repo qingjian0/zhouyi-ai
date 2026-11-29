@@ -18,6 +18,7 @@ import subprocess
 import sys
 
 from prototype.classiang_learning import load_records
+from prototype.classiang_native_graph_artifact import build_graph_artifact_metadata
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_learning import CompositionLabel
 
@@ -304,6 +305,12 @@ def main() -> int:
     )
     graph_payload = {
         "schema_version": 1,
+        "artifact_metadata": build_graph_artifact_metadata(
+            role=args.split,
+            graph_only=args.graph_only,
+            manifest_sha256=report["manifest_sha256"],
+            source_dataset_sha256={args.split: report["dataset_sha256"]},
+        ),
         "evidence": [asdict(item) for item in graph.evidence],
         "symbols": [asdict(item) for item in graph.symbols],
         "relations": [asdict(item) for item in graph.relations],

@@ -15,6 +15,7 @@ import tempfile
 
 from prototype.classiang_native import SymbolGraph
 from prototype.classiang_native_learning import graph_from_json
+from prototype.classiang_native_graph_artifact import build_graph_artifact_metadata, read_graph_artifact_metadata
 
 
 def _sha256(path: Path) -> str:
@@ -66,6 +67,13 @@ def merge_train_validation_graphs(
     if output_path == report_path or _same_file(output_path, report_path):
         raise ValueError("merged graph and report must use different physical output files")
 
+    train_metadata = read_graph_artifact_metadata(
+        train_path, expected_role="train", expected_graph_only=False,
+    )
+    validation_metadata = read_graph_artifact_metadata(
+        validation_path, expected_role="dev", expected_graph_only=False,
+        expected_manifest_sha256=train_metadata["manifest_sha256"],
+    )
     initial_hashes = {
         "train": _sha256(train_path),
         "validation": _sha256(validation_path),
@@ -119,8 +127,17 @@ def merge_train_validation_graphs(
     if initial_hashes != final_hashes:
         raise ValueError("train/validation graph changed during merge")
 
+    merged_source_digests = {
+        "train": train_metadata["source_dataset_sha256"]["train"],
+        "dev": validation_metadata["source_dataset_sha256"]["dev"],
+    }
     graph_payload = {
         "schema_version": merged.schema_version,
+        "artifact_metadata": build_graph_artifact_metadata(
+            role="train_validation", graph_only=False,
+            manifest_sha256=train_metadata["manifest_sha256"],
+            source_dataset_sha256=merged_source_digests,
+        ),
         "evidence": [asdict(row) for row in merged.evidence],
         "symbols": [asdict(row) for row in merged.symbols],
         "relations": [asdict(row) for row in merged.relations],
@@ -135,6 +152,7 @@ def merge_train_validation_graphs(
         "source_families_disjoint": True,
         "source_ids_disjoint": True,
         "entity_ids_disjoint": True,
+        "artifact_metadata": graph_payload["artifact_metadata"],
         "input_sha256": initial_hashes,
         "merged_graph_sha256": merged_hash,
         "output_path": str(output_path),
