@@ -28,8 +28,8 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
 
     def test_first_tranche_has_fifteen_candidates_and_ten_wings_stays_blocked(self):
         self.assertEqual(len(WORK_SOURCES), 15)
-        self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "blocked")
-        self.assertIn("not_separable", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
+        self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "restricted_json")
+        self.assertIn("standalone_ten_wings_json", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
 
     def test_gujilab_records_preserve_exact_utf8_text_and_ingest_to_m1(self):
         text = "天行健，君子以自强不息。\n龍"
@@ -81,10 +81,26 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             "source": "论语",
             "content": "学而时习之。",
         }], ensure_ascii=False).encode("utf-8")
+        wing_keys = {
+            "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
+            "xici_upper", "xici_lower", "wenyan", "shuogua", "xugua", "zagua",
+        }
+        ten_wings = json.dumps({
+            "title": "十翼", "source": "gushiwen.cn",
+            "wings": {key: {"title": key, "content": "原文"} for key in wing_keys},
+        }, ensure_ascii=False).encode("utf-8")
+
+        def fetcher(url):
+            if "gujilab" in url:
+                return raw
+            if "muyen" in url:
+                return ten_wings
+            return b"# Xunzi\\n"
+
         manifest = build_candidate_manifest(
             self.root,
             include_work_ids={"lunyu", "xunzi", "zhouyi_shiyi"},
-            fetcher=lambda url: raw if "gujilab" in url else b"# Xunzi\n",
+            fetcher=fetcher,
         )
         self.assertEqual(len(manifest["works"]), 3)
         self.assertTrue(all(not work["gold_admitted"] for work in manifest["works"]))
