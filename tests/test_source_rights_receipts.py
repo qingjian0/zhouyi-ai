@@ -135,6 +135,37 @@ class GraphSourceRightsTests(unittest.TestCase):
             with self.assertRaisesRegex(SourceRightsError, "rights coverage mismatch"):
                 verify_graph_source_rights([graph], [labels], rights_receipts_path=rights)
 
+    def test_rejects_one_immutable_graph_object_aliased_by_multiple_source_ids(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            graph, labels, rights, source = self._write_inputs(root)
+            payload = json.loads(graph.read_text(encoding="utf-8"))
+            second = dict(payload["evidence"][0])
+            second.update({
+                "evidence_id": "evidence-2",
+                "source_id": "source-book-b",
+                "source_family": "family-book-b",
+            })
+            payload["evidence"].append(second)
+            graph.write_text(json.dumps(payload), encoding="utf-8")
+            label = json.loads(labels.read_text(encoding="utf-8"))
+            label["evidence_ids"].append("evidence-2")
+            labels.write_text(json.dumps(label) + "\n", encoding="utf-8")
+            second_source = {
+                **source,
+                "source_id": "source-book-b",
+                "source_family_id": "family-book-b",
+            }
+            first_receipt = _receipt(source)
+            second_receipt = _receipt(second_source)
+            second_receipt["receipt_id"] = "receipt-graph-b"
+            rights.write_text(
+                json.dumps(first_receipt) + "\n" + json.dumps(second_receipt) + "\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(SourceRightsError, "aliased by multiple source IDs"):
+                verify_graph_source_rights([graph], [labels], rights_receipts_path=rights)
+
     def test_rejects_expired_rights_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
             graph, labels, rights, _ = self._write_inputs(Path(directory))
