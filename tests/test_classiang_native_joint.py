@@ -20,6 +20,9 @@ if torch is not None:
         VerifiedJointTextBatch,
         joint_train_step,
         load_verified_joint_text_batch,
+        evaluate_joint_model,
+        train_joint_epochs,
+        load_joint_checkpoint,
         save_joint_checkpoint,
     )
     from prototype.classiang_native_language import (
@@ -39,10 +42,10 @@ if torch is not None:
 else:
     JOINT_AVAILABLE = False
 
-def make_graph():
+def make_graph(source_family="family"):
     evidence = (
-        EvidenceRef("e1", "source", "family", "p.1", "CC-BY-4.0", True),
-        EvidenceRef("e2", "source", "family", "p.2", "CC-BY-4.0", True),
+        EvidenceRef("e1", f"source-{source_family}", source_family, "p.1", "CC-BY-4.0", True),
+        EvidenceRef("e2", f"source-{source_family}", source_family, "p.2", "CC-BY-4.0", True),
     )
     symbols = (
         Symbol("a", "classical", "agent", (("kind", "active"),), ("e1",)),
@@ -55,9 +58,9 @@ def make_graph():
     return SymbolGraph(evidence, symbols, relations)
 
 
-def make_example(example_id, group_id, label, context):
+def make_example(example_id, group_id, label, context, *, source_family="family", split="train"):
     item = CompositionLabel(
-        example_id=example_id, group_id=group_id, source_family="family",
+        example_id=example_id, group_id=group_id, source_family=source_family,
         relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
         label=label, reviewed=True, label_basis="human_reviewed_pair",
         reviewer_id="reviewer", adjudication_id="adjudicator",
@@ -66,8 +69,8 @@ def make_example(example_id, group_id, label, context):
         composition_order_evidence_ids=("e1", "e2"),
     )
     receipt = NativeGoldAdmissionReceipt(
-        example_id=example_id, case_id=group_id, split="train",
-        source_lineage=("work", "edition", "witness"),
+        example_id=example_id, case_id=group_id, split=split,
+        source_lineage=(f"work-{source_family}", f"edition-{source_family}", f"witness-{source_family}"),
         native_evidence_ids=("e1", "e2"), m1_reference_count=2,
         verified_span_count=2, m2_record_sha256="a" * 64,
         m2_verification_sha256="b" * 64,
