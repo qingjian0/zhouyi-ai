@@ -42,7 +42,7 @@ class LegacyNativeTrainerRightsTests(unittest.TestCase):
                 raise ValueError("validation structural rights missing")
             return {"rights_file_sha256": "a" * 64, "receipt_ids": ["train-rights-1"]}
 
-        with patch("prototype.classiang_native_train.subprocess.run"), patch(
+        with patch("prototype.classiang_native_train.subprocess.run") as prepare, patch(
             "prototype.classiang_native_train.verify_training_rights_for_admission_file",
             side_effect=rights_check,
         ) as verify, patch(
@@ -67,6 +67,7 @@ class LegacyNativeTrainerRightsTests(unittest.TestCase):
             split="validation",
             required_use="native_structural_model_training",
         )
+        prepare.assert_not_called()
         install.assert_not_called()
 
 
