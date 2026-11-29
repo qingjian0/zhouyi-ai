@@ -3,6 +3,7 @@ import unittest
 from prototype.classiang_native_context import (
     dynamic_transition_context,
     context_revision_context,
+    validate_context_revision_pair_context,
     yixiang_state_context,
     yixiang_transition_context,
 )
@@ -153,6 +154,28 @@ class NativeClassiangContextTests(unittest.TestCase):
     def test_claim_selector_must_be_non_empty_text(self):
         with self.assertRaisesRegex(ValueError, "claim_id"):
             context_revision_context(self._context_revision(), claim_id=" ")
+
+
+    def test_m22_revision_tokens_must_be_present_only_in_intervened_context(self):
+        revision = self._context_revision()
+        tokens = context_revision_context(revision, claim_id="claim-private-456")
+        base = ("task:identify",)
+        intervened = tuple(sorted(set(base) | set(tokens) | {"task:predict"}))
+        self.assertEqual(
+            validate_context_revision_pair_context(
+                base, intervened, revision, claim_id="claim-private-456",
+            ),
+            tokens,
+        )
+        with self.assertRaisesRegex(ValueError, "must include every M22 revision token"):
+            validate_context_revision_pair_context(
+                base, ("task:predict",), revision, claim_id="claim-private-456",
+            )
+        with self.assertRaisesRegex(ValueError, "must not contain tokens"):
+            validate_context_revision_pair_context(
+                tuple(sorted(set(base) | set(tokens))),
+                intervened, revision, claim_id="claim-private-456",
+            )
 
     def test_context_adapters_reject_forged_yixiang_values(self):
         state = encode_hexagram((1, 0, 1, 0, 1, 0))
