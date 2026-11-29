@@ -224,6 +224,23 @@ class NativeJointGradientTests(unittest.TestCase):
             self.assertEqual(loader.call_args.kwargs["split"], "train")
             self.assertEqual(result_examples, (example,))
             self.assertIs(result_batch, batch)
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                load_joint_split_from_verified_admission(
+                    graph=graph,
+                    labels=(example.label,),
+                    admission_path=admissions["validation"],
+                    m1_database=m1_database,
+                    train_admission_path=admissions["train"],
+                    validation_admission_path=admissions["validation"],
+                    test_admission_path=admissions["test"],
+                    train_rights_receipts_path=rights["train"],
+                    validation_rights_receipts_path=rights["validation"],
+                    test_rights_receipts_path=rights["test"],
+                    m1_resolver=resolver,
+                    native_preflight_report=native_report,
+                    max_seq_len=24,
+                    split="train",
+                )
 
     def test_joint_loader_binds_both_rights_purposes_and_exact_m2_m1_span(self):
         graph = make_graph()
