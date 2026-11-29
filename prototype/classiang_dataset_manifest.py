@@ -243,7 +243,7 @@ def _source_text_digest(rows: list[dict[str, Any]]) -> str:
 
 
 def _validate_manifest_v3(manifest_path: str | Path) -> dict[str, Any]:
-    """Validate manifest-v3 source objects and exact purpose-bound rights receipts."""
+    """Validate source-specific rights before opening any split text payload."""
     manifest_file = Path(manifest_path).resolve()
     try:
         manifest_raw = manifest_file.read_bytes()
@@ -264,9 +264,10 @@ def _validate_manifest_v3(manifest_path: str | Path) -> dict[str, Any]:
     if corpus_class not in {"historical_gold", "synthetic_fixture"}:
         raise ValueError("corpus_class must be historical_gold or synthetic_fixture")
 
+    # Resolve and bind all expected split paths/digests without opening text
+    # payloads. Rights verification below operates only on manifest metadata.
     datasets_raw = _object(manifest["datasets"], set(_SPLITS), "datasets")
     datasets: dict[str, tuple[str, Path, str]] = {}
-    payloads: dict[str, dict[str, Any]] = {}
     resolved_paths: set[Path] = set()
     file_identities: list[Path] = []
     for split in _SPLITS:
@@ -279,30 +280,7 @@ def _validate_manifest_v3(manifest_path: str | Path) -> dict[str, Any]:
         resolved_paths.add(path)
         file_identities.append(path)
         expected = _sha256(item["sha256"], f"datasets.{split}.sha256")
-        try:
-            raw = path.read_bytes()
-        except OSError as exc:
-            raise ValueError(f"datasets.{split}.path cannot be read") from exc
-        actual = hashlib.sha256(raw).hexdigest()
-        if actual != expected:
-            raise ValueError(f"datasets.{split} SHA-256 mismatch")
-        try:
-            payload = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise ValueError(f"datasets.{split} must be UTF-8 JSON") from exc
-        if (not isinstance(payload, dict) or payload.get("schema_version") != 1
-                or not isinstance(payload.get("examples"), list)):
-            raise ValueError(f"datasets.{split} must use the Classiang text examples schema v1")
-        # This short-lived admission process reads all splits. The learner
-        # process receives only digests and loads train/dev; locked_test stays
-        # isolated until a post-checkpoint evaluator process.
-        records = load_records(path)
-        if not records:
-            raise ValueError(f"datasets.{split} must contain at least one record")
-        if hashlib.sha256(path.read_bytes()).hexdigest() != actual:
-            raise ValueError(f"datasets.{split} changed while it was being validated")
-        payloads[split] = payload
-        datasets[split] = (relative, path, actual)
+        datasets[split] = (relative, path, expected)
 
     sources_raw = manifest["sources"]
     groups_raw = manifest["groups"]
@@ -310,7 +288,6 @@ def _validate_manifest_v3(manifest_path: str | Path) -> dict[str, Any]:
         raise ValueError("sources must be a non-empty list")
     if not isinstance(groups_raw, list) or not groups_raw:
         raise ValueError("groups must be a non-empty list")
-
     source_keys = {
         "source_id", "source_family_id", "source_uri",
         "text_object_id", "textual_layer",
@@ -341,13 +318,108 @@ def _validate_manifest_v3(manifest_path: str | Path) -> dict[str, Any]:
                 )
             parsed = urlparse(source["source_uri"])
             if parsed.scheme not in {"https", "http"} or not parsed.netloc:
-                raise ValueError(f"historical source {source_id} must have an absolute HTTP(S) source_uri")
+                raise ValueError(
+                    f"historical source {source_id} must have an absolute HTTP(S) source_uri"
+                )
+            for lineage_field in ("work_id", "edition_id", "witness_id"):
+                _text(source[lineage_field], f"sources[{index}].{lineage_field}")
         else:
             if source["object_kind"] != "synthetic_fixture":
-                raise ValueError("synthetic_fixture manifests must label every source as synthetic_fixture")
+                raise ValueError(
+                    "synthetic_fixture manifests must label every source as synthetic_fixture"
+                )
             if not source["source_uri"].startswith("synthetic://"):
-                raise ValueError("synthetic_fixture source_uri values must use the synthetic:// scheme")
+                raise ValueError(
+                    "synthetic_fixture source_uri values must use the synthetic:// scheme"
+                )
         sources[source_id] = source
+
+    # The exact source objects, lineage and requested purpose are authorized
+    # before this short-lived process opens any train/dev/locked-test text.
+    rights_summary: dict[str, Any] = {
+        "required_use": None,
+        "receipt_ids": [],
+        "rights_receipt_sha256": None,
+        "source_text_sha256": {
+            source_id: source["source_text_sha256"]
+            for source_id, source in sources.items()
+        },
+    }
+    rights_path: Path | None = None
+    rights_relative: str | None = None
+    if corpus_class == "historical_gold":
+        rights_entry = _object(
+            manifest["rights_receipts"], {"path", "sha256"}, "rights_receipts",
+        )
+        rights_relative, rights_path = _safe_dataset_path(
+            manifest_file.parent, rights_entry["path"], "rights_receipts",
+        )
+        if any(_same_file(rights_path, item) for item in file_identities):
+            raise ValueError("rights_receipts must be a separate file from every dataset split")
+        expected_rights_sha = _sha256(
+            rights_entry["sha256"], "rights_receipts.sha256",
+        )
+        required_sources = {
+            source_id: {
+                "source_uri": source["source_uri"],
+                "source_text_sha256": source["source_text_sha256"],
+                "source_lineage": (
+                    source["work_id"], source["edition_id"], source["witness_id"],
+                ),
+                "text_object_id": source["text_object_id"],
+                "object_kind": source["object_kind"],
+                "textual_layer": source["textual_layer"],
+                "license_id": source["license_id"],
+                "rights_basis": source["rights_basis"],
+            }
+            for source_id, source in sources.items()
+        }
+        verified, rights_digest = verify_manifest_text_training_rights_receipts(
+            rights_path, required_sources=required_sources,
+        )
+        if rights_digest != expected_rights_sha:
+            raise ValueError("rights_receipts SHA-256 mismatch")
+        rights_summary = {
+            "required_use": "classiang_text_span_training",
+            "receipt_ids": [item.receipt_id for item in verified],
+            "rights_receipt_sha256": rights_digest,
+            "source_text_sha256": rights_summary["source_text_sha256"],
+        }
+    elif manifest["rights_receipts"] is not None:
+        raise ValueError("synthetic_fixture manifests must set rights_receipts to null")
+
+    if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != hashlib.sha256(manifest_raw).hexdigest():
+        raise ValueError("manifest changed during rights verification")
+    if rights_path is not None and hashlib.sha256(rights_path.read_bytes()).hexdigest() != rights_summary["rights_receipt_sha256"]:
+        raise ValueError("rights_receipts changed during rights verification")
+
+    # Only after rights admission succeeds do we parse split examples and
+    # load them through the canonical Classiang text record validator.
+    payloads: dict[str, dict[str, Any]] = {}
+    for split, (relative, path, expected) in datasets.items():
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            raise ValueError(f"datasets.{split}.path cannot be read") from exc
+        actual = hashlib.sha256(raw).hexdigest()
+        if actual != expected:
+            raise ValueError(f"datasets.{split} SHA-256 mismatch")
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"datasets.{split} must be UTF-8 JSON") from exc
+        if (not isinstance(payload, dict) or payload.get("schema_version") != 1
+                or not isinstance(payload.get("examples"), list)):
+            raise ValueError(
+                f"datasets.{split} must use the Classiang text examples schema v1"
+            )
+        records = load_records(path)
+        if not records:
+            raise ValueError(f"datasets.{split} must contain at least one record")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != actual:
+            raise ValueError(f"datasets.{split} changed while it was being validated")
+        payloads[split] = payload
+        datasets[split] = (relative, path, actual)
 
     groups: dict[str, dict[str, str]] = {}
     group_keys = {"group_id", "source_id", "split", "annotation_status"}
@@ -395,7 +467,9 @@ def _validate_manifest_v3(manifest_path: str | Path) -> dict[str, Any]:
             if group_id not in groups:
                 raise ValueError(f"example references unmanifested group_id {group_id}")
             if groups[group_id]["split"] != split:
-                raise ValueError(f"group {group_id} is assigned to {groups[group_id]['split']}, not {split}")
+                raise ValueError(
+                    f"group {group_id} is assigned to {groups[group_id]['split']}, not {split}"
+                )
             if groups[group_id]["source_id"] != source_id:
                 raise ValueError(f"group {group_id} mixes source identities")
             if source_id not in source_text_rows:
@@ -408,12 +482,16 @@ def _validate_manifest_v3(manifest_path: str | Path) -> dict[str, Any]:
             record_counts[split] += 1
 
     expected_groups = {
-        split: {group_id for group_id, row in groups.items() if row["split"] == split}
+        split: {
+            group_id for group_id, row in groups.items() if row["split"] == split
+        }
         for split in _SPLITS
     }
     for split in _SPLITS:
         if observed_groups[split] != expected_groups[split]:
-            raise ValueError(f"datasets.{split} group coverage does not match the manifest")
+            raise ValueError(
+                f"datasets.{split} group coverage does not match the manifest"
+            )
         if not record_counts[split]:
             raise ValueError(f"datasets.{split} contains no records")
     if observed_sources != set(sources):
@@ -426,50 +504,6 @@ def _validate_manifest_v3(manifest_path: str | Path) -> dict[str, Any]:
     for source_id, source in sources.items():
         if observed_source_digests[source_id] != source["source_text_sha256"]:
             raise ValueError(f"source text object SHA-256 mismatch: {source_id}")
-
-    rights_summary: dict[str, Any] = {
-        "required_use": None,
-        "receipt_ids": [],
-        "rights_receipt_sha256": None,
-        "source_text_sha256": observed_source_digests,
-    }
-    rights_path: Path | None = None
-    rights_relative: str | None = None
-    if corpus_class == "historical_gold":
-        rights_entry = _object(
-            manifest["rights_receipts"], {"path", "sha256"}, "rights_receipts",
-        )
-        rights_relative, rights_path = _safe_dataset_path(
-            manifest_file.parent, rights_entry["path"], "rights_receipts",
-        )
-        if any(_same_file(rights_path, item) for item in file_identities):
-            raise ValueError("rights_receipts must be a separate file from every dataset split")
-        expected_rights_sha = _sha256(rights_entry["sha256"], "rights_receipts.sha256")
-        required_sources = {
-            source_id: {
-                "source_text_sha256": source["source_text_sha256"],
-                "source_lineage": (source["work_id"], source["edition_id"], source["witness_id"]),
-                "text_object_id": source["text_object_id"],
-                "object_kind": source["object_kind"],
-                "textual_layer": source["textual_layer"],
-                "license_id": source["license_id"],
-                "rights_basis": source["rights_basis"],
-            }
-            for source_id, source in sources.items()
-        }
-        verified, rights_digest = verify_manifest_text_training_rights_receipts(
-            rights_path, required_sources=required_sources,
-        )
-        if rights_digest != expected_rights_sha:
-            raise ValueError("rights_receipts SHA-256 mismatch")
-        rights_summary = {
-            "required_use": "classiang_text_span_training",
-            "receipt_ids": [item.receipt_id for item in verified],
-            "rights_receipt_sha256": rights_digest,
-            "source_text_sha256": observed_source_digests,
-        }
-    elif manifest["rights_receipts"] is not None:
-        raise ValueError("synthetic_fixture manifests must set rights_receipts to null")
 
     if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != hashlib.sha256(manifest_raw).hexdigest():
         raise ValueError("manifest changed while it was being validated")
@@ -500,16 +534,18 @@ def _validate_manifest_v3(manifest_path: str | Path) -> dict[str, Any]:
         "rights_receipts_path": rights_relative,
         "rights_receipt_sha256": rights_summary["rights_receipt_sha256"],
         "rights_receipt_ids": rights_summary["receipt_ids"],
-        "source_text_sha256": rights_summary["source_text_sha256"],
+        "source_text_sha256": observed_source_digests,
         "all_groups_human_reviewed": True,
-        "locked_test_role": "validator reads all source objects; learner loads train/dev only; evaluator loads locked_test after checkpoint sealing",
+        "locked_test_role": (
+            "rights preflight from metadata first; validator then reads source objects; "
+            "learner loads train/dev only; evaluator loads locked_test after checkpoint sealing"
+        ),
         "claim_boundary": (
             "Historical Gold rights are source-object and purpose-specific human-reviewed attestations, "
             "not cryptographic proof of reviewer identity. Synthetic fixtures are reported as synthetic_smoke, "
             "never historical Gold. Admission does not prove annotation truth or semantic generalization."
         ),
     }
-
 
 
 def verify_locked_test_rights(
