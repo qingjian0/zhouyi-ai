@@ -1,7 +1,12 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
-from prototype.classiang_native_gold_eval import _assert_train_test_graph_disjoint
+from prototype.classiang_native_gold_eval import (
+    _assert_train_test_graph_disjoint, _load_native_model_checkpoint,
+)
+from prototype.classiang_native_parallel import ParallelSparseHyperedgeModel
 from prototype.classiang_native_graph_artifact import build_graph_artifact_metadata, validate_graph_artifact_payload
 
 
@@ -40,6 +45,16 @@ def _graph(prefix: str, source_id: str, source_family: str) -> SymbolGraph:
 
 
 class NativeGoldGraphIsolationTests(unittest.TestCase):
+    def test_locked_evaluator_dispatches_parallel_checkpoint_by_model_type(self):
+        graph = _graph("parallel", "source-parallel", "family-parallel")
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=4, seed=5)
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "parallel.json"
+            model.save(checkpoint)
+            loaded = _load_native_model_checkpoint(checkpoint)
+        self.assertIsInstance(loaded, ParallelSparseHyperedgeModel)
+        self.assertEqual(loaded.to_dict(), model.to_dict())
+
     def test_graph_artifact_metadata_binds_role_graph_only_and_manifest(self):
         manifest = "a" * 64
         train_metadata = build_graph_artifact_metadata(
