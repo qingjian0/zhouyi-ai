@@ -1,6 +1,6 @@
 # Stage E — Native language/structure joint gradient path v1
 
-Status: joint optimizer, split-aware provenance-bound loader, validation-selected epoch trainer, locked-test-once evaluation, and optimizer-state resume checkpoint implemented. This is not a completed real-corpus training run.
+Status: joint optimizer, split-aware provenance-bound loader, validation-selected epoch trainer, locked-test-once evaluation, and model/optimizer checkpoint restore implemented. This is not a completed real-corpus training run.
 
 ## Existing components reused
 
