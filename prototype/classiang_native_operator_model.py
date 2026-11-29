@@ -872,6 +872,8 @@ def _run_native_gold_preflight(
         "--test-admission", str(test_admission_path),
         "--m1-database", str(m1_database),
     ]
+    if test_task_annotations_path is not None:
+        command.extend(["--test-task-annotations", str(test_task_annotations_path)])
     completed = subprocess.run(command, check=False, capture_output=True, text=True)
     if completed.returncode != 0:
         detail = completed.stderr.strip() or completed.stdout.strip()
@@ -892,6 +894,7 @@ def _run_native_locked_test_evaluator(
     *, test_graph_path: str | Path, test_labels_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
     checkpoint_path: str | Path, preflight: dict, checkpoint_sha256: str,
+    test_task_annotations_path: str | Path | None = None,
 ) -> dict:
     import subprocess
     import sys
@@ -910,6 +913,12 @@ def _run_native_locked_test_evaluator(
         "--expected-checkpoint-sha256", checkpoint_sha256,
         "--expected-manifest-sha256", preflight["manifest_sha256"],
     ]
+    if test_task_annotations_path is not None:
+        command.extend([
+            "--test-task-annotations", str(test_task_annotations_path),
+            "--expected-test-task-annotations-sha256",
+            hashes["test_task_annotations"],
+        ])
     completed = subprocess.run(command, check=False, capture_output=True, text=True)
     if completed.returncode != 0:
         detail = completed.stderr.strip() or completed.stdout.strip()
@@ -969,6 +978,7 @@ def train_verified_native_model(
     task_label_spaces: dict[str, list[str]] | None = None,
     train_task_annotations_path: str | Path | None = None,
     validation_task_annotations_path: str | Path | None = None,
+    test_task_annotations_path: str | Path | None = None,
 ) -> dict:
     """Preflight in isolation, train on train/dev only, then evaluate sealed test separately."""
     from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
@@ -976,7 +986,7 @@ def train_verified_native_model(
         raise ValueError("model_backend must be recurrent, parallel_sparse_hyperedge, or foundation")
     task_inputs = (
         task_label_spaces, train_task_annotations_path,
-        validation_task_annotations_path,
+        validation_task_annotations_path, test_task_annotations_path,
     )
     if model_backend == "foundation":
         if any(value is None for value in task_inputs):
@@ -995,6 +1005,7 @@ def train_verified_native_model(
         train_admission_path=train_admission_path,
         validation_admission_path=validation_admission_path,
         test_admission_path=test_admission_path, m1_database=m1_database,
+        test_task_annotations_path=test_task_annotations_path,
     )
     hashes = preflight["artifact_sha256"]
     task_annotation_hashes = {}
@@ -1138,6 +1149,7 @@ def train_verified_native_model(
         test_admission_path=test_admission_path, m1_database=m1_database,
         checkpoint_path=checkpoint_path, preflight=preflight,
         checkpoint_sha256=checkpoint_sha256,
+        test_task_annotations_path=test_task_annotations_path,
     )
 
     report = {
@@ -1250,6 +1262,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--task-label-spaces-json", help="JSON object mapping task names to label arrays")
     parser.add_argument("--train-task-annotations", type=Path)
     parser.add_argument("--validation-task-annotations", type=Path)
+    parser.add_argument("--test-task-annotations", type=Path)
     args = parser.parse_args(argv)
     report = train_verified_native_model(
         graph_path=args.graph, test_graph_path=args.test_graph,
@@ -1269,6 +1282,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
         train_task_annotations_path=args.train_task_annotations,
         validation_task_annotations_path=args.validation_task_annotations,
+        test_task_annotations_path=args.test_task_annotations,
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
