@@ -91,3 +91,8 @@ observation = model.predict(
 - Naive Bayes 基线与对比学习器统一只使用显式审阅的 `negative_annotations` 作为负例；未标注跨度一律视为未知，不参与负例训练，也不直接计为评估假阳性。评估报告同时列出未知预测和已审阅负例误报率。
 - 图像适配器不是图像编码器。音频、视频也尚未实现原生感知。
 - 通过单测或合成数据只能验证工程协议。真实跨域能力必须用许可清晰、独立标注、来源族隔离的 Gold 集评估。
+
+
+### 文件训练输入边界
+
+该通用学习器的文件入口只接受显式 `synthetic_fixture` profile，且所有 `source_id` 必须以 `synthetic:` 开头；训练报告会标记 `historical_gold_claim: false`。真实古籍或其他来源文本不得通过此 CLI/通用反馈工作流训练，必须使用 schema-v3 source-rights manifest 和 `prototype.classiang_gold_train`。纯内存算法原语仍可用于合成工程测试，但不提供来源授权或 Gold 资格。
