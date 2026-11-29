@@ -1851,6 +1851,182 @@
       "ingestion_status": "candidate_not_ingested",
       "edition": null,
       "locator_policy": "当前 pinned 上游文件仅含 zhongyong#1 一条聚合记录，chapter 字段为“中庸”、section=1，正文包含全篇；不具备可靠逐章定位。先保留原始 UTF-8 文本和记录 ID。具体版本、底本、来源链及逐章定位待补核；不得仅凭仓库 CC0 声明升级为 Gold 或训练可用。"
+    },
+    {
+      "work_id": "daxue",
+      "title": "大学",
+      "period_tier": "pre_qin_textual_layers",
+      "priority": "P0",
+      "focus": "格物、致知、诚意、正心、修身、齐家、治国、平天下及其类象关系",
+      "target_sections": "全篇保留上游记录边界；与《礼记》相关篇章作为同一来源家族处理",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "上游仅提供聚合记录，保留原始记录 ID；与《礼记》相关文本按同一来源家族分组，具体版本与篇章定位待补核。"
+    },
+    {
+      "work_id": "gongyangzhuan",
+      "title": "春秋公羊传",
+      "period_tier": "pre_qin_han_textual_layers",
+      "priority": "P0",
+      "focus": "春秋经传解释、名分、时政、灾异及叙事类象",
+      "target_sections": "十二公逐条索引；保留原始章节与记录 ID",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "上游提供按公章节分的结构化记录；与左传、穀梁传共享春秋三传来源家族，底本与传本文字层仍待核验。"
+    },
+    {
+      "work_id": "guliangzhuan",
+      "title": "春秋穀梁传",
+      "period_tier": "pre_qin_han_textual_layers",
+      "priority": "P0",
+      "focus": "春秋经传解释、礼义、名分、时政及叙事类象",
+      "target_sections": "十二公逐条索引；保留原始章节与记录 ID",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 将该文本来源追溯至 Wikisource；保留 CC BY-SA 来源链，未完成署名/相同方式共享审查前不得进入 CC0-only 文本种子或宣称训练可用。"
+    },
+    {
+      "work_id": "sanguozhi",
+      "title": "三国志",
+      "period_tier": "wei_jin",
+      "priority": "P1",
+      "focus": "人物、制度、地理、军事、名物与历史因果叙事",
+      "target_sections": "按魏、蜀、吴志卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "上游记录保留卷次等字段；数字文本来源链和底本版本待补核。"
+    },
+    {
+      "work_id": "jinshu",
+      "title": "晋书",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "人物、制度、地理、天文、律历与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "songshu",
+      "title": "宋书",
+      "period_tier": "liu_song",
+      "priority": "P1",
+      "focus": "人物、制度、天文、礼乐、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "nanqishu",
+      "title": "南齐书",
+      "period_tier": "liu_song",
+      "priority": "P1",
+      "focus": "人物、制度、地理、礼乐与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "liangshu",
+      "title": "梁书",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "人物、制度、地理、外交与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "chenshu",
+      "title": "陈书",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "人物、制度、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "weishu",
+      "title": "魏书",
+      "period_tier": "qi_compilation",
+      "priority": "P1",
+      "focus": "人物、制度、民族、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "beiqishu",
+      "title": "北齐书",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "人物、制度、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "zhoushu",
+      "title": "周书",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "人物、制度、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引；与《逸周书》严格区分",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "此处为正史《周书》，不是《逸周书》；保留卷次及上游记录 ID，底本版本待补核。"
+    },
+    {
+      "work_id": "nanshi",
+      "title": "南史",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "南朝人物、制度、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 说明卷 2、7、68、74 曾以 Wikisource 补全；应保留补入卷的单独来源与许可链。"
+    },
+    {
+      "work_id": "beishi",
+      "title": "北史",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "北朝人物、制度、民族、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "suishu",
+      "title": "隋书",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "制度、天文、律历、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "zizhi_tongjian",
+      "title": "资治通鉴",
+      "period_tier": "song",
+      "priority": "P0",
+      "focus": "跨朝代政治、制度、人物、时序、地理与因果叙事",
+      "target_sections": "294 卷按卷次、年代与原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "上游报告卷 258 有一个已知字形错误（寀/宋）；先保留源文并以质量警示记录，不静默改写。"
     }
   ]
 }
