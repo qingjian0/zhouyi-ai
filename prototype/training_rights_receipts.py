@@ -137,6 +137,7 @@ class ManifestTextTrainingRightsReceipt:
     schema_version: int
     receipt_id: str
     source_id: str
+    source_uri: str
     source_text_sha256: str
     source_lineage: tuple[str, str, str]
     object_kind: str
@@ -157,6 +158,9 @@ class ManifestTextTrainingRightsReceipt:
     def __post_init__(self) -> None:
         if not isinstance(self.source_id, str) or not self.source_id.strip():
             raise TrainingRightsError("source_id must be non-empty")
+        parsed_source = urlparse(self.source_uri)
+        if parsed_source.scheme not in {"https", "http"} or not parsed_source.netloc:
+            raise TrainingRightsError("source_uri must be an absolute HTTP(S) URI")
         if not isinstance(self.source_lineage, tuple) or len(self.source_lineage) != 3:
             raise TrainingRightsError("source_lineage must bind work, edition, and witness")
         TrainingRightsReceipt(
@@ -242,6 +246,7 @@ def verify_manifest_text_training_rights_receipts(
         expected = required_sources[source_id]
         receipt = receipts[source_id]
         exact_fields = {
+            "source_uri": receipt.source_uri,
             "source_text_sha256": receipt.source_text_sha256,
             "source_lineage": receipt.source_lineage,
             "text_object_id": receipt.text_object_id,
