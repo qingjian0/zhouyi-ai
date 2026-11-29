@@ -57,6 +57,17 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertEqual(Path(record["text_path"]).read_bytes(), text.encode("utf-8"))
         self.assertEqual(ingestor.calls[0][2], text.encode("utf-8"))
         self.assertEqual(record["text_sha256"], result["records"][0]["text_sha256"])
+        self.assertEqual(
+            record["upstream_metadata"],
+            {
+                "author": "佚名",
+                "era": "周",
+                "category": "经",
+                "chapter": "乾",
+                "section": 1,
+            },
+        )
+        self.assertNotIn("content", record["upstream_metadata"])
         self.assertFalse(record["gold_admitted"])
         self.assertIn("source_quality_audit", result)
         self.assertEqual(
@@ -201,6 +212,15 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertEqual(audit["status"], "requires_record_repair_and_witness_review")
         self.assertFalse(audit["boundaries"]["gold_admitted"])
         self.assertFalse(audit["boundaries"]["training_eligible"])
+        witnesses = {item["id"]: item for item in audit["witness_candidates"]}
+        self.assertIn("bnf_pelliot_chinois_2530", witnesses)
+        self.assertIn("bnf_pelliot_chinois_2532", witnesses)
+        self.assertIn("nlc_rare_book_00191_2024_facsimile", witnesses)
+        self.assertFalse(any(item["training_eligible"] for item in witnesses.values()))
+        self.assertIn(
+            "pre_Qing_primary_witnesses_first",
+            audit["witness_hierarchy"]["rule"],
+        )
 
     def test_all_fifteen_work_ids_are_in_authoritative_source_catalog(self):
         repo_root = Path(__file__).resolve().parents[1]

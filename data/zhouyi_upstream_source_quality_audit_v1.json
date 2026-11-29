@@ -130,5 +130,63 @@
     "repository": "open-guji/book-text",
     "url": "https://github.com/open-guji/book-text",
     "note": "Its per-text licensing guidance lists Kanripo non-CBETA material as CC BY-SA 4.0 and CBETA-derived material as CC BY-NC-SA 4.0. This is third-party source-policy evidence, not a substitute for item-level permission confirmation."
+  },
+  "witness_candidates": [
+    {
+      "id": "bnf_pelliot_chinois_2530",
+      "institution": "Bibliotheque nationale de France",
+      "catalogue": "Pelliot chinois 2530",
+      "catalogue_uri": "https://idp.bl.uk/references/PelliotChinois_II/?page=2",
+      "witness_type": "Dunhuang manuscript fragment",
+      "textual_scope": "Zhou yi, juan 3, 噬嗑 through 离; Wang Bi-commentary copy",
+      "physical_description": "Seven leaves of unequal length; 248 columns; annotations, red punctuation and corrections described by catalogue",
+      "dating_note": "A note beside the final title records a poem date in 660 CE; this alone does not establish manuscript copy date",
+      "use_policy": "passage_level_collation_only",
+      "rights_status": "not_reviewed",
+      "training_eligible": false
+    },
+    {
+      "id": "bnf_pelliot_chinois_2532",
+      "institution": "Bibliotheque nationale de France",
+      "catalogue": "Pelliot chinois 2532",
+      "catalogue_uri": "https://idp.bl.uk/references/PelliotChinois_II/?page=2",
+      "witness_type": "Dunhuang manuscript fragment",
+      "textual_scope": "Zhou yi, end of juan 4, 解 through 益; Wang Bi-commentary copy",
+      "physical_description": "Six leaves; 95 columns; small-character commentary in double columns; variants against printed witnesses noted",
+      "dating_note": "Catalogue entry does not establish a firm copy date",
+      "use_policy": "passage_level_collation_only",
+      "rights_status": "not_reviewed",
+      "training_eligible": false
+    },
+    {
+      "id": "nlc_rare_book_00191_2024_facsimile",
+      "institution": "National Library of China",
+      "catalogue": "First batch National Rare Ancient Books Catalogue no. 00191",
+      "catalogue_uri": "https://www.nlcpress.com/ProductView.aspx?Id=12547",
+      "witness_type": "facsimile_of_early_Southern_Song_woodblock_edition",
+      "textual_scope": "Nine juan Zhou yi plus one juan Lüli; Wang Bi notes, Han Kangbo continuation and Lu Deming phonetic glosses",
+      "use_policy": "edition_level_human_verification_and_collation_only_pending_rights",
+      "rights_status": "publisher_and_digital_reproduction_terms_not_cleared",
+      "training_eligible": false
+    },
+    {
+      "id": "sibu_congkan_hanfenlou_song_print_1922_facsimile",
+      "institution": "Shanghai Hanfenlou exemplar; 1922 Sibu Congkan facsimile; 2017 Commons scan",
+      "catalogue_uri": "https://ctext.org/library.pl?if=gb&remap=gb&res=77330",
+      "witness_type": "secondary_facsimile_of_Song_print_exemplar",
+      "textual_scope": "Received Zhou yi with Wang Bi, Han Kangbo and Xing Shu layers",
+      "use_policy": "secondary_collation_only_with_page_anchored_layer_separation",
+      "rights_status": "scan_metadata_reviewed; transcription_and_training_rights_not_cleared",
+      "training_eligible": false
+    }
+  ],
+  "witness_hierarchy": {
+    "rule": "pre_Qing_primary_witnesses_first; post_Qing_material_only_for_explicitly_marked_gap_filling",
+    "prohibitions": [
+      "Do not equate a modern transcription with its cited witness without a page/leaf span.",
+      "Do not merge distinct physical editions or digital reproductions into one source identity.",
+      "Do not infer a manuscript copy date solely from a colophon or poem date without corroboration.",
+      "Do not promote any witness candidate to Gold or training data before rights review, layer segmentation, transcription verification and independent adjudication."
+    ]
   }
 }
