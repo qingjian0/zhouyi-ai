@@ -2,6 +2,7 @@ import unittest
 
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_gold_eval import _assert_train_test_graph_disjoint
+from prototype.classiang_native_graph_artifact import build_graph_artifact_metadata, validate_graph_artifact_payload
 
 
 def _graph(prefix: str, source_id: str, source_family: str) -> SymbolGraph:
@@ -39,6 +40,46 @@ def _graph(prefix: str, source_id: str, source_family: str) -> SymbolGraph:
 
 
 class NativeGoldGraphIsolationTests(unittest.TestCase):
+    def test_graph_artifact_metadata_binds_role_graph_only_and_manifest(self):
+        manifest = "a" * 64
+        train_metadata = build_graph_artifact_metadata(
+            role="train", graph_only=False, manifest_sha256=manifest,
+            source_dataset_sha256={"train": "b" * 64},
+        )
+        payload = {
+            "schema_version": 1,
+            "artifact_metadata": train_metadata,
+            "evidence": [], "symbols": [], "relations": [],
+        }
+        accepted = validate_graph_artifact_payload(
+            payload, expected_role="train", expected_graph_only=False,
+            expected_manifest_sha256=manifest,
+        )
+        self.assertEqual(accepted["role"], "train")
+        with self.assertRaisesRegex(ValueError, "role must be locked_test"):
+            validate_graph_artifact_payload(
+                payload, expected_role="locked_test", expected_graph_only=True,
+            )
+        with self.assertRaisesRegex(ValueError, "manifest digest mismatch"):
+            validate_graph_artifact_payload(
+                payload, expected_role="train", expected_graph_only=False,
+                expected_manifest_sha256="c" * 64,
+            )
+
+    def test_graph_metadata_rejects_locked_test_marked_train_validation(self):
+        payload = {
+            "schema_version": 1,
+            "artifact_metadata": build_graph_artifact_metadata(
+                role="locked_test", graph_only=True, manifest_sha256="a" * 64,
+                source_dataset_sha256={"locked_test": "b" * 64},
+            ),
+            "evidence": [], "symbols": [], "relations": [],
+        }
+        with self.assertRaisesRegex(ValueError, "role must be train_validation"):
+            validate_graph_artifact_payload(
+                payload, expected_role="train_validation", expected_graph_only=False,
+            )
+
     def test_accepts_fully_disjoint_graph_provenance(self):
         train_dev = _graph("train", "source-train", "family-train")
         locked_test = _graph("test", "source-test", "family-test")

@@ -9,6 +9,7 @@ from pathlib import Path
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_graph_merge import merge_train_validation_graphs
 from prototype.classiang_native_learning import graph_from_json
+from prototype.classiang_native_graph_artifact import build_graph_artifact_metadata
 
 
 def _graph(prefix: str, family: str, *, shared_evidence_id: str | None = None) -> SymbolGraph:
@@ -50,14 +51,29 @@ def _graph(prefix: str, family: str, *, shared_evidence_id: str | None = None) -
     return graph
 
 
-def _write_graph(path: Path, graph: SymbolGraph) -> None:
+def _write_graph(path: Path, graph: SymbolGraph, *, role: str | None = None,
+                 manifest_sha256: str | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({
+    selected_role = role or path.stem
+    manifest_digest = manifest_sha256 or hashlib.sha256(b"fixture-manifest").hexdigest()
+    source_splits = {
+        "train": {"train": hashlib.sha256(b"train-source-data").hexdigest()},
+        "dev": {"dev": hashlib.sha256(b"dev-source-data").hexdigest()},
+        "locked_test": {"locked_test": hashlib.sha256(b"locked-test-source-data").hexdigest()},
+    }
+    payload = {
         "schema_version": 1,
+        "artifact_metadata": build_graph_artifact_metadata(
+            role=selected_role,
+            graph_only=(selected_role == "locked_test"),
+            manifest_sha256=manifest_digest,
+            source_dataset_sha256=source_splits[selected_role],
+        ),
         "evidence": [asdict(row) for row in graph.evidence],
         "symbols": [asdict(row) for row in graph.symbols],
         "relations": [asdict(row) for row in graph.relations],
-    }), encoding="utf-8")
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
 
 
 class NativeTrainValidationGraphMergeTests(unittest.TestCase):
@@ -85,6 +101,9 @@ class NativeTrainValidationGraphMergeTests(unittest.TestCase):
             self.assertTrue(report["source_families_disjoint"])
             self.assertTrue(report["source_ids_disjoint"])
             self.assertFalse(report["locked_test_input_accepted"])
+            self.assertEqual(report["artifact_metadata"]["role"], "train_validation")
+            self.assertFalse(report["artifact_metadata"]["graph_only"])
+            self.assertEqual(set(report["artifact_metadata"]["source_dataset_sha256"]), {"train", "dev"})
             self.assertEqual(
                 report["merged_graph_sha256"],
                 hashlib.sha256(output.read_bytes()).hexdigest(),
@@ -162,6 +181,35 @@ class NativeTrainValidationGraphMergeTests(unittest.TestCase):
             payload = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(len(payload["evidence"]), 2)
             self.assertTrue(json.loads(report.read_text(encoding="utf-8"))["source_families_disjoint"])
+
+    def test_rejects_locked_test_graph_when_supplied_as_train_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            locked = root / "train.json"
+            dev = root / "dev.json"
+            _write_graph(locked, _graph("locked", "family-locked"), role="locked_test")
+            _write_graph(dev, _graph("dev", "family-dev"))
+            with self.assertRaisesRegex(ValueError, "role must be train"):
+                merge_train_validation_graphs(
+                    locked, dev, graph_out=root / "out.json",
+                    report_out=root / "report.json",
+                )
+
+    def test_rejects_train_dev_graphs_from_different_manifests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            train = root / "train.json"
+            dev = root / "dev.json"
+            _write_graph(train, _graph("train", "family-train"))
+            _write_graph(
+                dev, _graph("dev", "family-dev"),
+                manifest_sha256=hashlib.sha256(b"different-manifest").hexdigest(),
+            )
+            with self.assertRaisesRegex(ValueError, "manifest digest mismatch"):
+                merge_train_validation_graphs(
+                    train, dev, graph_out=root / "out.json",
+                    report_out=root / "report.json",
+                )
 
     def test_rejects_output_aliasing_an_input(self):
         with tempfile.TemporaryDirectory() as directory:

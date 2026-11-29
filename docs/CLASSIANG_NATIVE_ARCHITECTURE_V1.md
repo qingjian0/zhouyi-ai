@@ -231,6 +231,10 @@ python -m prototype.classiang_native_dataset path/to/manifest.json \\
   --report-out artifacts/native-locked-test-graph-report.json
 ```
 
+图文件的 `artifact_metadata` 明确记录 role、`graph_only`、manifest SHA-256 和
+来源数据集 SHA-256。合并器只接受 role=train 与 role=dev，拒绝误传的 locked-test；
+预检器要求 train_validation 与 locked_test 两种明确角色且属于同一 manifest。
+
 train/dev 图和 locked-test 图必须分别保存。原生训练入口只接收
 train/validation 图；独立预检进程验证三个分区，检查图文件、证据 ID、
 符号 ID、关系 ID及来源族均无交叉。训练进程不打开 locked-test 图、

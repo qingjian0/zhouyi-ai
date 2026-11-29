@@ -134,6 +134,10 @@ class ClassiangGoldTrainingTests(unittest.TestCase):
                 report["checkpoint_sha256"],
             )
             self.assertEqual(
+                report["checkpoint_sha256"],
+                hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+            )
+            self.assertEqual(
                 report["locked_test_evaluator"]["metrics"]["evaluated_records"], 1,
             )
 

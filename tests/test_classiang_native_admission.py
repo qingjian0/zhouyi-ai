@@ -15,6 +15,7 @@ from prototype.classiang_native_admission import (
     verify_native_gold_admission, verify_native_gold_admission_jsonl,
 )
 from prototype.classiang_native_learning import CompositionLabel
+from prototype.classiang_native_graph_artifact import build_graph_artifact_metadata
 from prototype.classiang_native_operator_model import (
     NativeRelationalCompositionModel, train_verified_native_model,
 )
@@ -454,8 +455,26 @@ class NativeGoldAdmissionTests(unittest.TestCase):
             test_admission_path = root / "test-admission.jsonl"
             checkpoint_path = root / "native-model.json"
             report_path = root / "training-report.json"
-            graph_path.write_text(json.dumps(asdict(graph), ensure_ascii=False), encoding="utf-8")
-            test_graph_path.write_text(json.dumps(asdict(test_graph), ensure_ascii=False), encoding="utf-8")
+            manifest_sha256 = hashlib.sha256(b"native-gold-fixture-manifest").hexdigest()
+            train_validation_payload = asdict(graph)
+            train_validation_payload["artifact_metadata"] = build_graph_artifact_metadata(
+                role="train_validation", graph_only=False,
+                manifest_sha256=manifest_sha256,
+                source_dataset_sha256={
+                    "train": hashlib.sha256(b"native-train-source-data").hexdigest(),
+                    "dev": hashlib.sha256(b"native-dev-source-data").hexdigest(),
+                },
+            )
+            test_payload = asdict(test_graph)
+            test_payload["artifact_metadata"] = build_graph_artifact_metadata(
+                role="locked_test", graph_only=True,
+                manifest_sha256=manifest_sha256,
+                source_dataset_sha256={
+                    "locked_test": hashlib.sha256(b"native-test-source-data").hexdigest(),
+                },
+            )
+            graph_path.write_text(json.dumps(train_validation_payload, ensure_ascii=False), encoding="utf-8")
+            test_graph_path.write_text(json.dumps(test_payload, ensure_ascii=False), encoding="utf-8")
             for path, rows in (
                 (train_labels_path, labels_by_split["train"]),
                 (validation_labels_path, labels_by_split["validation"]),

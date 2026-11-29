@@ -193,6 +193,13 @@ class NativeDatasetBuilderTests(unittest.TestCase):
             cli_report = json.loads(report_out.read_text(encoding="utf-8"))
             self.assertTrue(cli_report["graph_only_locked_test"])
             self.assertFalse(cli_report["labels_exported"])
+            graph_payload = json.loads(graph_out.read_text(encoding="utf-8"))
+            self.assertEqual(graph_payload["artifact_metadata"]["role"], "locked_test")
+            self.assertTrue(graph_payload["artifact_metadata"]["graph_only"])
+            self.assertEqual(
+                set(graph_payload["artifact_metadata"]["source_dataset_sha256"]),
+                {"locked_test"},
+            )
 
     def test_cli_exports_round_trip_compatible_training_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:
