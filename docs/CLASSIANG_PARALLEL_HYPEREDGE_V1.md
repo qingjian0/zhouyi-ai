@@ -79,6 +79,25 @@ revision, Gold-free
 inference, admitted training, parameter updates, checkpoint round-trip and
 order-preserving query scoring.
 
+## Reproducible CPU inference benchmark
+
+A paired scalar/NumPy query benchmark is available:
+
+```bash
+python -m benchmarks.benchmark_classiang_parallel \
+  --dimensions 16,32 --orders 2,4,8 \
+  --warmup 10 --repeats 100 \
+  --output artifacts/classiang-parallel-cpu-benchmark.json
+```
+
+It uses the same deterministic synthetic graph, model parameters and query
+for both backends, reports median/p95 end-to-end query latency and the
+NumPy-over-Python median speed ratio, and records the runtime environment.
+NumPy import/warm-up is excluded from timed samples. The benchmark is a CPU
+inference microbenchmark only: it does not measure training throughput,
+semantic accuracy, GPU execution, or multi-core parallelism. Results must be
+reported from the actual target machine; no speedup is assumed in advance.
+
 ## Remaining evaluation
 
 - Compare with the recurrent operator and M58 on identical M19/M1/M2-admitted
