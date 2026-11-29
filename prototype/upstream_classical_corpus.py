@@ -46,7 +46,7 @@ WORK_SOURCES = {
     "zhouyi_jing": {
         "title": "周易经", "kind": "gujilab_json",
         "path": "output/wujing/zhouyi.json",
-        "layer_status": "mixed_base_and_commentarial_layers",
+        "layer_status": "mixed_base_and_commentarial_layers; merged_and_duplicate_hexagram_records_detected; edition_witness_metadata_missing",
     },
     "zhouyi_shiyi": {
         "title": "周易十翼", "kind": "restricted_json",
