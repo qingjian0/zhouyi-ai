@@ -24,7 +24,7 @@ The Wikisource DJVU file page reports 2,591 × 4,217 pixels, 146 pages, 14.24 MB
 - DJVU page 10 transcription/status: https://zh.wikisource.org/wiki/Page:Sibu_Congkan0001-王弼-周易-2-1.djvu/10
 - DJVU page 10 scan image (1920 px): https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/page10-1920px-Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu.jpg
 
-The page-image URIs are direct scan derivatives from the DJVU. They are suitable as locator candidates, but final Gold records should preserve the original file URI, page index, image URI, and access date separately.
+The page-image URIs are direct scan derivatives from the DJVU. They are optional human-verification witnesses, not model inputs. If used to verify a transcription, preserve the original file URI, page index, image URI, image digest, and access date separately; a text-first Gold record does not require storing or processing page images when another adequate witness chain exists.
 
 ## 3. Textual-layer finding: “夫易者象也” on page 9
 
@@ -64,7 +64,7 @@ Current project state for this source family:
 - Independent annotators/adjudication: not completed.
 - Gold admission: **not admitted**.
 
-The CText catalogue, Wikisource index, DJVU file page, page transcriptions, and page images are distinct provenance objects. The page-level “已校对” label on Wikisource does not satisfy M62's independent adjudication requirement. No source claim should be marked Gold until the project records exact spans, all referenced scan pages, two independent annotations, completed adjudication, accepted claim decisions, and an accessible scan URI.
+The CText catalogue, Wikisource index, DJVU file page, page transcriptions, and page images are distinct provenance objects. The page-level “已校对” label on Wikisource does not satisfy M62's independent adjudication requirement. No source claim should be marked Gold until the project records exact UTF-8 text and edition/layer locators, byte-exact spans verified against immutable M1 text bytes, two independent annotations, completed adjudication, accepted claim decisions, and rights review. Scan-page references are retained when used for human verification; an image is not a mandatory model input or universal admission prerequisite.
 
 ## 6. Research consequence
 
@@ -79,9 +79,9 @@ The digital scan and the platform transcription are separate objects with separa
 - The Wikisource work page separately states that the work is public domain worldwide on its stated publication/author-term rationale. The Wikisource site's textual contributions are separately offered under CC BY-SA; that transcription is **not** imported into this project's training corpus.
 - The CText catalogue supplies bibliographic and edition discovery metadata; it is not used as a blanket license grant for its digital text.
 
-Accordingly, the scanned page images are marked eligible for an independently produced scan-derived transcription under the recorded public-domain scan assessment. This does **not** admit the existing Wikisource transcription, does not establish transcription accuracy, and does not waive jurisdiction-specific copyright review. The project must retain the original DJVU URI, page index, derived image URI, checksum, access date, and textual-layer attribution.
+Accordingly, the scanned page images may be consulted as optional witnesses while producing and reviewing a project-owned UTF-8 transcription. They are not training inputs. The public-domain scan assessment does not automatically clear the rights of a separate digital transcription, does **not** admit the existing Wikisource transcription, does not establish transcription accuracy, and does not waive jurisdiction-specific copyright review. If a page image is used in verification, retain its original DJVU URI, page index, derived image URI, checksum, access date, and textual-layer attribution alongside the text provenance.
 
-This rights review advances the source's **bibliographic/rights metadata only**. The work status is now `metadata_reviewed`; it is not `text_sampled`, `chapter_indexed`, `fully_collated`, or Gold-admissible. Page 9/10 spot-checks remain preliminary, and independent annotators/adjudication are still required.
+This rights review advances the source's **bibliographic/rights metadata only**. The work status is now `metadata_reviewed`; it is not `text_sampled`, `chapter_indexed`, `fully_collated`, or Gold-admissible. Page 9/10 spot-checks remain preliminary. A project-owned text transcription, byte-exact M1 span verification, rights assessment for that transcription, and independent annotators/adjudication are still required.
 
 ## 8. References
 
