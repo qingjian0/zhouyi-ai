@@ -10,15 +10,15 @@ This batch reuses pinned public GitHub corpora and the existing M1 evidence stor
 
 ## Fast source-text seed
 
-CI additionally creates `source_text_seed/` with physically separate `train.jsonl`, `dev.jsonl`, and `locked_test.jsonl`. The seed is a **provisional source-text package**, not adjudicated semantic Gold and not yet training-authorized. It preserves record IDs, text hashes, M1 document IDs and exact M1 byte offsets. It groups related works into source families before deterministic splitting.
+CI additionally creates `source_text_seed/` with a **CC0 primary cohort** (`train.jsonl`, `dev.jsonl`, `locked_test.jsonl`) plus a physically separate `cc_by_sa_4.0/` cohort with its own three splits. The CC0 cohort contains 9,983 records across 28 works; the CC BY-SA cohort contains 221 records across seven ECT-KRP works. The combined provisional source-text package contains 10,204 records across 35 works. Every split is source-family-disjoint and separately hash-manifested. Each row preserves the source record ID, text hash, M1 document ID, exact M1 byte offsets, license ID, source pin and applicable attribution.
 
 The first seed deliberately excludes:
 - 《周易经》 and its derived《周易十翼》 because the source records contain mixed textual layers and unresolved record-boundary problems.
 - 《春秋穀梁传》 from the CC0-only seed because the upstream README traces it to Wikisource; its CC BY-SA lineage is preserved in M1 candidate metadata pending separate license handling.
 - Any 《说文解字》 record containing the upstream placeholder `□`; all raw records remain in the M1 candidate store.
-- ECT-KRP CC BY-SA texts are kept in the separately attributed M1 candidate pool; they are not merged into the CC0-only seed.
+- ECT-KRP CC BY-SA texts are included in a physically separate `cc_by_sa_4.0/` text-seed cohort. The seven works (221 records) carry source attribution, series IDs, upstream pin and share-alike notices; they are not merged into the CC0 cohort.
 
-The upstream Gujilab README documents 12,005 records / about 17.2M characters across 30 works. Known source notes preserved by this project include: Shuowen's 356 unresolved placeholders; Nanshi volumes 2/7/68/74 sourced from Wikisource; and a known volume-258 character error in Zizhi Tongjian (`寀` vs `宋`). No silent source correction is applied.
+The upstream Gujilab README documents 12,005 records / about 17.2M characters across 30 works. Its inventory reports 356 unresolved placeholder glyphs in Shuowen; this project's pinned-file scan finds 1,945 Shuowen records containing `□` (a record-hit count, not a glyph count) and excludes those records from the clean-text cohort while retaining them in M1. Other source notes include Nanshi volumes 2/7/68/74 sourced from Wikisource and a known volume-258 character error in Zizhi Tongjian (`寀` vs `宋`). No silent source correction is applied.
 
 ## Reuse and supplemental discoveries
 
@@ -35,7 +35,7 @@ python -m prototype.upstream_classical_corpus
 python -m prototype.classical_text_seed --candidate-dir .cache/upstream-classical-gold --output-dir .cache/upstream-classical-gold/source_text_seed
 ```
 
-The acquisition workflow validates 38 work items, 30 Gujilab sources, 7 ECT-KRP sources and 1 derived Ten-Wings item. It exports the M1 database, candidate manifest and provisional source-text seed as a short-lived artifact.
+The acquisition workflow validates 38 work items, 30 Gujilab files, 7 ECT-KRP sources and 1 derived Ten-Wings item. It exports the M1 database, candidate manifest, CC0 seed, separately licensed CC BY-SA seed and split manifests as a 90-day artifact.
 
 ## Admission boundary
 
