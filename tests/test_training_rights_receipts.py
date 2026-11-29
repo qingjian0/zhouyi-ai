@@ -2,9 +2,12 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from prototype.training_rights_receipts import (
     TrainingRightsError, verify_training_rights_receipts,
+    verify_training_rights_for_admission_file,
 )
 
 
@@ -87,6 +90,41 @@ class TrainingRightsReceiptTests(unittest.TestCase):
                 "m1-doc-001": ("manifest-sha256:" + "a" * 64,
                                ("zhouyi-jing", "different-edition", "commons-djvu-2017"))
             })
+
+    def test_rights_coverage_includes_every_m1_reference_resolved_by_m2(self):
+        lineage = ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017")
+        version = "manifest-sha256:" + "a" * 64
+        first = SimpleNamespace(document_id="m1-doc-001", source_version=version)
+        second = SimpleNamespace(document_id="m1-doc-002", source_version=version)
+        record = SimpleNamespace(
+            split=SimpleNamespace(value="train"),
+            source_lineage_ids=lineage,
+            evidence_refs=(first, second),
+            gold_evidence_spans=(SimpleNamespace(evidence_ref=first),),
+        )
+        admission = {"example_id": "example-001", "m2": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            admission_path = root / "admission.jsonl"
+            rights_path = root / "rights.jsonl"
+            admission_path.write_text(
+                json.dumps(admission, ensure_ascii=False) + "\\n", encoding="utf-8",
+            )
+            rights_path.write_text(
+                json.dumps(_receipt(), ensure_ascii=False) + "\\n", encoding="utf-8",
+            )
+            with patch(
+                "prototype.classiang_native_admission._m2_record_from_json",
+                return_value=record,
+            ):
+                with self.assertRaisesRegex(
+                    TrainingRightsError, "coverage mismatch.*m1-doc-002",
+                ):
+                    verify_training_rights_for_admission_file(
+                        admission_path=admission_path,
+                        rights_receipts_path=rights_path,
+                        split="train",
+                    )
 
     def test_pending_and_denied_decisions_are_rejected(self):
         for decision in ("pending", "denied"):
