@@ -248,5 +248,7 @@ valid, and cannot create or promote counterfactual Gold. The paired examples
 and intervention must already be independently reviewed and admitted. Tests
 cover the held-out split, fixed relation order/source lineage, review and
 adjudication consistency, unique context tokens, and exact changed-token
-contract. The follow-up regression tests are committed, but only a successful
-exact-head CI run can certify them.
+contract. The follow-up regression tests are included in exact-head Actions run
+[#46230939550](https://github.com/qingjian0/zhouyi-ai/actions/runs/46230939550),
+which completed successfully for unit-tests, E12-A6 RSS, M2 RSS and research
+detection; research-evaluations was skipped by path filters.
