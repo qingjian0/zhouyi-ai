@@ -405,6 +405,7 @@ def train_native_language_from_verified_gold(
                    "epochs": epochs, "learning_rate": learning_rate,
                    "weight_decay": weight_decay},
         "manifest_sha256": preflight["manifest_sha256"],
+        "rights_required_use": "native_language_model_training",
         "artifact_sha256": hashes, "rights_receipt_sha256": rights_hashes,
         "rights_receipt_ids": {
             "train": list(train_rights_ids),
