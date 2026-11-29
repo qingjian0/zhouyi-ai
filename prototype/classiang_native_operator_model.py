@@ -878,6 +878,7 @@ def _run_native_gold_preflight(
         "--train-rights-receipts", str(train_rights_receipts_path),
         "--validation-rights-receipts", str(validation_rights_receipts_path),
         "--test-rights-receipts", str(test_rights_receipts_path),
+        "--required-use", "native_structural_model_training",
         "--m1-database", str(m1_database),
     ]
     if test_task_annotations_path is not None:
@@ -917,6 +918,7 @@ def _run_native_locked_test_evaluator(
         "--test-rights-receipts", str(test_rights_receipts_path),
         "--expected-test-rights-receipts-sha256",
         preflight["rights_receipt_sha256"]["test"],
+        "--required-use", "native_structural_model_training",
         "--m1-database", str(m1_database),
         "--checkpoint", str(checkpoint_path),
         "--expected-test-graph-sha256", hashes["test_graph"],
@@ -1034,6 +1036,7 @@ def train_verified_native_model(
         train_rights_receipts_path=train_rights_receipts_path,
         validation_rights_receipts_path=validation_rights_receipts_path,
         test_rights_receipts_path=test_rights_receipts_path,
+        required_use="native_structural_model_training",
     )
 
     preflight = _run_native_gold_preflight(
@@ -1046,6 +1049,7 @@ def train_verified_native_model(
         train_rights_receipts_path=train_rights_receipts_path,
         validation_rights_receipts_path=validation_rights_receipts_path,
         test_rights_receipts_path=test_rights_receipts_path,
+        required_use="native_structural_model_training",
         test_task_annotations_path=test_task_annotations_path,
     )
     hashes = preflight["artifact_sha256"]
