@@ -1,6 +1,6 @@
 """Auditable Gold admission for source-grounded Classiang corpora.
 
-The v2 manifest stores train, dev and locked-test records in separate files.
+The v3 manifest stores train, dev and locked-test records in separate files and binds every example to exact UTF-8 byte offsets in a rights-reviewed source transcription object.
 The validator is intended to run as a short-lived gate process; a trainer must
 load only train/dev files and delegate locked-test evaluation to another
 process after checkpoint sealing.
