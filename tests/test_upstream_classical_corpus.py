@@ -1,0 +1,161 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from prototype.upstream_classical_corpus import (
+    WORK_SOURCES,
+    build_candidate_manifest,
+    parse_gujilab_records,
+    stage_cinaclassics_work,
+    stage_gujilab_work,
+)
+
+
+class RecordingIngestor:
+    def __init__(self):
+        self.calls = []
+
+    def ingest(self, document_id, source_name, stream):
+        self.calls.append((document_id, source_name, stream.read()))
+
+
+class UpstreamClassicalCorpusTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def test_first_tranche_has_fifteen_candidates_and_ten_wings_is_quarantined(self):
+        self.assertEqual(len(WORK_SOURCES), 15)
+        self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "restricted_json")
+        self.assertIn("standalone_ten_wings_json", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
+
+    def test_gujilab_records_preserve_exact_utf8_text_and_ingest_to_m1(self):
+        text = "天行健，君子以自强不息。\n龍"
+        raw = json.dumps([{
+            "id": "zhouyi#1",
+            "source": "周易",
+            "author": "佚名",
+            "era": "周",
+            "category": "经",
+            "chapter": "乾",
+            "section": 1,
+            "content": text,
+        }], ensure_ascii=False).encode("utf-8")
+        ingestor = RecordingIngestor()
+        result = stage_gujilab_work(
+            "zhouyi_jing",
+            WORK_SOURCES["zhouyi_jing"],
+            self.root,
+            ingestor,
+            fetcher=lambda url: raw,
+        )
+        self.assertEqual(len(result["records"]), 1)
+        record = result["records"][0]
+        self.assertEqual(Path(record["text_path"]).read_bytes(), text.encode("utf-8"))
+        self.assertEqual(ingestor.calls[0][2], text.encode("utf-8"))
+        self.assertEqual(record["text_sha256"], result["records"][0]["text_sha256"])
+        self.assertFalse(record["gold_admitted"])
+        self.assertFalse(result["training_eligible"])
+
+    def test_cinaclassics_is_quarantined_and_never_sent_to_m1(self):
+        raw = "# 荀子\n\n天论。\n".encode("utf-8")
+        spec = WORK_SOURCES["xunzi"]
+        result = stage_cinaclassics_work(
+            "xunzi", spec, self.root, fetcher=lambda url: raw
+        )
+        target = Path(result["upstream_raw_path"])
+        self.assertEqual(target.read_bytes(), raw)
+        self.assertEqual(result["status"], "quarantined_rights_pending")
+        self.assertEqual(
+            result["rights_action"],
+            "quarantined_only_not_ingested_not_training_eligible",
+        )
+        self.assertFalse(result["gold_admitted"])
+        self.assertFalse(result["training_eligible"])
+
+    def test_manifest_keeps_all_records_out_of_gold(self):
+        raw = json.dumps([{
+            "id": "lunyu#1",
+            "source": "论语",
+            "content": "学而时习之。",
+        }], ensure_ascii=False).encode("utf-8")
+        wing_keys = {
+            "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
+            "xici_upper", "xici_lower", "wenyan", "shuogua", "xugua", "zagua",
+        }
+        ten_wings = json.dumps({
+            "title": "十翼", "source": "gushiwen.cn", "total_wings": 10,
+            "wings": {key: {"title": key, "content": "原文"} for key in wing_keys},
+        }, ensure_ascii=False).encode("utf-8")
+
+        def fetcher(url):
+            if "gujilab" in url:
+                return raw
+            if "muyen" in url:
+                return ten_wings
+            return b"# Xunzi\\n"
+
+        manifest = build_candidate_manifest(
+            self.root,
+            include_work_ids={"lunyu", "xunzi", "zhouyi_shiyi"},
+            fetcher=fetcher,
+        )
+        self.assertEqual(len(manifest["works"]), 3)
+        self.assertTrue(all(not work["gold_admitted"] for work in manifest["works"]))
+        self.assertTrue(all(not work["training_eligible"] for work in manifest["works"]))
+        statuses = {work["work_id"]: work["status"] for work in manifest["works"]}
+        self.assertEqual(statuses["zhouyi_shiyi"], "quarantined_license_restricted")
+        self.assertEqual(statuses["xunzi"], "quarantined_rights_pending")
+
+
+    def test_ten_wings_are_separately_keyed_but_quarantined_under_nc_sa(self):
+        keys = {
+            "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
+            "xici_upper", "xici_lower", "wenyan", "shuogua", "xugua", "zagua",
+        }
+        raw = json.dumps({
+            "title": "十翼",
+            "source": "gushiwen.cn",
+            "total_wings": 10,
+            "wings": {key: {"title": key, "content": "原文"} for key in keys},
+        }, ensure_ascii=False).encode("utf-8")
+        result = build_candidate_manifest(
+            self.root,
+            include_work_ids={"zhouyi_shiyi"},
+            fetcher=lambda url: raw,
+        )["works"][0]
+        self.assertEqual(result["status"], "quarantined_license_restricted")
+        self.assertEqual(result["upstream_license_declaration"], "CC BY-NC-SA 4.0")
+        self.assertEqual(set(result["separately_keyed_wings"]), keys)
+        self.assertEqual(Path(result["upstream_raw_path"]).read_bytes(), raw)
+        self.assertFalse(result["gold_admitted"])
+        self.assertFalse(result["training_eligible"])
+
+
+    def test_invalid_json_records_fail_closed(self):
+        with self.assertRaisesRegex(ValueError, "duplicate upstream record id"):
+            parse_gujilab_records(json.dumps([
+                {"id": "same", "source": "甲", "content": "甲"},
+                {"id": "same", "source": "甲", "content": "乙"},
+            ], ensure_ascii=False).encode("utf-8"))
+        with self.assertRaisesRegex(ValueError, "no source content"):
+            parse_gujilab_records(b'[{"id":"x#1","source":"x","content":""}]')
+
+    def test_all_fifteen_work_ids_are_in_authoritative_source_catalog(self):
+        repo_root = Path(__file__).resolve().parents[1]
+        catalog = json.loads(
+            (repo_root / "data" / "classical_yixiang_source_catalog.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        catalog_ids = {item["work_id"] for item in catalog["works"]}
+        self.assertTrue(set(WORK_SOURCES).issubset(catalog_ids))
+        laozi = next(item for item in catalog["works"] if item["work_id"] == "laozi")
+        self.assertEqual(laozi["ingestion_status"], "candidate_not_ingested")
+        self.assertIsNone(laozi["edition"])
+
+
+if __name__ == "__main__":
+    unittest.main()
