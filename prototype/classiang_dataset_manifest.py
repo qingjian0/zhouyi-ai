@@ -68,8 +68,8 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("manifest must be readable UTF-8 JSON") from exc
     _object(manifest, _TOP_KEYS, "manifest")
-    if manifest["schema_version"] != 2 or isinstance(manifest["schema_version"], bool):
-        raise ValueError("unsupported manifest schema_version; expected 2")
+    if manifest["schema_version"] != 3 or isinstance(manifest["schema_version"], bool):
+        raise ValueError("unsupported manifest schema_version; expected 3 with source-specific rights receipts")
     if manifest["split_policy"] != "source_family_disjoint_v2":
         raise ValueError("split_policy must be source_family_disjoint_v2")
 
@@ -226,21 +226,27 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
     group_counts = Counter(row["split"] for row in groups.values())
     return {
         "format": "zhouyi-ai.classiang-dataset-admission-report",
-        "schema_version": 2,
+        "schema_version": 3,
         "manifest_sha256": hashlib.sha256(manifest_raw).hexdigest(),
         "datasets": {
             split: {"path": datasets[split][0], "sha256": datasets[split][2]}
             for split in _SPLITS
         },
-        "source_count": len(sources),\n        "rights_required_use": TEXT_SPAN_TRAINING,\n        "rights_receipts": {\n            "path": rights_relative,\n            "sha256": rights_report["rights_file_sha256"],\n            "receipt_ids": rights_report["receipt_ids"],\n        },
+        "source_count": len(sources),
+        "rights_required_use": TEXT_SPAN_TRAINING,
+        "rights_receipts": {
+            "path": rights_relative,
+            "sha256": rights_report["rights_file_sha256"],
+            "receipt_ids": rights_report["receipt_ids"],
+        },
         "source_family_count": len(family_splits),
         "group_count": len(groups),
         "groups_by_split": {split: group_counts[split] for split in _SPLITS},
         "records_by_split": {split: record_counts[split] for split in _SPLITS},
         "source_family_disjoint": True,
         "split_files_disjoint": True,
-        "all_sources_license_verified": True,
-        "all_sources_training_use_allowed": True,
+        "all_sources_rights_receipts_verified": True,
+        
         "all_groups_human_reviewed": True,
         "locked_test_role": "separate file; validator-only before training; evaluator-only after checkpoint sealing",
         "claim_boundary": "Admission checks validate source-specific human-reviewed rights attestations and split contracts; they do not cryptographically prove reviewer identity or independently prove source ownership, license interpretation, annotation quality, or semantic truth.",
