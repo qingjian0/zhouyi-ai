@@ -396,6 +396,48 @@ class ContextInterventionEvaluationTests(unittest.TestCase):
         self.assertIn("prediction_change_rate", report)
         self.assertIn("mean_probability_l1_delta", report)
 
+    def test_context_intervention_rejects_mismatched_adjudication(self):
+        graph = graph_fixture()
+        base = self._example("base-review", ("season:spring",), 1)
+        changed = self._example("changed-review", ("season:winter",), 1)
+        changed_label = CompositionLabel(
+            example_id="changed-review", group_id="paired-group",
+            source_family="family1", relation_ids=("r1", "r2"),
+            evidence_ids=("e1", "e2"), label=1, reviewed=True,
+            label_basis="human_reviewed_pair", reviewer_id="reviewer-2",
+            adjudication_id="adjudicator-2", scope="context-intervention",
+            conditions=("matched-relation-order",), annotation_schema_version=2,
+            composition_order=("r1", "r2"),
+            composition_order_evidence_ids=("e1", "e2"),
+        )
+        changed = AdmittedCompositionExample(
+            changed_label, changed.receipt, changed.order, changed.context,
+        )
+        pair = ContextInterventionPair(
+            "pair-review", base, changed, "replace spring with winter",
+            ("season:spring", "season:winter"),
+        )
+        with self.assertRaisesRegex(ValueError, "same independent review"):
+            pair.validate(graph)
+
+    def test_context_intervention_reports_label_controlled_sensitivity(self):
+        graph = graph_fixture()
+        base = self._example("base-metrics", ("season:spring",), 1)
+        changed = self._example("intervened-metrics", ("season:winter",), 1)
+        pair = ContextInterventionPair(
+            "pair-metrics", base, changed, "replace spring with winter",
+            ("season:spring", "season:winter"),
+        )
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=12,
+            context_values=("season:spring", "season:winter"),
+        )
+        report = evaluate_context_interventions(model, graph, (pair,))
+        self.assertEqual(report["gold_label_change_rate"], 0.0)
+        self.assertEqual(report["unchanged_gold_pair_count"], 1)
+        self.assertIsNotNone(report["prediction_change_rate_when_gold_unchanged"])
+        self.assertEqual(sum(report["prediction_transition_counts"].values()), 1)
+
     def test_context_intervention_rejects_incomplete_or_wrong_delta(self):
         graph = graph_fixture()
         base = self._example("base-2", ("season:spring",), 1)
