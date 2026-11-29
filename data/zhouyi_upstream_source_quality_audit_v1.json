@@ -1,0 +1,81 @@
+{
+  "schema_version": "1.0",
+  "audit_id": "zhouyi-ai.gujilab-zhouyi-source-quality-audit-v1",
+  "work_id": "zhouyi_jing",
+  "title": "周易经",
+  "source": {
+    "repository": "gujilab/chinese-classical-corpus",
+    "path": "output/wujing/zhouyi.json",
+    "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
+    "git_blob_sha1": "2500cba6f5f50db9b876e30f90d39058744d2380",
+    "license_declaration": "CC0-1.0 (upstream dataset declaration; per-work textual witness and project rights review remain required)"
+  },
+  "audit_version": "audit_zhouyi_source_records/v1",
+  "status": "requires_record_repair_and_witness_review",
+  "metrics": {
+    "record_count": 69,
+    "hexagram_title_occurrences": 65,
+    "unique_hexagrams": 64,
+    "missing_hexagrams": [],
+    "duplicate_hexagrams": {
+      "屯": [
+        "zhouyi#2",
+        "zhouyi#68"
+      ]
+    },
+    "merged_records": [
+      {
+        "record_id": "zhouyi#2",
+        "metadata_chapter": "坤",
+        "embedded_hexagrams": [
+          "坤",
+          "屯"
+        ]
+      }
+    ],
+    "metadata_mismatches": [],
+    "explicit_ten_wing_chapters": [
+      "序卦",
+      "杂卦",
+      "系辞上",
+      "系辞下",
+      "说卦"
+    ],
+    "ten_wing_titles_not_separate": [
+      "彖传上",
+      "彖传下",
+      "象传上",
+      "象传下",
+      "文言"
+    ],
+    "embedded_wing_markers": {
+      "彖": 64,
+      "象": 442,
+      "文言": 2
+    },
+    "missing_edition_witness_fields": [
+      "edition",
+      "edition_id",
+      "witness",
+      "witness_id",
+      "page_locator",
+      "page",
+      "source_url",
+      "imprint"
+    ]
+  },
+  "required_repairs": [
+    "Resolve the merged 坤/屯 record boundary without discarding the original bytes.",
+    "Resolve the duplicate 屯 record by comparison with an independent edition witness.",
+    "Separate the five embedded Ten-Wing layers only with source-backed boundaries and a review trail.",
+    "Identify the exact edition, witness, source URL and page/leaf locators.",
+    "Perform independent transcription review and adjudication before any Gold promotion."
+  ],
+  "boundaries": {
+    "gold_admitted": false,
+    "training_eligible": false,
+    "historical_accuracy_established": false,
+    "rights_cleared_for_model_training": false,
+    "note": "This audit measures record structure and metadata completeness only; it does not establish textual correctness or rights."
+  }
+}
