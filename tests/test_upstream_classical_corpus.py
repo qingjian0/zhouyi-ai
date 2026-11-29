@@ -32,11 +32,11 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def test_first_batch_has_thirty_eight_candidates_and_ten_wings_are_separated(self):
-        self.assertEqual(len(WORK_SOURCES), 38)
+    def test_full_batch_has_ninety_five_candidates_and_all_ect_krp_texts_are_present(self):
+        self.assertEqual(len(WORK_SOURCES), 95)
         self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "derived_ten_wings")
         self.assertEqual(sum(spec["kind"] == "gujilab_json" for spec in WORK_SOURCES.values()), 30)
-        self.assertEqual(sum(spec["kind"] == "ect_krp_jsonl" for spec in WORK_SOURCES.values()), 7)
+        self.assertEqual(sum(spec["kind"] == "ect_krp_jsonl" for spec in WORK_SOURCES.values()), 64)
         self.assertEqual(sum(spec["kind"] == "derived_ten_wings" for spec in WORK_SOURCES.values()), 1)
         self.assertIn("ten separate candidate layers", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
 
@@ -313,7 +313,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             audit["witness_hierarchy"]["rule"],
         )
 
-    def test_all_thirty_eight_work_ids_are_in_authoritative_source_catalog(self):
+    def test_all_source_items_map_to_authoritative_canonical_catalog_ids(self):
         repo_root = Path(__file__).resolve().parents[1]
         catalog = json.loads(
             (repo_root / "data" / "classical_yixiang_source_catalog.json").read_text(
@@ -321,7 +321,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             )
         )
         catalog_ids = {item["work_id"] for item in catalog["works"]}
-        self.assertTrue(set(WORK_SOURCES).issubset(catalog_ids))
+        self.assertTrue({spec.get("catalog_work_id", work_id) for work_id, spec in WORK_SOURCES.items()}.issubset(catalog_ids))
         source_map = json.loads(
             (repo_root / "data" / "upstream_classical_gold_reuse_v1.json").read_text(
                 encoding="utf-8"
