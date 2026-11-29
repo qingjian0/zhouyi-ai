@@ -325,6 +325,21 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 "task_reports": task_reports,
                 "training_split": "train",
                 "task_targets_are_explicit": True,
+                "task_annotation_provenance": [
+                    {
+                        "task": task,
+                        "example_id": annotation.example_id,
+                        "label": annotation.label,
+                        "source_family": annotation.source_family,
+                        "group_id": annotation.group_id,
+                        "evidence_ids": list(annotation.evidence_ids),
+                        "reviewer_id": annotation.reviewer_id,
+                        "adjudication_id": annotation.adjudication_id,
+                        "scope": annotation.scope,
+                    }
+                    for task, annotations in sorted(task_targets.items())
+                    for annotation in sorted(annotations.values(), key=lambda row: row.example_id)
+                ],
             }
         except Exception:
             self.__dict__.clear()
@@ -431,7 +446,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
         self,
         graph: SymbolGraph,
         examples: Sequence[AdmittedCompositionExample],
-        task_targets: Mapping[str, Mapping[str, str]],
+        task_targets: Mapping[str, Mapping[str, ReviewedTaskAnnotation]],
         *,
         epochs: int = 5,
         learning_rate: float = 0.005,
@@ -440,7 +455,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
     ) -> dict:
         """Apply an evidence-bound adapter update while freezing the shared trunk."""
         graph.validate()
-        normalized = self._validate_training_inputs(examples, task_targets)
+        normalized = self._validate_training_inputs(graph, examples, task_targets)
         if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
             raise ValueError("epochs must be a positive integer")
         if not _finite(learning_rate) or learning_rate <= 0 or not _finite(l2) or l2 < 0:
@@ -473,6 +488,21 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 }
                 for example in sorted(examples, key=lambda row: row.label.example_id)
             ]
+            task_annotation_provenance = [
+                {
+                    "task": task,
+                    "example_id": annotation.example_id,
+                    "label": annotation.label,
+                    "source_family": annotation.source_family,
+                    "group_id": annotation.group_id,
+                    "evidence_ids": list(annotation.evidence_ids),
+                    "reviewer_id": annotation.reviewer_id,
+                    "adjudication_id": annotation.adjudication_id,
+                    "scope": annotation.scope,
+                }
+                for task, annotations in sorted(task_targets.items())
+                for annotation in sorted(annotations.values(), key=lambda row: row.example_id)
+            ]
             record = {
                 "model_version": self.model_version,
                 "previous_model_version": previous_version,
@@ -480,6 +510,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 "example_ids": sorted(example.label.example_id for example in examples),
                 "task_names": sorted(normalized),
                 "evidence_records": evidence_records,
+                "task_annotation_provenance": task_annotation_provenance,
                 "shared_encoder_frozen": True,
             }
             self.update_history.append(record)
