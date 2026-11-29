@@ -1,7 +1,10 @@
 import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 try:
     import torch
@@ -16,6 +19,7 @@ if torch is not None:
         TorchNativeStructureEncoder,
         VerifiedJointTextBatch,
         joint_train_step,
+        load_verified_joint_text_batch,
         save_joint_checkpoint,
     )
     from prototype.classiang_native_language import (
@@ -155,6 +159,113 @@ class NativeJointGradientTests(unittest.TestCase):
             self.assertTrue(checkpoint.is_file())
             self.assertGreater(checkpoint.stat().st_size, 0)
 
+
+
+    def test_joint_loader_binds_both_rights_purposes_and_exact_m2_m1_span(self):
+        graph = make_graph()
+        example = make_example("ex-1", "case-1", 1, ("season:spring",))
+        text_a, text_b = "乾元亨利貞", "坤元"
+        raw_a, raw_b = text_a.encode("utf-8"), text_b.encode("utf-8")
+        ref_a = SimpleNamespace(chunk_id="m1-chunk-a", byte_start=0, byte_end=len(raw_a))
+        ref_b = SimpleNamespace(chunk_id="m1-chunk-b", byte_start=0, byte_end=len(raw_b))
+        span_a = SimpleNamespace(
+            evidence_ref=ref_a, byte_start=0, byte_end=len(raw_a),
+            span_sha256=hashlib.sha256(raw_a).hexdigest(),
+        )
+        span_b = SimpleNamespace(
+            evidence_ref=ref_b, byte_start=0, byte_end=len(raw_b),
+            span_sha256=hashlib.sha256(raw_b).hexdigest(),
+        )
+        record = SimpleNamespace(
+            split=SimpleNamespace(value="train"),
+            evidence_refs=(ref_a, ref_b),
+            gold_evidence_spans=(span_a, span_b),
+        )
+        class Resolver:
+            def resolve(self, reference):
+                text = {ref_a: text_a, ref_b: text_b}[reference]
+                return SimpleNamespace(reference=reference, text=text)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            admissions = {}
+            rights = {}
+            for split in ("train", "validation", "test"):
+                admissions[split] = root / f"{split}.jsonl"
+                rights[split] = root / f"{split}-rights.json"
+                admissions[split].write_text(
+                    json.dumps({"example_id": "ex-1", "m2": {}}, ensure_ascii=False) + "\n",
+                    encoding="utf-8",
+                )
+                rights[split].write_text('{"receipts":[]}\n', encoding="utf-8")
+
+            def preflight(**kwargs):
+                return {
+                    "required_use": kwargs["required_use"],
+                    "admission_file_sha256": {
+                        split: hashlib.sha256(admissions[split].read_bytes()).hexdigest()
+                        for split in admissions
+                    },
+                    "rights_file_sha256": {
+                        split: hashlib.sha256(rights[split].read_bytes()).hexdigest()
+                        for split in rights
+                    },
+                }
+
+            structure_report = preflight(
+                required_use=STRUCTURE_USE,
+                **{
+                    "train_admission_path": admissions["train"],
+                    "validation_admission_path": admissions["validation"],
+                    "test_admission_path": admissions["test"],
+                    "train_rights_receipts_path": rights["train"],
+                    "validation_rights_receipts_path": rights["validation"],
+                    "test_rights_receipts_path": rights["test"],
+                },
+            )
+            native_report = {
+                "schema_version": 1,
+                "source_family_splits_disjoint": True,
+                "group_splits_disjoint": True,
+                "train_validation_test_graphs_disjoint": True,
+                "rights_required_use": STRUCTURE_USE,
+                "rights_admission_sha256": structure_report["admission_file_sha256"],
+                "rights_receipt_sha256": structure_report["rights_file_sha256"],
+            }
+            with (
+                patch("prototype.classiang_native_joint.run_training_rights_preflight", side_effect=preflight) as rights_gate,
+                patch("prototype.classiang_native_joint._m2_record_from_json", return_value=record),
+                patch(
+                    "prototype.classiang_native_joint.verify_gold_evidence_spans",
+                    return_value=SimpleNamespace(
+                        record_sha256="a" * 64,
+                        verification_sha256="b" * 64,
+                        verified_span_count=2,
+                    ),
+                ),
+            ):
+                batch = load_verified_joint_text_batch(
+                    graph=graph,
+                    examples=(example,),
+                    train_admission_path=admissions["train"],
+                    validation_admission_path=admissions["validation"],
+                    test_admission_path=admissions["test"],
+                    train_rights_receipts_path=rights["train"],
+                    validation_rights_receipts_path=rights["validation"],
+                    test_rights_receipts_path=rights["test"],
+                    m1_resolver=Resolver(),
+                    native_preflight_report=native_report,
+                    max_seq_len=24,
+                )
+            self.assertEqual(rights_gate.call_count, 2)
+            self.assertEqual(
+                {call.kwargs["required_use"] for call in rights_gate.call_args_list},
+                {LANGUAGE_USE, STRUCTURE_USE},
+            )
+            self.assertEqual(batch.m1_chunk_ids, ("m1-chunk-a",))
+            self.assertEqual(batch.span_sha256s, (span_a.span_sha256,))
+            self.assertEqual(batch.required_uses, (LANGUAGE_USE, STRUCTURE_USE))
+            self.assertEqual(batch.split, "train")
 
     def test_torch_structure_mirror_matches_existing_native_encoder_logits(self):
         graph = make_graph()
