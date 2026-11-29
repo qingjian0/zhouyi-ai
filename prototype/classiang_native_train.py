@@ -113,6 +113,8 @@ def run_native_training(
     m1_evidence_db: str | Path | None = None,
     train_gold_admission: str | Path | None = None,
     dev_gold_admission: str | Path | None = None,
+    train_rights_receipts: str | Path | None = None,
+    dev_rights_receipts: str | Path | None = None,
 ) -> None:
     """Prepare isolated train/dev artifacts, then launch the learner on them."""
     supplied = (
