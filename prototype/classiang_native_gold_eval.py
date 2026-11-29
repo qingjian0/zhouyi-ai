@@ -17,6 +17,8 @@ from prototype.classiang_native_operator_model import (
     NativeRelationalCompositionModel,
     _summarize_test_predictions,
     build_examples_from_verified_admission,
+    NativeCompositionQuery,
+    _load_reviewed_task_annotations,
 )
 from prototype.classiang_native_parallel import (
     MODEL_TYPE as PARALLEL_MODEL_TYPE,
@@ -200,6 +202,8 @@ def evaluate_locked_test(
     checkpoint_path: str | Path, expected_test_graph_sha256: str,
     expected_test_labels_sha256: str, expected_test_admission_sha256: str,
     expected_checkpoint_sha256: str, expected_manifest_sha256: str,
+    test_task_annotations_path: str | Path | None = None,
+    expected_test_task_annotations_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Read test labels only in this post-seal, read-only evaluator process."""
     for path, expected, name in (
@@ -207,6 +211,8 @@ def evaluate_locked_test(
         (test_labels_path, expected_test_labels_sha256, "test labels"),
         (test_admission_path, expected_test_admission_sha256, "test admission"),
         (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
+        *((test_task_annotations_path, expected_test_task_annotations_sha256, "locked-test task annotations"),)
+        if test_task_annotations_path is not None else (),
     ):
         _require_digest(path, expected, name)
 
@@ -224,6 +230,58 @@ def evaluate_locked_test(
         raise ValueError("locked test Gold partition must be non-empty")
 
     model = _load_native_model_checkpoint(checkpoint_path)
+    task_evaluation: dict[str, Any] = {}
+    if getattr(model, "task_heads", None):
+        if test_task_annotations_path is None or not expected_test_task_annotations_sha256:
+            raise ValueError("foundation locked evaluation requires separately sealed task annotations")
+        _require_digest(
+            test_task_annotations_path, expected_test_task_annotations_sha256,
+            "locked-test task annotations",
+        )
+        task_targets = _load_reviewed_task_annotations(test_task_annotations_path)
+        if set(task_targets) != set(model.task_heads):
+            raise ValueError("locked-test task annotation heads do not match checkpoint task heads")
+        by_id = {row.label.example_id: row for row in test_examples}
+        task_evaluation = {}
+        predictions_by_id = {
+            row.label.example_id: model.predict_query(
+                test_graph,
+                NativeCompositionQuery(row.order.relation_ids, row.context),
+            )["task_predictions"]
+            for row in test_examples
+        }
+        for task, annotations in sorted(task_targets.items()):
+            labels = model.task_heads[task]["labels"]
+            confusion = {label: {predicted: 0 for predicted in labels} for label in labels}
+            correct = 0
+            classified = 0
+            for example_id, annotation in annotations.items():
+                if example_id not in by_id:
+                    raise ValueError(f"locked-test task {task!r} references a non-test example")
+                annotation.validate_for(
+                    by_id[example_id], task=task, label_space=set(labels),
+                )
+                prediction = predictions_by_id[example_id][task]
+                actual = annotation.label
+                predicted = prediction["predicted_label"]
+                confusion[actual][predicted] += 1
+                if prediction["decision_status"] == "classified":
+                    classified += 1
+                    correct += int(prediction["decision"] == actual)
+            if not annotations:
+                raise ValueError(f"locked-test task {task!r} has no reviewed annotations")
+            task_evaluation[task] = {
+                "examples": len(annotations),
+                "accuracy": sum(
+                    predictions_by_id[example_id][task]["predicted_label"] == annotation.label
+                    for example_id, annotation in annotations.items()
+                ) / len(annotations),
+                "decision_coverage": classified / len(annotations),
+                "selective_accuracy": correct / classified if classified else None,
+                "confusion_matrix": confusion,
+            }
+    elif test_task_annotations_path is not None:
+        raise ValueError("task annotations supplied for a checkpoint without task heads")
     # Close the TOCTOU window between hashing and parsing/loading the artifacts.
     for path, expected, name in (
         (test_graph_path, expected_test_graph_sha256, "test graph"),
@@ -250,6 +308,8 @@ def evaluate_locked_test(
         "checkpoint_sha256": expected_checkpoint_sha256,
         "checkpoint_sealed_before_test_load": True,
         "model_parameters_updated": False,
+        "task_evaluation": task_evaluation,
+        "test_task_annotations_sha256": expected_test_task_annotations_sha256,
         **_summarize_test_predictions(test_examples, predictions),
         "claim_boundary": (
             "Read-only test evaluation in a separate process after checkpoint sealing. "
@@ -268,6 +328,7 @@ def main(argv: list[str] | None = None) -> int:
         "m1-database", "checkpoint", "expected-test-graph-sha256",
         "expected-test-labels-sha256", "expected-test-admission-sha256",
         "expected-checkpoint-sha256", "expected-manifest-sha256",
+        "test-task-annotations", "expected-test-task-annotations-sha256",
     ):
         parser.add_argument("--" + name, required=False)
     args = parser.parse_args(argv)
@@ -312,6 +373,8 @@ def main(argv: list[str] | None = None) -> int:
             expected_test_admission_sha256=args.expected_test_admission_sha256,
             expected_checkpoint_sha256=args.expected_checkpoint_sha256,
             expected_manifest_sha256=args.expected_manifest_sha256,
+            test_task_annotations_path=args.test_task_annotations,
+            expected_test_task_annotations_sha256=args.expected_test_task_annotations_sha256,
         )
 
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))
