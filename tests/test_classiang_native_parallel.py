@@ -122,6 +122,31 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
         losses = model.fit(graph, (example,), epochs=3, learning_rate=0.01, seed=2)
         self.assertEqual(len(losses), 3)
         self.assertNotEqual(before, model.factors)
+        validation_label = CompositionLabel(
+            example_id="parallel-validation-1", group_id="group-2",
+            source_family="family1", relation_ids=("r1", "r2"),
+            evidence_ids=("e1", "e2"), label=1, reviewed=True,
+            label_basis="human_reviewed_pair", reviewer_id="reviewer-2",
+            adjudication_id="adjudicator-2", scope="ordered-mechanism",
+            conditions=("unconditional",), annotation_schema_version=2,
+            composition_order=("r1", "r2"),
+            composition_order_evidence_ids=("e1", "e2"),
+        )
+        validation_receipt = NativeGoldAdmissionReceipt(
+            example_id="parallel-validation-1", case_id="group-2", split="validation",
+            source_lineage=("work-2", "edition-2", "witness-2"),
+            native_evidence_ids=("e1", "e2"), m1_reference_count=2,
+            verified_span_count=2, m2_record_sha256="c" * 64,
+            m2_verification_sha256="d" * 64,
+        )
+        validation_example = AdmittedCompositionExample(
+            validation_label, validation_receipt, order, ("season:spring",)
+        )
+        with self.assertRaisesRegex(ValueError, "train split only"):
+            model.fit(graph, (validation_example,), epochs=1)
+        calibration = model.calibrate(graph, (validation_example,), target_coverage=0.8)
+        self.assertEqual(calibration["calibration_split"], "validation")
+        self.assertEqual(calibration["validation_examples"], 1)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "parallel.json"
             digest = model.save(path)
