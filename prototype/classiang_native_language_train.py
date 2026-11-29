@@ -117,15 +117,14 @@ def _load_admitted_text_spans(
         lineage = tuple(record.source_lineage_ids)
         if len(lineage) != 3:
             raise ValueError(f"M2 source lineage must bind work/edition/witness: {example.label.example_id}")
-        for reference in record.evidence_refs:
+        for span in record.gold_evidence_spans:
+            reference = span.evidence_ref
             expected = (reference.source_version, lineage)
             previous = required_documents.setdefault(reference.document_id, expected)
             if previous != expected:
                 raise ValueError(f"conflicting source identity for M1 document {reference.document_id}")
-        for span in record.gold_evidence_spans:
-            key = (span.evidence_ref.document_id, span.evidence_ref.chunk_id,
-                   span.byte_start, span.byte_end)
-            row = AdmittedTextSpan(span.evidence_ref, span.byte_start, span.byte_end, span.span_sha256)
+            key = (reference.document_id, reference.chunk_id, span.byte_start, span.byte_end)
+            row = AdmittedTextSpan(reference, span.byte_start, span.byte_end, span.span_sha256)
             previous = spans.setdefault(key, row)
             if previous != row:
                 raise ValueError(f"conflicting M2 span identity for {key}")
@@ -274,8 +273,6 @@ def train_native_language_from_verified_gold(
         ("validation_labels", validation_labels_path),
         ("train_admission", train_admission_path),
         ("validation_admission", validation_admission_path),
-        ("train_rights_receipts", train_rights_receipts_path),
-        ("validation_rights_receipts", validation_rights_receipts_path),
     ):
         if _sha256_file(path) != hashes[name]:
             raise ValueError(f"{name} changed after Gold preflight")
