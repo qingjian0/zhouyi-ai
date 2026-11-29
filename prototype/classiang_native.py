@@ -40,10 +40,19 @@ class EvidenceRef:
     locator: str
     license_id: str
     reviewed: bool
+    # Optional for synthetic/in-memory work; mandatory in the source-rights CLI profile.
+    source_object_id: str | None = None
+    source_version: str | None = None
+    textual_layer: str | None = None
+    edition_witness_id: str | None = None
 
     def validate(self) -> None:
         for key in ("evidence_id", "source_id", "source_family", "locator", "license_id"):
             _text(getattr(self, key), key)
+        for key in ("source_object_id", "source_version", "textual_layer", "edition_witness_id"):
+            value = getattr(self, key)
+            if value is not None:
+                _text(value, key)
         if not isinstance(self.reviewed, bool):
             raise ValueError("reviewed must be boolean")
 

@@ -14,6 +14,8 @@ import json
 import math
 from pathlib import Path
 import random
+import subprocess
+import sys
 from typing import Sequence
 
 from prototype.classiang_native import (
@@ -440,9 +442,52 @@ def main() -> None:
     parser.add_argument("--dimension", type=int, default=16)
     parser.add_argument("--validation-graph")
     parser.add_argument("--validation-labels")
+    parser.add_argument(
+        "--input-profile", required=True,
+        choices=("synthetic_research", "source_rights_admitted"),
+        help="explicitly classify inputs; source-derived graphs require source-specific receipts",
+    )
+    parser.add_argument("--rights-receipts")
     args = parser.parse_args()
     if bool(args.validation_graph) != bool(args.validation_labels):
         parser.error("--validation-graph and --validation-labels must be supplied together")
+
+    input_pairs = [(args.graph, args.labels)]
+    if args.validation_graph:
+        input_pairs.append((args.validation_graph, args.validation_labels))
+    source_rights_preflight = None
+    if args.input_profile == "source_rights_admitted":
+        if not args.rights_receipts:
+            parser.error("--rights-receipts is required for source_rights_admitted")
+        command = [
+            sys.executable, "-m", "prototype.source_rights_receipts",
+            "preflight-graph",
+        ]
+        for graph_path, labels_path in input_pairs:
+            command.extend(["--graph", graph_path, "--labels", labels_path])
+        command.extend(["--rights-receipts", args.rights_receipts])
+        completed = subprocess.run(command, check=False, capture_output=True, text=True)
+        if completed.returncode:
+            detail = completed.stderr.strip() or completed.stdout.strip()
+            raise ValueError("source-rights preflight rejected graph training inputs: " + detail)
+        try:
+            source_rights_preflight = json.loads(completed.stdout)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("graph source-rights preflight returned invalid JSON") from exc
+        if (source_rights_preflight.get("schema_version") != 1
+                or source_rights_preflight.get("required_use") != "classiang_native_graph_label_training"
+                or len(source_rights_preflight.get("graph_inputs", [])) != len(input_pairs)):
+            raise ValueError("graph source-rights preflight did not attest every input pair")
+        for (graph_path, labels_path), snapshot in zip(input_pairs, source_rights_preflight["graph_inputs"]):
+            if (hashlib.sha256(Path(graph_path).read_bytes()).hexdigest() != snapshot["graph_sha256"]
+                    or hashlib.sha256(Path(labels_path).read_bytes()).hexdigest() != snapshot["labels_sha256"]):
+                raise ValueError("graph or labels changed after source-rights preflight")
+        if hashlib.sha256(Path(args.rights_receipts).read_bytes()).hexdigest() != source_rights_preflight["rights_receipts_sha256"]:
+            raise ValueError("graph source-rights receipts changed after preflight")
+    elif args.rights_receipts:
+        parser.error("--rights-receipts is only valid with source_rights_admitted")
+
+    # Source-derived files are opened by the learner only after the isolated rights preflight.
     graph = graph_from_json(args.graph)
     labels = labels_from_jsonl(args.labels)
     if args.model == "role-binding":
@@ -464,6 +509,22 @@ def main() -> None:
             learning_rate=args.learning_rate,
             validation_fraction=args.validation_fraction, threshold=args.threshold,
         )
+    for (graph_path, labels_path), snapshot in zip(input_pairs, source_rights_preflight["graph_inputs"] if source_rights_preflight else [
+        {"graph_sha256": hashlib.sha256(Path(g).read_bytes()).hexdigest(),
+         "labels_sha256": hashlib.sha256(Path(l).read_bytes()).hexdigest()}
+        for g, l in input_pairs
+    ]):
+        if (hashlib.sha256(Path(graph_path).read_bytes()).hexdigest() != snapshot["graph_sha256"]
+                or hashlib.sha256(Path(labels_path).read_bytes()).hexdigest() != snapshot["labels_sha256"]):
+            raise ValueError("graph or labels changed during model training")
+    if source_rights_preflight and hashlib.sha256(Path(args.rights_receipts).read_bytes()).hexdigest() != source_rights_preflight["rights_receipts_sha256"]:
+        raise ValueError("graph source-rights receipts changed during model training")
+    report["input_profile"] = args.input_profile
+    report["training_tier"] = (
+        "synthetic_research" if args.input_profile == "synthetic_research"
+        else "source_rights_checked_graph_research"
+    )
+    report["source_rights_preflight"] = source_rights_preflight
     report["graph_sha256"] = hashlib.sha256(Path(args.graph).read_bytes()).hexdigest()
     report["labels_sha256"] = hashlib.sha256(Path(args.labels).read_bytes()).hexdigest()
     report["checkpoint_sha256"] = model.save(args.checkpoint)

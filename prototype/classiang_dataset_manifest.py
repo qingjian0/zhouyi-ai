@@ -15,9 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from prototype.classiang_learning import load_records
+from prototype.source_rights_receipts import verify_manifest_source_rights
 
 _SPLITS = ("train", "dev", "locked_test")
-_TOP_KEYS = {"schema_version", "datasets", "split_policy", "sources", "groups"}
+_TOP_KEYS = {"schema_version", "datasets", "split_policy", "sources", "groups", "rights_receipts"}
 
 
 def _object(value: Any, keys: set[str], where: str) -> dict[str, Any]:
@@ -72,6 +73,9 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
     if manifest["split_policy"] != "source_family_disjoint_v2":
         raise ValueError("split_policy must be source_family_disjoint_v2")
 
+    # Metadata-only rights preflight must pass before any split text is opened.
+    rights_report = verify_manifest_source_rights(manifest_file)
+
     datasets_raw = _object(manifest["datasets"], set(_SPLITS), "datasets")
     datasets: dict[str, tuple[str, Path, str]] = {}
     payloads: dict[str, dict[str, Any]] = {}
@@ -120,20 +124,17 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
 
     sources: dict[str, dict[str, str]] = {}
     source_keys = {
-        "source_id", "source_family_id", "source_uri", "license_id",
-        "license_verified", "training_use_allowed",
+        "source_id", "source_family_id", "source_uri", "source_object_id",
+        "source_version", "textual_layer", "edition_witness_id", "license_id",
     }
     for index, item in enumerate(sources_raw):
         row = _object(item, source_keys, f"sources[{index}]")
         source_id = _text(row["source_id"], f"sources[{index}].source_id")
         if source_id in sources:
             raise ValueError(f"duplicate source_id: {source_id}")
-        if row["license_verified"] is not True or row["training_use_allowed"] is not True:
-            raise ValueError(f"source {source_id} is not verified and approved for training use")
         sources[source_id] = {
-            "source_family_id": _text(row["source_family_id"], f"sources[{index}].source_family_id"),
-            "source_uri": _text(row["source_uri"], f"sources[{index}].source_uri"),
-            "license_id": _text(row["license_id"], f"sources[{index}].license_id"),
+            key: _text(row[key], f"sources[{index}].{key}")
+            for key in source_keys - {"source_id"}
         }
 
     groups: dict[str, dict[str, str]] = {}
@@ -215,8 +216,12 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
         "records_by_split": {split: record_counts[split] for split in _SPLITS},
         "source_family_disjoint": True,
         "split_files_disjoint": True,
-        "all_sources_license_verified": True,
-        "all_sources_training_use_allowed": True,
+        "rights_receipts": {
+            "path": rights_report["rights_receipts_path"],
+            "sha256": rights_report["rights_receipts_sha256"],
+        },
+        "rights_receipt_ids": rights_report["receipt_ids"],
+        "source_split_count": rights_report["source_split_count"],
         "all_groups_human_reviewed": True,
         "locked_test_role": "separate file; validator-only before training; evaluator-only after checkpoint sealing",
         "claim_boundary": "Admission checks validate declared provenance and split contracts; they do not independently prove source ownership, license interpretation, annotation quality, or semantic truth.",

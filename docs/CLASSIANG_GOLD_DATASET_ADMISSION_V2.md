@@ -1,94 +1,80 @@
 # Classiang Gold Dataset Admission Contract v2
 
-## Purpose
+## Purpose and trust boundaries
 
-This is the mandatory pre-training admission contract for source-grounded Classiang text corpora. Version 2 corrects a critical isolation flaw in the previous single-file layout: train, dev, and locked-test records must live in three physically separate files. The learner process never opens the locked-test file.
+This is the mandatory admission contract for source-grounded Classiang text corpora. Train, dev and locked-test records remain in three physically separate files; the learner loads train/dev only and a separate evaluator reads locked-test only after checkpoint sealing.
 
-The validator checks declared provenance, dataset digests, human-review status, source identity, and split isolation. It does **not** independently establish copyright ownership, interpret a license, verify annotation truth, or prove semantic generalization. Those remain human/legal review responsibilities.
+The v2 manifest no longer accepts **license_verified** or **training_use_allowed** booleans. Those declarations are not proof of a rights decision. Every source object used in every split must have an exact, purpose-specific human-reviewed rights receipt. This text-manifest contract is separate from the M1/M2 document-and-witness receipts used by the native model path; do not substitute one for the other.
 
-## Manifest format
+A receipt is an auditable human attestation, not cryptographic proof of reviewer identity and not independent legal advice. Source authenticity, transcription accuracy, copyright/licensing, annotation correctness and model-use scope remain separate decisions.
 
-A UTF-8 JSON manifest contains exactly these top-level fields:
+## Manifest schema
 
-- `schema_version: 2`
-- `datasets`: exactly `train`, `dev`, and `locked_test`; each entry contains `path` and `sha256`.
-- `split_policy: "source_family_disjoint_v2"`
-- `sources[]`: each source declares `source_id`, `source_family_id`, `source_uri`, `license_id`, `license_verified: true`, and `training_use_allowed: true`.
-- `groups[]`: each document/near-duplicate group declares `group_id`, `source_id`, `split`, and `annotation_status: "human_reviewed"`.
+The UTF-8 JSON manifest contains exactly:
 
-Each split file uses the Classiang text dataset schema (`schema_version: 1`, `examples[]`). Every record must declare `group_id` explicitly. Its `source_id` must match the manifest group. All records for a group must appear in its assigned split file. Source families may appear in only one split. Dataset paths must be relative to the manifest, remain inside its directory, and point to three different files. The validator rejects digest mismatches, missing/unused sources or groups, mixed source identities, split leakage, unreviewed groups, and implicit group IDs.
+- schema_version: 2
+- datasets: exactly train, dev, locked_test; each with path and sha256
+- split_policy: source_family_disjoint_v2
+- sources[]: exact immutable source-object metadata:
+  - source_id, source_family_id, source_uri
+  - source_object_id, source_version (sha256: plus 64 lowercase hex digits)
+  - textual_layer, edition_witness_id, license_id
+- groups[]: group_id, source_id, split, annotation_status
+- rights_receipts: path and sha256 for a UTF-8 JSONL receipt file
 
-Example shape:
+The source URI must be an absolute HTTP(S) URI. The object version is the digest of the immutable project transcription/object, not the split JSON file. Dataset manifests continue to digest each exact split file separately.
 
-```json
-{
-  "schema_version": 2,
-  "datasets": {
-    "train": {"path": "train.json", "sha256": "<64 lowercase hex characters>"},
-    "dev": {"path": "dev.json", "sha256": "<64 lowercase hex characters>"},
-    "locked_test": {"path": "locked-test.json", "sha256": "<64 lowercase hex characters>"}
-  },
-  "split_policy": "source_family_disjoint_v2",
-  "sources": [
-    {
-      "source_id": "source-train",
-      "source_family_id": "work-family-train",
-      "source_uri": "https://example.invalid/source",
-      "license_id": "public_domain",
-      "license_verified": true,
-      "training_use_allowed": true
-    }
-  ],
-  "groups": [
-    {
-      "group_id": "train-group-001",
-      "source_id": "source-train",
-      "split": "train",
-      "annotation_status": "human_reviewed"
-    }
-  ]
-}
-```
+## Source-rights receipt JSONL
 
-The example is illustrative only; a complete manifest must reference all three splits and all records.
+There must be exactly one receipt for each (source_id, split) pair referenced by groups, and no extra receipts. A receipt contains exactly:
 
-## Run admission and Gold training
+- Identity: schema_version 1, receipt_id, source_id, source_family_id, source_object_id, source_version, textual_layer, edition_witness_id, license_id.
+- Decision: decision approved, allowed_uses containing the exact purpose classiang_text_span_training, split_scope equal to train/dev/locked_test, and a non-empty rights_basis.
+- Evidence and review: non-empty absolute HTTP(S) evidence_uris, at least two distinct reviewer_ids, and an independent adjudicator_id.
+- Lifecycle: timezone-aware reviewed_at, nullable expires_at, nullable revoked_at, and noncommercial_only false.
 
-```bash
+The receipt's source identity fields must match the source entry byte-for-byte. Missing, extra, pending, denied, expired, revoked, non-commercial-only, wrong-purpose, wrong-split or mismatched receipts fail closed. A permission for this span learner does not authorize the structural learner, a language-model family, or a downstream use.
+
+## Preflight and execution
+
+Run the metadata-only rights check before any split text is opened:
+
+\`\`\`bash
+python -m prototype.source_rights_receipts preflight-manifest --manifest path/to/manifest.json
 python -m prototype.classiang_dataset_manifest path/to/manifest.json --json
+\`\`\`
 
+Then train:
+
+\`\`\`bash
 python -m prototype.classiang_gold_train path/to/manifest.json \\
   --checkpoint artifacts/classiang-gold-text.json \\
   --report artifacts/classiang-gold-training-report.json
-```
+\`\`\`
 
-The Gold trainer invokes the validator as a separate process before constructing the model. The trainer then loads **only** train and dev files, fits on train, evaluates on dev, saves the checkpoint, and fixes its SHA-256. Only after that does a separate read-only evaluator process load the locked-test file and the sealed checkpoint.
+The admission process checks source receipts before reading split data. The learner rechecks the exact manifest/receipt digests before and after loading train/dev and before checkpoint sealing. The separate locked-test evaluator rechecks the same manifest and rights snapshot before and after opening locked-test data.
 
-Locked evaluation is performed by:
+The locked evaluator receives the manifest path, sealed manifest digest, rights receipt path/digest, locked-test dataset digest, and checkpoint digest. Any snapshot mutation fails closed. The learner process never reads locked-test records.
 
-```bash
-python -m prototype.classiang_gold_evaluate \\
-  --dataset path/to/locked-test.json \\
-  --checkpoint artifacts/classiang-gold-text.json \\
-  --expected-dataset-sha256 <manifest locked_test sha256> \\
-  --expected-checkpoint-sha256 <sealed checkpoint sha256> \\
-  --report artifacts/locked-test-report.json
-```
+## Existing code reuse
 
-A changed dataset or checkpoint digest fails closed. The evaluator does not update model parameters. The trainer's report records which splits each process loaded and the checkpoint/dataset digests.
+Do not create another Gold store or evidence pipeline. Reuse streaming_evidence_ingest, evidence_ref_resolver, m2_extraction_dataset, m2_gold_evidence_verifier, and current M19/M1/M2 admission interfaces for their existing responsibilities. This source-rights module is the additional receipt contract for the manifest-v2 and graph+labels paths that do not carry M1/M2 identity tuples.
 
-## Admission policy
+## Standalone SymbolGraph + labels CLI
 
-1. No v2 manifest validation, no Gold training.
-2. No exact dataset digest match, no run.
-3. No verified source license and explicit training-use approval, no admission.
-4. No human-reviewed annotation group, no Gold admission.
-5. No explicit group IDs, source identity match, or source-family isolation, no run.
-6. Train/dev/locked-test must be different files; a single file containing all splits is not accepted.
-7. The learner process must not load locked-test records. The locked evaluator runs only after checkpoint sealing.
-8. Synthetic fixtures remain an engineering smoke-test tier and must never be promoted to historical Gold.
+Pure in-memory learner functions remain usable by synthetic unit tests. The file-based CLI now requires an explicit --input-profile:
 
-## Current data status
+- synthetic_research: labels the input as synthetic/research data; no historical Gold claim is made.
+- source_rights_admitted: requires --rights-receipts; every evidence source in the graph and every evidence ID consumed by label files must be covered by one graph_input receipt authorizing classiang_native_graph_label_training.
 
-The contract and isolated training/evaluation entrypoints are executable engineering assets. They do **not** imply that the repository contains a qualifying historical Gold corpus. Existing candidate sources and synthetic fixtures remain ineligible until source/witness, edition, rights, claim and annotation review is completed.
+Every graph evidence item in this profile must include source_object_id, source_version, textual_layer, and edition_witness_id in addition to its stable source identity. The rights gate runs in a short-lived subprocess before graph/label loading and seals graph, labels and receipt digests. Inputs without sufficient identity metadata are untrusted and cannot pass this profile.
 
+Synthetic example:
+
+\`\`\`bash
+python -m prototype.classiang_native_learning graph.json labels.jsonl --input-profile synthetic_research
+\`\`\`
+
+Use --input-profile source_rights_admitted --rights-receipts rights.jsonl only when every source-specific receipt has been reviewed and issued for the structural graph/label training purpose.
+
+Synthetic fixtures remain synthetic. They must never be promoted to historical Gold by a manifest flag, generated interpretation, or passing CI run.
