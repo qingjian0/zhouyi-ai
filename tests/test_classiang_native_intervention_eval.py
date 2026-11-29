@@ -5,10 +5,13 @@ from prototype.classiang_native_context import context_revision_context
 from prototype.classiang_native_intervention_eval import (
     ContextInterventionPair,
     evaluate_context_interventions,
+    evaluate_context_intervention_baselines,
 )
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
-from prototype.classiang_native_operator_model import AdmittedCompositionExample, OrderAdjudication
+from prototype.classiang_native_operator_model import (
+    AdmittedCompositionExample, NativeRelationalCompositionModel, OrderAdjudication,
+)
 from prototype.classiang_native_parallel import ParallelSparseHyperedgeModel
 from prototype.yixiang_context_revision_m22 import ContextRevision, ContextSnapshot, RevisionKind
 
@@ -104,6 +107,42 @@ class NativeContextInterventionTests(unittest.TestCase):
         self.assertEqual(row["context_revision_id"], "rev-1")
         self.assertEqual(row["context_revision_status"], "stale_claims")
         self.assertFalse(row["claim_id_in_model_tokens"])
+
+
+    def test_comparison_reports_recursive_predictor_and_m58_context_agnostic_control(self):
+        graph = graph_fixture()
+        change = revision()
+        revision_tokens = context_revision_context(change, claim_id="claim-1")
+        base_context = ("task:identify", "season:spring")
+        intervened_context = tuple(sorted(set(base_context) | set(revision_tokens)))
+        pair = ContextInterventionPair(
+            "pair-1",
+            admitted_example(graph, "base", base_context),
+            admitted_example(graph, "intervened", intervened_context),
+            "explicit M22 revision",
+            tuple(sorted(set(base_context).symmetric_difference(intervened_context))),
+            change,
+            "claim-1",
+        )
+        context_values = tuple(sorted(set(base_context) | set(intervened_context)))
+        parallel = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=2, seed=5,
+            context_values=context_values,
+        )
+        recursive = NativeRelationalCompositionModel.initialize(
+            graph, dimension=8, seed=5, context_values=context_values,
+        )
+        result = evaluate_context_intervention_baselines(
+            parallel, recursive, graph, (pair,),
+        )
+        self.assertEqual(result["recursive_relational_composition"]["pair_count"], 1)
+        self.assertEqual(result["m58_structural_control"]["pair_count"], 1)
+        self.assertFalse(result["m58_structural_control"]["context_input_supported"])
+        self.assertEqual(
+            result["m58_structural_control"]["mapping_output_unchanged_rate"], 1.0,
+        )
+        self.assertFalse(result["causal_identification_claim"])
+        self.assertFalse(result["gold_generation"])
 
     def test_pair_rejects_m22_trigger_evidence_outside_admission_receipts(self):
         graph = graph_fixture()
