@@ -3,7 +3,11 @@ import unittest
 from pathlib import Path
 
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
-from prototype.classiang_native_operator_model import NativeCompositionQuery
+from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
+from prototype.classiang_native_learning import CompositionLabel
+from prototype.classiang_native_operator_model import (
+    AdmittedCompositionExample, NativeCompositionQuery, OrderAdjudication,
+)
 from prototype.classiang_native_parallel import (
     MODEL_TYPE, ParallelSparseHyperedgeModel,
 )
@@ -92,19 +96,30 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             context_values=("season:spring",),
         )
         before = [row[:] for row in model.factors]
-        # Use a minimal admitted-example-shaped object to exercise the learner's
-        # public validation contract without fabricating an M19/M1/M2 receipt.
-        class Label:
-            label = 1
-        class Order:
-            relation_ids = ("r1", "r2")
-        class Example:
-            label = Label()
-            order = Order()
-            context = ("season:spring",)
-            def validate(self, supplied_graph):
-                supplied_graph.validate()
-        losses = model.fit(graph, (Example(),), epochs=3, learning_rate=0.01, seed=2)
+        label = CompositionLabel(
+            example_id="parallel-train-1", group_id="group-1",
+            source_family="family1", relation_ids=("r1", "r2"),
+            evidence_ids=("e1", "e2"), label=1, reviewed=True,
+            label_basis="human_reviewed_pair", reviewer_id="reviewer-1",
+            adjudication_id="adjudicator-1", scope="ordered-mechanism",
+            conditions=("unconditional",), annotation_schema_version=2,
+            composition_order=("r1", "r2"),
+            composition_order_evidence_ids=("e1", "e2"),
+        )
+        receipt = NativeGoldAdmissionReceipt(
+            example_id="parallel-train-1", case_id="group-1", split="train",
+            source_lineage=("work-1", "edition-1", "witness-1"),
+            native_evidence_ids=("e1", "e2"), m1_reference_count=2,
+            verified_span_count=2, m2_record_sha256="a" * 64,
+            m2_verification_sha256="b" * 64,
+        )
+        order = OrderAdjudication(
+            relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
+            reviewer_id="reviewer-1", adjudicator_id="adjudicator-1",
+            scope="ordered-mechanism",
+        )
+        example = AdmittedCompositionExample(label, receipt, order, ("season:spring",))
+        losses = model.fit(graph, (example,), epochs=3, learning_rate=0.01, seed=2)
         self.assertEqual(len(losses), 3)
         self.assertNotEqual(before, model.factors)
         with tempfile.TemporaryDirectory() as directory:
