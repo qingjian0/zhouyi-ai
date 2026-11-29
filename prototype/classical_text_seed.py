@@ -58,6 +58,46 @@ def _split_families(family_ids: list[str]) -> dict[str, str]:
     return assigned
 
 
+def _write_license_splits(rows: list[dict], output_dir: Path) -> tuple[dict, dict]:
+    if not rows:
+        raise ValueError("cannot write an empty license cohort")
+    family_splits = _split_families([row["source_family_id"] for row in rows])
+    grouped = {"train": [], "dev": [], "locked_test": []}
+    for row in rows:
+        grouped[family_splits[row["source_family_id"]]].append(row)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    split_manifest = {}
+    for split_name in ("train", "dev", "locked_test"):
+        split_rows = sorted(
+            grouped[split_name],
+            key=lambda row: (row["work_id"], row["upstream_record_id"]),
+        )
+        if not split_rows:
+            raise ValueError(f"source-family split is empty: {split_name}")
+        payload = b"".join(
+            (json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\\n").encode("utf-8")
+            for row in split_rows
+        )
+        path = output_dir / f"{split_name}.jsonl"
+        path.write_bytes(payload)
+        split_manifest[split_name] = {
+            "path": path.name,
+            "sha256": sha256_bytes(payload),
+            "record_count": len(split_rows),
+            "utf8_bytes": len(payload),
+            "source_families": sorted({row["source_family_id"] for row in split_rows}),
+            "works": sorted({row["work_id"] for row in split_rows}),
+        }
+
+    family_to_split = {}
+    for split_name, split_rows in grouped.items():
+        for family in {row["source_family_id"] for row in split_rows}:
+            if family in family_to_split:
+                raise ValueError(f"source family leaked across splits: {family}")
+            family_to_split[family] = split_name
+    return split_manifest, dict(sorted(family_to_split.items()))
+
+
 def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
     candidate_path = candidate_dir / "candidate_manifest.json"
     if not candidate_path.is_file():
@@ -68,26 +108,39 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
         raise ValueError("candidate manifest must contain a non-empty works list")
 
     exclusions = dict(EXCLUDED_WORKS)
-    exclusions["non_gujilab_or_non_cc0_source_family"] = "kept in the candidate/M1 pack; this seed is limited to Gujilab CC0-declared records"
+    exclusions["non_reusable_or_unlicensed_source_family"] = "other discovery sources remain quarantined or discovery-only"
     exclusions["shuowen_placeholder_record"] = 0
-    included = []
-    used_works = set()
-    families = []
-    source_notes = {}
+    cohorts = {
+        "CC0-1.0": {"records": [], "works": set(), "source_notes": {}},
+        "CC-BY-SA-4.0": {"records": [], "works": set(), "source_notes": {}},
+    }
     seen_record_ids = set()
 
     for work in works:
         work_id = work.get("work_id")
         if work_id in EXCLUDED_WORKS:
             continue
-        if work.get("source_family") != "gujilab":
-            continue
+        source_family = work.get("source_family")
         license_note = str(work.get("upstream_license_declaration", ""))
-        if "CC0-1.0" not in license_note:
+        if source_family == "gujilab" and "CC0-1.0" in license_note:
+            license_id = "CC0-1.0"
+            rights_basis = (
+                "Gujilab output dataset declares CC0-1.0; the exact source-lineage caveat "
+                "remains recorded on the work and must be preserved in downstream releases."
+            )
+        elif source_family == "ect_krp" and "CC BY-SA 4.0" in license_note:
+            license_id = "CC-BY-SA-4.0"
+            rights_basis = (
+                "ECT-KRP README/LICENSE declare CC BY-SA 4.0; preserve attribution and "
+                "share-alike notices, and keep this license cohort physically separate."
+            )
+        else:
             continue
+
         records = work.get("records")
         if not isinstance(records, list):
             continue
+        cohort = cohorts[license_id]
         for record in records:
             path = Path(record["text_path"])
             if not path.is_file():
@@ -102,6 +155,7 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
             if work_id == "shuowen_jiezi" and "□" in text:
                 exclusions["shuowen_placeholder_record"] += 1
                 continue
+
             m1_id = record.get("m1_document_id")
             start = record.get("m1_byte_start")
             end = record.get("m1_byte_end")
@@ -119,10 +173,11 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
             upstream_record_id = record.get("upstream_record_id")
             if not isinstance(upstream_record_id, str) or not upstream_record_id:
                 raise ValueError(f"candidate record has no stable upstream ID: {work_id}")
-            record_key = f"{work_id}:{upstream_record_id}"
+            record_key = f"{license_id}:{work_id}:{upstream_record_id}"
             if record_key in seen_record_ids:
                 raise ValueError(f"duplicate candidate record key: {record_key}")
             seen_record_ids.add(record_key)
+
             family = _family_for(work_id)
             item = {
                 "source_text_id": record_key,
@@ -130,7 +185,7 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
                 "work_title": work.get("title"),
                 "source_family_id": family,
                 "upstream_record_id": upstream_record_id,
-                "source_title": record.get("source_title"),
+                "source_title": record.get("source_title") or work.get("title"),
                 "chapter": record.get("chapter"),
                 "subchapter": record.get("subchapter"),
                 "section": record.get("section"),
@@ -143,57 +198,55 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
                 "source_span_sha256": span_digest,
                 "source_uri": f"{work.get('upstream_url')}#record={upstream_record_id}",
                 "upstream_commit": work.get("upstream_commit"),
-                "license_id": "CC0-1.0",
-                "rights_basis": "upstream Gujilab output dataset declares CC0-1.0; source-lineage caveats are retained by work",
+                "license_id": license_id,
+                "rights_basis": rights_basis,
+                "upstream_attribution": work.get("upstream_attribution", []),
                 "annotation_status": "source_text_only_not_semantically_annotated",
                 "semantic_gold_admitted": False,
                 "training_eligible": False,
             }
-            included.append(item)
-            families.append(family)
-            used_works.add(work_id)
-            source_notes[work_id] = {
+            cohort["records"].append(item)
+            cohort["works"].add(work_id)
+            cohort["source_notes"][work_id] = {
                 "title": work.get("title"),
                 "upstream_commit": work.get("upstream_commit"),
                 "upstream_url": work.get("upstream_url"),
                 "layer_status": work.get("layer_status"),
+                "license_id": license_id,
+                "upstream_attribution": work.get("upstream_attribution", []),
             }
 
-    if not included:
-        raise ValueError("no eligible Gujilab source-text records were found")
-    family_splits = _split_families(families)
-    grouped = {"train": [], "dev": [], "locked_test": []}
-    for item in included:
-        grouped[family_splits[item["source_family_id"]]].append(item)
+    cc0 = cohorts["CC0-1.0"]
+    cc_by_sa = cohorts["CC-BY-SA-4.0"]
+    if not cc0["records"]:
+        raise ValueError("no eligible CC0-declared Gujilab source-text records were found")
+    if len(cc_by_sa["works"]) < 3:
+        raise ValueError("at least three independent CC BY-SA source families are required for a split")
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    split_manifest = {}
-    for split_name in ("train", "dev", "locked_test"):
-        rows = sorted(grouped[split_name], key=lambda row: (row["work_id"], row["upstream_record_id"]))
-        if not rows:
-            raise ValueError(f"source-family split is empty: {split_name}")
-        payload = b"".join(
-            (json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
-            for row in rows
-        )
-        path = output_dir / f"{split_name}.jsonl"
-        path.write_bytes(payload)
-        split_manifest[split_name] = {
-            "path": path.name,
-            "sha256": sha256_bytes(payload),
-            "record_count": len(rows),
-            "utf8_bytes": len(payload),
-            "source_families": sorted({row["source_family_id"] for row in rows}),
-            "works": sorted({row["work_id"] for row in rows}),
+    split_manifest, family_to_split = _write_license_splits(cc0["records"], output_dir)
+    licensed_dir = output_dir / "cc_by_sa_4.0"
+    licensed_splits, licensed_family_to_split = _write_license_splits(
+        cc_by_sa["records"], licensed_dir
+    )
+
+    licensed_sets = {
+        "CC-BY-SA-4.0": {
+            "source_license": "CC BY-SA 4.0",
+            "attribution_required": True,
+            "share_alike_required": True,
+            "record_count": len(cc_by_sa["records"]),
+            "work_count": len(cc_by_sa["works"]),
+            "source_family_count": len(licensed_family_to_split),
+            "splits": licensed_splits,
+            "source_family_assignments": licensed_family_to_split,
+            "included_works": dict(sorted(cc_by_sa["source_notes"].items())),
+            "semantic_gold_admitted": False,
+            "training_eligible": False,
         }
-
-    family_to_split = {}
-    for split_name, rows in grouped.items():
-        for family in {row["source_family_id"] for row in rows}:
-            if family in family_to_split:
-                raise ValueError(f"source family leaked across splits: {family}")
-            family_to_split[family] = split_name
-
+    }
+    total_records = len(cc0["records"]) + len(cc_by_sa["records"])
+    total_works = len(cc0["works"]) + len(cc_by_sa["works"])
     manifest = {
         "schema_version": 1,
         "dataset_id": "zhouyi-ai.provisional-classical-source-text-seed-v1",
@@ -202,26 +255,30 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
         "upstream_source": "gujilab/chinese-classical-corpus",
         "upstream_commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
         "source_license_declaration": "CC0-1.0",
-        "record_count": len(included),
-        "work_count": len(used_works),
+        "record_count": len(cc0["records"]),
+        "work_count": len(cc0["works"]),
         "source_family_count": len(family_to_split),
         "split_policy": "deterministic_source_family_disjoint_v1",
         "splits": split_manifest,
-        "source_family_assignments": dict(sorted(family_to_split.items())),
-        "included_works": dict(sorted(source_notes.items())),
+        "source_family_assignments": family_to_split,
+        "included_works": dict(sorted(cc0["source_notes"].items())),
+        "licensed_sets": licensed_sets,
+        "total_record_count_across_license_sets": total_records,
+        "total_work_count_across_license_sets": total_works,
+        "total_source_family_count_across_license_sets": len(family_to_split) + len(licensed_family_to_split),
         "exclusions": exclusions,
         "formal_semantic_gold_admitted": False,
         "training_eligible": False,
         "next_admission_requirements": [
             "retain exact source text and M1 byte anchors",
+            "preserve CC BY-SA attribution and share-alike notices in its isolated license cohort",
             "complete source-object-specific rights review and schema-v3 receipts",
             "add evidence-grounded claims/annotations and adjudication before calling records semantic Gold",
         ],
     }
     manifest_path = output_dir / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
     return manifest
-
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -233,6 +290,9 @@ def main(argv: list[str] | None = None) -> int:
         "manifest": str(args.output_dir / "manifest.json"),
         "record_count": manifest["record_count"],
         "work_count": manifest["work_count"],
+        "total_record_count_across_license_sets": manifest["total_record_count_across_license_sets"],
+        "total_work_count_across_license_sets": manifest["total_work_count_across_license_sets"],
+        "licensed_sets": {key: {"records": value["record_count"], "works": value["work_count"]} for key, value in manifest["licensed_sets"].items()},
         "source_family_count": manifest["source_family_count"],
         "split_counts": {key: item["record_count"] for key, item in manifest["splits"].items()},
         "formal_semantic_gold_admitted": False,
