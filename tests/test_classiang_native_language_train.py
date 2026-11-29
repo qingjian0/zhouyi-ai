@@ -101,7 +101,17 @@ class NativeLanguageTrainingTests(unittest.TestCase):
 
         with patch(
             "prototype.classiang_native_language_train._verify_rights_for_admission_file",
-            side_effect=lambda **kwargs: calls.append("rights") or {"receipt_ids": []},
+            side_effect=lambda **kwargs: calls.append(
+                ("rights", kwargs.get("required_use"))
+            ) or {
+                "receipt_ids": [],
+                "required_use": "native_language_model_training",
+                "admission_file_sha256": "a" * 64,
+                "rights_file_sha256": "b" * 64,
+            },
+        ), patch(
+            "prototype.classiang_native_language_train._sha256_file",
+            side_effect=lambda path: "a" * 64 if str(path) == "unused-admission.jsonl" else "b" * 64,
         ), patch(
             "prototype.classiang_native_language_train.graph_from_json",
             return_value=object(),
@@ -118,8 +128,13 @@ class NativeLanguageTrainingTests(unittest.TestCase):
                     admission_path="unused-admission.jsonl",
                     rights_receipts_path="unused-rights.jsonl",
                     m1_database="unused-m1.sqlite", split="train",
+                    expected_admission_sha256="a" * 64,
+                    expected_rights_sha256="b" * 64,
                 )
-        self.assertEqual(calls, ["rights", "m1_m2_resolution"])
+        self.assertEqual(
+            calls,
+            [("rights", "native_language_model_training"), "m1_m2_resolution"],
+        )
 
     def test_empty_text_and_single_token_rows_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "non-empty"):
