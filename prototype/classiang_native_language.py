@@ -151,6 +151,30 @@ class NativeClassiangLanguageModel(nn.Module):
     def parameter_count(self) -> int:
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
 
+    @torch.no_grad()
+    def generate(
+        self, input_ids: Tensor, *, max_new_tokens: int = 64,
+        temperature: float = 1.0, eos_token_id: int = EOS_ID,
+    ) -> Tensor:
+        if input_ids.ndim != 2 or input_ids.shape[1] < 1:
+            raise ValueError("generation input must have shape [batch, non-empty time]")
+        if max_new_tokens < 0 or temperature <= 0:
+            raise ValueError("max_new_tokens must be non-negative and temperature positive")
+        was_training = self.training
+        self.eval()
+        result = input_ids
+        try:
+            for _ in range(max_new_tokens):
+                context = result[:, -self.config.max_seq_len:]
+                next_logits = self(context)["logits"][:, -1, :] / temperature
+                next_token = torch.argmax(next_logits, dim=-1, keepdim=True)
+                result = torch.cat((result, next_token), dim=1)
+                if bool(torch.all(next_token == eos_token_id)):
+                    break
+            return result
+        finally:
+            self.train(was_training)
+
     def structure_alignment_loss(
         self, pooled_text: Tensor, structure_vectors: Tensor, *, temperature: float = 0.07
     ) -> Tensor:
