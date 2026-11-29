@@ -73,6 +73,11 @@ WORK_SOURCES = {
         "path": "output/sishu/mengzi.json",
         "layer_status": "candidate_requires_edition_review",
     },
+    "zhongyong": {
+        "title": "中庸", "kind": "gujilab_json",
+        "path": "output/sishu/zhongyong.json",
+        "layer_status": "candidate_requires_edition_and_chapter_review",
+    },
     "liji": {
         "title": "礼记", "kind": "gujilab_json",
         "path": "output/wujing/liji.json",
@@ -523,7 +528,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--only", nargs="*", choices=sorted(WORK_SOURCES),
-        help="Optional subset of work IDs; defaults to all 15 candidates.",
+        help="Optional subset of work IDs; defaults to all 16 candidates.",
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
