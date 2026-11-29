@@ -303,7 +303,7 @@
       "title": "中庸",
       "priority": "P0",
       "preferred_upstream": "gujilab_chinese_classical_corpus",
-      "textual_layer": "received base text candidate; preserve chapter segmentation and do not merge later commentarial material",
+      "textual_layer": "received base-text candidate in one aggregate upstream record (zhongyong#1); no verified chapter segmentation; keep later commentarial material separate",
       "catalog_work_id": "zhongyong",
       "catalog_presence": "added_to_existing_source_catalog",
       "upstream_file": "gujilab:output/sishu/zhongyong.json",
@@ -343,8 +343,8 @@
   "catalog_reconciliation": {
     "existing_catalog_path": "data/classical_yixiang_source_catalog.json",
     "previous_catalog_work_count": 148,
-    "current_catalog_work_count": 149,
+    "current_catalog_work_count": 150,
     "added_work_id": "laozi",
-    "note": "All 15 first-tranche work IDs now exist in the authoritative source catalog; upstream candidate status is separate from Gold admission."
+    "note": "The authoritative catalog contains the 16 first-tranche work IDs, including laozi and zhongyong; upstream candidate status remains separate from Gold admission."
   }
 }
