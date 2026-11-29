@@ -43,9 +43,27 @@ def evaluate_locked_test(
     if manifest_file.parent not in expected_rights_path.parents or expected_rights_path != rights_file:
         raise ValueError("locked-test evaluator received a different or unsafe rights receipt file")
     source_scopes = {}
-    for group in manifest.get("groups", []):
-        if isinstance(group, dict) and isinstance(group.get("source_id"), str):
-            source_scopes[group["source_id"]] = group.get("split")
+    groups = manifest.get("groups")
+    if not isinstance(groups, list) or not groups:
+        raise ValueError("locked-test manifest requires source split groups")
+    for index, group in enumerate(groups):
+        if not isinstance(group, dict):
+            raise ValueError(f"manifest group {index} must be an object")
+        source_id = group.get("source_id")
+        split = group.get("split")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise ValueError(f"manifest group {index} lacks source_id")
+        if split not in {"train", "dev", "locked_test"}:
+            raise ValueError(f"manifest group {index} has an invalid split scope")
+        previous = source_scopes.setdefault(source_id, split)
+        if previous != split:
+            raise ValueError(f"source {source_id} cannot move between split scopes")
+    declared_source_ids = {
+        row.get("source_id") for row in manifest.get("sources", [])
+        if isinstance(row, dict)
+    }
+    if set(source_scopes) != declared_source_ids:
+        raise ValueError("locked-test source split-scope coverage does not match manifest sources")
     rights_report = validate_source_receipts(
         sources=manifest.get("sources", []),
         receipts_path=rights_file,
