@@ -123,7 +123,7 @@ class NativeRelationalCompositionTests(unittest.TestCase):
             loaded = _load_reviewed_task_annotations(path)
         annotation = loaded["aspect_selection"]["train-positive"]
         self.assertEqual(annotation.label, "function")
-        self.assertEqual(annotation.evidence_ids, ["e1", "e2"])
+        self.assertEqual(annotation.evidence_ids, ("e1", "e2"))
         self.assertEqual(annotation.adjudication_id, "task-adjudicator")
 
     def test_reviewed_task_annotation_loader_rejects_duplicate_task_example(self):
