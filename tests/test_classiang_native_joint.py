@@ -118,6 +118,7 @@ class NativeJointGradientTests(unittest.TestCase):
                 rights_sha256=digest(rights_path),
                 required_uses=(LANGUAGE_USE, STRUCTURE_USE),
                 native_preflight_sha256="c" * 64,
+                rights_preflight_sha256="d" * 64,
             )
             optimizer = torch.optim.AdamW(
                 list(language_model.parameters()) + list(structure_model.parameters()),
