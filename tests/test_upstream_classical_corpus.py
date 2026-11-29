@@ -278,7 +278,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             if "gujilab" in url:
                 return raw
             if "ect-krp" in url:
-                return b'{"id":"KR3a0002_001","series":"KR3a0002","text":"荀子原文"}\n'
+                return '{"id":"KR3a0002_001","series":"KR3a0002","text":"荀子原文"}\n'.encode("utf-8")
             return b"# Xunzi\n"
 
         manifest = build_candidate_manifest(
