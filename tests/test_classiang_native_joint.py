@@ -118,6 +118,7 @@ class NativeJointGradientTests(unittest.TestCase):
                 rights_sha256=digest(rights_path),
                 required_uses=(LANGUAGE_USE, STRUCTURE_USE),
                 native_preflight_sha256="c" * 64,
+                rights_preflight_sha256="d" * 64,
             )
             optimizer = torch.optim.AdamW(
                 list(language_model.parameters()) + list(structure_model.parameters()),
@@ -190,6 +191,7 @@ class NativeJointGradientTests(unittest.TestCase):
             m1_chunk_ids=("e1", "e2"), span_sha256s=("a" * 64, "b" * 64),
             admission_sha256="c" * 64, rights_sha256="d" * 64,
             native_preflight_sha256="e" * 64,
+            rights_preflight_sha256="f" * 64,
         )
         with self.assertRaisesRegex(ValueError, "train split"):
             VerifiedJointTextBatch(
