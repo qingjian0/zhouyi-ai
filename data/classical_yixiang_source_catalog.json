@@ -1847,10 +1847,10 @@
       "period_tier": "pre_qin_textual_layers",
       "priority": "P0",
       "focus": "诚、性、道、中和及其与类象认知相关的概念关系",
-      "target_sections": "全文逐章索引；保留章次与原始记录边界",
+      "target_sections": "上游仅提供单条聚合记录；不得假定已有逐章切分。后续逐章索引须依据独立核验的底本建立，并保留原始记录边界。",
       "ingestion_status": "candidate_not_ingested",
       "edition": null,
-      "locator_policy": "上游候选文本来自 gujilab/chinese-classical-corpus 的 output/sishu/zhongyong.json；先保留原始 UTF-8 文本和记录 ID。具体版本、底本、来源链及章节定位待补核；不得仅凭仓库 CC0 声明升级为 Gold 或训练可用。"
+      "locator_policy": "当前 pinned 上游文件仅含 zhongyong#1 一条聚合记录，chapter 字段为“中庸”、section=1，正文包含全篇；不具备可靠逐章定位。先保留原始 UTF-8 文本和记录 ID。具体版本、底本、来源链及逐章定位待补核；不得仅凭仓库 CC0 声明升级为 Gold 或训练可用。"
     }
   ]
 }
