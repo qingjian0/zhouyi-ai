@@ -897,6 +897,12 @@ def _run_native_gold_preflight(
             or report.get("group_splits_disjoint") is not True
             or report.get("train_validation_test_graphs_disjoint") is not True):
         raise ValueError("native Gold preflight did not attest disjoint partitions")
+    if report.get("rights_required_use") != required_use:
+        raise ValueError("native Gold preflight did not attest the requested rights purpose")
+    if set(report.get("rights_receipt_sha256", {})) != {"train", "validation", "test"}:
+        raise ValueError("native Gold preflight omitted split rights receipt digests")
+    if set(report.get("rights_admission_sha256", {})) != {"train", "validation", "test"}:
+        raise ValueError("native Gold preflight omitted rights-checked admission digests")
     return report
 
 
@@ -948,6 +954,12 @@ def _run_native_locked_test_evaluator(
             or report.get("checkpoint_sha256") != checkpoint_sha256
             or report.get("test_graph_sha256") != hashes["test_graph"]):
         raise ValueError("native locked-test evaluator returned an invalid seal report")
+    if report.get("test_rights_required_use") != preflight["rights_required_use"]:
+        raise ValueError("locked-test evaluator did not attest the same rights purpose")
+    if report.get("test_rights_receipts_sha256") != preflight["rights_receipt_sha256"]["test"]:
+        raise ValueError("locked-test evaluator did not attest the sealed test rights receipt digest")
+    if not report.get("test_rights_receipt_ids"):
+        raise ValueError("locked-test evaluator returned no verified test rights receipt IDs")
     return report
 
 
