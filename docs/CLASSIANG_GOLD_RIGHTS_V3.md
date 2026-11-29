@@ -50,7 +50,7 @@ The low-level native CLI requires an explicit `--input-profile`:
 - `synthetic_fixture`: requires `--synthetic-fixture-reason`, forbids a rights manifest, and accepts only `synthetic:` evidence source IDs and source-family IDs. Reports explicitly set `historical_gold_claim: false`.
 - `untrusted`: rejected for training.
 
-The graph-rights manifest has schema version 1, profile `source_rights_admitted_graph`, graph/label SHA-256 values (and validation graph/label hashes when supplied), source rows with exact `evidence_ids`, and a source-rights receipt JSONL descriptor. A receipt for one source or training purpose cannot authorize another.
+The graph-rights manifest has schema version 1, profile `source_rights_admitted_graph`, graph/label SHA-256 values (and validation graph/label hashes when supplied), source rows with exact `evidence_ids`, and a source-rights receipt JSONL descriptor. A receipt for one source or training purpose cannot authorize another. A text-span training grant alone does not authorize candidate graph export or native graph training; each must appear explicitly in `allowed_uses`.
 
 Pure in-memory algorithm functions remain available for synthetic engineering tests. They do not confer historical Gold provenance.
 
