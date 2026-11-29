@@ -12,6 +12,8 @@ import math
 from typing import Sequence
 
 from prototype.classiang_native import SymbolGraph
+from prototype.classiang_native_context import validate_context_revision_pair_context
+from prototype.yixiang_context_revision_m22 import ContextRevision
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample,
     NativeCompositionQuery,
@@ -26,6 +28,8 @@ class ContextInterventionPair:
     intervened: AdmittedCompositionExample
     intervention_description: str
     changed_context_tokens: tuple[str, ...]
+    context_revision: ContextRevision | None = None
+    claim_id: str | None = None
 
     def validate(self, graph: SymbolGraph) -> None:
         if not isinstance(self.pair_id, str) or not self.pair_id.strip():
@@ -84,6 +88,18 @@ class ContextInterventionPair:
             raise ValueError("changed context tokens must be non-empty strings")
         if len(set(self.changed_context_tokens)) != len(self.changed_context_tokens):
             raise ValueError("changed context tokens must be unique")
+        if self.context_revision is None:
+            if self.claim_id is not None:
+                raise ValueError("claim_id requires an explicit M22 context_revision")
+        else:
+            if self.claim_id is None:
+                raise ValueError("M22 context_revision requires a claim_id for claim-specific staleness")
+            validate_context_revision_pair_context(
+                self.base.context,
+                self.intervened.context,
+                self.context_revision,
+                claim_id=self.claim_id,
+            )
         actual_delta = set(self.base.context).symmetric_difference(self.intervened.context)
         if actual_delta != set(self.changed_context_tokens):
             raise ValueError("declared changed tokens must equal the exact context symmetric difference")
@@ -133,6 +149,9 @@ def evaluate_context_interventions(
             "split": pair.base.receipt.split,
             "intervention_description": pair.intervention_description,
             "changed_context_tokens": list(pair.changed_context_tokens),
+            "context_revision_id": pair.context_revision.revision_id if pair.context_revision else None,
+            "context_revision_reviewed": pair.context_revision.reviewed if pair.context_revision else None,
+            "claim_id_in_model_tokens": False,
             "base_gold": base_label,
             "gold_label_changed": base_label != intervened_label,
             "reviewer_id": pair.base.label.reviewer_id,
