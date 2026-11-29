@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from prototype.classiang_learning import load_records
-from prototype.classiang_source_rights import TEXT_SPAN_TRAINING, validate_source_receipts
+from prototype.classiang_source_rights import (\n    NATIVE_GRAPH_CANDIDATE_EXPORT, TEXT_SPAN_TRAINING, validate_source_receipts,\n)
 
 _SPLITS = ("train", "dev", "locked_test")
 _TOP_KEYS = {"schema_version", "datasets", "split_policy", "sources", "groups", "rights_receipts"}
@@ -59,7 +59,7 @@ def _safe_dataset_path(manifest_dir: Path, value: Any, where: str) -> tuple[str,
     return relative, resolved
 
 
-def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
+def validate_manifest(\n    manifest_path: str | Path, *, required_use: str = TEXT_SPAN_TRAINING,\n) -> dict[str, Any]:
     """Validate three physically separate split files and their provenance."""
     manifest_file = Path(manifest_path).resolve()
     try:
@@ -159,7 +159,7 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
         sources=list(sources.values()),
         receipts_path=rights_path,
         expected_sha256=rights_digest,
-        required_use=TEXT_SPAN_TRAINING,
+        required_use=required_use,
         base_dir=manifest_file.parent,
     )
 
@@ -284,7 +284,7 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
             for split in _SPLITS
         },
         "source_count": len(sources),
-        "rights_required_use": TEXT_SPAN_TRAINING,
+        "rights_required_use": required_use,
         "rights_receipts": {
             "path": rights_relative,
             "sha256": rights_report["rights_file_sha256"],
