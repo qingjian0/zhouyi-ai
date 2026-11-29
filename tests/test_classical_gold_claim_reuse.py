@@ -78,7 +78,7 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
                 existing_corpus_path=corpus_path,
             )
             self.assertEqual(report["exact_match_record_count"], 1)
-            self.assertEqual(report["exact_match_claim_count"], 1)
+            self.assertEqual(report["matched_claim_count"], 1)
             self.assertEqual(report["suggestion_count"], 1)
             self.assertEqual(report["gold_admitted"], 0)
             self.assertEqual(report["training_eligible"], 0)
