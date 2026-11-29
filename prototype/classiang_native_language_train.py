@@ -155,6 +155,10 @@ def _load_admitted_text_spans(
     ordered = tuple(spans[key] for key in sorted(spans))
     if not ordered:
         raise ValueError(f"{split} contains no byte-exact M2 text spans")
+    if _sha256_file(admission_path) != rights_result["admission_file_sha256"]:
+        raise ValueError(f"{split} admission changed while M2 text spans were loaded")
+    if _sha256_file(rights_receipts_path) != rights_result["rights_file_sha256"]:
+        raise ValueError(f"{split} rights receipts changed while M2 text spans were loaded")
     return ordered, tuple(sorted(families)), len(examples), tuple(
         rights_result["receipt_ids"]
     )
@@ -290,19 +294,39 @@ def train_native_language_from_verified_gold(
         train_labels_path=train_labels_path, validation_labels_path=validation_labels_path,
         test_labels_path=test_labels_path, train_admission_path=train_admission_path,
         validation_admission_path=validation_admission_path,
-        test_admission_path=test_admission_path, m1_database=m1_database,
+        test_admission_path=test_admission_path,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+        required_use="native_language_model_training",
+        m1_database=m1_database,
     )
     hashes = preflight["artifact_sha256"]
+    if rights_hashes != preflight["rights_receipt_sha256"]:
+        raise ValueError("rights receipt files changed between language and M1/M2 preflights")
+    if rights_preflight["admission_file_sha256"] != preflight["rights_admission_sha256"]:
+        raise ValueError("M2 admission files changed between language rights and M1/M2 preflights")
     if rights_hashes != {
         "train": _sha256_file(train_rights_receipts_path),
         "validation": _sha256_file(validation_rights_receipts_path),
         "test": _sha256_file(test_rights_receipts_path),
     }:
         raise ValueError("rights receipt files changed after isolated rights preflight")
+    if rights_preflight["admission_file_sha256"] != {
+        "train": _sha256_file(train_admission_path),
+        "validation": _sha256_file(validation_admission_path),
+        "test": _sha256_file(test_admission_path),
+    }:
+        raise ValueError("M2 admission files changed after isolated rights preflight")
     rights_hashes = {
         "train_rights_receipts": rights_hashes["train"],
         "validation_rights_receipts": rights_hashes["validation"],
         "test_rights_receipts": rights_hashes["test"],
+    }
+    rights_admission_hashes = {
+        "train_admission": preflight["rights_admission_sha256"]["train"],
+        "validation_admission": preflight["rights_admission_sha256"]["validation"],
+        "test_admission": preflight["rights_admission_sha256"]["test"],
     }
     for name, path in (
         ("graph", graph_path), ("train_labels", train_labels_path),
@@ -339,6 +363,12 @@ def train_native_language_from_verified_gold(
     ):
         if _sha256_file(path) != rights_hashes[name]:
             raise ValueError(f"{name} changed while language data were admitted")
+    for name, path in (
+        ("train_admission", train_admission_path),
+        ("validation_admission", validation_admission_path),
+    ):
+        if _sha256_file(path) != hashes[name] or hashes[name] != rights_admission_hashes[name]:
+            raise ValueError(f"{name} changed between rights verification and language data admission")
 
     torch.manual_seed(seed)
     random.seed(seed)
@@ -406,6 +436,7 @@ def train_native_language_from_verified_gold(
                    "weight_decay": weight_decay},
         "manifest_sha256": preflight["manifest_sha256"],
         "rights_required_use": "native_language_model_training",
+        "rights_admission_sha256": rights_admission_hashes,
         "artifact_sha256": hashes, "rights_receipt_sha256": rights_hashes,
         "rights_receipt_ids": {
             "train": list(train_rights_ids),
