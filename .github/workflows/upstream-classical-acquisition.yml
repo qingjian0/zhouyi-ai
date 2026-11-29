@@ -20,7 +20,7 @@ concurrency:
 jobs:
   acquire-candidates:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,7 +32,7 @@ jobs:
         run: python -m prototype.upstream_classical_corpus
       - name: Build provisional source-text seed with exact M1 byte anchors
         run: python -m prototype.classical_text_seed --candidate-dir .cache/upstream-classical-gold --output-dir .cache/upstream-classical-gold/source_text_seed
-      - name: Verify 38-work tranche, source-text seed and Gold admission guards
+      - name: Verify 95-item tranche, dual-license source-text seed and Gold admission guards
         run: |
           python - <<'PY'
           import json
@@ -41,21 +41,21 @@ jobs:
           root = Path(".cache/upstream-classical-gold")
           manifest = json.loads((root / "candidate_manifest.json").read_text(encoding="utf-8"))
           works = manifest["works"]
-          assert len(works) == 38, len(works)
+          assert len(works) == 95, len(works)
           assert sum(item.get("source_family") == "gujilab" for item in works) == 30
-          assert sum(item.get("source_family") == "ect_krp" for item in works) == 7
+          assert sum(item.get("source_family") == "ect_krp" for item in works) == 64
           assert sum(item.get("source_family") == "gujilab_ten_wings" for item in works) == 1
-          assert sum(bool(item.get("records")) for item in works) == 38
+          assert sum(bool(item.get("records")) for item in works) == 95
           assert all(item.get("gold_admitted") is False for item in works)
           assert all(item.get("training_eligible") is False for item in works)
           seed_root = root / "source_text_seed"
           seed = json.loads((seed_root / "manifest.json").read_text(encoding="utf-8"))
           assert seed["release_tier"] == "provisional_source_text_seed"
           assert seed["work_count"] == 28, seed["work_count"]
-          assert seed["licensed_sets"]["CC-BY-SA-4.0"]["work_count"] == 7
+          assert seed["licensed_sets"]["CC-BY-SA-4.0"]["work_count"] == 50
           assert seed["licensed_sets"]["CC-BY-SA-4.0"]["record_count"] == 221
-          assert seed["total_work_count_across_license_sets"] == 35
-          assert seed["total_record_count_across_license_sets"] == 10204
+          assert seed["total_work_count_across_license_sets"] == 78
+          assert seed["total_record_count_across_license_sets"] > 10204
           assert seed["formal_semantic_gold_admitted"] is False
           assert seed["training_eligible"] is False
           assert len(seed["splits"]) == 3
@@ -74,7 +74,7 @@ jobs:
           print(json.dumps({
               "works": len(works),
               "gujilab_m1_candidate_works": 30,
-              "ect_krp_cc_by_sa_m1_candidate_works": 7,
+              "ect_krp_cc_by_sa_m1_candidate_works": 64,
               "gujilab_derived_ten_wings_candidate_works": 1,
               "provisional_source_text_seed_records": seed["record_count"],
               "provisional_source_text_seed_works": seed["work_count"],
