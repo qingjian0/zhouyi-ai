@@ -102,6 +102,7 @@ def _fixture(root: Path) -> Path:
             "receipt_id": f"rights-{source_id}",
             **source,
             "decision": "approved",
+            "split_scope": split,
             "allowed_uses": ["classiang_text_span_training"],
             "rights_basis": "Test-only explicit source-object permission",
             "evidence_uris": [f"https://example.test/rights/{source_id}"],

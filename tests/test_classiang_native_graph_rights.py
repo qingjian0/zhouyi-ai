@@ -49,6 +49,7 @@ def _fixture(root: Path, *, evidence_ids=None, allowed_uses=None):
         "receipt_id": "receipt-a",
         **source,
         "decision": "approved",
+        "split_scope": "graph_input",
         "allowed_uses": allowed_uses or [NATIVE_GRAPH_TRAINING],
         "rights_basis": "Test-only explicit native graph permission",
         "evidence_uris": ["https://example.test/rights/source-a"],

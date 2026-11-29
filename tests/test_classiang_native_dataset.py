@@ -124,6 +124,7 @@ def _write_manifest(root):
             "receipt_id": f"rights-{source_id}",
             **source,
             "decision": "approved",
+            "split_scope": next(group["split"] for group in groups if group["source_id"] == source_id),
             "allowed_uses": ["classiang_text_span_training", "classiang_native_graph_candidate_export"],
             "rights_basis": "Test-only explicit source-object permission",
             "evidence_uris": [f"https://example.test/rights/{source_id}"],

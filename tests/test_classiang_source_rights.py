@@ -30,6 +30,7 @@ def _fixture(root: Path, **changes):
         "receipt_id": "receipt-a",
         **source,
         "decision": "approved",
+        "split_scope": "train",
         "allowed_uses": [TEXT_SPAN_TRAINING],
         "rights_basis": "Explicit test fixture permission",
         "evidence_uris": ["https://example.test/rights/source-a"],
@@ -60,6 +61,17 @@ class ClassiangSourceRightsTests(unittest.TestCase):
             )
         self.assertEqual(report["source_ids"], ["source-a"])
         self.assertEqual(report["receipt_ids"], ["receipt-a"])
+
+    def test_rejects_receipt_scoped_to_a_different_split(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, rights_path, digest = _fixture(root, split_scope="dev")
+            with self.assertRaisesRegex(ValueError, "not required split train"):
+                validate_source_receipts(
+                    sources=[source], receipts_path=rights_path,
+                    expected_sha256=digest, required_use=TEXT_SPAN_TRAINING,
+                    base_dir=root, required_scopes={"source-a": "train"},
+                )
 
     def test_rejects_wrong_training_purpose(self):
         with tempfile.TemporaryDirectory() as directory:
