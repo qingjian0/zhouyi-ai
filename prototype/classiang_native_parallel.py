@@ -380,7 +380,7 @@ class ParallelSparseHyperedgeModel:
         ordered_evidence = sorted(evidence_ids)
         unreviewed = [item for item in ordered_evidence if not evidence_map[item].reviewed]
         abstention_reason = (
-            "LOW_TYPED_VOCABULARY_COVERAGE" if coverage < self.minimum_coverage
+            "LOW_TYPED_VOCABULARY_COVERAGE" if coverage < self.minimum_vocabulary_coverage
             else "LOW_PREDICTIVE_CONFIDENCE" if probabilities[best] < self.confidence_threshold
             else None
         )
