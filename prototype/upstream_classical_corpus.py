@@ -23,7 +23,7 @@ from prototype.streaming_evidence_ingest import SQLiteEvidenceIngestor
 
 
 GUJILAB_COMMIT = "09a6873e46760f20027e20bf48814f5c5cc05d66"
-CINACLASSICS_COMMIT = "f8e24c00427b3d8b0ea0872734b0ce1d1dedb113"
+CINACLASSICS_COMMIT = "f8e24c00427b3d8b0ea0872734b0ce1d1dedb113"\nMUYEN_COMMIT = "8ff4ffc8802ee9afd075da875cc3d39e8706be82"
 
 GUJILAB_BASE = (
     "https://raw.githubusercontent.com/gujilab/chinese-classical-corpus/"
@@ -264,6 +264,56 @@ def stage_cinaclassics_work(
     }
 
 
+def stage_restricted_json_work(
+    work_id: str,
+    spec: dict,
+    output_dir: Path,
+    fetcher: Callable[[str], bytes] = _download,
+) -> dict:
+    """Quarantine a separately structured source whose license is restrictive."""
+    url = _muyen_url(spec["path"])
+    raw = fetcher(url)
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Ten Wings source must be valid UTF-8 JSON") from exc
+    expected_wings = {
+        "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
+        "xici_upper", "xici_lower", "wenyan", "shuogua", "xugua", "zagua",
+    }
+    wings = payload.get("wings") if isinstance(payload, dict) else None
+    if not isinstance(wings, dict) or set(wings) != expected_wings:
+        raise ValueError("Ten Wings source must contain the ten separately keyed wings")
+    if any(
+        not isinstance(item, dict)
+        or not isinstance(item.get("content"), str)
+        or not item["content"].strip()
+        for item in wings.values()
+    ):
+        raise ValueError("each Ten Wings entry must contain non-empty source content")
+    digest = sha256_bytes(raw)
+    target_dir = output_dir / "rights_pending" / "muyen-decoding-iching" / work_id
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / Path(spec["path"]).name
+    target.write_bytes(raw)
+    return {
+        "work_id": work_id,
+        "title": spec["title"],
+        "status": "quarantined_license_restricted",
+        "layer_status": spec["layer_status"],
+        "upstream_url": url,
+        "upstream_commit": MUYEN_COMMIT,
+        "upstream_raw_path": str(target),
+        "upstream_raw_sha256": digest,
+        "upstream_license_declaration": "CC BY-NC-SA 4.0",
+        "source_attribution_declared_by_upstream": payload.get("source"),
+        "separately_keyed_wings": sorted(wings),
+        "rights_action": "quarantined_only_not_m1_ingested_not_training_eligible",
+        "gold_admitted": False,
+        "training_eligible": False,
+    }
+
+
 def build_candidate_manifest(
     output_dir: Path,
     *,
@@ -308,14 +358,14 @@ def build_candidate_manifest(
             "gold_admitted": False,
             "training_eligible": False,
             "m1_ingest_only_for_cc0_declared_candidate_text": True,
-            "cinaclassics_rights_pending_is_quarantined_and_not_m1_ingested": True,
+            "cinaclassics_rights_pending_is_quarantined_and_not_m1_ingested": True,\n            "muyen_cc_by_nc_sa_is_quarantined_and_not_m1_ingested": True,
             "require_edition_textual_layer_and_rights_review": True,
             "require_existing_m1_m2_m19_m62_admission_path": True,
             "never_promote_without_independent_review_and_adjudication": True,
         },
         "upstream_revisions": {
             "gujilab_chinese_classical_corpus": GUJILAB_COMMIT,
-            "cinagroup_cinaclassics": CINACLASSICS_COMMIT,
+            "cinagroup_cinaclassics": CINACLASSICS_COMMIT,\n            "muyen_decoding_iching": MUYEN_COMMIT,
         },
         "works": works,
     }
