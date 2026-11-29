@@ -78,7 +78,8 @@
         "README inventory identifies data/yizhuan/yizhuan_complete.json as the complete 8,676-character Ten Wings collection with separately keyed wings.",
         "The JSON declares gushiwen.cn as its source; the precise underlying edition and transcription witness still require review.",
         "Repository license is CC BY-NC-SA 4.0. The file is quarantined only; do not put it in M1 or training without a compatible rights decision.",
-        "The README inventory states 8,676 characters while the pinned JSON metadata declares total_characters=23,239; treat this as an unresolved count-definition/source discrepancy and verify before any admission."
+        "The README inventory states 8,676 characters while the pinned JSON metadata declares total_characters=23,239; treat this as an unresolved count-definition/source discrepancy and verify before any admission.",
+        "Not used by the default 16-work acquisition path; retained only as a rights-restricted alternative because Gujilab already supplies a reusable CC0-declared Zhouyi source containing the Ten-Wing layers."
       ]
     },
     {
@@ -131,15 +132,20 @@
       "work_id": "zhouyi_shiyi",
       "title": "周易十翼",
       "priority": "P0",
-      "preferred_upstream": "muyen_decoding_iching",
-      "fallback_upstream": "gujilab_chinese_classical_corpus (mixed-layer source; not eligible for extraction)",
-      "textual_layer": "Ten Wings in ten separately keyed JSON entries; verify each textual witness and attribution",
+      "preferred_upstream": "gujilab_chinese_classical_corpus",
+      "fallback_upstream": "muyen_decoding_iching (CC BY-NC-SA 4.0; quarantined alternative only)",
+      "textual_layer": "ten wings extracted into ten separately keyed candidate layers from the existing Zhouyi corpus: 彖传上下、象传上下、系辞上下、文言、说卦、序卦、杂卦",
       "catalog_work_id": "zhouyi_shiyi",
       "catalog_presence": "present_in_existing_source_catalog",
-      "upstream_file": "muyen:data/yizhuan/yizhuan_complete.json",
-      "acquisition_status": "available_but_license_restricted_quarantine",
+      "upstream_file": "gujilab:output/wujing/zhouyi.json#ten-wings-extraction",
+      "acquisition_status": "candidate_available_derived_from_cc0_declared_source_text_layer_review_required",
       "training_eligible": false,
-      "gold_admitted": false
+      "gold_admitted": false,
+      "notes": [
+        "Reuse the pinned Gujilab Zhouyi JSON instead of the CC BY-NC-SA alternative: 64 hexagram sections contain 彖/象/文言 fragments, and five separately keyed records contain 系辞上下、说卦、序卦、杂卦.",
+        "The acquisition adapter derives ten separately keyed candidate layers and records parent source IDs; this is a pragmatic extraction, not independent textual collation or Gold admission.",
+        "Muyen's separately keyed ten-wing JSON remains an alternate rights-restricted source only and is not used in the default M1 path."
+      ]
     },
     {
       "work_id": "shangshu",
@@ -365,7 +371,7 @@
     "behavior": [
       "Downloads Gujilab per-work JSON and stages exact UTF-8 content strings as M1 candidates.",
       "Downloads ECT-KRP per-work JSONL, preserves exact text records, and ingests CC BY-SA 4.0 candidates into M1 with attribution/share-alike metadata.",
-      "Downloads Cinaclassics selective Markdown only as rights-pending quarantine; does not M1-ingest it.",
+      "Derives ten separately keyed Ten-Wing candidate layers from the pinned Gujilab Zhouyi JSON; the CC BY-NC-SA Muyen alternative remains quarantined and is not imported.",
       "Records pinned upstream commits and SHA-256 digests; no source is automatically Gold or training eligible."
     ]
   },
