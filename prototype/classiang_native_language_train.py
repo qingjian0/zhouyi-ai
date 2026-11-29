@@ -108,14 +108,24 @@ def _load_admitted_text_spans(
     *, graph_path: str | Path, labels_path: str | Path,
     admission_path: str | Path, rights_receipts_path: str | Path,
     m1_database: str | Path, split: str,
+    expected_admission_sha256: str | None = None,
+    expected_rights_sha256: str | None = None,
 ) -> tuple[tuple[AdmittedTextSpan, ...], tuple[str, ...], int, tuple[str, ...]]:
     """Return exact M2 Gold spans only after live M19/M2/M1 admission succeeds."""
     if split not in {"train", "validation", "test"}:
         raise ValueError("split must be train, validation, or test")
     rights_result = _verify_rights_for_admission_file(
         admission_path=admission_path, rights_receipts_path=rights_receipts_path,
-        split=split,
+        split=split, 
     )
+    if (expected_admission_sha256 is not None
+            and rights_result["admission_file_sha256"] != expected_admission_sha256):
+        raise ValueError(f"{split} admission differs from the sealed rights-checked snapshot")
+    if (expected_rights_sha256 is not None
+            and rights_result["rights_file_sha256"] != expected_rights_sha256):
+        raise ValueError(f"{split} rights receipts differ from the sealed verified snapshot")
+    if _sha256_file(admission_path) != rights_result["admission_file_sha256"]:
+        raise ValueError(f"{split} admission changed after source-rights verification")
     graph = graph_from_json(graph_path)
     labels = labels_from_jsonl(labels_path)
     examples = build_examples_from_verified_admission(
@@ -242,6 +252,8 @@ def evaluate_locked_test(
         graph_path=test_graph, labels_path=test_labels,
         admission_path=test_admission, rights_receipts_path=test_rights_receipts,
         m1_database=m1_database, split="test",
+        expected_admission_sha256=expected_test_admission_sha256,
+        expected_rights_sha256=expected_test_rights_sha256,
     )
     model = load_native_language_checkpoint(checkpoint)
     if model.config.max_seq_len != max_seq_len:
@@ -340,12 +352,16 @@ def train_native_language_from_verified_gold(
         graph_path=graph_path, labels_path=train_labels_path,
         admission_path=train_admission_path, rights_receipts_path=train_rights_receipts_path,
         m1_database=m1_database, split="train",
+        expected_admission_sha256=hashes["train_admission"],
+        expected_rights_sha256=rights_hashes["train_rights_receipts"],
     )
     dev_spans, dev_families, dev_count, validation_rights_ids = _load_admitted_text_spans(
         graph_path=graph_path, labels_path=validation_labels_path,
         admission_path=validation_admission_path,
         rights_receipts_path=validation_rights_receipts_path,
         m1_database=m1_database, split="validation",
+        expected_admission_sha256=hashes["validation_admission"],
+        expected_rights_sha256=rights_hashes["validation_rights_receipts"],
     )
     if set(train_families) & set(dev_families):
         raise ValueError("source-family leakage across language train/dev")
