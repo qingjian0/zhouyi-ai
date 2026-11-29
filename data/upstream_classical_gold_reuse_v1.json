@@ -182,7 +182,7 @@
       "fallback_upstream": "gujilab_chinese_classical_corpus",
       "textual_layer": "received text; distinguish excavated witnesses from received editions",
       "catalog_work_id": "laozi",
-      "catalog_presence": "missing_from_existing_source_catalog",
+      "catalog_presence": "present_in_existing_source_catalog",
       "upstream_file": "cinaclassics:道藏/藏外/马王堆帛书之老子乙本.md",
       "acquisition_status": "quarantine_rights_pending",
       "training_eligible": false,
@@ -300,5 +300,12 @@
       "Downloads Cinaclassics selected Markdown files into rights_pending quarantine only; does not M1-ingest them or mark them training eligible.",
       "Records upstream commits and SHA-256 digests; does not create Gold annotations or alter the authoritative source catalog."
     ]
+  },
+  "catalog_reconciliation": {
+    "existing_catalog_path": "data/classical_yixiang_source_catalog.json",
+    "previous_catalog_work_count": 148,
+    "current_catalog_work_count": 149,
+    "added_work_id": "laozi",
+    "note": "All 15 first-tranche work IDs now exist in the authoritative source catalog; upstream candidate status is separate from Gold admission."
   }
 }
