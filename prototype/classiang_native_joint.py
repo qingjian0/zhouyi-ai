@@ -508,12 +508,13 @@ def joint_train_step(
         raise ValueError("joint objective must propagate non-zero gradients into both native branches")
     torch.nn.utils.clip_grad_norm_(required_parameters, float(max_grad_norm))
     optimizer.step()
-    structure_model.sync_to_encoder()
 
     if _sha256_file(admission_path) != batch.admission_sha256:
         raise ValueError("admission file changed during joint optimizer step; discard the step")
     if _sha256_file(rights_receipts_path) != batch.rights_sha256:
         raise ValueError("rights receipt file changed during joint optimizer step; discard the step")
+    structure_model.sync_to_encoder()
+    structure_model.base_encoder.trained_examples += len(examples)
     return {
         "schema_version": 1,
         "model_type": JOINT_MODEL_TYPE,
