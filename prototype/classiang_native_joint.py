@@ -31,7 +31,7 @@ from prototype.classiang_native_operator_model import AdmittedCompositionExample
 from prototype.classiang_native_language_train import collate_token_windows
 from prototype.classiang_native_admission import _m2_record_from_json
 from prototype.m2_gold_evidence_verifier import verify_gold_evidence_spans
-from prototype.training_rights_receipts import verify_training_rights_for_admission_file
+from prototype.training_rights_receipts import run_training_rights_preflight
 
 
 LANGUAGE_USE = "native_language_model_training"
@@ -239,6 +239,7 @@ class VerifiedJointTextBatch:
     rights_sha256: str
     required_uses: tuple[str, ...]
     native_preflight_sha256: str
+    rights_preflight_sha256: str
 
     def validate(self, examples: Sequence[AdmittedCompositionExample]) -> None:
         count = len(examples)
@@ -254,6 +255,7 @@ class VerifiedJointTextBatch:
             raise ValueError("joint training requires separate language and structural rights purposes")
         if not all(_is_sha256(value) for value in (
             self.admission_sha256, self.rights_sha256, self.native_preflight_sha256,
+            self.rights_preflight_sha256,
             *self.span_sha256s,
         )):
             raise ValueError("joint batch provenance digests must be lowercase SHA-256")
@@ -265,8 +267,12 @@ def load_verified_joint_text_batch(
     *,
     graph: SymbolGraph,
     examples: Sequence[AdmittedCompositionExample],
-    admission_path: str | Path,
-    rights_receipts_path: str | Path,
+    train_admission_path: str | Path,
+    validation_admission_path: str | Path,
+    test_admission_path: str | Path,
+    train_rights_receipts_path: str | Path,
+    validation_rights_receipts_path: str | Path,
+    test_rights_receipts_path: str | Path,
     m1_resolver,
     native_preflight_report: Mapping,
     max_seq_len: int,
@@ -286,23 +292,35 @@ def load_verified_joint_text_batch(
         if example.receipt.split != "train":
             raise ValueError("joint language/structure training accepts train examples only")
 
-    language_rights = verify_training_rights_for_admission_file(
-        admission_path=admission_path,
-        rights_receipts_path=rights_receipts_path,
-        split="train",
-        required_use=LANGUAGE_USE,
+    rights_paths = {
+        "train": train_rights_receipts_path,
+        "validation": validation_rights_receipts_path,
+        "test": test_rights_receipts_path,
+    }
+    admission_paths = {
+        "train": train_admission_path,
+        "validation": validation_admission_path,
+        "test": test_admission_path,
+    }
+    common_paths = dict(
+        train_admission_path=train_admission_path,
+        validation_admission_path=validation_admission_path,
+        test_admission_path=test_admission_path,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
     )
-    structure_rights = verify_training_rights_for_admission_file(
-        admission_path=admission_path,
-        rights_receipts_path=rights_receipts_path,
-        split="train",
-        required_use=STRUCTURE_USE,
+    language_rights = run_training_rights_preflight(
+        **common_paths, required_use=LANGUAGE_USE,
+    )
+    structure_rights = run_training_rights_preflight(
+        **common_paths, required_use=STRUCTURE_USE,
     )
     if (
         language_rights["admission_file_sha256"] != structure_rights["admission_file_sha256"]
         or language_rights["rights_file_sha256"] != structure_rights["rights_file_sha256"]
     ):
-        raise ValueError("joint language and structure rights preflights did not bind the same snapshots")
+        raise ValueError("joint language and structure rights preflights did not bind the same split snapshots")
     if (
         native_preflight_report.get("schema_version") != 1
         or native_preflight_report.get("source_family_splits_disjoint") is not True
@@ -312,20 +330,24 @@ def load_verified_joint_text_batch(
     ):
         raise ValueError("joint training requires the full structural M19/M1/M2 preflight report")
     if (
-        native_preflight_report.get("rights_admission_sha256", {}).get("train")
-        != language_rights["admission_file_sha256"]
-        or native_preflight_report.get("rights_receipt_sha256", {}).get("train")
-        != language_rights["rights_file_sha256"]
+        native_preflight_report.get("rights_admission_sha256")
+        != structure_rights["admission_file_sha256"]
+        or native_preflight_report.get("rights_receipt_sha256")
+        != structure_rights["rights_file_sha256"]
     ):
-        raise ValueError("joint rights receipts differ from the native Gold preflight snapshot")
+        raise ValueError("joint rights receipts differ from the native Gold preflight split snapshots")
 
-    admission_sha = language_rights["admission_file_sha256"]
-    rights_sha = language_rights["rights_file_sha256"]
-    if _sha256_file(admission_path) != admission_sha or _sha256_file(rights_receipts_path) != rights_sha:
-        raise ValueError("joint admission or rights receipt file changed after preflight")
+    admission_sha = language_rights["admission_file_sha256"]["train"]
+    rights_sha = language_rights["rights_file_sha256"]["train"]
+    for split in ("train", "validation", "test"):
+        if (
+            _sha256_file(admission_paths[split]) != language_rights["admission_file_sha256"][split]
+            or _sha256_file(rights_paths[split]) != language_rights["rights_file_sha256"][split]
+        ):
+            raise ValueError(f"joint {split} admission or rights receipt file changed after preflight")
 
     bundles: dict[str, dict] = {}
-    for number, line in enumerate(Path(admission_path).read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(Path(train_admission_path).read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
         bundle = json.loads(line)
@@ -385,8 +407,12 @@ def load_verified_joint_text_batch(
         selected_chunks.append(chunk_id)
         selected_digests.append(digest)
 
-    if _sha256_file(admission_path) != admission_sha or _sha256_file(rights_receipts_path) != rights_sha:
-        raise ValueError("joint admission or rights receipt file changed while loading M2 spans")
+    for split in ("train", "validation", "test"):
+        if (
+            _sha256_file(admission_paths[split]) != language_rights["admission_file_sha256"][split]
+            or _sha256_file(rights_paths[split]) != language_rights["rights_file_sha256"][split]
+        ):
+            raise ValueError(f"joint {split} admission or rights receipt file changed while loading M2 spans")
     batch = VerifiedJointTextBatch(
         input_ids=collate_token_windows(token_rows),
         example_ids=tuple(row.label.example_id for row in examples),
@@ -397,6 +423,7 @@ def load_verified_joint_text_batch(
         rights_sha256=rights_sha,
         required_uses=(LANGUAGE_USE, STRUCTURE_USE),
         native_preflight_sha256=_canonical_sha256(native_preflight_report),
+        rights_preflight_sha256=_canonical_sha256({"language": language_rights, "structure": structure_rights}),
     )
     batch.validate(examples)
     return batch
@@ -503,6 +530,7 @@ def joint_train_step(
         "admission_sha256": batch.admission_sha256,
         "rights_receipt_sha256": batch.rights_sha256,
         "native_preflight_sha256": batch.native_preflight_sha256,
+        "rights_preflight_sha256": batch.rights_preflight_sha256,
         "m1_chunk_ids": list(batch.m1_chunk_ids),
         "m2_span_sha256s": list(batch.span_sha256s),
         "gold_generation": False,
