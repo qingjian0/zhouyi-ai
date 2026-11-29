@@ -69,6 +69,62 @@ def _example(example_id, label, context):
     return AdmittedCompositionExample(composition, receipt, order, context)
 
 
+def _validation_graph():
+    evidence = (
+        EvidenceRef("e3", "src3", "family2", "p.3", "CC-BY-4.0", True),
+        EvidenceRef("e4", "src4", "family2", "p.4", "CC-BY-4.0", True),
+    )
+    symbols = (
+        Symbol("va", "natural", "agent", (("kind", "active"),), ("e3",)),
+        Symbol("vb", "natural", "object", (("kind", "passive"),), ("e3",)),
+        Symbol("vc", "natural", "state", (("kind", "changed"),), ("e4",)),
+    )
+    relations = (
+        Relation("r1", "initiates", (("agent", "va"), ("patient", "vb")), ("e3",)),
+        Relation("r2", "transforms", (("source", "vb"), ("result", "vc")), ("e4",)),
+    )
+    return SymbolGraph(evidence, symbols, relations)
+
+
+def _validation_example(example_id, label, context):
+    composition = CompositionLabel(
+        example_id=example_id,
+        group_id=example_id,
+        source_family="family2",
+        relation_ids=("r1", "r2"),
+        evidence_ids=("e3", "e4"),
+        label=label,
+        reviewed=True,
+        label_basis="human_reviewed_pair",
+        reviewer_id="reviewer-2",
+        adjudication_id="adjudicator-2",
+        scope="native-foundation-validation",
+        conditions=("unconditional",),
+        annotation_schema_version=2,
+        composition_order=("r1", "r2"),
+        composition_order_evidence_ids=("e3", "e4"),
+    )
+    receipt = NativeGoldAdmissionReceipt(
+        example_id=example_id,
+        case_id=example_id,
+        split="validation",
+        source_lineage=("work-validation", "edition-validation", "witness-validation"),
+        native_evidence_ids=("e3", "e4"),
+        m1_reference_count=2,
+        verified_span_count=2,
+        m2_record_sha256="d" * 64,
+        m2_verification_sha256=("e" if label == 0 else "f") * 64,
+    )
+    order = OrderAdjudication(
+        relation_ids=("r1", "r2"),
+        evidence_ids=("e3", "e4"),
+        reviewer_id="reviewer-2",
+        adjudicator_id="adjudicator-2",
+        scope="native-foundation-validation",
+    )
+    return AdmittedCompositionExample(composition, receipt, order, context)
+
+
 class NativeClassiangFoundationTests(unittest.TestCase):
     def test_multitask_training_inference_and_checkpoint_roundtrip(self):
         graph = _graph()
@@ -155,6 +211,49 @@ class NativeClassiangFoundationTests(unittest.TestCase):
         self.assertEqual(
             [row["m2_verification_sha256"] for row in model.update_history[0]["evidence_records"]],
             ["c" * 64, "b" * 64],
+        )
+
+    def test_task_heads_calibrate_only_on_disjoint_validation_family(self):
+        graph = _graph()
+        examples = (
+            _example("ex-1", 1, ("season:spring",)),
+            _example("ex-2", 0, ("season:winter",)),
+        )
+        model = NativeClassiangFoundationModel.initialize(
+            graph,
+            task_label_spaces={"aspect_selection": ("function", "shape")},
+            dimension=8,
+            max_order=4,
+            seed=43,
+            context_values=("season:spring", "season:winter"),
+        )
+        model.fit_foundation(
+            graph,
+            examples,
+            {"aspect_selection": {"ex-1": "function", "ex-2": "shape"}},
+            epochs=2,
+            seed=43,
+        )
+        validation_graph = _validation_graph()
+        validation = (
+            _validation_example("val-1", 1, ("season:spring",)),
+            _validation_example("val-2", 0, ("season:winter",)),
+        )
+        report = model.calibrate_task_heads(
+            validation_graph,
+            validation,
+            {"aspect_selection": {"val-1": "function", "val-2": "shape"}},
+            target_coverage=0.5,
+        )
+        self.assertEqual(report["aspect_selection"]["calibration_split"], "validation")
+        self.assertGreaterEqual(report["aspect_selection"]["achieved_coverage"], 0.5)
+        prediction = model.predict_query(
+            validation_graph,
+            NativeCompositionQuery(("r1", "r2"), ("season:spring",)),
+        )
+        self.assertIn(
+            prediction["task_predictions"]["aspect_selection"]["decision_status"],
+            ("classified", "abstained"),
         )
 
     def test_task_update_rejects_non_train_receipt(self):
