@@ -30,7 +30,7 @@ Claim identifiers and evidence identifiers are not emitted as learned tokens. A 
 
 ## Held-out intervention binding
 
-When a `ContextInterventionPair` supplies an M22 revision, it must also supply the affected `claim_id`. The intervened example must contain every deterministic M22 revision token, and the base example must contain none of those later-version tokens. The existing pair validator still requires:
+When a `ContextInterventionPair` supplies an M22 revision, it must also supply the affected `claim_id`. The intervened example must contain every deterministic M22 revision token, and the base example must contain none of those later-version tokens. Every M22 trigger EvidenceRef must also resolve inside the union of the pair's admitted M1/M2 evidence receipts. The existing pair validator still requires:
 - one held-out split;
 - same adjudicated group and exact source lineage;
 - same relation order and order evidence;
