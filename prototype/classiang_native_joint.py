@@ -809,6 +809,7 @@ def train_joint_epochs(
     best_language_state = None
     best_structure_state = None
     best_optimizer_state = None
+    best_trained_examples = 0
     best_step_report = None
     epochs_without_improvement = 0
     total_steps = 0
@@ -859,6 +860,7 @@ def train_joint_epochs(
             best_language_state = copy.deepcopy(language_model.state_dict())
             best_structure_state = copy.deepcopy(structure_model.state_dict())
             best_optimizer_state = copy.deepcopy(optimizer.state_dict())
+            best_trained_examples = structure_model.base_encoder.trained_examples
             best_step_report = copy.deepcopy(epoch_steps[-1])
             epochs_without_improvement = 0
         else:
@@ -871,6 +873,8 @@ def train_joint_epochs(
     language_model.load_state_dict(best_language_state)
     structure_model.load_state_dict(best_structure_state)
     structure_model.sync_to_encoder()
+    structure_model.base_encoder.trained_examples = best_trained_examples
+    structure_model.base_encoder.epochs = best_epoch
     optimizer.load_state_dict(best_optimizer_state)
 
     test_report = evaluate_joint_model(
