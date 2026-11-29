@@ -205,3 +205,22 @@ def validate_context_revision_pair_context(
         raise ValueError("base context must not contain tokens from the later M22 revision")
     return tokens
 
+def validate_context_revision_evidence(
+    revision: ContextRevision,
+    admitted_evidence_ids: tuple[str, ...],
+) -> tuple[str, ...]:
+    """Require M22 trigger references to resolve inside the paired M1/M2 receipt set."""
+    if not isinstance(revision, ContextRevision):
+        raise TypeError("revision must be a ContextRevision")
+    if not isinstance(admitted_evidence_ids, tuple) or any(
+        not isinstance(item, str) or not item.strip()
+        for item in admitted_evidence_ids
+    ):
+        raise ValueError("admitted_evidence_ids must be a tuple of non-empty strings")
+    if len(set(admitted_evidence_ids)) != len(admitted_evidence_ids):
+        raise ValueError("admitted_evidence_ids must be unique")
+    missing = set(revision.trigger_evidence_refs) - set(admitted_evidence_ids)
+    if missing:
+        raise ValueError("M22 trigger evidence must be covered by the paired M1/M2 admission receipts")
+    return tuple(sorted(set(revision.trigger_evidence_refs)))
+
