@@ -11,7 +11,8 @@ if torch is not None:
     from prototype.classiang_native_language import encode_utf8_bytes
     from prototype.observation_contract import EvidenceRef
     from prototype.classiang_native_language_train import (
-        AdmittedTextSpan, _batches, collate_token_windows, iter_token_windows,
+        AdmittedTextSpan, _batches, _load_admitted_text_spans,
+        collate_token_windows, iter_token_windows,
     )
 
 
@@ -88,6 +89,32 @@ class NativeLanguageTrainingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "digest changed"):
             list(_batches([span], Resolver(), max_seq_len=8,
                           batch_size=2, seed=1, epoch=0))
+
+
+    def test_rights_gate_runs_before_m1_m2_admission_reads_source_text(self):
+        from unittest.mock import patch
+        calls = []
+        with patch(
+            "prototype.classiang_native_language_train._verify_rights_for_admission_file",
+            side_effect=lambda **kwargs: calls.append("rights") or {"receipt_ids": []},
+        ), patch(
+            "prototype.classiang_native_language_train.graph_from_json",
+            return_value=object(),
+        ), patch(
+            "prototype.classiang_native_language_train.labels_from_jsonl",
+            return_value=[],
+        ), patch(
+            "prototype.classiang_native_language_train.build_examples_from_verified_admission",
+            side_effect=lambda **kwargs: (calls.append("m1_m2_resolution"), RuntimeError("stop"))[1],
+        ):
+            with self.assertRaisesRegex(RuntimeError, "stop"):
+                _load_admitted_text_spans(
+                    graph_path="unused-graph.json", labels_path="unused-labels.jsonl",
+                    admission_path="unused-admission.jsonl",
+                    rights_receipts_path="unused-rights.jsonl",
+                    m1_database="unused-m1.sqlite", split="train",
+                )
+        self.assertEqual(calls, ["rights", "m1_m2_resolution"])
 
     def test_empty_text_and_single_token_rows_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "non-empty"):
