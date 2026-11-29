@@ -283,6 +283,34 @@ class NativeClassiangFoundationTests(unittest.TestCase):
             ("classified", "abstained"),
         )
 
+    def test_task_labels_require_independent_review_and_admitted_evidence(self):
+        graph = _graph()
+        examples = (
+            _example("ex-1", 1, ("season:spring",)),
+            _example("ex-2", 0, ("season:winter",)),
+        )
+        model = NativeClassiangFoundationModel.initialize(
+            graph, task_label_spaces={"aspect": ("function", "shape")},
+            dimension=8, max_order=4,
+        )
+        invalid = ReviewedTaskAnnotation(
+            example_id="ex-1", task="aspect", label="function",
+            source_family="family1", group_id="ex-1",
+            evidence_ids=("not-admitted",), reviewer_id="reviewer",
+            adjudication_id="adjudicator", scope="task-review",
+        )
+        before = model.to_dict()
+        with self.assertRaisesRegex(ValueError, "admitted for its example"):
+            model.fit_foundation(
+                graph, examples,
+                {"aspect": {
+                    "ex-1": invalid,
+                    "ex-2": _task(examples[1], "aspect", "shape"),
+                }},
+                epochs=1,
+            )
+        self.assertEqual(model.to_dict(), before)
+
     def test_task_update_rejects_non_train_receipt(self):
         graph = _graph()
         example = _example("ex-1", 1, ("season:spring",))
