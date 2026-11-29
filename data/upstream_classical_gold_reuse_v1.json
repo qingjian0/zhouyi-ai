@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "zhouyi-ai.upstream-classical-gold-reuse-v1",
+  "status": "upstream_candidates_only",
+  "policy": {
+    "purpose": "Reuse existing public GitHub classical-text corpora as acquisition inputs; do not create a parallel Gold pipeline.",
+    "canonical_training_carrier": "project_verified_utf8_text",
+    "upstream_text_is_gold": false,
+    "require_exact_edition_and_textual_layer": true,
+    "require_rights_review_per_transcription_and_database": true,
+    "require_m1_immutable_ingestion_and_m2_byte_exact_spans": true,
+    "require_two_independent_reviews_and_adjudication": true,
+    "require_source_family_and_document_disjoint_splits": true,
+    "commentaries_must_not_be_mixed_into_base_text": true,
+    "scans_are_optional_human_witnesses_not_model_inputs": true
+  },
+  "upstreams": [
+    {
+      "id": "gujilab_chinese_classical_corpus",
+      "repository": "https://github.com/gujilab/chinese-classical-corpus",
+      "dataset": "https://huggingface.co/datasets/gujilab/chinese-classical-corpus",
+      "role": "preferred_structured_text_source",
+      "declared_data_license": "CC0-1.0",
+      "notes": [
+        "README documents a unified JSON schema with id, source, author, era, category, content and type-specific chapter fields.",
+        "README documents source aggregation from 殆知阁, Wikisource, ctext.org, chinese-poetry and other sources.",
+        "CC0 declaration for the derived dataset does not replace per-upstream provenance and rights review."
+      ]
+    },
+    {
+      "id": "cinagroup_cinaclassics",
+      "repository": "https://github.com/cinagroup/cinaclassics",
+      "role": "selective_text_fallback_and_crosscheck",
+      "declared_data_license": "not_assumed",
+      "notes": [
+        "README describes 15,694 UTF-8 Markdown works and identifies 殆知阁 as the source collection.",
+        "Use selective per-work retrieval only; do not clone or vendor the full approximately 2.1 GB repository into this project.",
+        "Inspect repository usage notes and upstream rights for each selected work before reuse."
+      ]
+    }
+  ],
+  "works": [
+    {"work_id":"zhouyi_jing","title":"周易经","priority":"P0","preferred_upstream":"gujilab_chinese_classical_corpus","fallback_upstream":"cinagroup_cinaclassics","textual_layer":"received base text only; exclude Wang Bi, Han Kangbo, Xing Shu and later commentary"},
+    {"work_id":"zhouyi_shiyi","title":"周易十翼","priority":"P0","preferred_upstream":"gujilab_chinese_classical_corpus","fallback_upstream":"cinagroup_cinaclassics","textual_layer":"ten-wing texts as a separately identified layer; do not assume a single pre-Qin date"},
+    {"work_id":"shangshu","title":"尚书","priority":"P0","preferred_upstream":"gujilab_chinese_classical_corpus","fallback_upstream":"cinagroup_cinaclassics","textual_layer":"preserve individual chapter and textual-tradition distinctions"},
+    {"work_id":"shijing","title":"诗经","priority":"P0","preferred_upstream":"gujilab_chinese_classical_corpus","fallback_upstream":"cinagroup_cinaclassics","textual_layer":"poem-level segmentation; separate text from later commentary"},
+    {"work_id":"lunyu","title":"论语","priority":"P0","preferred_upstream":"gujilab_chinese_classical_corpus","fallback_upstream":"cinagroup_cinaclassics","textual_layer":"received text; preserve chapter boundaries"},
+    {"work_id":"mengzi","title":"孟子","priority":"P0","preferred_upstream":"gujilab_chinese_classical_corpus","fallback_upstream":"cinagroup_cinaclassics","textual_layer":"received text; separate Zhao Qi and later commentary"},
+    {"work_id":"liji","title":"礼记","priority":"P0","preferred_upstream":"gujilab_chinese_classical_corpus","fallback_upstream":"cinagroup_cinaclassics","textual_layer":"chapter-level text; preserve layered dating/attribution uncertainty"},
+    {"work_id":"xunzi","title":"荀子","priority":"P0","preferred_upstream":"cinagroup_cinaclassics","fallback_upstream":"gujilab_chinese_classical_corpus","textual_layer":"received text; chapter-level provenance"},
+    {"work_id":"laozi","title":"老子","priority":"P0","preferred_upstream":"cinagroup_cinaclassics","fallback_upstream":"gujilab_chinese_classical_corpus","textual_layer":"received text; distinguish excavated witnesses from received editions"},
+    {"work_id":"zhuangzi","title":"庄子","priority":"P0","preferred_upstream":"cinagroup_cinaclassics","fallback_upstream":"gujilab_chinese_classical_corpus","textual_layer":"inner/outer/miscellaneous chapters kept distinct"},
+    {"work_id":"mozi","title":"墨子","priority":"P0","preferred_upstream":"cinagroup_cinaclassics","fallback_upstream":"gujilab_chinese_classical_corpus","textual_layer":"经、经说、小取、大取 and other chapters kept distinct"},
+    {"work_id":"hanfeizi","title":"韩非子","priority":"P0","preferred_upstream":"cinagroup_cinaclassics","fallback_upstream":"gujilab_chinese_classical_corpus","textual_layer":"received text; preserve chapter boundaries"},
+    {"work_id":"guan_zi","title":"管子","priority":"P0","preferred_upstream":"cinagroup_cinaclassics","fallback_upstream":"gujilab_chinese_classical_corpus","textual_layer":"chapter-level text; preserve layered dating/attribution uncertainty"},
+    {"work_id":"lvshi_chunqiu","title":"吕氏春秋","priority":"P0","preferred_upstream":"cinagroup_cinaclassics","fallback_upstream":"gujilab_chinese_classical_corpus","textual_layer":"twelve ji and other chapters distinctly indexed"},
+    {"work_id":"zuozhuan","title":"左传","priority":"P0","preferred_upstream":"gujilab_chinese_classical_corpus","fallback_upstream":"cinagroup_cinaclassics","textual_layer":"received text; retain juan/chapter locator"}
+  ],
+  "admission_states": [
+    "upstream_candidate",
+    "provenance_reviewed",
+    "rights_reviewed",
+    "text_ingested_m1",
+    "byte_spans_verified_m2",
+    "independent_text_review_complete",
+    "claims_independently_annotated",
+    "adjudicated",
+    "gold_admitted"
+  ],
+  "invariants": [
+    "Never promote a repository's own proofreading label or CC0 statement into project Gold status.",
+    "Never silently substitute one edition, textual layer, or transcription source for another.",
+    "Do not import translation instruction pairs or synthetic/generated records as historical source text.",
+    "Keep the existing source catalog and M1/M2/M19/M62 workflow authoritative; this manifest is only an upstream reuse map."
+  ]
+}
