@@ -1,4 +1,5 @@
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import tempfile
@@ -103,7 +104,7 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
             )
 
 
-    @unittest.skipUnless(__import__("importlib").util.find_spec("opencc"), "optional OpenCC matcher is not installed")
+    @unittest.skipUnless(importlib.util.find_spec("opencc"), "optional OpenCC matcher is not installed")
     def test_simplified_traditional_alignment_uses_opencc_without_changing_m1_text(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
