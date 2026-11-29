@@ -10,7 +10,9 @@
 
 主规范见 [传统古籍类象研究总纲与语料建设规范](../docs/CLASSICAL_YIXIANG_CORPUS_AND_RESEARCH_PROTOCOL.md)。
 
-《老子》/《道德经》统一使用 `laozi` 规范作品 ID；`daodejing` 保留为指向 `laozi` 的兼容别名，不形成第二个作品或来源家族。传世本、马王堆帛书乙本、郭店楚简及河上公注/王弼注分别作为独立文本见证或注释层管理。\n\n## 结构化语料与来源目录的区别
+《老子》/《道德经》统一使用 `laozi` 规范作品 ID；`daodejing` 保留为指向 `laozi` 的兼容别名，不形成第二个作品或来源家族。传世本、马王堆帛书乙本、郭店楚简及河上公注/王弼注分别作为独立文本见证或注释层管理。
+
+## 结构化语料与来源目录的区别
 
 `classical_yixiang_source_catalog.json` 是候选作品/篇章目录；它不表示文本已入库或已校勘。具体短引与主张级证据记录保存在 `classical_xiang_corpus.v0.1.json`，其格式见 `../schemas/classical-xiang-corpus.schema.json`。只有完成底本定位、文本核验和审核的条目才能升级状态。
 
