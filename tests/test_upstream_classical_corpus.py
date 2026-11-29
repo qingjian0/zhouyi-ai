@@ -70,7 +70,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             {
                 "id": "zhouyi#2",
                 "chapter": "02. 坤（卦二）",
-                "content": "《坤》：元亨。\\n《屯》：元亨。\\n《彖》曰：至哉坤元。",
+                "content": "《坤》：元亨。\n《屯》：元亨。\n《彖》曰：至哉坤元。",
             },
             {
                 "id": "zhouyi#68",
