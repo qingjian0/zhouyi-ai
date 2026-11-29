@@ -144,6 +144,20 @@ def preflight_native_gold(
     if test_task_annotations_path is not None:
         paths["test_task_annotations"] = Path(test_task_annotations_path)
     initial_hashes = {key: _sha256(path) for key, path in paths.items()}
+    rights_receipt_hashes = {
+        "train": rights_summaries["train"]["rights_file_sha256"],
+        "validation": rights_summaries["validation"]["rights_file_sha256"],
+        "test": rights_summaries["test"]["rights_file_sha256"],
+    }
+    for split, key in (
+        ("train", "train_rights_receipts"),
+        ("validation", "validation_rights_receipts"),
+        ("test", "test_rights_receipts"),
+    ):
+        if initial_hashes[key] != rights_receipt_hashes[split]:
+            raise ValueError(
+                f"{split} rights receipt file changed between verification and native Gold preflight"
+            )
     rights_admission_hashes = {
         "train": rights_summaries["train"]["admission_file_sha256"],
         "validation": rights_summaries["validation"]["admission_file_sha256"],
@@ -238,11 +252,7 @@ def preflight_native_gold(
         "group_count_by_split": {key: len(groups[key]) for key in splits},
         "artifact_sha256": initial_hashes,
         "rights_required_use": required_use,
-        "rights_receipt_sha256": {
-            "train": rights_summaries["train"]["rights_file_sha256"],
-            "validation": rights_summaries["validation"]["rights_file_sha256"],
-            "test": rights_summaries["test"]["rights_file_sha256"],
-        },
+        "rights_receipt_sha256": rights_receipt_hashes,
         "rights_receipt_ids": {
             split: rights_summaries[split]["receipt_ids"]
             for split in ("train", "validation", "test")
