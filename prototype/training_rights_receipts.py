@@ -354,11 +354,19 @@ def run_training_rights_preflight(
         report = json.loads(completed.stdout)
     except json.JSONDecodeError as exc:
         raise RuntimeError("source-rights preflight returned invalid JSON") from exc
+    expected_splits = {"train", "validation", "test"}
     if (report.get("schema_version") != 1
             or report.get("required_use") != required_use
-            or set(report.get("splits", {})) != {"train", "validation", "test"}):
+            or set(report.get("splits", {})) != expected_splits
+            or set(report.get("rights_file_sha256", {})) != expected_splits
+            or set(report.get("admission_file_sha256", {})) != expected_splits
+            or any(
+                report["splits"][split].get("required_use") != required_use
+                or not report["splits"][split].get("receipt_ids")
+                for split in expected_splits
+            )):
         raise TrainingRightsError(
-            "source-rights preflight did not attest all three splits for the requested purpose"
+            "source-rights preflight did not attest all three immutable splits for the requested purpose"
         )
     return report
 
