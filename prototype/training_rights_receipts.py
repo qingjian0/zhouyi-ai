@@ -49,8 +49,10 @@ class TrainingRightsReceipt:
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise TrainingRightsError(f"{name} must be non-empty")
-        if self.schema_version != 1:
+        if isinstance(self.schema_version, bool) or self.schema_version != 1:
             raise TrainingRightsError("unsupported rights receipt schema_version")
+        if not isinstance(self.noncommercial_only, bool):
+            raise TrainingRightsError("noncommercial_only must be a boolean")
         if not re.fullmatch(r"manifest-sha256:[0-9a-f]{64}", self.source_version):
             raise TrainingRightsError("source_version must be an exact M1 manifest digest")
         if (not isinstance(self.source_lineage, tuple) or len(self.source_lineage) != 3
@@ -87,7 +89,9 @@ class TrainingRightsReceipt:
             parsed = urlparse(uri)
             if parsed.scheme not in {"https", "http"} or not parsed.netloc:
                 raise TrainingRightsError("rights evidence must use an absolute HTTP(S) URI")
-        self._validate_time(self.reviewed_at, "reviewed_at")
+        reviewed = self._validate_time(self.reviewed_at, "reviewed_at")
+        if reviewed > datetime.now(timezone.utc):
+            raise TrainingRightsError("reviewed_at cannot be in the future")
         if self.expires_at is not None:
             expiry = self._validate_time(self.expires_at, "expires_at")
             if expiry <= datetime.now(timezone.utc):
