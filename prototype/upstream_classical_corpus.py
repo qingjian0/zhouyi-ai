@@ -93,6 +93,116 @@ WORK_SOURCES = {
         "path": "output/wujing/zuozhuan.json",
         "layer_status": "candidate_requires_edition_and_chapter_review",
     },
+    "daxue": {
+        "title": "大学", "kind": "gujilab_json",
+        "path": "output/sishu/daxue.json",
+        "layer_status": "received Four Books text; overlaps the Daxue chapter in Liji, preserve both source records and group them in one source family",
+    },
+    "er_ya": {
+        "title": "尔雅", "kind": "gujilab_json",
+        "path": "output/shisanjing/erya.json",
+        "layer_status": "received lexicographic text; preserve section boundaries and source record IDs",
+    },
+    "gongyangzhuan": {
+        "title": "春秋公羊传", "kind": "gujilab_json",
+        "path": "output/shisanjing/gongyang.json",
+        "layer_status": "received Chunqiu commentary; keep distinct from Zuozhuan and Guliangzhuan while sharing a Chunqiu source family",
+    },
+    "guliangzhuan": {
+        "title": "春秋穀梁传", "kind": "gujilab_json",
+        "path": "output/shisanjing/guliang.json",
+        "layer_status": "received Chunqiu commentary; Gujilab README traces text to Wikisource, so retain CC BY-SA source lineage and exclude from CC0-only seed",
+    },
+    "xiaojing": {
+        "title": "孝经", "kind": "gujilab_json",
+        "path": "output/shisanjing/xiaojing.json",
+        "layer_status": "received Xiaojing text; preserve chapter IDs and received textual layer",
+    },
+    "shuowen_jiezi": {
+        "title": "说文解字", "kind": "gujilab_json",
+        "path": "output/shuowen.json",
+        "layer_status": "9,831 lexicographic records; 356 unresolved placeholder glyphs are documented upstream and filtered from provisional clean-text seed",
+    },
+    "shiji": {
+        "title": "史记", "kind": "gujilab_json",
+        "path": "output/histories/shiji.json",
+        "layer_status": "received Shiji text; preserve chapter and volume IDs; edition review pending",
+    },
+    "hanshu": {
+        "title": "汉书", "kind": "gujilab_json",
+        "path": "output/histories/hanshu.json",
+        "layer_status": "received Hanshu text; preserve chapter and volume IDs; source lineage review pending",
+    },
+    "houhanshu": {
+        "title": "后汉书", "kind": "gujilab_json",
+        "path": "output/histories/houhanshu.json",
+        "layer_status": "received Houhanshu text; preserve chapter and volume IDs; source lineage review pending",
+    },
+    "sanguozhi": {
+        "title": "三国志", "kind": "gujilab_json",
+        "path": "output/histories/sanguozhi.json",
+        "layer_status": "received Sanguozhi text; preserve chapter and volume IDs; edition review pending",
+    },
+    "jinshu": {
+        "title": "晋书", "kind": "gujilab_json",
+        "path": "output/histories/jinshu.json",
+        "layer_status": "received Jinshu text; source README traces to a cleaned traditional Chinese corpus; preserve lineage and conversion caveat",
+    },
+    "songshu": {
+        "title": "宋书", "kind": "gujilab_json",
+        "path": "output/histories/songshu.json",
+        "layer_status": "received Songshu text; source README traces to a cleaned traditional Chinese corpus; preserve lineage and conversion caveat",
+    },
+    "nanqishu": {
+        "title": "南齐书", "kind": "gujilab_json",
+        "path": "output/histories/nanqishu.json",
+        "layer_status": "received Nanqishu text; source README traces to a cleaned traditional Chinese corpus; preserve lineage and conversion caveat",
+    },
+    "liangshu": {
+        "title": "梁书", "kind": "gujilab_json",
+        "path": "output/histories/liangshu.json",
+        "layer_status": "received Liangshu text; source README traces to a cleaned traditional Chinese corpus; preserve lineage and conversion caveat",
+    },
+    "chenshu": {
+        "title": "陈书", "kind": "gujilab_json",
+        "path": "output/histories/chenshu.json",
+        "layer_status": "received Chenshu text; source README traces to a cleaned traditional Chinese corpus; preserve lineage and conversion caveat",
+    },
+    "weishu": {
+        "title": "魏书", "kind": "gujilab_json",
+        "path": "output/histories/weishu.json",
+        "layer_status": "received Weishu text; source README traces to a cleaned traditional Chinese corpus; preserve lineage and conversion caveat",
+    },
+    "beiqishu": {
+        "title": "北齐书", "kind": "gujilab_json",
+        "path": "output/histories/beiqishu.json",
+        "layer_status": "received Beiqishu text; source README traces to a cleaned traditional Chinese corpus; preserve lineage and conversion caveat",
+    },
+    "zhoushu": {
+        "title": "周书", "kind": "gujilab_json",
+        "path": "output/histories/zhoushu.json",
+        "layer_status": "received Zhoushu dynastic history; distinguish from the separate Yizhoushu and preserve volume IDs",
+    },
+    "nanshi": {
+        "title": "南史", "kind": "gujilab_json",
+        "path": "output/histories/nanshi.json",
+        "layer_status": "received Nanshi text; README reports four missing volumes were filled from Wikisource, preserve source-specific lineage and chapter IDs",
+    },
+    "beishi": {
+        "title": "北史", "kind": "gujilab_json",
+        "path": "output/histories/beishi.json",
+        "layer_status": "received Beishi text; source README traces to a cleaned traditional Chinese corpus; preserve lineage and conversion caveat",
+    },
+    "suishu": {
+        "title": "隋书", "kind": "gujilab_json",
+        "path": "output/histories/suishu.json",
+        "layer_status": "received Suishu text; source README traces to a cleaned traditional Chinese corpus; preserve lineage and conversion caveat",
+    },
+    "zizhi_tongjian": {
+        "title": "资治通鉴", "kind": "gujilab_json",
+        "path": "output/zizhi-tongjian.json",
+        "layer_status": "294-volume chronology; upstream documents one known character error in volume 258 (寀 vs 宋), flag it rather than silently correcting the source",
+    },
     "xunzi": {
         "title": "荀子", "kind": "ect_krp_jsonl",
         "path": "KR3a0002.jsonl",
@@ -522,6 +632,7 @@ def stage_gujilab_work(
     ingestor: SQLiteEvidenceIngestor | None,
     fetcher: Callable[[str], bytes] = _download,
 ) -> dict:
+    """Stage every exact record and ingest one offset-addressable M1 document per work."""
     url = _gujilab_url(spec["path"])
     raw = fetcher(url)
     raw_digest = sha256_bytes(raw)
@@ -530,35 +641,31 @@ def stage_gujilab_work(
     text_dir = output_dir / "candidate_text" / "gujilab" / work_id
     raw_dir.mkdir(parents=True, exist_ok=True)
     text_dir.mkdir(parents=True, exist_ok=True)
-    raw_path = raw_dir / (_safe_component(Path(spec["path"]).name))
+    raw_path = raw_dir / _safe_component(Path(spec["path"]).name)
     raw_path.write_bytes(raw)
 
     artifacts = []
+    m1_parts: list[bytes] = []
+    m1_document_id = f"upstream-candidate:gujilab:{work_id}:{raw_digest[:16]}"
+    m1_offset = 0
     for record in records:
-        text = record["content"]
-        text_bytes = text.encode("utf-8")
+        text_bytes = record["content"].encode("utf-8")
         text_digest = sha256_bytes(text_bytes)
         record_key = _safe_component(record["id"])
         text_path = text_dir / f"{record_key}-{text_digest[:12]}.txt"
         text_path.write_bytes(text_bytes)
-        document_id = (
-            f"upstream-candidate:gujilab:{work_id}:"
-            f"{_safe_component(record['id'])}:{text_digest[:16]}"
-        )
-        if ingestor is not None:
-            ingestor.ingest(
-                document_id,
-                f"{url}#record={record['id']}",
-                io.BytesIO(text_bytes),
-            )
+        separator = b"\n" if m1_parts else b""
+        m1_offset += len(separator)
+        m1_byte_start = m1_offset
+        m1_byte_end = m1_byte_start + len(text_bytes)
+        m1_parts.extend(([separator] if separator else []) + [text_bytes])
+        m1_offset = m1_byte_end
         artifacts.append({
             "upstream_record_id": record["id"],
             "source_title": record["source"],
             "chapter": record.get("chapter"),
             "subchapter": record.get("subchapter"),
             "section": record.get("section"),
-            # Preserve upstream metadata for later provenance review without
-            # promoting upstream assertions to verified edition/authorship facts.
             "upstream_metadata": {
                 key: value
                 for key, value in record.items()
@@ -567,9 +674,18 @@ def stage_gujilab_work(
             "text_path": str(text_path),
             "text_sha256": text_digest,
             "utf8_bytes": len(text_bytes),
-            "m1_document_id": document_id if ingestor is not None else None,
+            "m1_document_id": m1_document_id if ingestor is not None else None,
+            "m1_byte_start": m1_byte_start,
+            "m1_byte_end": m1_byte_end,
+            "m1_span_sha256": text_digest,
             "gold_admitted": False,
         })
+    if ingestor is not None and m1_parts:
+        ingestor.ingest(
+            m1_document_id,
+            f"{url}#work={work_id}&records={len(records)}",
+            io.BytesIO(b"".join(m1_parts)),
+        )
     result = {
         "work_id": work_id,
         "title": spec["title"],
@@ -580,15 +696,24 @@ def stage_gujilab_work(
         "upstream_commit": GUJILAB_COMMIT,
         "upstream_raw_path": str(raw_path),
         "upstream_raw_sha256": raw_digest,
-        "upstream_license_declaration": "CC0-1.0 (upstream dataset declaration; project-level rights review still required)",
+        "upstream_license_declaration": "CC0-1.0 (upstream dataset declaration; source-level lineage remains recorded per work)",
+        "m1_document_id": m1_document_id if ingestor is not None else None,
+        "m1_document_bytes": m1_offset,
         "records": artifacts,
         "gold_admitted": False,
         "training_eligible": False,
     }
     if work_id == "zhouyi_jing":
         result["source_quality_audit"] = audit_zhouyi_source_records(records)
+    if work_id == "shuowen_jiezi":
+        result["source_quality_audit"] = {
+            "record_count": len(records),
+            "placeholder_records": sum("□" in item["content"] for item in records),
+            "placeholder_policy": "preserve all raw source records in M1; exclude placeholder-bearing records from the provisional source-text seed",
+            "gold_admitted": False,
+            "training_eligible": False,
+        }
     return result
-
 
 def _ect_krp_url(path: str) -> str:
     return ECT_KRP_BASE + quote(path, safe="/")
@@ -601,7 +726,7 @@ def stage_ect_krp_work(
     ingestor: SQLiteEvidenceIngestor | None,
     fetcher: Callable[[str], bytes] = _download,
 ) -> dict:
-    """Stage a cleaned, CC BY-SA 4.0 Kanseki-derived text as an M1 candidate."""
+    """Stage CC BY-SA 4.0 text with attribution as one offset-addressable M1 document."""
     url = _ect_krp_url(spec["path"])
     raw = fetcher(url)
     records = parse_ect_krp_jsonl(raw, spec["series_id"])
@@ -613,32 +738,39 @@ def stage_ect_krp_work(
     raw_path = raw_dir / Path(spec["path"]).name
     raw_path.write_bytes(raw)
     artifacts = []
+    m1_parts: list[bytes] = []
+    m1_document_id = f"upstream-candidate:ect-krp:{work_id}:{raw_digest[:16]}"
+    m1_offset = 0
     for record in records:
-        text = record["text"]
-        text_bytes = text.encode("utf-8")
+        text_bytes = record["text"].encode("utf-8")
         text_digest = sha256_bytes(text_bytes)
         record_key = _safe_component(record["id"])
         text_path = text_dir / f"{record_key}-{text_digest[:12]}.txt"
         text_path.write_bytes(text_bytes)
-        document_id = (
-            f"upstream-candidate:ect-krp:{work_id}:"
-            f"{record_key}:{text_digest[:16]}"
-        )
-        if ingestor is not None:
-            ingestor.ingest(
-                document_id,
-                f"{url}#record={record['id']}",
-                io.BytesIO(text_bytes),
-            )
+        separator = b"\n" if m1_parts else b""
+        m1_offset += len(separator)
+        m1_byte_start = m1_offset
+        m1_byte_end = m1_byte_start + len(text_bytes)
+        m1_parts.extend(([separator] if separator else []) + [text_bytes])
+        m1_offset = m1_byte_end
         artifacts.append({
             "upstream_record_id": record["id"],
             "upstream_series_id": record["series"],
             "text_path": str(text_path),
             "text_sha256": text_digest,
             "utf8_bytes": len(text_bytes),
-            "m1_document_id": document_id if ingestor is not None else None,
+            "m1_document_id": m1_document_id if ingestor is not None else None,
+            "m1_byte_start": m1_byte_start,
+            "m1_byte_end": m1_byte_end,
+            "m1_span_sha256": text_digest,
             "gold_admitted": False,
         })
+    if ingestor is not None and m1_parts:
+        ingestor.ingest(
+            m1_document_id,
+            f"{url}#work={work_id}&series={spec['series_id']}&records={len(records)}",
+            io.BytesIO(b"".join(m1_parts)),
+        )
     return {
         "work_id": work_id,
         "title": spec["title"],
@@ -659,87 +791,12 @@ def stage_ect_krp_work(
             "characters. This is a candidate transcription, not proof that every inline "
             "annotation or textual-layer issue has been resolved."
         ),
+        "m1_document_id": m1_document_id if ingestor is not None else None,
+        "m1_document_bytes": m1_offset,
         "records": artifacts,
         "gold_admitted": False,
         "training_eligible": False,
     }
-
-
-def stage_derived_ten_wings_work(
-    work_id: str,
-    spec: dict,
-    output_dir: Path,
-    ingestor: SQLiteEvidenceIngestor | None,
-    fetcher: Callable[[str], bytes] = _download,
-) -> dict:
-    """Extract ten separate Ten-Wing candidate layers from the pinned Gujilab Zhouyi corpus."""
-    url = _gujilab_url(spec["path"])
-    raw = fetcher(url)
-    records = parse_gujilab_records(raw)
-    wings = extract_ten_wings_records(records)
-    raw_digest = sha256_bytes(raw)
-    raw_dir = output_dir / "upstream_raw" / "gujilab"
-    text_dir = output_dir / "candidate_text" / "gujilab_ten_wings" / work_id
-    raw_dir.mkdir(parents=True, exist_ok=True)
-    text_dir.mkdir(parents=True, exist_ok=True)
-    raw_path = raw_dir / Path(spec["path"]).name
-    raw_path.write_bytes(raw)
-    artifacts = []
-    for wing_key in (
-        "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
-        "wenyan", "xici_upper", "xici_lower", "shuogua", "xugua", "zagua",
-    ):
-        wing = wings[wing_key]
-        text_bytes = wing["content"].encode("utf-8")
-        digest = sha256_bytes(text_bytes)
-        text_path = text_dir / f"{wing_key}-{digest[:12]}.txt"
-        text_path.write_bytes(text_bytes)
-        document_id = (
-            f"upstream-candidate:gujilab-ten-wings:{work_id}:"
-            f"{wing_key}:{digest[:16]}"
-        )
-        if ingestor is not None:
-            ingestor.ingest(
-                document_id,
-                f"{url}#derived-wing={wing_key}",
-                io.BytesIO(text_bytes),
-            )
-        artifacts.append({
-            "wing_key": wing_key,
-            "title": wing["title"],
-            "parent_record_ids": wing["parent_record_ids"],
-            "source_part_count": wing["part_count"],
-            "text_path": str(text_path),
-            "text_sha256": digest,
-            "utf8_bytes": len(text_bytes),
-            "m1_document_id": document_id if ingestor is not None else None,
-            "gold_admitted": False,
-        })
-    return {
-        "work_id": work_id,
-        "title": spec["title"],
-        "source_family": "gujilab_ten_wings",
-        "status": "upstream_candidate_requires_review",
-        "layer_status": spec["layer_status"],
-        "upstream_url": url,
-        "upstream_commit": GUJILAB_COMMIT,
-        "upstream_raw_path": str(raw_path),
-        "upstream_raw_sha256": raw_digest,
-        "upstream_license_declaration": "CC0-1.0 (upstream dataset declaration; project-level rights review still required)",
-        "derived_from_work_id": "zhouyi_jing",
-        "derived_from_source_records": len(records),
-        "upstream_processing_note": (
-            "Ten Wings are extracted into ten separate candidate layers from the pinned "
-            "Gujilab Zhouyi records: 64 hexagram sections supply 彖传/象传/文言 fragments; "
-            "five separately keyed records supply 系辞上下、说卦、序卦、杂卦. "
-            "Original source bytes and parent record IDs are retained."
-        ),
-        "source_quality_audit": wings["_audit"],
-        "records": artifacts,
-        "gold_admitted": False,
-        "training_eligible": False,
-    }
-
 
 def stage_cinaclassics_work(
     work_id: str,
@@ -917,7 +974,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--only", nargs="*", choices=sorted(WORK_SOURCES),
-        help="Optional subset of work IDs; defaults to all 16 candidates.",
+        help="Optional subset of work IDs; defaults to all 38 candidates.",
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
