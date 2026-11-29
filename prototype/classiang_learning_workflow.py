@@ -12,7 +12,7 @@ from typing import Any
 
 from prototype.classiang_learning import (
     TextAnnotation, TextRecord, TrainableTextEncoder, evaluate, load_records,
-    train_and_evaluate,
+    train_and_evaluate, validate_training_input_profile,
 )
 from prototype.classiang_pipeline import (
     ClassiangCycleRequest, ClassiangCycleResult, run_classiang_cycle,
@@ -113,10 +113,12 @@ def train_deploy_workflow(
     seed: int = 17,
     validation_fraction: float = 0.2,
     threshold: float = 0.55,
+    input_profile: str,
 ):
     base = load_records(dataset_path)
     feedback = load_reviewed_feedback(feedback_path) if feedback_path else ()
     merged = base + feedback
+    validate_training_input_profile(merged, input_profile=input_profile)
     ids = [row.observation_id for row in merged]
     if len(ids) != len(set(ids)):
         raise ValueError("base dataset and feedback contain duplicate observation IDs")
@@ -124,6 +126,9 @@ def train_deploy_workflow(
         merged, seed=seed, validation_fraction=validation_fraction,
         threshold=threshold,
     )
+    report["input_profile"] = input_profile
+    report["training_tier"] = "synthetic_fixture"
+    report["historical_gold_claim"] = False
     report["feedback_records"] = len(feedback)
     report["cross_domain"] = cross_domain_evaluation(merged, threshold=threshold)
     report["dataset_sha256"] = hashlib.sha256(Path(dataset_path).read_bytes()).hexdigest()
