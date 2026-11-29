@@ -24,6 +24,12 @@ class NativeClassiangContextTests(unittest.TestCase):
         transition = transition_hexagram((1, 0, 1, 0, 1, 0), (0, 4))
         tokens = yixiang_transition_context(transition)
         self.assertIn("yixiang:v1:transition", tokens)
+        self.assertIn(
+            f"yixiang:v1:before:binary_id:{transition.before.binary_id}", tokens,
+        )
+        self.assertIn(
+            f"yixiang:v1:after:binary_id:{transition.after.binary_id}", tokens,
+        )
         self.assertIn("yixiang:v1:moving_line:0", tokens)
         self.assertIn("yixiang:v1:moving_line:4", tokens)
         self.assertIn("yixiang:v1:changed_count:2", tokens)
