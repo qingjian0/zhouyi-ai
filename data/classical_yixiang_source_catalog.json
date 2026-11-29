@@ -1840,6 +1840,17 @@
       "ingestion_status": "candidate_not_ingested",
       "edition": null,
       "locator_policy": "候选来源；具体文本主张入库前必须登记可复核底本、版本见证和精确篇章定位。"
+    },
+    {
+      "work_id": "zhongyong",
+      "title": "中庸",
+      "period_tier": "pre_qin_textual_layers",
+      "priority": "P0",
+      "focus": "诚、性、道、中和及其与类象认知相关的概念关系",
+      "target_sections": "全文逐章索引；保留章次与原始记录边界",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "上游候选文本来自 gujilab/chinese-classical-corpus 的 output/sishu/zhongyong.json；先保留原始 UTF-8 文本和记录 ID。具体版本、底本、来源链及章节定位待补核；不得仅凭仓库 CC0 声明升级为 Gold 或训练可用。"
     }
   ]
 }
