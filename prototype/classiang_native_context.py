@@ -48,9 +48,16 @@ def yixiang_transition_context(transition: HexagramTransition) -> tuple[str, ...
     )
     if transition != canonical:
         raise ValueError("hexagram transition is not a canonical line-change result")
-    before = set(yixiang_state_context(transition.before))
-    after = set(yixiang_state_context(transition.after))
-    tokens = set(before) | set(after)
+    before = yixiang_state_context(transition.before)
+    after = yixiang_state_context(transition.after)
+    tokens = {
+        token.replace("yixiang:v1:", "yixiang:v1:before:", 1)
+        for token in before
+    }
+    tokens.update(
+        token.replace("yixiang:v1:", "yixiang:v1:after:", 1)
+        for token in after
+    )
     tokens.add("yixiang:v1:transition")
     tokens.add(f"yixiang:v1:changed_count:{len(transition.changing_indices_bottom_to_top)}")
     tokens.add(
