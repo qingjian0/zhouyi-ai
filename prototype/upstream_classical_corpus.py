@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from collections import Counter
 import io
 import json
 from pathlib import Path
@@ -175,6 +176,110 @@ def parse_gujilab_records(raw: bytes) -> list[dict]:
     return checked
 
 
+HEXAGRAM_NAMES = (
+    "乾", "坤", "屯", "蒙", "需", "讼", "师", "比", "小畜", "履", "泰", "否",
+    "同人", "大有", "谦", "豫", "随", "蛊", "临", "观", "噬嗑", "贲", "剥", "复",
+    "无妄", "大畜", "颐", "大过", "坎", "离", "咸", "恒", "遁", "大壮", "晋", "明夷",
+    "家人", "睽", "蹇", "解", "损", "益", "夬", "姤", "萃", "升", "困", "井",
+    "革", "鼎", "震", "艮", "渐", "归妹", "丰", "旅", "巽", "兑", "涣", "节",
+    "中孚", "小过", "既济", "未济",
+)
+TEN_WING_TITLES = (
+    "彖传上", "彖传下", "象传上", "象传下", "文言",
+    "系辞上", "系辞下", "说卦", "序卦", "杂卦",
+)
+_BRACKETED_HEXAGRAM = re.compile(r"^\\s*《([^》]{1,3})》\\s*[：:]")
+_PLAIN_HEXAGRAM = re.compile(
+    r"^\\s*(乾|坤|屯|蒙|需|讼|师|比|小畜|履|泰|否|同人|大有|谦|豫|随|蛊|临|观|"
+    r"噬嗑|贲|剥|复|无妄|大畜|颐|大过|坎|离|咸|恒|遁|大壮|晋|明夷|家人|睽|"
+    r"蹇|解|损|益|夬|姤|萃|升|困|井|革|鼎|震|艮|渐|归妹|丰|旅|巽|兑|涣|"
+    r"节|中孚|小过|既济|未济)\\s*[：:]"
+)
+_CHAPTER_TITLE = re.compile(r"^\\s*\\d+[.．、]\\s*([^\\s（(]+)")
+
+
+def audit_zhouyi_source_records(records: list[dict]) -> dict:
+    """Audit record boundaries, hexagram coverage, Ten-Wing layering and witness metadata."""
+    occurrences: list[tuple[str, str]] = []
+    merged_records = []
+    metadata_mismatches = []
+    explicit_wings = set()
+    markers = {"彖": 0, "象": 0, "文言": 0}
+    edition_fields = {
+        "edition", "edition_id", "witness", "witness_id",
+        "page_locator", "page", "source_url", "imprint",
+    }
+    present_fields = set()
+    for record in records:
+        record_id = record.get("id", "")
+        content = record.get("content", "")
+        chapter = str(record.get("chapter", ""))
+        chapter_match = _CHAPTER_TITLE.match(chapter)
+        metadata_title = chapter_match.group(1) if chapter_match else None
+        if metadata_title in TEN_WING_TITLES:
+            explicit_wings.add(metadata_title)
+        titles = []
+        for line in content.splitlines():
+            match = _BRACKETED_HEXAGRAM.match(line)
+            if match:
+                title = match.group(1)
+                if title == "习坎":
+                    title = "坎"
+                if title in HEXAGRAM_NAMES:
+                    titles.append(title)
+                continue
+            match = _PLAIN_HEXAGRAM.match(line)
+            if match:
+                titles.append(match.group(1))
+        occurrences.extend((title, record_id) for title in titles)
+        if len(titles) > 1:
+            merged_records.append({
+                "record_id": record_id,
+                "metadata_chapter": metadata_title,
+                "embedded_hexagrams": titles,
+            })
+        if metadata_title in HEXAGRAM_NAMES and titles and titles[0] != metadata_title:
+            metadata_mismatches.append({
+                "record_id": record_id,
+                "metadata_chapter": metadata_title,
+                "first_embedded_hexagram": titles[0],
+            })
+        for key in edition_fields:
+            if record.get(key) not in (None, ""):
+                present_fields.add(key)
+        for marker in markers:
+            markers[marker] += len(re.findall(rf"《{marker}》曰", content))
+    counts = Counter(title for title, _ in occurrences)
+    duplicates = {
+        title: [record_id for found, record_id in occurrences if found == title]
+        for title, count in counts.items() if count > 1
+    }
+    found = set(counts)
+    missing = [title for title in HEXAGRAM_NAMES if title not in found]
+    missing_wings = [title for title in TEN_WING_TITLES if title not in explicit_wings]
+    return {
+        "status": (
+            "requires_record_repair_and_witness_review"
+            if duplicates or merged_records or metadata_mismatches or missing
+            or edition_fields - present_fields
+            else "candidate_requires_independent_human_review"
+        ),
+        "record_count": len(records),
+        "hexagram_title_occurrences": len(occurrences),
+        "unique_hexagrams": len(found),
+        "missing_hexagrams": missing,
+        "duplicate_hexagrams": duplicates,
+        "merged_records": merged_records,
+        "metadata_mismatches": metadata_mismatches,
+        "explicit_ten_wing_chapters": sorted(explicit_wings),
+        "ten_wing_titles_not_separate": missing_wings,
+        "embedded_wing_markers": markers,
+        "missing_edition_witness_fields": sorted(edition_fields - present_fields),
+        "gold_admitted": False,
+        "training_eligible": False,
+    }
+
+
 def stage_gujilab_work(
     work_id: str,
     spec: dict,
@@ -223,7 +328,7 @@ def stage_gujilab_work(
             "m1_document_id": document_id if ingestor is not None else None,
             "gold_admitted": False,
         })
-    return {
+    result = {
         "work_id": work_id,
         "title": spec["title"],
         "status": "upstream_candidate_requires_review",
@@ -237,6 +342,9 @@ def stage_gujilab_work(
         "gold_admitted": False,
         "training_eligible": False,
     }
+    if work_id == "zhouyi_jing":
+        result["source_quality_audit"] = audit_zhouyi_source_records(records)
+    return result
 
 
 def stage_cinaclassics_work(
