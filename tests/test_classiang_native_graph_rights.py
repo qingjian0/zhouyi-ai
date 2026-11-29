@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from prototype.classiang_native_graph_rights import validate_graph_rights_manifest
+from prototype.classiang_native_graph_rights import (\n    validate_graph_rights_manifest, validate_synthetic_fixture_inputs,\n)
 from prototype.classiang_source_rights import NATIVE_GRAPH_TRAINING
 
 
@@ -111,6 +111,34 @@ class ClassiangNativeGraphRightsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "exact graph evidence IDs"):
                 validate_graph_rights_manifest(
                     rights_manifest_path=manifest,
+                    graph_path=root / "graph.json",
+                    labels_path=root / "labels.jsonl",
+                )
+
+    def test_accepts_explicit_synthetic_fixture_namespace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _fixture(root)
+            graph_path = root / "graph.json"
+            graph = json.loads(graph_path.read_text(encoding="utf-8"))
+            graph["evidence"][0]["source_id"] = "synthetic:source-a"
+            graph["evidence"][0]["source_family"] = "synthetic:family-a"
+            graph_path.write_text(json.dumps(graph), encoding="utf-8")
+            labels_path = root / "labels.jsonl"
+            label = json.loads(labels_path.read_text(encoding="utf-8"))
+            label["source_family"] = "synthetic:family-a"
+            labels_path.write_text(json.dumps(label) + "\\n", encoding="utf-8")
+            report = validate_synthetic_fixture_inputs(
+                graph_path=graph_path, labels_path=labels_path,
+            )
+        self.assertFalse(report["historical_gold_claim"])
+
+    def test_rejects_real_source_in_synthetic_fixture_profile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            _fixture(root)
+            with self.assertRaisesRegex(ValueError, "non-synthetic source_id"):
+                validate_synthetic_fixture_inputs(
                     graph_path=root / "graph.json",
                     labels_path=root / "labels.jsonl",
                 )
