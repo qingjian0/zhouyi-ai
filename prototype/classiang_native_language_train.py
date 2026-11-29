@@ -9,6 +9,7 @@ import random
 import subprocess
 import sys
 from pathlib import Path
+from dataclasses import dataclass
 from typing import Iterable, Sequence
 
 try:
@@ -28,6 +29,14 @@ from prototype.classiang_native_operator_model import (
 )
 from prototype.evidence_ref_resolver import SQLiteEvidenceRefResolver
 from prototype.observation_contract import EvidenceRef
+
+
+@dataclass(frozen=True)
+class AdmittedTextSpan:
+    reference: EvidenceRef
+    byte_start: int
+    byte_end: int
+    span_sha256: str
 
 
 def iter_token_windows(text: str, *, max_seq_len: int) -> Iterable[list[int]]:
@@ -66,11 +75,11 @@ def _sha256_file(path: str | Path) -> str:
     return digest.hexdigest()
 
 
-def _load_admitted_text_references(
+def _load_admitted_text_spans(
     *, graph_path: str | Path, labels_path: str | Path,
     admission_path: str | Path, m1_database: str | Path, split: str,
-) -> tuple[tuple[EvidenceRef, ...], tuple[str, ...], int]:
-    """Resolve corpus membership only after existing M19/M2/M1 admission succeeds."""
+) -> tuple[tuple[AdmittedTextSpan, ...], tuple[str, ...], int]:
+    """Return exact M2 Gold spans only after live M19/M2/M1 admission succeeds."""
     if split not in {"train", "validation", "test"}:
         raise ValueError("split must be train, validation, or test")
     graph = graph_from_json(graph_path)
@@ -90,7 +99,7 @@ def _load_admitted_text_references(
         if not isinstance(example_id, str) or example_id in bundles:
             raise ValueError(f"invalid or duplicate {split} admission bundle at line {number}")
         bundles[example_id] = bundle
-    refs: dict[tuple[str, str], EvidenceRef] = {}
+    spans: dict[tuple[str, str, int, int], AdmittedTextSpan] = {}
     families = set()
     for example in examples:
         bundle = bundles.get(example.label.example_id)
@@ -102,23 +111,37 @@ def _load_admitted_text_references(
         if not record.evidence_refs or not record.gold_evidence_spans:
             raise ValueError(f"M2 record lacks byte-exact evidence spans: {example.label.example_id}")
         families.add(example.label.source_family)
-        for ref in record.evidence_refs:
-            key = (ref.document_id, ref.chunk_id)
-            previous = refs.setdefault(key, ref)
-            if previous != ref:
-                raise ValueError(f"conflicting M1 reference identity for {key}")
-    return tuple(refs[key] for key in sorted(refs)), tuple(sorted(families)), len(examples)
+        for span in record.gold_evidence_spans:
+            key = (span.evidence_ref.document_id, span.evidence_ref.chunk_id,
+                   span.byte_start, span.byte_end)
+            row = AdmittedTextSpan(span.evidence_ref, span.byte_start, span.byte_end, span.span_sha256)
+            previous = spans.setdefault(key, row)
+            if previous != row:
+                raise ValueError(f"conflicting M2 span identity for {key}")
+    ordered = tuple(spans[key] for key in sorted(spans))
+    if not ordered:
+        raise ValueError(f"{split} contains no byte-exact M2 text spans")
+    return ordered, tuple(sorted(families)), len(examples)
 
 
-def _batches(refs, resolver, *, max_seq_len, batch_size, seed, epoch):
-    ordered = list(refs)
+def _batches(spans, resolver, *, max_seq_len, batch_size, seed, epoch):
+    ordered = list(spans)
     random.Random(seed + epoch).shuffle(ordered)
     pending = []
-    for ref in ordered:
-        resolved = resolver.resolve(ref)
-        if resolved.reference != ref:
+    for span in ordered:
+        resolved = resolver.resolve(span.reference)
+        if resolved.reference != span.reference:
             raise ValueError("M1 resolver returned a different EvidenceRef")
-        for window in iter_token_windows(resolved.text, max_seq_len=max_seq_len):
+        raw = resolved.text.encode("utf-8")
+        start = span.byte_start - span.reference.byte_start
+        end = span.byte_end - span.reference.byte_start
+        if start < 0 or end <= start or end > len(raw):
+            raise ValueError("M2 byte span is outside its resolved M1 chunk")
+        payload = raw[start:end]
+        if hashlib.sha256(payload).hexdigest() != span.span_sha256:
+            raise ValueError("M2 byte-span digest changed after admission")
+        text = payload.decode("utf-8", errors="strict")
+        for window in iter_token_windows(text, max_seq_len=max_seq_len):
             pending.append(window)
             if len(pending) == batch_size:
                 yield collate_token_windows(pending)
@@ -127,7 +150,7 @@ def _batches(refs, resolver, *, max_seq_len, batch_size, seed, epoch):
         yield collate_token_windows(pending)
 
 
-def _evaluate(model, refs, resolver, *, max_seq_len, batch_size):
+def _evaluate(model, spans, resolver, *, max_seq_len, batch_size):
     was_training = model.training
     model.eval()
     loss_sum = 0.0
@@ -150,7 +173,7 @@ def _evaluate(model, refs, resolver, *, max_seq_len, batch_size):
     return {"mean_next_byte_cross_entropy": mean,
             "perplexity": math.exp(min(mean, 30.0)),
             "target_byte_count": targets, "window_count": windows,
-            "evidence_chunk_count": len(refs)}
+            "m2_span_count": len(spans)}
 
 
 def evaluate_locked_test(
@@ -168,7 +191,7 @@ def evaluate_locked_test(
     for name, (path, digest) in expected.items():
         if _sha256_file(path) != digest:
             raise ValueError(f"{name} digest mismatch before locked evaluation")
-    refs, families, examples = _load_admitted_text_references(
+    spans, families, examples = _load_admitted_text_spans(
         graph_path=test_graph, labels_path=test_labels,
         admission_path=test_admission, m1_database=m1_database, split="test",
     )
@@ -224,11 +247,11 @@ def train_native_language_from_verified_gold(
     ):
         if _sha256_file(path) != hashes[name]:
             raise ValueError(f"{name} changed after Gold preflight")
-    train_refs, train_families, train_count = _load_admitted_text_references(
+    train_spans, train_families, train_count = _load_admitted_text_references(
         graph_path=graph_path, labels_path=train_labels_path,
         admission_path=train_admission_path, m1_database=m1_database, split="train",
     )
-    dev_refs, dev_families, dev_count = _load_admitted_text_references(
+    dev_spans, dev_families, dev_count = _load_admitted_text_references(
         graph_path=graph_path, labels_path=validation_labels_path,
         admission_path=validation_admission_path, m1_database=m1_database, split="validation",
     )
@@ -257,7 +280,7 @@ def train_native_language_from_verified_gold(
         loss_sum = 0.0
         target_count = 0
         window_count = 0
-        for batch in _batches(train_refs, resolver, max_seq_len=max_seq_len,
+        for batch in _batches(train_spans, resolver, max_seq_len=max_seq_len,
                               batch_size=batch_size, seed=seed, epoch=epoch):
             optimizer.zero_grad(set_to_none=True)
             loss = causal_language_loss(model(batch)["logits"], batch)
@@ -276,7 +299,7 @@ def train_native_language_from_verified_gold(
                               "train_cross_entropy": loss_sum / target_count,
                               "train_target_bytes": target_count,
                               "train_windows": window_count})
-    dev_metrics = _evaluate(model, dev_refs, resolver,
+    dev_metrics = _evaluate(model, dev_spans, resolver,
                             max_seq_len=max_seq_len, batch_size=batch_size)
     save_native_language_checkpoint(model, checkpoint_path)
     checkpoint_digest = _sha256_file(checkpoint_path)
@@ -307,7 +330,7 @@ def train_native_language_from_verified_gold(
         "artifact_sha256": hashes, "train_examples": train_count,
         "validation_examples": dev_count, "train_source_families": list(train_families),
         "validation_source_families": list(dev_families),
-        "train_m1_chunks": len(train_refs), "validation_m1_chunks": len(dev_refs),
+        "train_m2_spans": len(train_spans), "validation_m2_spans": len(dev_spans),
         "epoch_metrics": epoch_metrics, "validation_metrics": dev_metrics,
         "checkpoint_sha256": checkpoint_digest, "locked_test_evaluator": test_report,
         "trainer_loaded_splits": ["train", "validation"],
