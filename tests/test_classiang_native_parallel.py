@@ -1,4 +1,5 @@
 import json
+import math
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -46,6 +47,33 @@ def graph_fixture(disconnected=False):
             Relation("r3", "stabilizes", (("subject", "c"), ("object", "d")), ("e3",)),
         )
     return SymbolGraph(evidence, symbols, relations)
+
+
+
+def admitted_train_example(example_id, label_value):
+    label = CompositionLabel(
+        example_id=example_id, group_id=f"group-{example_id}",
+        source_family="family1", relation_ids=("r1", "r2"),
+        evidence_ids=("e1", "e2"), label=label_value, reviewed=True,
+        label_basis="human_reviewed_pair", reviewer_id=f"reviewer-{example_id}",
+        adjudication_id=f"adjudicator-{example_id}", scope="gradient-check",
+        conditions=("unconditional",), annotation_schema_version=2,
+        composition_order=("r1", "r2"),
+        composition_order_evidence_ids=("e1", "e2"),
+    )
+    receipt = NativeGoldAdmissionReceipt(
+        example_id=example_id, case_id=f"group-{example_id}", split="train",
+        source_lineage=(f"work-{example_id}", "edition-1", "witness-1"),
+        native_evidence_ids=("e1", "e2"), m1_reference_count=2,
+        verified_span_count=2, m2_record_sha256="a" * 64,
+        m2_verification_sha256="b" * 64,
+    )
+    order = OrderAdjudication(
+        relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
+        reviewer_id=f"reviewer-{example_id}",
+        adjudicator_id=f"adjudicator-{example_id}", scope="gradient-check",
+    )
+    return AdmittedCompositionExample(label, receipt, order, ())
 
 
 class ParallelSparseHyperedgeTests(unittest.TestCase):
@@ -117,6 +145,51 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
         self.assertEqual(result["interaction"], "all_pairs_plus_full_order_hyperedge")
         self.assertEqual(result["gold_status"], "not_gold")
         self.assertEqual(result["ordered_relation_ids"], ["r1", "r2", "r3"])
+
+    def test_factor_gradient_matches_central_finite_difference(self):
+        graph = graph_fixture()
+        examples = (
+            admitted_train_example("gradient-positive", 1),
+            admitted_train_example("gradient-negative", 0),
+        )
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=37,
+        )
+        relation_ids = examples[0].order.relation_ids
+        context = examples[0].context
+        target = examples[0].label.label
+        learning_rate = 1e-3
+        epsilon = 1e-5
+        original = model.factors[0][0]
+
+        def single_example_loss(parameter):
+            model.factors[0][0] = parameter
+            features, *_ = model._forward_features(graph, relation_ids, context)
+            return -math.log(model._probabilities(features)[target])
+
+        loss_plus = single_example_loss(original + epsilon)
+        loss_minus = single_example_loss(original - epsilon)
+        model.factors[0][0] = original
+        numerical_gradient = (loss_plus - loss_minus) / (2.0 * epsilon)
+        self.assertGreater(abs(numerical_gradient), 1e-9)
+        expected = original - learning_rate * numerical_gradient
+        first_forward = model._forward_features(graph, relation_ids, context)
+
+        # Keep the deterministic first sample, then stop immediately after its
+        # SGD update so the assertion isolates one analytic gradient step.
+        with patch("prototype.classiang_native_parallel.random.Random") as random_factory:
+            random_factory.return_value.shuffle.side_effect = lambda values: None
+            with patch.object(
+                model, "_forward_features",
+                side_effect=[first_forward, RuntimeError("stop after one update")],
+            ):
+                with self.assertRaisesRegex(RuntimeError, "stop after one update"):
+                    model.fit(
+                        graph, examples, epochs=1, learning_rate=learning_rate,
+                        l2=0.0, seed=0,
+                    )
+
+        self.assertAlmostEqual(model.factors[0][0], expected, delta=2e-8)
 
     def test_training_updates_factorized_parameters_and_checkpoint_roundtrips(self):
         graph = graph_fixture()
