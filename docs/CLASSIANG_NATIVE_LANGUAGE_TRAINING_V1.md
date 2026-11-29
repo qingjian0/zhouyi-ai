@@ -4,7 +4,10 @@ This entrypoint trains the native UTF-8 byte model from M1 source chunks only af
 
 ## Reused trust boundary
 
-- Reuses the existing native operator admission pipeline; caller-supplied receipt strings are never trusted.
+- Reuses the existing native operator admission pipeline; caller-supplied M19/M2/M1 receipt strings are never trusted.
+- Requires separate source-specific rights receipts for every M1 document actually referenced by the exact M2 Gold text spans. Each receipt binds the M1 manifest version and M2 work/edition/witness lineage, exact text object/layer, license basis, explicit model-training permission, evidence URIs, two reviewers and an independent adjudicator.
+- Missing, pending, denied, revoked, expired, scope-mismatched, scan/facsimile, or CC BY-NC-SA/non-commercial-only rights receipts fail closed. A public-domain scan does not clear a separately created transcription; an upstream dataset's license declaration does not automatically clear every aggregated source.
+- Rights receipts are auditable human-reviewed attestations, not cryptographic proof of reviewer identity. Their exact file digests and receipt IDs are preserved in the training report.
 - Derives training text only from exact M2 Gold byte spans after resolving their M1 EvidenceRef chunks and rechecking each span digest.
 - Train, validation and locked-test use separate admission files and the existing isolated native Gold preflight. The learner loads train/validation only.
 - The checkpoint is SHA-256 sealed before a separate evaluator process opens locked-test labels/admissions and resolves locked-test M1 text.
@@ -32,3 +35,17 @@ The trainer resolves each distinct M1 chunk once per epoch, slices only the exac
 ## Scope
 
 This is an admitted-data language training route, not a cross-modal joint trainer. It does not train on upstream candidates, fabricate text/structure pairs, or claim that lower perplexity proves historical understanding. The structure encoder currently uses a separate manual-gradient implementation; formal differentiable alignment/joint optimization remains a distinct E-stage gate.
+
+
+## Rights receipt format
+
+Each JSONL row is a schema-v1 `TrainingRightsReceipt` with:
+- `receipt_id`, `document_id`, and exact `source_version` (`manifest-sha256:<64 lowercase hex>`);
+- `source_lineage` as the M2 work/edition/witness triple;
+- `object_kind` (`project_transcription`, `licensed_dataset_text`, `public_domain_text`, or `database_text`), `object_id`, and `textual_layer`;
+- `license_id`, `decision: approved`, `allowed_uses` including `native_language_model_training`, and a documented `rights_basis`;
+- authoritative `evidence_uris`, at least two distinct `reviewer_ids`, an independent `adjudicator_id`, timezone-aware `reviewed_at`, optional `expires_at` / `revoked_at`, and `noncommercial_only`.
+
+The train, validation, and locked-test receipt files are separate. Locked-test receipts are opened only by the post-checkpoint evaluator, which checks the expected receipt-file digest before and after evaluation. Receipt coverage must exactly match the M1 documents backing the split's Gold spans.
+
+The gate is deliberately conservative: it rejects non-commercial-only licenses for unrestricted training. It does not infer permission from a scan's public-domain status, an upstream repository's broad declaration, or an M19 adjudication. A human rights reviewer must make the source-object-specific decision and retain supporting evidence. This schema does not authenticate reviewer identity cryptographically; it records an auditable review decision.
