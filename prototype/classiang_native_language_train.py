@@ -29,6 +29,7 @@ from prototype.classiang_native_operator_model import (
 )
 from prototype.evidence_ref_resolver import SQLiteEvidenceRefResolver
 from prototype.observation_contract import EvidenceRef
+from prototype.training_rights_receipts import verify_training_rights_receipts
 
 
 @dataclass(frozen=True)
@@ -77,8 +78,9 @@ def _sha256_file(path: str | Path) -> str:
 
 def _load_admitted_text_spans(
     *, graph_path: str | Path, labels_path: str | Path,
-    admission_path: str | Path, m1_database: str | Path, split: str,
-) -> tuple[tuple[AdmittedTextSpan, ...], tuple[str, ...], int]:
+    admission_path: str | Path, rights_receipts_path: str | Path,
+    m1_database: str | Path, split: str,
+) -> tuple[tuple[AdmittedTextSpan, ...], tuple[str, ...], int, tuple[str, ...]]:
     """Return exact M2 Gold spans only after live M19/M2/M1 admission succeeds."""
     if split not in {"train", "validation", "test"}:
         raise ValueError("split must be train, validation, or test")
@@ -100,6 +102,7 @@ def _load_admitted_text_spans(
             raise ValueError(f"invalid or duplicate {split} admission bundle at line {number}")
         bundles[example_id] = bundle
     spans: dict[tuple[str, str, int, int], AdmittedTextSpan] = {}
+    required_documents: dict[str, tuple[str, tuple[str, str, str]]] = {}
     families = set()
     for example in examples:
         bundle = bundles.get(example.label.example_id)
@@ -111,6 +114,14 @@ def _load_admitted_text_spans(
         if not record.evidence_refs or not record.gold_evidence_spans:
             raise ValueError(f"M2 record lacks byte-exact evidence spans: {example.label.example_id}")
         families.add(example.label.source_family)
+        lineage = tuple(record.source_lineage_ids)
+        if len(lineage) != 3:
+            raise ValueError(f"M2 source lineage must bind work/edition/witness: {example.label.example_id}")
+        for reference in record.evidence_refs:
+            expected = (reference.source_version, lineage)
+            previous = required_documents.setdefault(reference.document_id, expected)
+            if previous != expected:
+                raise ValueError(f"conflicting source identity for M1 document {reference.document_id}")
         for span in record.gold_evidence_spans:
             key = (span.evidence_ref.document_id, span.evidence_ref.chunk_id,
                    span.byte_start, span.byte_end)
@@ -121,7 +132,12 @@ def _load_admitted_text_spans(
     ordered = tuple(spans[key] for key in sorted(spans))
     if not ordered:
         raise ValueError(f"{split} contains no byte-exact M2 text spans")
-    return ordered, tuple(sorted(families)), len(examples)
+    rights = verify_training_rights_receipts(
+        rights_receipts_path, required_documents=required_documents,
+    )
+    return ordered, tuple(sorted(families)), len(examples), tuple(
+        receipt.receipt_id for receipt in rights
+    )
 
 
 def _batches(spans, resolver, *, max_seq_len, batch_size, seed, epoch):
@@ -182,9 +198,10 @@ def _evaluate(model, spans, resolver, *, max_seq_len, batch_size):
 
 
 def evaluate_locked_test(
-    *, test_graph, test_labels, test_admission, m1_database, checkpoint,
-    expected_checkpoint_sha256, expected_test_graph_sha256,
-    expected_test_labels_sha256, expected_test_admission_sha256,
+    *, test_graph, test_labels, test_admission, test_rights_receipts,
+    m1_database, checkpoint, expected_checkpoint_sha256,
+    expected_test_graph_sha256, expected_test_labels_sha256,
+    expected_test_admission_sha256, expected_test_rights_sha256,
     max_seq_len=512, batch_size=8,
 ):
     expected = {
@@ -192,13 +209,15 @@ def evaluate_locked_test(
         "test_graph": (test_graph, expected_test_graph_sha256),
         "test_labels": (test_labels, expected_test_labels_sha256),
         "test_admission": (test_admission, expected_test_admission_sha256),
+        "test_rights_receipts": (test_rights_receipts, expected_test_rights_sha256),
     }
     for name, (path, digest) in expected.items():
         if _sha256_file(path) != digest:
             raise ValueError(f"{name} digest mismatch before locked evaluation")
-    spans, families, examples = _load_admitted_text_spans(
+    spans, families, examples, rights_ids = _load_admitted_text_spans(
         graph_path=test_graph, labels_path=test_labels,
-        admission_path=test_admission, m1_database=m1_database, split="test",
+        admission_path=test_admission, rights_receipts_path=test_rights_receipts,
+        m1_database=m1_database, split="test",
     )
     model = load_native_language_checkpoint(checkpoint)
     if model.config.max_seq_len != max_seq_len:
@@ -215,6 +234,8 @@ def evaluate_locked_test(
         "test_graph_sha256": expected_test_graph_sha256,
         "test_labels_sha256": expected_test_labels_sha256,
         "test_admission_sha256": expected_test_admission_sha256,
+        "test_rights_receipts_sha256": expected_test_rights_sha256,
+        "test_rights_receipt_ids": list(rights_ids),
         "checkpoint_sealed_before_test_load": True,
         "model_parameters_updated": False, "metrics": metrics,
     }
@@ -223,7 +244,9 @@ def evaluate_locked_test(
 def train_native_language_from_verified_gold(
     *, graph_path, test_graph_path, train_labels_path, validation_labels_path,
     test_labels_path, train_admission_path, validation_admission_path,
-    test_admission_path, m1_database, checkpoint_path, report_path,
+    test_admission_path, train_rights_receipts_path,
+    validation_rights_receipts_path, test_rights_receipts_path,
+    m1_database, checkpoint_path, report_path,
     dimension=128, layers=2, slots=16, max_seq_len=512, batch_size=8,
     epochs=3, learning_rate=2e-4, weight_decay=0.01, seed=17,
 ):
@@ -241,21 +264,31 @@ def train_native_language_from_verified_gold(
         test_admission_path=test_admission_path, m1_database=m1_database,
     )
     hashes = preflight["artifact_sha256"]
+    rights_hashes = {
+        "train_rights_receipts": _sha256_file(train_rights_receipts_path),
+        "validation_rights_receipts": _sha256_file(validation_rights_receipts_path),
+        "test_rights_receipts": _sha256_file(test_rights_receipts_path),
+    }
     for name, path in (
         ("graph", graph_path), ("train_labels", train_labels_path),
         ("validation_labels", validation_labels_path),
         ("train_admission", train_admission_path),
         ("validation_admission", validation_admission_path),
+        ("train_rights_receipts", train_rights_receipts_path),
+        ("validation_rights_receipts", validation_rights_receipts_path),
     ):
         if _sha256_file(path) != hashes[name]:
             raise ValueError(f"{name} changed after Gold preflight")
-    train_spans, train_families, train_count = _load_admitted_text_spans(
+    train_spans, train_families, train_count, train_rights_ids = _load_admitted_text_spans(
         graph_path=graph_path, labels_path=train_labels_path,
-        admission_path=train_admission_path, m1_database=m1_database, split="train",
+        admission_path=train_admission_path, rights_receipts_path=train_rights_receipts_path,
+        m1_database=m1_database, split="train",
     )
-    dev_spans, dev_families, dev_count = _load_admitted_text_spans(
+    dev_spans, dev_families, dev_count, validation_rights_ids = _load_admitted_text_spans(
         graph_path=graph_path, labels_path=validation_labels_path,
-        admission_path=validation_admission_path, m1_database=m1_database, split="validation",
+        admission_path=validation_admission_path,
+        rights_receipts_path=validation_rights_receipts_path,
+        m1_database=m1_database, split="validation",
     )
     if set(train_families) & set(dev_families):
         raise ValueError("source-family leakage across language train/dev")
@@ -266,6 +299,12 @@ def train_native_language_from_verified_gold(
         ("validation_admission", validation_admission_path),
     ):
         if _sha256_file(path) != hashes[name]:
+            raise ValueError(f"{name} changed while language data were admitted")
+    for name, path in (
+        ("train_rights_receipts", train_rights_receipts_path),
+        ("validation_rights_receipts", validation_rights_receipts_path),
+    ):
+        if _sha256_file(path) != rights_hashes[name]:
             raise ValueError(f"{name} changed while language data were admitted")
 
     torch.manual_seed(seed)
@@ -308,7 +347,10 @@ def train_native_language_from_verified_gold(
     command = [
         sys.executable, "-m", "prototype.classiang_native_language_train", "evaluate",
         "--test-graph", str(test_graph_path), "--test-labels", str(test_labels_path),
-        "--test-admission", str(test_admission_path), "--m1-database", str(m1_database),
+        "--test-admission", str(test_admission_path),
+        "--test-rights-receipts", str(test_rights_receipts_path),
+        "--expected-test-rights-sha256", rights_hashes["test_rights_receipts"],
+        "--m1-database", str(m1_database),
         "--checkpoint", str(checkpoint_path),
         "--expected-checkpoint-sha256", checkpoint_digest,
         "--expected-test-graph-sha256", hashes["test_graph"],
@@ -330,7 +372,13 @@ def train_native_language_from_verified_gold(
                    "epochs": epochs, "learning_rate": learning_rate,
                    "weight_decay": weight_decay},
         "manifest_sha256": preflight["manifest_sha256"],
-        "artifact_sha256": hashes, "train_examples": train_count,
+        "artifact_sha256": hashes, "rights_receipt_sha256": rights_hashes,
+        "rights_receipt_ids": {
+            "train": list(train_rights_ids),
+            "validation": list(validation_rights_ids),
+            "test": test_report["test_rights_receipt_ids"],
+        },
+        "train_examples": train_count,
         "parameter_count": model.parameter_count(),
         "validation_examples": dev_count, "train_source_families": list(train_families),
         "validation_source_families": list(dev_families),
@@ -356,7 +404,9 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     train = sub.add_parser("train")
     for name in ("graph", "test-graph", "train-labels", "validation-labels", "test-labels",
-                 "train-admission", "validation-admission", "test-admission", "m1-database"):
+                 "train-admission", "validation-admission", "test-admission",
+                 "train-rights-receipts", "validation-rights-receipts",
+                 "test-rights-receipts", "m1-database"):
         train.add_argument("--" + name, required=True)
     train.add_argument("--checkpoint", default="artifacts/classiang-native-language.pt")
     train.add_argument("--report", default="artifacts/classiang-native-language-report.json")
@@ -370,7 +420,8 @@ def main(argv=None):
     train.add_argument("--weight-decay", type=float, default=0.01)
     train.add_argument("--seed", type=int, default=17)
     evaluate = sub.add_parser("evaluate")
-    for name in ("test-graph", "test-labels", "test-admission", "m1-database", "checkpoint",
+    for name in ("test-graph", "test-labels", "test-admission", "test-rights-receipts",
+                 "expected-test-rights-sha256", "m1-database", "checkpoint",
                  "expected-checkpoint-sha256", "expected-test-graph-sha256",
                  "expected-test-labels-sha256", "expected-test-admission-sha256"):
         evaluate.add_argument("--" + name, required=True)
@@ -380,8 +431,10 @@ def main(argv=None):
     if args.command == "evaluate":
         report = evaluate_locked_test(
             test_graph=args.test_graph, test_labels=args.test_labels,
-            test_admission=args.test_admission, m1_database=args.m1_database,
-            checkpoint=args.checkpoint,
+            test_admission=args.test_admission,
+            test_rights_receipts=args.test_rights_receipts,
+            expected_test_rights_sha256=args.expected_test_rights_sha256,
+            m1_database=args.m1_database, checkpoint=args.checkpoint,
             expected_checkpoint_sha256=args.expected_checkpoint_sha256,
             expected_test_graph_sha256=args.expected_test_graph_sha256,
             expected_test_labels_sha256=args.expected_test_labels_sha256,
@@ -393,7 +446,11 @@ def main(argv=None):
             train_labels_path=args.train_labels, validation_labels_path=args.validation_labels,
             test_labels_path=args.test_labels, train_admission_path=args.train_admission,
             validation_admission_path=args.validation_admission,
-            test_admission_path=args.test_admission, m1_database=args.m1_database,
+            test_admission_path=args.test_admission,
+            train_rights_receipts_path=args.train_rights_receipts,
+            validation_rights_receipts_path=args.validation_rights_receipts,
+            test_rights_receipts_path=args.test_rights_receipts,
+            m1_database=args.m1_database,
             checkpoint_path=args.checkpoint, report_path=args.report,
             dimension=args.dimension, layers=args.layers, slots=args.slots,
             max_seq_len=args.max_seq_len, batch_size=args.batch_size,
