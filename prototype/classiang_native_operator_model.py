@@ -1226,6 +1226,7 @@ def train_verified_native_model(
         "foundation_training_report": foundation_training_report,
         "task_calibration_report": task_calibration_report,
         "task_annotation_sha256": task_annotation_hashes,
+        "rights_required_use": preflight["rights_required_use"],
         "rights_receipt_sha256": preflight["rights_receipt_sha256"],
         "rights_receipt_ids": preflight["rights_receipt_ids"],
         "seed": seed,
