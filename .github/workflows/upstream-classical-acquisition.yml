@@ -52,14 +52,24 @@ jobs:
           seed = json.loads((seed_root / "manifest.json").read_text(encoding="utf-8"))
           assert seed["release_tier"] == "provisional_source_text_seed"
           assert seed["work_count"] == 28, seed["work_count"]
+          assert seed["licensed_sets"]["CC-BY-SA-4.0"]["work_count"] == 7
+          assert seed["licensed_sets"]["CC-BY-SA-4.0"]["record_count"] == 221
+          assert seed["total_work_count_across_license_sets"] == 35
+          assert seed["total_record_count_across_license_sets"] == 10204
           assert seed["formal_semantic_gold_admitted"] is False
           assert seed["training_eligible"] is False
           assert len(seed["splits"]) == 3
+          assert len(seed["licensed_sets"]["CC-BY-SA-4.0"]["splits"]) == 3
           assert set(seed["source_family_assignments"].values()) == {"train", "dev", "locked_test"}
-          for split, item in seed["splits"].items():
-              payload = (seed_root / item["path"]).read_bytes()
-              import hashlib
-              assert hashlib.sha256(payload).hexdigest() == item["sha256"]
+          all_split_groups = [
+              (seed_root, seed["splits"]),
+              (seed_root / "cc_by_sa_4.0", seed["licensed_sets"]["CC-BY-SA-4.0"]["splits"]),
+          ]
+          for split_root, split_group in all_split_groups:
+              for split, item in split_group.items():
+                  payload = (split_root / item["path"]).read_bytes()
+                  import hashlib
+                  assert hashlib.sha256(payload).hexdigest() == item["sha256"]
           assert (root / "m1-evidence.sqlite3").is_file()
           print(json.dumps({
               "works": len(works),
@@ -68,6 +78,10 @@ jobs:
               "gujilab_derived_ten_wings_candidate_works": 1,
               "provisional_source_text_seed_records": seed["record_count"],
               "provisional_source_text_seed_works": seed["work_count"],
+              "cc_by_sa_source_text_seed_records": seed["licensed_sets"]["CC-BY-SA-4.0"]["record_count"],
+              "cc_by_sa_source_text_seed_works": seed["licensed_sets"]["CC-BY-SA-4.0"]["work_count"],
+              "total_source_text_seed_records": seed["total_record_count_across_license_sets"],
+              "total_source_text_seed_works": seed["total_work_count_across_license_sets"],
               "provisional_source_text_seed_formal_gold": False,
               "cinaclassics_quarantined_works": 0,
               "ten_wings_license_restricted": 0,
@@ -85,4 +99,4 @@ jobs:
             .cache/upstream-classical-gold/m1-evidence.sqlite3
             .cache/upstream-classical-gold/source_text_seed/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
