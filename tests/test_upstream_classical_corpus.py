@@ -195,7 +195,8 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         statuses = {work["work_id"]: work["status"] for work in manifest["works"]}
         self.assertEqual(statuses["zhouyi_shiyi"], "quarantined_license_restricted")
         self.assertEqual(statuses["xunzi"], "upstream_candidate_requires_review")
-        self.assertEqual(manifest["works"][0]["source_family"], "ect_krp")
+        xunzi_work = next(work for work in manifest["works"] if work["work_id"] == "xunzi")
+        self.assertEqual(xunzi_work["source_family"], "ect_krp")
 
 
     def test_ten_wings_are_separately_keyed_but_quarantined_under_nc_sa(self):
