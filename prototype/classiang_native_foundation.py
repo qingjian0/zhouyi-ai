@@ -379,16 +379,20 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
             if example.label.example_id in by_id:
                 raise ValueError("validation example IDs must be unique")
             by_id[example.label.example_id] = example
+        if not isinstance(task_targets, Mapping) or not task_targets:
+            raise ValueError("task calibration requires explicit reviewed task targets")
         reports: dict[str, dict] = {}
         calibrations: dict[str, tuple[float, float]] = {}
         for task, targets in task_targets.items():
             if task not in self.task_heads or not isinstance(targets, Mapping) or not targets:
                 raise ValueError(f"invalid validation targets for task {task!r}")
-            if (
-                len(targets) < 2
-                or len(set(targets.values())) < 2
+            if len(targets) < 2 or any(
+                not isinstance(annotation, ReviewedTaskAnnotation)
+                for annotation in targets.values()
             ):
-                raise ValueError(f"task {task!r} requires at least two validation examples and labels")
+                raise ValueError(f"task {task!r} requires at least two reviewed validation annotations")
+            if len({annotation.label for annotation in targets.values()}) < 2:
+                raise ValueError(f"task {task!r} requires at least two validation labels")
             labels = self.task_heads[task]["labels"]
             label_index = {label: index for index, label in enumerate(labels)}
             rows = []
