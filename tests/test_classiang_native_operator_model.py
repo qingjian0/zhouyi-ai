@@ -146,7 +146,7 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         events = []
 
         def rights_gate(**kwargs):
-            events.append("rights_preflight")
+            events.append(("rights_preflight", kwargs.get("required_use")))
             return {
                 "rights_file_sha256": {
                     "train": "a" * 64,
@@ -184,7 +184,10 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(RuntimeError, "stopped after rights preflight"):
                 train_verified_native_model(**arguments)
-        self.assertEqual(events, ["rights_preflight", "m1_gold_preflight"])
+        self.assertEqual(
+            events,
+            [("rights_preflight", "native_structural_model_training"), "m1_gold_preflight"],
+        )
 
 
     def test_reviewed_task_annotation_loader_preserves_task_and_example_identity(self):
