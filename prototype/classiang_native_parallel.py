@@ -287,10 +287,15 @@ class ParallelSparseHyperedgeModel:
                 delta = probabilities[:]
                 delta[target] -= 1.0
 
+                # Backpropagate through the classifier using the same
+                # pre-update parameters that produced this forward pass.
+                # Updating output_weights before computing feature_gradient
+                # would mix two parameter versions in one SGD step.
+                classifier_weights_before = [row[:] for row in self.output_weights]
                 feature_gradient = [0.0] * len(features)
                 for c in range(3):
                     for j, feature in enumerate(features):
-                        feature_gradient[j] += delta[c] * self.output_weights[c][j]
+                        feature_gradient[j] += delta[c] * classifier_weights_before[c][j]
                         self.output_weights[c][j] -= learning_rate * (
                             delta[c] * feature + l2 * self.output_weights[c][j]
                         )
