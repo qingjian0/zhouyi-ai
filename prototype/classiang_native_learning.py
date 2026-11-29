@@ -493,9 +493,20 @@ def main() -> None:
     graph = graph_from_json(args.graph)
     labels = labels_from_jsonl(args.labels)
     if args.input_profile == "synthetic_fixture":
-        if any(not item.source_id.startswith("synthetic:") for item in graph.evidence):
+        synthetic_graphs = [graph]
+        synthetic_labels = [labels]
+        if args.validation_graph:
+            synthetic_graphs.append(graph_from_json(args.validation_graph))
+            synthetic_labels.append(labels_from_jsonl(args.validation_labels))
+        if any(
+            not item.source_id.startswith("synthetic:")
+            for candidate_graph in synthetic_graphs for item in candidate_graph.evidence
+        ):
             parser.error("synthetic_fixture profile requires every evidence source_id to use synthetic: namespace")
-        if any(not row.source_family.startswith("synthetic:") for row in labels):
+        if any(
+            not row.source_family.startswith("synthetic:")
+            for candidate_labels in synthetic_labels for row in candidate_labels
+        ):
             parser.error("synthetic_fixture profile requires every label source_family to use synthetic: namespace")
     else:
         if hashlib.sha256(Path(args.graph).read_bytes()).hexdigest() != rights_preflight["graph_sha256"]:
