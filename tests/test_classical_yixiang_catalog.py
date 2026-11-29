@@ -93,7 +93,7 @@ class ClassicalYixiangCatalogTests(unittest.TestCase):
             (ROOT / "data" / "classical_yixiang_source_catalog.json").read_text(encoding="utf-8")
         )
         readme = (ROOT / "data" / "README.md").read_text(encoding="utf-8")
-        self.assertIn(f"共 {len(catalog['works'])} 个候选作品条目", readme)
+        self.assertIn(f"共 {len(catalog['works'])} 个规范作品条目", readme)
 
 
 if __name__ == "__main__":
