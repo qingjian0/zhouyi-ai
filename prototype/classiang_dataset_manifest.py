@@ -163,6 +163,18 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
         base_dir=manifest_file.parent,
     )
 
+    source_bytes_by_id: dict[str, bytes] = {}
+    for source_id, source in sources.items():
+        source_path = (manifest_file.parent / source["source_object_path"]).resolve()
+        source_bytes = source_path.read_bytes()
+        if hashlib.sha256(source_bytes).hexdigest() != source["source_content_sha256"]:
+            raise ValueError(f"source {source_id} object changed after rights verification")
+        try:
+            source_bytes.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"source {source_id} object is not UTF-8 transcription text") from exc
+        source_bytes_by_id[source_id] = source_bytes
+
     groups: dict[str, dict[str, str]] = {}
     group_keys = {"group_id", "source_id", "split", "annotation_status"}
     family_splits: dict[str, set[str]] = defaultdict(set)
@@ -204,6 +216,21 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
                 raise ValueError(f"{where} must declare group_id explicitly")
             group_id = _text(item["group_id"], f"{where}.group_id")
             source_id = _text(item.get("source_id"), f"{where}.source_id")
+            text_value = item.get("text")
+            if not isinstance(text_value, str) or not text_value.strip():
+                raise ValueError(f"{where}.text must be non-empty text")
+            start_byte, end_byte = item.get("source_start_byte"), item.get("source_end_byte")
+            if (isinstance(start_byte, bool) or not isinstance(start_byte, int)
+                    or isinstance(end_byte, bool) or not isinstance(end_byte, int)
+                    or start_byte < 0 or end_byte <= start_byte
+                    or end_byte > len(source_bytes_by_id.get(source_id, b""))):
+                raise ValueError(f"{where} must declare a valid UTF-8 source byte span")
+            try:
+                source_span_text = source_bytes_by_id[source_id][start_byte:end_byte].decode("utf-8")
+            except (KeyError, UnicodeDecodeError) as exc:
+                raise ValueError(f"{where} source byte span is not a valid UTF-8 source slice") from exc
+            if source_span_text != text_value:
+                raise ValueError(f"{where}.text does not match its exact source-object byte span")
             if group_id not in groups:
                 raise ValueError(f"example references unmanifested group_id {group_id}")
             if groups[group_id]["split"] != split:
