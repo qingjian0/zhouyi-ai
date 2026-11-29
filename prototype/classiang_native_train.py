@@ -22,6 +22,7 @@ from prototype.classiang_native_admission import (
     assert_native_gold_split_disjoint, verify_native_gold_admission_jsonl,
 )
 from prototype.m2_extraction_dataset import DatasetSplit
+from prototype.training_rights_receipts import verify_training_rights_for_admission_file
 
 
 def _install_gold_labels(
@@ -112,11 +113,42 @@ def run_native_training(
     m1_evidence_db: str | Path | None = None,
     train_gold_admission: str | Path | None = None,
     dev_gold_admission: str | Path | None = None,
+    train_rights_receipts: str | Path | None = None,
+    dev_rights_receipts: str | Path | None = None,
 ) -> None:
     """Prepare isolated train/dev artifacts, then launch the learner on them."""
-    supplied = (train_gold_labels, dev_gold_labels, m1_evidence_db, train_gold_admission, dev_gold_admission)
+    supplied = (
+        train_gold_labels, dev_gold_labels, m1_evidence_db,
+        train_gold_admission, dev_gold_admission,
+        train_rights_receipts, dev_rights_receipts,
+    )
     if any(value is None for value in supplied) and any(value is not None for value in supplied):
         raise ValueError("train/dev Gold labels, M1 evidence DB, and train/dev admission JSONL must be supplied together")
+    if train_gold_labels is not None:
+        # The retained role-binding baseline is still a source-derived native
+        # training path. Apply the same structural-use rights gate before its
+        # existing M19/M1/M2 verifier resolves any M1 source bytes.
+        train_rights = verify_training_rights_for_admission_file(
+            admission_path=train_gold_admission,
+            rights_receipts_path=train_rights_receipts,
+            split="train",
+            required_use="native_structural_model_training",
+        )
+        dev_rights = verify_training_rights_for_admission_file(
+            admission_path=dev_gold_admission,
+            rights_receipts_path=dev_rights_receipts,
+            split="validation",
+            required_use="native_structural_model_training",
+        )
+        rights_file_digests = {
+            "train": train_rights["rights_file_sha256"],
+            "validation": dev_rights["rights_file_sha256"],
+        }
+        admission_file_digests = {
+            "train": train_rights["admission_file_sha256"],
+            "validation": dev_rights["admission_file_sha256"],
+        }
+
     python = sys.executable
     preparation = [
         python, "-m", "prototype.classiang_native_dataset", str(manifest),
@@ -141,6 +173,18 @@ def run_native_training(
             "training stopped: exporter output contains only unreviewed candidate pairs; "
             "supply --train-gold-labels and --dev-gold-labels with independently adjudicated labels"
         )
+    for split, path in (
+        ("train", train_gold_admission),
+        ("validation", dev_gold_admission),
+    ):
+        if hashlib.sha256(Path(path).read_bytes()).hexdigest() != admission_file_digests[split]:
+            raise ValueError(f"{split} admission changed after rights preflight")
+    for split, path in (
+        ("train", train_rights_receipts),
+        ("validation", dev_rights_receipts),
+    ):
+        if hashlib.sha256(Path(path).read_bytes()).hexdigest() != rights_file_digests[split]:
+            raise ValueError(f"{split} rights receipts changed after rights preflight")
     train_metadata = _install_gold_labels(
         graph_out, train_gold_labels, labels_out,
         admission_path=train_gold_admission, m1_evidence_db=m1_evidence_db,
@@ -151,6 +195,26 @@ def run_native_training(
         admission_path=dev_gold_admission, m1_evidence_db=m1_evidence_db,
         expected_split=DatasetSplit.VALIDATION,
     )
+    for split, path in (
+        ("train", train_rights_receipts),
+        ("validation", dev_rights_receipts),
+    ):
+        if hashlib.sha256(Path(path).read_bytes()).hexdigest() != rights_file_digests[split]:
+            raise ValueError(f"{split} source-rights receipts changed during M1/M2 admission")
+    for split, path in (
+        ("train", train_gold_admission),
+        ("validation", dev_gold_admission),
+    ):
+        if hashlib.sha256(Path(path).read_bytes()).hexdigest() != admission_file_digests[split]:
+            raise ValueError(f"{split} admission changed during M1/M2 admission")
+    train_metadata["rights_required_use"] = "native_structural_model_training"
+    train_metadata["rights_admission_sha256"] = admission_file_digests["train"]
+    train_metadata["rights_receipts_sha256"] = rights_file_digests["train"]
+    train_metadata["rights_receipt_ids"] = train_rights["receipt_ids"]
+    dev_metadata["rights_required_use"] = "native_structural_model_training"
+    dev_metadata["rights_admission_sha256"] = admission_file_digests["validation"]
+    dev_metadata["rights_receipts_sha256"] = rights_file_digests["validation"]
+    dev_metadata["rights_receipt_ids"] = dev_rights["receipt_ids"]
     shared_source_families = sorted(set(train_metadata["source_families"]) & set(dev_metadata["source_families"]))
     if shared_source_families:
         raise ValueError(f"Gold source-family leakage across train/dev: {shared_source_families}")
@@ -197,6 +261,8 @@ def main() -> int:
     parser.add_argument("--m1-evidence-db", help="SQLite M1 immutable evidence database required for Gold admission")
     parser.add_argument("--train-gold-admission", help="JSONL of M19/M2/native evidence mappings for every train label")
     parser.add_argument("--dev-gold-admission", help="JSONL of M19/M2/native evidence mappings for every dev label")
+    parser.add_argument("--train-rights-receipts", help="Source-specific structural model training rights receipts for train M1 documents")
+    parser.add_argument("--dev-rights-receipts", help="Source-specific structural model training rights receipts for validation M1 documents")
     args = parser.parse_args()
     run_native_training(
         args.manifest,
@@ -214,6 +280,8 @@ def main() -> int:
         m1_evidence_db=args.m1_evidence_db,
         train_gold_admission=args.train_gold_admission,
         dev_gold_admission=args.dev_gold_admission,
+        train_rights_receipts=args.train_rights_receipts,
+        dev_rights_receipts=args.dev_rights_receipts,
     )
     return 0
 

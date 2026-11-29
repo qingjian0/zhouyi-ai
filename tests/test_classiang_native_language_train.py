@@ -11,7 +11,8 @@ if torch is not None:
     from prototype.classiang_native_language import encode_utf8_bytes
     from prototype.observation_contract import EvidenceRef
     from prototype.classiang_native_language_train import (
-        AdmittedTextSpan, _batches, collate_token_windows, iter_token_windows,
+        AdmittedTextSpan, _batches, _load_admitted_text_spans,
+        collate_token_windows, iter_token_windows,
     )
 
 
@@ -88,6 +89,52 @@ class NativeLanguageTrainingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "digest changed"):
             list(_batches([span], Resolver(), max_seq_len=8,
                           batch_size=2, seed=1, epoch=0))
+
+
+    def test_rights_gate_runs_before_m1_m2_admission_reads_source_text(self):
+        from unittest.mock import patch
+        calls = []
+
+        def stop_at_m1_resolution(**kwargs):
+            calls.append("m1_m2_resolution")
+            raise RuntimeError("stop")
+
+        with patch(
+            "prototype.classiang_native_language_train._verify_rights_for_admission_file",
+            side_effect=lambda **kwargs: calls.append(
+                ("rights", kwargs.get("required_use"))
+            ) or {
+                "receipt_ids": [],
+                "required_use": "native_language_model_training",
+                "admission_file_sha256": "a" * 64,
+                "rights_file_sha256": "b" * 64,
+            },
+        ), patch(
+            "prototype.classiang_native_language_train._sha256_file",
+            side_effect=lambda path: "a" * 64 if str(path) == "unused-admission.jsonl" else "b" * 64,
+        ), patch(
+            "prototype.classiang_native_language_train.graph_from_json",
+            return_value=object(),
+        ), patch(
+            "prototype.classiang_native_language_train.labels_from_jsonl",
+            return_value=[],
+        ), patch(
+            "prototype.classiang_native_language_train.build_examples_from_verified_admission",
+            side_effect=stop_at_m1_resolution,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "stop"):
+                _load_admitted_text_spans(
+                    graph_path="unused-graph.json", labels_path="unused-labels.jsonl",
+                    admission_path="unused-admission.jsonl",
+                    rights_receipts_path="unused-rights.jsonl",
+                    m1_database="unused-m1.sqlite", split="train",
+                    expected_admission_sha256="a" * 64,
+                    expected_rights_sha256="b" * 64,
+                )
+        self.assertEqual(
+            calls,
+            [("rights", "native_language_model_training"), "m1_m2_resolution"],
+        )
 
     def test_empty_text_and_single_token_rows_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "non-empty"):

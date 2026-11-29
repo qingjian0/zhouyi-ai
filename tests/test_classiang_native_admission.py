@@ -47,6 +47,49 @@ class NativeGoldAdmissionTests(unittest.TestCase):
         chunk = self.ingestor.get_chunks("work-mozi")[0]
         self.m1_ref = self.resolver.make_reference("work-mozi", chunk.chunk_id)
 
+    def write_structural_rights_receipts(self, path, rows, manifest_sha256):
+        required = {}
+        for bundle in rows:
+            record = bundle["m2"]
+            lineage = tuple(record["source_lineage_ids"])
+            for reference in record["evidence_refs"]:
+                document_id = reference["document_id"]
+                expected = (
+                    reference["source_version"],
+                    lineage,
+                )
+                previous = required.setdefault(document_id, expected)
+                if previous != expected:
+                    raise AssertionError("test fixture contains inconsistent M1 document lineage")
+        receipts = []
+        for index, (document_id, (source_version, lineage)) in enumerate(sorted(required.items()), 1):
+            receipts.append({
+                "schema_version": 1,
+                "receipt_id": f"test-structural-rights-{index}",
+                "document_id": document_id,
+                "source_version": source_version,
+                "source_lineage": list(lineage),
+                "object_kind": "project_transcription",
+                "object_id": f"fixture-transcription-{document_id}",
+                "textual_layer": "received-base-text-only",
+                "license_id": "CC0-1.0",
+                "decision": "approved",
+                "allowed_uses": ["native_structural_model_training"],
+                "rights_basis": "Test-only source-specific training rights fixture",
+                "evidence_uris": [f"https://example.org/test-rights/{document_id}"],
+                "reviewer_ids": ["rights-reviewer-a", "rights-reviewer-b"],
+                "adjudicator_id": "rights-adjudicator-c",
+                "reviewed_at": "2026-11-29T00:00:00Z",
+                "expires_at": None,
+                "revoked_at": None,
+                "noncommercial_only": False,
+            })
+        path.write_text(
+            "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in receipts),
+            encoding="utf-8",
+        )
+        return receipts
+
     def packet(self):
         source = SourceVerification(
             "critical_edition", "mozi-xiaoqu", "critical-edition-1",
@@ -453,6 +496,9 @@ class NativeGoldAdmissionTests(unittest.TestCase):
             train_admission_path = root / "train-admission.jsonl"
             validation_admission_path = root / "validation-admission.jsonl"
             test_admission_path = root / "test-admission.jsonl"
+            train_rights_path = root / "train-rights.jsonl"
+            validation_rights_path = root / "validation-rights.jsonl"
+            test_rights_path = root / "test-rights.jsonl"
             checkpoint_path = root / "native-model.json"
             report_path = root / "training-report.json"
             manifest_sha256 = hashlib.sha256(b"native-gold-fixture-manifest").hexdigest()
@@ -487,6 +533,15 @@ class NativeGoldAdmissionTests(unittest.TestCase):
                     "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows),
                     encoding="utf-8",
                 )
+            self.write_structural_rights_receipts(
+                train_rights_path, admission_by_split["train"], manifest_sha256,
+            )
+            self.write_structural_rights_receipts(
+                validation_rights_path, admission_by_split["validation"], manifest_sha256,
+            )
+            self.write_structural_rights_receipts(
+                test_rights_path, admission_by_split["test"], manifest_sha256,
+            )
             original_open = Path.open
             protected_test_paths = {
                 test_graph_path.resolve(), test_labels_path.resolve(), test_admission_path.resolve(),
@@ -507,6 +562,9 @@ class NativeGoldAdmissionTests(unittest.TestCase):
                     train_admission_path=train_admission_path,
                     validation_admission_path=validation_admission_path,
                     test_admission_path=test_admission_path,
+                    train_rights_receipts_path=train_rights_path,
+                    validation_rights_receipts_path=validation_rights_path,
+                    test_rights_receipts_path=test_rights_path,
                     m1_database=self.database,
                     checkpoint_path=checkpoint_path,
                     report_path=report_path,
@@ -552,7 +610,16 @@ class NativeGoldAdmissionTests(unittest.TestCase):
             os.link(train_graph, hardlinked_test_graph)
             for test_graph in (train_graph, hardlinked_test_graph):
                 with self.subTest(test_graph=test_graph.name):
-                    with self.assertRaisesRegex(ValueError, "must be separate|must not alias"):
+                    with patch(
+                        "prototype.classiang_native_gold_eval.verify_training_rights_for_admission_file",
+                        side_effect=lambda **kwargs: {
+                            "required_use": kwargs["required_use"],
+                            "rights_file_sha256": "a" * 64,
+                            "admission_file_sha256": "b" * 64,
+                            "receipt_ids": ["test-rights"],
+                            "m1_document_count": 1,
+                        },
+                    ), self.assertRaisesRegex(ValueError, "must be separate|must not alias"):
                         preflight_native_gold(
                             graph_path=train_graph,
                             test_graph_path=test_graph,
@@ -562,6 +629,9 @@ class NativeGoldAdmissionTests(unittest.TestCase):
                             train_admission_path=root / "train-admission.jsonl",
                             validation_admission_path=root / "validation-admission.jsonl",
                             test_admission_path=root / "test-admission.jsonl",
+                            train_rights_receipts_path=root / "train-rights.jsonl",
+                            validation_rights_receipts_path=root / "validation-rights.jsonl",
+                            test_rights_receipts_path=root / "test-rights.jsonl",
                             m1_database=root / "m1.sqlite3",
                         )
 

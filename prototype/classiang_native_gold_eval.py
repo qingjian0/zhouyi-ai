@@ -31,6 +31,7 @@ from prototype.classiang_native_foundation import (
 from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
 from prototype.classiang_native_admission import assert_native_gold_split_disjoint
 from prototype.classiang_native_graph_artifact import read_graph_artifact_metadata
+from prototype.training_rights_receipts import verify_training_rights_for_admission_file
 
 
 def _load_native_model_checkpoint(path: str | Path):
@@ -87,9 +88,32 @@ def preflight_native_gold(
     test_labels_path: str | Path,
     train_admission_path: str | Path, validation_admission_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
+    train_rights_receipts_path: str | Path,
+    validation_rights_receipts_path: str | Path,
+    test_rights_receipts_path: str | Path,
+    required_use: str = "native_structural_model_training",
     test_task_annotations_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Verify all Gold partitions in a non-training process; return metadata only."""
+    """Verify purpose-specific rights first, then all Gold partitions in a non-training process."""
+    # Rights are checked from M2 lineage metadata before this process resolves
+    # any M1 source bytes through the existing Gold admission path.
+    rights_summaries = {
+        "train": verify_training_rights_for_admission_file(
+            admission_path=train_admission_path,
+            rights_receipts_path=train_rights_receipts_path, split="train",
+            required_use=required_use,
+        ),
+        "validation": verify_training_rights_for_admission_file(
+            admission_path=validation_admission_path,
+            rights_receipts_path=validation_rights_receipts_path, split="validation",
+            required_use=required_use,
+        ),
+        "test": verify_training_rights_for_admission_file(
+            admission_path=test_admission_path,
+            rights_receipts_path=test_rights_receipts_path, split="test",
+            required_use=required_use,
+        ),
+    }
     graph_file = Path(graph_path).resolve()
     test_graph_file = Path(test_graph_path).resolve()
     if graph_file == test_graph_file:
@@ -113,10 +137,41 @@ def preflight_native_gold(
         "train_labels": train_labels_path, "validation_labels": validation_labels_path,
         "test_labels": test_labels_path, "train_admission": train_admission_path,
         "validation_admission": validation_admission_path, "test_admission": test_admission_path,
+        "train_rights_receipts": train_rights_receipts_path,
+        "validation_rights_receipts": validation_rights_receipts_path,
+        "test_rights_receipts": test_rights_receipts_path,
     }
     if test_task_annotations_path is not None:
         paths["test_task_annotations"] = Path(test_task_annotations_path)
     initial_hashes = {key: _sha256(path) for key, path in paths.items()}
+    rights_receipt_hashes = {
+        "train": rights_summaries["train"]["rights_file_sha256"],
+        "validation": rights_summaries["validation"]["rights_file_sha256"],
+        "test": rights_summaries["test"]["rights_file_sha256"],
+    }
+    for split, key in (
+        ("train", "train_rights_receipts"),
+        ("validation", "validation_rights_receipts"),
+        ("test", "test_rights_receipts"),
+    ):
+        if initial_hashes[key] != rights_receipt_hashes[split]:
+            raise ValueError(
+                f"{split} rights receipt file changed between verification and native Gold preflight"
+            )
+    rights_admission_hashes = {
+        "train": rights_summaries["train"]["admission_file_sha256"],
+        "validation": rights_summaries["validation"]["admission_file_sha256"],
+        "test": rights_summaries["test"]["admission_file_sha256"],
+    }
+    for split, key in (
+        ("train", "train_admission"),
+        ("validation", "validation_admission"),
+        ("test", "test_admission"),
+    ):
+        if initial_hashes[key] != rights_admission_hashes[split]:
+            raise ValueError(
+                f"{split} admission changed between rights verification and native Gold preflight"
+            )
 
     graph = graph_from_json(graph_file)
     test_graph = graph_from_json(test_graph_file)
@@ -171,6 +226,9 @@ def preflight_native_gold(
         "train_admission": train_admission_path,
         "validation_admission": validation_admission_path,
         "test_admission": test_admission_path,
+        "train_rights_receipts": train_rights_receipts_path,
+        "validation_rights_receipts": validation_rights_receipts_path,
+        "test_rights_receipts": test_rights_receipts_path,
     }
     if test_task_annotations_path is not None:
         paths["test_task_annotations"] = Path(test_task_annotations_path)
@@ -193,6 +251,13 @@ def preflight_native_gold(
         "source_family_count_by_split": {key: len(families[key]) for key in splits},
         "group_count_by_split": {key: len(groups[key]) for key in splits},
         "artifact_sha256": initial_hashes,
+        "rights_required_use": required_use,
+        "rights_receipt_sha256": rights_receipt_hashes,
+        "rights_receipt_ids": {
+            split: rights_summaries[split]["receipt_ids"]
+            for split in ("train", "validation", "test")
+        },
+        "rights_admission_sha256": rights_admission_hashes,
         "locked_test_task_annotations_preflighted": test_task_annotations_path is not None,
         "locked_test_opened_by_process": "native_gold_preflight",
         "claim_boundary": (
@@ -208,6 +273,9 @@ def evaluate_locked_test(
     checkpoint_path: str | Path, expected_test_graph_sha256: str,
     expected_test_labels_sha256: str, expected_test_admission_sha256: str,
     expected_checkpoint_sha256: str, expected_manifest_sha256: str,
+    test_rights_receipts_path: str | Path,
+    expected_test_rights_receipts_sha256: str,
+    required_use: str = "native_structural_model_training",
     test_task_annotations_path: str | Path | None = None,
     expected_test_task_annotations_sha256: str | None = None,
 ) -> dict[str, Any]:
@@ -217,6 +285,7 @@ def evaluate_locked_test(
         (test_labels_path, expected_test_labels_sha256, "test labels"),
         (test_admission_path, expected_test_admission_sha256, "test admission"),
         (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
+        (test_rights_receipts_path, expected_test_rights_receipts_sha256, "test rights receipts"),
     ]
     if test_task_annotations_path is not None:
         sealed_inputs.append((
@@ -226,6 +295,16 @@ def evaluate_locked_test(
         ))
     for path, expected, name in sealed_inputs:
         _require_digest(path, expected, name)
+
+    rights_summary = verify_training_rights_for_admission_file(
+        admission_path=test_admission_path,
+        rights_receipts_path=test_rights_receipts_path, split="test",
+        required_use=required_use,
+    )
+    if rights_summary["rights_file_sha256"] != expected_test_rights_receipts_sha256:
+        raise ValueError("test rights receipt file changed after locked evaluation sealing")
+    if rights_summary["admission_file_sha256"] != expected_test_admission_sha256:
+        raise ValueError("test admission changed between rights verification and locked evaluation")
 
     test_graph_metadata = read_graph_artifact_metadata(
         test_graph_path, expected_role="locked_test", expected_graph_only=True,
@@ -239,6 +318,10 @@ def evaluate_locked_test(
     )
     if not test_examples:
         raise ValueError("locked test Gold partition must be non-empty")
+    _require_digest(
+        test_rights_receipts_path, expected_test_rights_receipts_sha256,
+        "test rights receipts after M1/M2 admission",
+    )
 
     model = _load_native_model_checkpoint(checkpoint_path)
     task_evaluation: dict[str, Any] = {}
@@ -298,6 +381,7 @@ def evaluate_locked_test(
         (test_graph_path, expected_test_graph_sha256, "test graph"),
         (test_labels_path, expected_test_labels_sha256, "test labels"),
         (test_admission_path, expected_test_admission_sha256, "test admission"),
+        (test_rights_receipts_path, expected_test_rights_receipts_sha256, "test rights receipts"),
         (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
     ]
     if test_task_annotations_path is not None:
@@ -322,6 +406,9 @@ def evaluate_locked_test(
         "manifest_sha256": expected_manifest_sha256,
         "test_labels_sha256": expected_test_labels_sha256,
         "test_admission_sha256": expected_test_admission_sha256,
+        "test_rights_required_use": required_use,
+        "test_rights_receipts_sha256": expected_test_rights_receipts_sha256,
+        "test_rights_receipt_ids": rights_summary["receipt_ids"],
         "checkpoint_sha256": expected_checkpoint_sha256,
         "checkpoint_sealed_before_test_load": True,
         "model_parameters_updated": False,
@@ -342,18 +429,27 @@ def main(argv: list[str] | None = None) -> int:
     for name in (
         "graph", "test-graph", "train-labels", "validation-labels", "test-labels",
         "train-admission", "validation-admission", "test-admission",
+        "train-rights-receipts", "validation-rights-receipts", "test-rights-receipts",
+        "expected-test-rights-receipts-sha256",
         "m1-database", "checkpoint", "expected-test-graph-sha256",
         "expected-test-labels-sha256", "expected-test-admission-sha256",
         "expected-checkpoint-sha256", "expected-manifest-sha256",
         "test-task-annotations", "expected-test-task-annotations-sha256",
     ):
         parser.add_argument("--" + name, required=False)
+    parser.add_argument(
+        "--required-use", required=False,
+        choices=("native_language_model_training", "native_structural_model_training"),
+        default="native_structural_model_training",
+    )
     args = parser.parse_args(argv)
 
     if args.phase == "preflight":
         required = (
             "graph", "test_graph", "train_labels", "validation_labels", "test_labels",
-            "train_admission", "validation_admission", "test_admission", "m1_database",
+            "train_admission", "validation_admission", "test_admission",
+            "train_rights_receipts", "validation_rights_receipts",
+            "test_rights_receipts", "m1_database",
         )
         missing = [name for name in required if not getattr(args, name)]
         if missing:
@@ -368,11 +464,16 @@ def main(argv: list[str] | None = None) -> int:
             validation_admission_path=args.validation_admission,
             test_admission_path=args.test_admission,
             m1_database=args.m1_database,
+            train_rights_receipts_path=args.train_rights_receipts,
+            validation_rights_receipts_path=args.validation_rights_receipts,
+            test_rights_receipts_path=args.test_rights_receipts,
+            required_use=args.required_use,
             test_task_annotations_path=args.test_task_annotations,
         )
     else:
         required = (
-            "test_graph", "test_labels", "test_admission", "m1_database", "checkpoint",
+            "test_graph", "test_labels", "test_admission", "test_rights_receipts",
+            "expected_test_rights_receipts_sha256", "m1_database", "checkpoint",
             "expected_test_graph_sha256", "expected_test_labels_sha256",
             "expected_test_admission_sha256", "expected_checkpoint_sha256",
             "expected_manifest_sha256",
@@ -389,6 +490,9 @@ def main(argv: list[str] | None = None) -> int:
             expected_test_graph_sha256=args.expected_test_graph_sha256,
             expected_test_labels_sha256=args.expected_test_labels_sha256,
             expected_test_admission_sha256=args.expected_test_admission_sha256,
+            test_rights_receipts_path=args.test_rights_receipts,
+            expected_test_rights_receipts_sha256=args.expected_test_rights_receipts_sha256,
+            required_use=args.required_use,
             expected_checkpoint_sha256=args.expected_checkpoint_sha256,
             expected_manifest_sha256=args.expected_manifest_sha256,
             test_task_annotations_path=args.test_task_annotations,

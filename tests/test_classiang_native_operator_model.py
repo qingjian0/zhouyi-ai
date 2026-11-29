@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
@@ -119,6 +120,78 @@ class NativeRelationalCompositionTests(unittest.TestCase):
                 report_path="unused-report.json",
                 model_backend="foundation",
             )
+
+    def test_native_operator_requires_source_rights_before_m1_preflight(self):
+        arguments = dict(
+            graph_path="unused-graph.json",
+            test_graph_path="unused-test-graph.json",
+            train_labels_path="unused-train-labels.jsonl",
+            validation_labels_path="unused-validation-labels.jsonl",
+            test_labels_path="unused-test-labels.jsonl",
+            train_admission_path="unused-train-admission.jsonl",
+            validation_admission_path="unused-validation-admission.jsonl",
+            test_admission_path="unused-test-admission.jsonl",
+            m1_database="unused-m1.sqlite",
+            checkpoint_path="unused-checkpoint.json",
+            report_path="unused-report.json",
+        )
+        with patch(
+            "prototype.classiang_native_operator_model._run_native_gold_preflight",
+            side_effect=AssertionError("M1/M2 preflight must not run"),
+        ):
+            with self.assertRaisesRegex(ValueError, "source-specific.*rights receipt"):
+                train_verified_native_model(**arguments)
+
+    def test_native_operator_runs_isolated_rights_gate_before_m1_preflight(self):
+        events = []
+
+        def rights_gate(**kwargs):
+            events.append(("rights_preflight", kwargs.get("required_use")))
+            return {
+                "rights_file_sha256": {
+                    "train": "a" * 64,
+                    "validation": "b" * 64,
+                    "test": "c" * 64,
+                }
+            }
+
+        def stop_before_m1(**kwargs):
+            events.append(("m1_gold_preflight", kwargs.get("required_use")))
+            raise RuntimeError("stopped after rights preflight")
+
+        arguments = dict(
+            graph_path="unused-graph.json",
+            test_graph_path="unused-test-graph.json",
+            train_labels_path="unused-train-labels.jsonl",
+            validation_labels_path="unused-validation-labels.jsonl",
+            test_labels_path="unused-test-labels.jsonl",
+            train_admission_path="unused-train-admission.jsonl",
+            validation_admission_path="unused-validation-admission.jsonl",
+            test_admission_path="unused-test-admission.jsonl",
+            train_rights_receipts_path="unused-train-rights.jsonl",
+            validation_rights_receipts_path="unused-validation-rights.jsonl",
+            test_rights_receipts_path="unused-test-rights.jsonl",
+            m1_database="unused-m1.sqlite",
+            checkpoint_path="unused-checkpoint.json",
+            report_path="unused-report.json",
+        )
+        with patch(
+            "prototype.classiang_native_operator_model.run_training_rights_preflight",
+            side_effect=rights_gate,
+        ), patch(
+            "prototype.classiang_native_operator_model._run_native_gold_preflight",
+            side_effect=stop_before_m1,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "stopped after rights preflight"):
+                train_verified_native_model(**arguments)
+        self.assertEqual(
+            events,
+            [
+                ("rights_preflight", "native_structural_model_training"),
+                ("m1_gold_preflight", "native_structural_model_training"),
+            ],
+        )
+
 
     def test_reviewed_task_annotation_loader_preserves_task_and_example_identity(self):
         payload = {

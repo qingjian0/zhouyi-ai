@@ -1,0 +1,264 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from dataclasses import dataclass
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from prototype.training_rights_receipts import (
+    TrainingRightsError, verify_training_rights_receipts,
+    verify_training_rights_for_admission_file,
+)
+
+
+def _receipt(**overrides):
+    payload = {
+        "schema_version": 1,
+        "receipt_id": "rights-001",
+        "document_id": "m1-doc-001",
+        "source_version": "manifest-sha256:" + "a" * 64,
+        "source_lineage": ["zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017"],
+        "object_kind": "project_transcription",
+        "object_id": "project-text-object-001",
+        "textual_layer": "received-base-text-only",
+        "license_id": "CC0-1.0",
+        "decision": "approved",
+        "allowed_uses": ["native_language_model_training"],
+        "rights_basis": "Source-specific rights review and project-owned transcription declaration",
+        "evidence_uris": ["https://example.org/rights-review/001"],
+        "reviewer_ids": ["rights-reviewer-a", "rights-reviewer-b"],
+        "adjudicator_id": "rights-adjudicator",
+        "reviewed_at": "2026-11-29T00:00:00Z",
+        "expires_at": None,
+        "revoked_at": None,
+        "noncommercial_only": False,
+    }
+    payload.update(overrides)
+    return payload
+
+
+@dataclass(frozen=True)
+class _EvidenceRefFixture:
+    document_id: str
+    source_version: str
+
+
+class TrainingRightsReceiptTests(unittest.TestCase):
+    def _verify(self, payload, required=None, required_use="native_language_model_training"):
+        required = required or {
+            "m1-doc-001": (
+                "manifest-sha256:" + "a" * 64,
+                ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017"),
+            )
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "rights.jsonl"
+            path.write_text(json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8")
+            return verify_training_rights_receipts(
+                path, required_documents=required, required_use=required_use,
+            )
+
+    def test_exact_source_specific_training_permission_passes(self):
+        receipts = self._verify(_receipt())
+        self.assertEqual([item.receipt_id for item in receipts], ["rights-001"])
+
+    def test_language_permission_does_not_imply_structural_training_permission(self):
+        with self.assertRaisesRegex(TrainingRightsError, "does not explicitly permit native_structural_model_training"):
+            self._verify(
+                _receipt(),
+                required_use="native_structural_model_training",
+            )
+
+    def test_explicit_structural_training_permission_passes(self):
+        receipts = self._verify(
+            _receipt(allowed_uses=["native_structural_model_training"]),
+            required_use="native_structural_model_training",
+        )
+        self.assertEqual([item.receipt_id for item in receipts], ["rights-001"])
+
+    def test_missing_document_receipt_fails_closed(self):
+        with self.assertRaisesRegex(TrainingRightsError, "coverage mismatch"):
+            self._verify(_receipt(), required={
+                "another-doc": ("manifest-sha256:" + "a" * 64,
+                                ("zhouyi-jing", "edition", "witness"))
+            })
+
+    def test_m1_manifest_mismatch_is_rejected(self):
+        with self.assertRaisesRegex(TrainingRightsError, "manifest mismatch"):
+            self._verify(_receipt(), required={
+                "m1-doc-001": ("manifest-sha256:" + "b" * 64,
+                               ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017"))
+            })
+
+    def test_work_edition_or_witness_mismatch_is_rejected(self):
+        with self.assertRaisesRegex(TrainingRightsError, "lineage mismatch"):
+            self._verify(_receipt(), required={
+                "m1-doc-001": ("manifest-sha256:" + "a" * 64,
+                               ("zhouyi-jing", "different-edition", "commons-djvu-2017"))
+            })
+
+    def test_rights_coverage_includes_every_m1_reference_resolved_by_m2(self):
+        lineage = ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017")
+        version = "manifest-sha256:" + "a" * 64
+        first = _EvidenceRefFixture(document_id="m1-doc-001", source_version=version)
+        second = _EvidenceRefFixture(document_id="m1-doc-002", source_version=version)
+        record = SimpleNamespace(
+            split=SimpleNamespace(value="train"),
+            source_lineage_ids=lineage,
+            evidence_refs=(first, second),
+            gold_evidence_spans=(SimpleNamespace(evidence_ref=first),),
+        )
+        admission = {"example_id": "example-001", "m2": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            admission_path = root / "admission.jsonl"
+            rights_path = root / "rights.jsonl"
+            admission_path.write_text(
+                json.dumps(admission, ensure_ascii=False) + "\n", encoding="utf-8",
+            )
+            rights_path.write_text(
+                json.dumps(_receipt(), ensure_ascii=False) + "\n", encoding="utf-8",
+            )
+            with patch(
+                "prototype.classiang_native_admission._m2_record_from_json",
+                return_value=record,
+            ):
+                with self.assertRaisesRegex(
+                    TrainingRightsError, "coverage mismatch.*m1-doc-002",
+                ):
+                    verify_training_rights_for_admission_file(
+                        admission_path=admission_path,
+                        rights_receipts_path=rights_path,
+                        split="train",
+                    )
+
+    def test_admission_and_receipt_digests_bind_the_exact_verified_snapshots(self):
+        lineage = ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017")
+        version = "manifest-sha256:" + "a" * 64
+        first = _EvidenceRefFixture(document_id="m1-doc-001", source_version=version)
+        second = _EvidenceRefFixture(document_id="m1-doc-002", source_version=version)
+        record = SimpleNamespace(
+            split=SimpleNamespace(value="train"),
+            source_lineage_ids=lineage,
+            evidence_refs=(first, second),
+            gold_evidence_spans=(
+                SimpleNamespace(evidence_ref=first),
+                SimpleNamespace(evidence_ref=second),
+            ),
+        )
+        admission = {"example_id": "example-001", "m2": {}}
+        receipts = [
+            _receipt(),
+            _receipt(
+                receipt_id="rights-002",
+                document_id="m1-doc-002",
+                object_id="project-text-object-002",
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            admission_path = root / "admission.jsonl"
+            rights_path = root / "rights.jsonl"
+            admission_bytes = (json.dumps(admission, ensure_ascii=False) + "\n").encode("utf-8")
+            rights_bytes = ("".join(
+                json.dumps(item, ensure_ascii=False) + "\n" for item in receipts
+            )).encode("utf-8")
+            admission_path.write_bytes(admission_bytes)
+            rights_path.write_bytes(rights_bytes)
+            with patch(
+                "prototype.classiang_native_admission._m2_record_from_json",
+                return_value=record,
+            ):
+                result = verify_training_rights_for_admission_file(
+                    admission_path=admission_path,
+                    rights_receipts_path=rights_path,
+                    split="train",
+                    required_use="native_language_model_training",
+                )
+        self.assertEqual(
+            result["admission_file_sha256"],
+            hashlib.sha256(admission_bytes).hexdigest(),
+        )
+        self.assertEqual(
+            result["rights_file_sha256"],
+            hashlib.sha256(rights_bytes).hexdigest(),
+        )
+        self.assertEqual(result["required_use"], "native_language_model_training")
+        self.assertEqual(result["m1_document_count"], 2)
+
+    def test_admission_snapshot_change_during_rights_verification_fails_closed(self):
+        lineage = ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017")
+        version = "manifest-sha256:" + "a" * 64
+        reference = _EvidenceRefFixture(document_id="m1-doc-001", source_version=version)
+        record = SimpleNamespace(
+            split=SimpleNamespace(value="train"),
+            source_lineage_ids=lineage,
+            evidence_refs=(reference,),
+            gold_evidence_spans=(SimpleNamespace(evidence_ref=reference),),
+        )
+        admission = {"example_id": "example-001", "m2": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            admission_path = root / "admission.jsonl"
+            rights_path = root / "rights.jsonl"
+            admission_path.write_text(json.dumps(admission) + "\n", encoding="utf-8")
+            rights_path.write_text(json.dumps(_receipt()) + "\n", encoding="utf-8")
+            with patch(
+                "prototype.classiang_native_admission._m2_record_from_json",
+                return_value=record,
+            ), patch(
+                "prototype.training_rights_receipts._sha256_file",
+                return_value="0" * 64,
+            ):
+                with self.assertRaisesRegex(
+                    TrainingRightsError, "admission file changed during source-rights verification",
+                ):
+                    verify_training_rights_for_admission_file(
+                        admission_path=admission_path,
+                        rights_receipts_path=rights_path,
+                        split="train",
+                    )
+
+    def test_pending_and_denied_decisions_are_rejected(self):
+        for decision in ("pending", "denied"):
+            with self.subTest(decision=decision):
+                with self.assertRaisesRegex(TrainingRightsError, "not approved"):
+                    self._verify(_receipt(decision=decision))
+
+    def test_revoked_receipt_is_rejected(self):
+        with self.assertRaisesRegex(TrainingRightsError, "revoked"):
+            self._verify(_receipt(revoked_at="2026-11-28T00:00:00Z"))
+
+    def test_expired_receipt_is_rejected(self):
+        with self.assertRaisesRegex(TrainingRightsError, "expired"):
+            self._verify(_receipt(expires_at="2020-01-01T00:00:00Z"))
+
+    def test_cc_by_nc_sa_is_rejected_for_unrestricted_training(self):
+        with self.assertRaisesRegex(TrainingRightsError, "non-commercial-only"):
+            self._verify(_receipt(license_id="CC BY-NC-SA 4.0"))
+
+    def test_noncommercial_only_flag_is_rejected(self):
+        with self.assertRaisesRegex(TrainingRightsError, "non-commercial-only"):
+            self._verify(_receipt(noncommercial_only=True))
+
+    def test_scan_is_not_accepted_as_a_training_text_object(self):
+        with self.assertRaisesRegex(TrainingRightsError, "scans/facsimiles"):
+            self._verify(_receipt(object_kind="facsimile_scan"))
+
+    def test_missing_training_scope_is_rejected(self):
+        with self.assertRaisesRegex(TrainingRightsError, "does not explicitly permit"):
+            self._verify(_receipt(allowed_uses=["human_verification"]))
+
+    def test_reviewers_and_adjudicator_must_be_independent(self):
+        with self.assertRaisesRegex(TrainingRightsError, "independent"):
+            self._verify(_receipt(adjudicator_id="rights-reviewer-a"))
+
+    def test_rights_evidence_must_be_absolute_http_uri(self):
+        with self.assertRaisesRegex(TrainingRightsError, "absolute HTTP"):
+            self._verify(_receipt(evidence_uris=["relative/path"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

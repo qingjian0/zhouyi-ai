@@ -29,6 +29,10 @@ from prototype.classiang_native_operator_model import (
 )
 from prototype.evidence_ref_resolver import SQLiteEvidenceRefResolver
 from prototype.observation_contract import EvidenceRef
+from prototype.training_rights_receipts import (
+    verify_training_rights_for_admission_file,
+    run_training_rights_preflight,
+)
 
 
 @dataclass(frozen=True)
@@ -75,13 +79,58 @@ def _sha256_file(path: str | Path) -> str:
     return digest.hexdigest()
 
 
+def _verify_rights_for_admission_file(
+    *, admission_path: str | Path, rights_receipts_path: str | Path, split: str,
+    required_use: str = "native_language_model_training",
+) -> dict:
+    """Compatibility wrapper over the shared native Gold rights verifier."""
+    return verify_training_rights_for_admission_file(
+        admission_path=admission_path,
+        rights_receipts_path=rights_receipts_path,
+        split=split,
+        required_use=required_use,
+    )
+
+
+def _run_rights_preflight(
+    *, train_admission_path, validation_admission_path, test_admission_path,
+    train_rights_receipts_path, validation_rights_receipts_path, test_rights_receipts_path,
+    required_use: str = "native_language_model_training",
+) -> dict:
+    """Use the shared isolated rights gate before M1/M2 text preflight."""
+    return run_training_rights_preflight(
+        train_admission_path=train_admission_path,
+        validation_admission_path=validation_admission_path,
+        test_admission_path=test_admission_path,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+        required_use=required_use,
+    )
+
 def _load_admitted_text_spans(
     *, graph_path: str | Path, labels_path: str | Path,
-    admission_path: str | Path, m1_database: str | Path, split: str,
-) -> tuple[tuple[AdmittedTextSpan, ...], tuple[str, ...], int]:
+    admission_path: str | Path, rights_receipts_path: str | Path,
+    m1_database: str | Path, split: str,
+    expected_admission_sha256: str | None = None,
+    expected_rights_sha256: str | None = None,
+) -> tuple[tuple[AdmittedTextSpan, ...], tuple[str, ...], int, tuple[str, ...]]:
     """Return exact M2 Gold spans only after live M19/M2/M1 admission succeeds."""
     if split not in {"train", "validation", "test"}:
         raise ValueError("split must be train, validation, or test")
+    rights_result = _verify_rights_for_admission_file(
+        admission_path=admission_path, rights_receipts_path=rights_receipts_path,
+        split=split,
+        required_use="native_language_model_training",
+    )
+    if (expected_admission_sha256 is not None
+            and rights_result["admission_file_sha256"] != expected_admission_sha256):
+        raise ValueError(f"{split} admission differs from the sealed rights-checked snapshot")
+    if (expected_rights_sha256 is not None
+            and rights_result["rights_file_sha256"] != expected_rights_sha256):
+        raise ValueError(f"{split} rights receipts differ from the sealed verified snapshot")
+    if _sha256_file(admission_path) != rights_result["admission_file_sha256"]:
+        raise ValueError(f"{split} admission changed after source-rights verification")
     graph = graph_from_json(graph_path)
     labels = labels_from_jsonl(labels_path)
     examples = build_examples_from_verified_admission(
@@ -112,16 +161,22 @@ def _load_admitted_text_spans(
             raise ValueError(f"M2 record lacks byte-exact evidence spans: {example.label.example_id}")
         families.add(example.label.source_family)
         for span in record.gold_evidence_spans:
-            key = (span.evidence_ref.document_id, span.evidence_ref.chunk_id,
-                   span.byte_start, span.byte_end)
-            row = AdmittedTextSpan(span.evidence_ref, span.byte_start, span.byte_end, span.span_sha256)
+            reference = span.evidence_ref
+            key = (reference.document_id, reference.chunk_id, span.byte_start, span.byte_end)
+            row = AdmittedTextSpan(reference, span.byte_start, span.byte_end, span.span_sha256)
             previous = spans.setdefault(key, row)
             if previous != row:
                 raise ValueError(f"conflicting M2 span identity for {key}")
     ordered = tuple(spans[key] for key in sorted(spans))
     if not ordered:
         raise ValueError(f"{split} contains no byte-exact M2 text spans")
-    return ordered, tuple(sorted(families)), len(examples)
+    if _sha256_file(admission_path) != rights_result["admission_file_sha256"]:
+        raise ValueError(f"{split} admission changed while M2 text spans were loaded")
+    if _sha256_file(rights_receipts_path) != rights_result["rights_file_sha256"]:
+        raise ValueError(f"{split} rights receipts changed while M2 text spans were loaded")
+    return ordered, tuple(sorted(families)), len(examples), tuple(
+        rights_result["receipt_ids"]
+    )
 
 
 def _batches(spans, resolver, *, max_seq_len, batch_size, seed, epoch):
@@ -182,9 +237,10 @@ def _evaluate(model, spans, resolver, *, max_seq_len, batch_size):
 
 
 def evaluate_locked_test(
-    *, test_graph, test_labels, test_admission, m1_database, checkpoint,
-    expected_checkpoint_sha256, expected_test_graph_sha256,
-    expected_test_labels_sha256, expected_test_admission_sha256,
+    *, test_graph, test_labels, test_admission, test_rights_receipts,
+    m1_database, checkpoint, expected_checkpoint_sha256,
+    expected_test_graph_sha256, expected_test_labels_sha256,
+    expected_test_admission_sha256, expected_test_rights_sha256,
     max_seq_len=512, batch_size=8,
 ):
     expected = {
@@ -192,13 +248,17 @@ def evaluate_locked_test(
         "test_graph": (test_graph, expected_test_graph_sha256),
         "test_labels": (test_labels, expected_test_labels_sha256),
         "test_admission": (test_admission, expected_test_admission_sha256),
+        "test_rights_receipts": (test_rights_receipts, expected_test_rights_sha256),
     }
     for name, (path, digest) in expected.items():
         if _sha256_file(path) != digest:
             raise ValueError(f"{name} digest mismatch before locked evaluation")
-    spans, families, examples = _load_admitted_text_spans(
+    spans, families, examples, rights_ids = _load_admitted_text_spans(
         graph_path=test_graph, labels_path=test_labels,
-        admission_path=test_admission, m1_database=m1_database, split="test",
+        admission_path=test_admission, rights_receipts_path=test_rights_receipts,
+        m1_database=m1_database, split="test",
+        expected_admission_sha256=expected_test_admission_sha256,
+        expected_rights_sha256=expected_test_rights_sha256,
     )
     model = load_native_language_checkpoint(checkpoint)
     if model.config.max_seq_len != max_seq_len:
@@ -215,6 +275,10 @@ def evaluate_locked_test(
         "test_graph_sha256": expected_test_graph_sha256,
         "test_labels_sha256": expected_test_labels_sha256,
         "test_admission_sha256": expected_test_admission_sha256,
+        "test_rights_required_use": "native_language_model_training",
+        "test_rights_receipts_sha256": expected_test_rights_sha256,
+        "test_rights_admission_sha256": expected_test_admission_sha256,
+        "test_rights_receipt_ids": list(rights_ids),
         "checkpoint_sealed_before_test_load": True,
         "model_parameters_updated": False, "metrics": metrics,
     }
@@ -223,7 +287,9 @@ def evaluate_locked_test(
 def train_native_language_from_verified_gold(
     *, graph_path, test_graph_path, train_labels_path, validation_labels_path,
     test_labels_path, train_admission_path, validation_admission_path,
-    test_admission_path, m1_database, checkpoint_path, report_path,
+    test_admission_path, train_rights_receipts_path,
+    validation_rights_receipts_path, test_rights_receipts_path,
+    m1_database, checkpoint_path, report_path,
     dimension=128, layers=2, slots=16, max_seq_len=512, batch_size=8,
     epochs=3, learning_rate=2e-4, weight_decay=0.01, seed=17,
 ):
@@ -233,14 +299,55 @@ def train_native_language_from_verified_gold(
         raise ValueError("invalid learning rate or weight decay")
     if Path(checkpoint_path).resolve() == Path(report_path).resolve():
         raise ValueError("checkpoint and report paths must differ")
+    rights_preflight = _run_rights_preflight(
+        train_admission_path=train_admission_path,
+        validation_admission_path=validation_admission_path,
+        test_admission_path=test_admission_path,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+        required_use="native_language_model_training",
+    )
+    rights_hashes = rights_preflight["rights_file_sha256"]
     preflight = _run_native_gold_preflight(
         graph_path=graph_path, test_graph_path=test_graph_path,
         train_labels_path=train_labels_path, validation_labels_path=validation_labels_path,
         test_labels_path=test_labels_path, train_admission_path=train_admission_path,
         validation_admission_path=validation_admission_path,
-        test_admission_path=test_admission_path, m1_database=m1_database,
+        test_admission_path=test_admission_path,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+        required_use="native_language_model_training",
+        m1_database=m1_database,
     )
     hashes = preflight["artifact_sha256"]
+    if rights_hashes != preflight["rights_receipt_sha256"]:
+        raise ValueError("rights receipt files changed between language and M1/M2 preflights")
+    if rights_preflight["admission_file_sha256"] != preflight["rights_admission_sha256"]:
+        raise ValueError("M2 admission files changed between language rights and M1/M2 preflights")
+    if rights_hashes != {
+        "train": _sha256_file(train_rights_receipts_path),
+        "validation": _sha256_file(validation_rights_receipts_path),
+        "test": _sha256_file(test_rights_receipts_path),
+    }:
+        raise ValueError("rights receipt files changed after isolated rights preflight")
+    if rights_preflight["admission_file_sha256"] != {
+        "train": _sha256_file(train_admission_path),
+        "validation": _sha256_file(validation_admission_path),
+        "test": _sha256_file(test_admission_path),
+    }:
+        raise ValueError("M2 admission files changed after isolated rights preflight")
+    rights_hashes = {
+        "train_rights_receipts": rights_hashes["train"],
+        "validation_rights_receipts": rights_hashes["validation"],
+        "test_rights_receipts": rights_hashes["test"],
+    }
+    rights_admission_hashes = {
+        "train_admission": preflight["rights_admission_sha256"]["train"],
+        "validation_admission": preflight["rights_admission_sha256"]["validation"],
+        "test_admission": preflight["rights_admission_sha256"]["test"],
+    }
     for name, path in (
         ("graph", graph_path), ("train_labels", train_labels_path),
         ("validation_labels", validation_labels_path),
@@ -249,13 +356,20 @@ def train_native_language_from_verified_gold(
     ):
         if _sha256_file(path) != hashes[name]:
             raise ValueError(f"{name} changed after Gold preflight")
-    train_spans, train_families, train_count = _load_admitted_text_spans(
+    train_spans, train_families, train_count, train_rights_ids = _load_admitted_text_spans(
         graph_path=graph_path, labels_path=train_labels_path,
-        admission_path=train_admission_path, m1_database=m1_database, split="train",
+        admission_path=train_admission_path, rights_receipts_path=train_rights_receipts_path,
+        m1_database=m1_database, split="train",
+        expected_admission_sha256=hashes["train_admission"],
+        expected_rights_sha256=rights_hashes["train_rights_receipts"],
     )
-    dev_spans, dev_families, dev_count = _load_admitted_text_spans(
+    dev_spans, dev_families, dev_count, validation_rights_ids = _load_admitted_text_spans(
         graph_path=graph_path, labels_path=validation_labels_path,
-        admission_path=validation_admission_path, m1_database=m1_database, split="validation",
+        admission_path=validation_admission_path,
+        rights_receipts_path=validation_rights_receipts_path,
+        m1_database=m1_database, split="validation",
+        expected_admission_sha256=hashes["validation_admission"],
+        expected_rights_sha256=rights_hashes["validation_rights_receipts"],
     )
     if set(train_families) & set(dev_families):
         raise ValueError("source-family leakage across language train/dev")
@@ -267,6 +381,18 @@ def train_native_language_from_verified_gold(
     ):
         if _sha256_file(path) != hashes[name]:
             raise ValueError(f"{name} changed while language data were admitted")
+    for name, path in (
+        ("train_rights_receipts", train_rights_receipts_path),
+        ("validation_rights_receipts", validation_rights_receipts_path),
+    ):
+        if _sha256_file(path) != rights_hashes[name]:
+            raise ValueError(f"{name} changed while language data were admitted")
+    for name, path in (
+        ("train_admission", train_admission_path),
+        ("validation_admission", validation_admission_path),
+    ):
+        if _sha256_file(path) != hashes[name] or hashes[name] != rights_admission_hashes[name]:
+            raise ValueError(f"{name} changed between rights verification and language data admission")
 
     torch.manual_seed(seed)
     random.seed(seed)
@@ -308,7 +434,10 @@ def train_native_language_from_verified_gold(
     command = [
         sys.executable, "-m", "prototype.classiang_native_language_train", "evaluate",
         "--test-graph", str(test_graph_path), "--test-labels", str(test_labels_path),
-        "--test-admission", str(test_admission_path), "--m1-database", str(m1_database),
+        "--test-admission", str(test_admission_path),
+        "--test-rights-receipts", str(test_rights_receipts_path),
+        "--expected-test-rights-sha256", rights_hashes["test_rights_receipts"],
+        "--m1-database", str(m1_database),
         "--checkpoint", str(checkpoint_path),
         "--expected-checkpoint-sha256", checkpoint_digest,
         "--expected-test-graph-sha256", hashes["test_graph"],
@@ -321,6 +450,10 @@ def train_native_language_from_verified_gold(
         raise RuntimeError("isolated locked-test evaluator failed: " +
                            (result.stderr.strip() or result.stdout.strip()))
     test_report = json.loads(result.stdout)
+    if (test_report.get("test_rights_required_use") != "native_language_model_training"
+            or test_report.get("test_rights_receipts_sha256") != rights_hashes["test_rights_receipts"]
+            or test_report.get("test_rights_admission_sha256") != rights_admission_hashes["test_admission"]):
+        raise RuntimeError("locked-test evaluator did not attest the sealed language rights snapshots")
     report = {
         "format": "zhouyi-ai.native-classiang-language-training-report",
         "schema_version": 1, "model_type": model.model_type,
@@ -330,7 +463,15 @@ def train_native_language_from_verified_gold(
                    "epochs": epochs, "learning_rate": learning_rate,
                    "weight_decay": weight_decay},
         "manifest_sha256": preflight["manifest_sha256"],
-        "artifact_sha256": hashes, "train_examples": train_count,
+        "rights_required_use": "native_language_model_training",
+        "rights_admission_sha256": rights_admission_hashes,
+        "artifact_sha256": hashes, "rights_receipt_sha256": rights_hashes,
+        "rights_receipt_ids": {
+            "train": list(train_rights_ids),
+            "validation": list(validation_rights_ids),
+            "test": test_report["test_rights_receipt_ids"],
+        },
+        "train_examples": train_count,
         "parameter_count": model.parameter_count(),
         "validation_examples": dev_count, "train_source_families": list(train_families),
         "validation_source_families": list(dev_families),
@@ -356,7 +497,9 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     train = sub.add_parser("train")
     for name in ("graph", "test-graph", "train-labels", "validation-labels", "test-labels",
-                 "train-admission", "validation-admission", "test-admission", "m1-database"):
+                 "train-admission", "validation-admission", "test-admission",
+                 "train-rights-receipts", "validation-rights-receipts",
+                 "test-rights-receipts", "m1-database"):
         train.add_argument("--" + name, required=True)
     train.add_argument("--checkpoint", default="artifacts/classiang-native-language.pt")
     train.add_argument("--report", default="artifacts/classiang-native-language-report.json")
@@ -369,19 +512,62 @@ def main(argv=None):
     train.add_argument("--learning-rate", type=float, default=2e-4)
     train.add_argument("--weight-decay", type=float, default=0.01)
     train.add_argument("--seed", type=int, default=17)
+    rights_preflight_parser = sub.add_parser("preflight-rights")
+    for name in ("train-admission", "validation-admission", "test-admission",
+                 "train-rights-receipts", "validation-rights-receipts",
+                 "test-rights-receipts"):
+        rights_preflight_parser.add_argument("--" + name, required=True)
+    rights_preflight_parser.add_argument(
+        "--required-use", choices=("native_language_model_training",),
+        default="native_language_model_training",
+    )
     evaluate = sub.add_parser("evaluate")
-    for name in ("test-graph", "test-labels", "test-admission", "m1-database", "checkpoint",
+    for name in ("test-graph", "test-labels", "test-admission", "test-rights-receipts",
+                 "expected-test-rights-sha256", "m1-database", "checkpoint",
                  "expected-checkpoint-sha256", "expected-test-graph-sha256",
                  "expected-test-labels-sha256", "expected-test-admission-sha256"):
         evaluate.add_argument("--" + name, required=True)
     evaluate.add_argument("--max-seq-len", type=int, default=512)
     evaluate.add_argument("--batch-size", type=int, default=8)
     args = parser.parse_args(argv)
-    if args.command == "evaluate":
+    if args.command == "preflight-rights":
+        report = {
+            "format": "zhouyi-ai.native-classiang-language-rights-preflight",
+            "schema_version": 1,
+            "required_use": args.required_use,
+            "splits": {
+                "train": _verify_rights_for_admission_file(
+                    admission_path=args.train_admission,
+                    rights_receipts_path=args.train_rights_receipts, split="train",
+                    required_use=args.required_use),
+                "validation": _verify_rights_for_admission_file(
+                    admission_path=args.validation_admission,
+                    rights_receipts_path=args.validation_rights_receipts, split="validation",
+                    required_use=args.required_use),
+                "test": _verify_rights_for_admission_file(
+                    admission_path=args.test_admission,
+                    rights_receipts_path=args.test_rights_receipts, split="test",
+                    required_use=args.required_use),
+            },
+            "claim_boundary": "Rights receipts are checked against M2 source lineage before any M1 text is resolved; this is an auditable human attestation, not cryptographic identity proof.",
+        }
+        report["rights_file_sha256"] = {
+            "train": report["splits"]["train"]["rights_file_sha256"],
+            "validation": report["splits"]["validation"]["rights_file_sha256"],
+            "test": report["splits"]["test"]["rights_file_sha256"],
+        }
+        report["admission_file_sha256"] = {
+            "train": report["splits"]["train"]["admission_file_sha256"],
+            "validation": report["splits"]["validation"]["admission_file_sha256"],
+            "test": report["splits"]["test"]["admission_file_sha256"],
+        }
+    elif args.command == "evaluate":
         report = evaluate_locked_test(
             test_graph=args.test_graph, test_labels=args.test_labels,
-            test_admission=args.test_admission, m1_database=args.m1_database,
-            checkpoint=args.checkpoint,
+            test_admission=args.test_admission,
+            test_rights_receipts=args.test_rights_receipts,
+            expected_test_rights_sha256=args.expected_test_rights_sha256,
+            m1_database=args.m1_database, checkpoint=args.checkpoint,
             expected_checkpoint_sha256=args.expected_checkpoint_sha256,
             expected_test_graph_sha256=args.expected_test_graph_sha256,
             expected_test_labels_sha256=args.expected_test_labels_sha256,
@@ -393,7 +579,11 @@ def main(argv=None):
             train_labels_path=args.train_labels, validation_labels_path=args.validation_labels,
             test_labels_path=args.test_labels, train_admission_path=args.train_admission,
             validation_admission_path=args.validation_admission,
-            test_admission_path=args.test_admission, m1_database=args.m1_database,
+            test_admission_path=args.test_admission,
+            train_rights_receipts_path=args.train_rights_receipts,
+            validation_rights_receipts_path=args.validation_rights_receipts,
+            test_rights_receipts_path=args.test_rights_receipts,
+            m1_database=args.m1_database,
             checkpoint_path=args.checkpoint, report_path=args.report,
             dimension=args.dimension, layers=args.layers, slots=args.slots,
             max_seq_len=args.max_seq_len, batch_size=args.batch_size,

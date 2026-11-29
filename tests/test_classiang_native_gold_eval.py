@@ -1,10 +1,13 @@
 import tempfile
 import unittest
+import hashlib
+from unittest.mock import patch
 from pathlib import Path
 
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_gold_eval import (
     _assert_train_test_graph_disjoint, _load_native_model_checkpoint,
+    preflight_native_gold, evaluate_locked_test,
 )
 from prototype.classiang_native_parallel import ParallelSparseHyperedgeModel
 from prototype.classiang_native_foundation import (
@@ -114,6 +117,76 @@ class NativeGoldGraphIsolationTests(unittest.TestCase):
             validate_graph_artifact_payload(
                 payload, expected_role="train_validation", expected_graph_only=False,
             )
+
+    def test_native_preflight_checks_rights_before_graph_or_m1_admission(self):
+        calls = []
+
+        def block_on_rights(**kwargs):
+            calls.append((kwargs["split"], kwargs.get("required_use")))
+            raise ValueError("source rights not approved")
+
+        with patch(
+            "prototype.classiang_native_gold_eval.verify_training_rights_for_admission_file",
+            side_effect=block_on_rights,
+        ), patch(
+            "prototype.classiang_native_gold_eval.read_graph_artifact_metadata",
+        ) as read_graph:
+            with self.assertRaisesRegex(ValueError, "source rights not approved"):
+                preflight_native_gold(
+                    graph_path="unused-graph.json",
+                    test_graph_path="unused-test-graph.json",
+                    train_labels_path="unused-train-labels.jsonl",
+                    validation_labels_path="unused-validation-labels.jsonl",
+                    test_labels_path="unused-test-labels.jsonl",
+                    train_admission_path="unused-train-admission.jsonl",
+                    validation_admission_path="unused-validation-admission.jsonl",
+                    test_admission_path="unused-test-admission.jsonl",
+                    train_rights_receipts_path="unused-train-rights.jsonl",
+                    validation_rights_receipts_path="unused-validation-rights.jsonl",
+                    test_rights_receipts_path="unused-test-rights.jsonl",
+                    m1_database="unused-m1.sqlite",
+                )
+        self.assertEqual(calls, [("train", "native_structural_model_training")])
+        read_graph.assert_not_called()
+
+    def test_locked_evaluator_checks_test_rights_before_graph_or_m1_load(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = {
+                "graph": root / "test-graph.json",
+                "labels": root / "test-labels.jsonl",
+                "admission": root / "test-admission.jsonl",
+                "rights": root / "test-rights.jsonl",
+                "checkpoint": root / "checkpoint.json",
+            }
+            for path in paths.values():
+                path.write_text("fixture", encoding="utf-8")
+            digests = {
+                key: hashlib.sha256(path.read_bytes()).hexdigest()
+                for key, path in paths.items()
+            }
+            with patch(
+                "prototype.classiang_native_gold_eval.verify_training_rights_for_admission_file",
+                side_effect=ValueError("test rights missing"),
+            ), patch(
+                "prototype.classiang_native_gold_eval.read_graph_artifact_metadata",
+            ) as read_graph:
+                with self.assertRaisesRegex(ValueError, "test rights missing"):
+                    evaluate_locked_test(
+                        test_graph_path=paths["graph"],
+                        test_labels_path=paths["labels"],
+                        test_admission_path=paths["admission"],
+                        test_rights_receipts_path=paths["rights"],
+                        expected_test_rights_receipts_sha256=digests["rights"],
+                        m1_database=root / "m1.sqlite",
+                        checkpoint_path=paths["checkpoint"],
+                        expected_test_graph_sha256=digests["graph"],
+                        expected_test_labels_sha256=digests["labels"],
+                        expected_test_admission_sha256=digests["admission"],
+                        expected_checkpoint_sha256=digests["checkpoint"],
+                        expected_manifest_sha256="a" * 64,
+                    )
+            read_graph.assert_not_called()
 
     def test_accepts_fully_disjoint_graph_provenance(self):
         train_dev = _graph("train", "source-train", "family-train")

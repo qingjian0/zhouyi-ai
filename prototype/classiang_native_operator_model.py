@@ -20,6 +20,7 @@ from typing import Sequence
 from prototype.classiang_native import SymbolGraph
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
+from prototype.training_rights_receipts import run_training_rights_preflight
 
 MODEL_TYPE = "zhouyi-classiang-native-relational-composition-v2"
 CLASSES = (0, 1, 2)  # explicit-negative, positive, adjudicated-unknown
@@ -856,6 +857,10 @@ def _run_native_gold_preflight(
     test_labels_path: str | Path,
     train_admission_path: str | Path, validation_admission_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
+    train_rights_receipts_path: str | Path,
+    validation_rights_receipts_path: str | Path,
+    test_rights_receipts_path: str | Path,
+    required_use: str = "native_structural_model_training",
     test_task_annotations_path: str | Path | None = None,
 ) -> dict:
     import subprocess
@@ -871,6 +876,10 @@ def _run_native_gold_preflight(
         "--train-admission", str(train_admission_path),
         "--validation-admission", str(validation_admission_path),
         "--test-admission", str(test_admission_path),
+        "--train-rights-receipts", str(train_rights_receipts_path),
+        "--validation-rights-receipts", str(validation_rights_receipts_path),
+        "--test-rights-receipts", str(test_rights_receipts_path),
+        "--required-use", required_use,
         "--m1-database", str(m1_database),
     ]
     if test_task_annotations_path is not None:
@@ -888,12 +897,19 @@ def _run_native_gold_preflight(
             or report.get("group_splits_disjoint") is not True
             or report.get("train_validation_test_graphs_disjoint") is not True):
         raise ValueError("native Gold preflight did not attest disjoint partitions")
+    if report.get("rights_required_use") != required_use:
+        raise ValueError("native Gold preflight did not attest the requested rights purpose")
+    if set(report.get("rights_receipt_sha256", {})) != {"train", "validation", "test"}:
+        raise ValueError("native Gold preflight omitted split rights receipt digests")
+    if set(report.get("rights_admission_sha256", {})) != {"train", "validation", "test"}:
+        raise ValueError("native Gold preflight omitted rights-checked admission digests")
     return report
 
 
 def _run_native_locked_test_evaluator(
     *, test_graph_path: str | Path, test_labels_path: str | Path,
-    test_admission_path: str | Path, m1_database: str | Path,
+    test_admission_path: str | Path, test_rights_receipts_path: str | Path,
+    m1_database: str | Path,
     checkpoint_path: str | Path, preflight: dict, checkpoint_sha256: str,
     test_task_annotations_path: str | Path | None = None,
 ) -> dict:
@@ -906,6 +922,10 @@ def _run_native_locked_test_evaluator(
         "--test-graph", str(test_graph_path),
         "--test-labels", str(test_labels_path),
         "--test-admission", str(test_admission_path),
+        "--test-rights-receipts", str(test_rights_receipts_path),
+        "--expected-test-rights-receipts-sha256",
+        preflight["rights_receipt_sha256"]["test"],
+        "--required-use", "native_structural_model_training",
         "--m1-database", str(m1_database),
         "--checkpoint", str(checkpoint_path),
         "--expected-test-graph-sha256", hashes["test_graph"],
@@ -934,6 +954,12 @@ def _run_native_locked_test_evaluator(
             or report.get("checkpoint_sha256") != checkpoint_sha256
             or report.get("test_graph_sha256") != hashes["test_graph"]):
         raise ValueError("native locked-test evaluator returned an invalid seal report")
+    if report.get("test_rights_required_use") != preflight["rights_required_use"]:
+        raise ValueError("locked-test evaluator did not attest the same rights purpose")
+    if report.get("test_rights_receipts_sha256") != preflight["rights_receipt_sha256"]["test"]:
+        raise ValueError("locked-test evaluator did not attest the sealed test rights receipt digest")
+    if not report.get("test_rights_receipt_ids"):
+        raise ValueError("locked-test evaluator returned no verified test rights receipt IDs")
     return report
 
 
@@ -977,6 +1003,9 @@ def train_verified_native_model(
     test_labels_path: str | Path,
     train_admission_path: str | Path, validation_admission_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
+    train_rights_receipts_path: str | Path | None = None,
+    validation_rights_receipts_path: str | Path | None = None,
+    test_rights_receipts_path: str | Path | None = None,
     checkpoint_path: str | Path, report_path: str | Path,
     dimension: int = 24, epochs: int = 80, learning_rate: float = 0.025,
     seed: int = 17, target_coverage: float = 0.9,
@@ -1004,6 +1033,25 @@ def train_verified_native_model(
     elif any(value is not None for value in task_inputs):
         raise ValueError("task annotation inputs are supported only by the foundation backend")
 
+    rights_paths = (
+        train_rights_receipts_path,
+        validation_rights_receipts_path,
+        test_rights_receipts_path,
+    )
+    if any(value is None for value in rights_paths):
+        raise ValueError(
+            "native training requires source-specific train, validation, and locked-test rights receipt files"
+        )
+    rights_preflight = run_training_rights_preflight(
+        train_admission_path=train_admission_path,
+        validation_admission_path=validation_admission_path,
+        test_admission_path=test_admission_path,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+        required_use="native_structural_model_training",
+    )
+
     preflight = _run_native_gold_preflight(
         graph_path=graph_path, test_graph_path=test_graph_path,
         train_labels_path=train_labels_path,
@@ -1011,9 +1059,17 @@ def train_verified_native_model(
         train_admission_path=train_admission_path,
         validation_admission_path=validation_admission_path,
         test_admission_path=test_admission_path, m1_database=m1_database,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+        required_use="native_structural_model_training",
         test_task_annotations_path=test_task_annotations_path,
     )
     hashes = preflight["artifact_sha256"]
+    if rights_preflight["rights_file_sha256"] != preflight["rights_receipt_sha256"]:
+        raise ValueError("rights receipt files changed between isolated rights preflight and native Gold preflight")
+    if rights_preflight["admission_file_sha256"] != preflight["rights_admission_sha256"]:
+        raise ValueError("M2 admission files changed between isolated rights preflight and native Gold preflight")
     task_annotation_hashes = {}
     if model_backend == "foundation":
         task_annotation_hashes = {
@@ -1033,6 +1089,8 @@ def train_verified_native_model(
         ("validation_labels", validation_labels_path),
         ("train_admission", train_admission_path),
         ("validation_admission", validation_admission_path),
+        ("train_rights_receipts", train_rights_receipts_path),
+        ("validation_rights_receipts", validation_rights_receipts_path),
     ):
         if _sha256_file(path) != hashes[name]:
             raise ValueError(f"{name} changed after native Gold preflight")
@@ -1051,6 +1109,8 @@ def train_verified_native_model(
         ("validation_labels", validation_labels_path),
         ("train_admission", train_admission_path),
         ("validation_admission", validation_admission_path),
+        ("train_rights_receipts", train_rights_receipts_path),
+        ("validation_rights_receipts", validation_rights_receipts_path),
     ):
         if _sha256_file(path) != hashes[name]:
             raise ValueError(f"{name} changed while native training examples were being admitted")
@@ -1154,10 +1214,19 @@ def train_verified_native_model(
         or _sha256_file(validation_task_annotations_path) != task_annotation_hashes["validation_task_annotations"]
     ):
         raise ValueError("task annotation files changed during foundation training")
+    for name, path in (
+        ("train_rights_receipts", train_rights_receipts_path),
+        ("validation_rights_receipts", validation_rights_receipts_path),
+        ("test_rights_receipts", test_rights_receipts_path),
+    ):
+        if _sha256_file(path) != hashes[name]:
+            raise ValueError(f"{name} changed during native training")
     checkpoint_sha256 = model.save(checkpoint_path)
     test_report = _run_native_locked_test_evaluator(
         test_graph_path=test_graph_path, test_labels_path=test_labels_path,
-        test_admission_path=test_admission_path, m1_database=m1_database,
+        test_admission_path=test_admission_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+        m1_database=m1_database,
         checkpoint_path=checkpoint_path, preflight=preflight,
         checkpoint_sha256=checkpoint_sha256,
         test_task_annotations_path=test_task_annotations_path,
@@ -1171,6 +1240,9 @@ def train_verified_native_model(
         "foundation_training_report": foundation_training_report,
         "task_calibration_report": task_calibration_report,
         "task_annotation_sha256": task_annotation_hashes,
+        "rights_required_use": preflight["rights_required_use"],
+        "rights_receipt_sha256": preflight["rights_receipt_sha256"],
+        "rights_receipt_ids": preflight["rights_receipt_ids"],
         "seed": seed,
         "dimension": dimension,
         "epochs": epochs,
@@ -1261,6 +1333,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--train-admission", required=True, type=Path)
     parser.add_argument("--validation-admission", required=True, type=Path)
     parser.add_argument("--test-admission", required=True, type=Path)
+    parser.add_argument("--train-rights-receipts", required=True, type=Path)
+    parser.add_argument("--validation-rights-receipts", required=True, type=Path)
+    parser.add_argument("--test-rights-receipts", required=True, type=Path)
     parser.add_argument("--m1-database", required=True, type=Path)
     parser.add_argument("--checkpoint", type=Path, default=Path("artifacts/classiang-native-operator.json"))
     parser.add_argument("--report", type=Path, default=Path("artifacts/classiang-native-operator-report.json"))
@@ -1283,6 +1358,9 @@ def main(argv: list[str] | None = None) -> int:
         train_admission_path=args.train_admission,
         validation_admission_path=args.validation_admission,
         test_admission_path=args.test_admission,
+        train_rights_receipts_path=args.train_rights_receipts,
+        validation_rights_receipts_path=args.validation_rights_receipts,
+        test_rights_receipts_path=args.test_rights_receipts,
         m1_database=args.m1_database, checkpoint_path=args.checkpoint,
         report_path=args.report, dimension=args.dimension, epochs=args.epochs,
         learning_rate=args.learning_rate, seed=args.seed,
