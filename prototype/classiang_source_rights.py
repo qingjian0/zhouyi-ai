@@ -26,7 +26,7 @@ _RECEIPT_KEYS = {
     "schema_version", "receipt_id", "source_id", "source_family_id",
     "source_uri", "source_object_path", "source_object_id", "source_content_sha256",
     "textual_layer", "edition_or_witness_id", "license_id", "decision",
-    "allowed_uses", "rights_basis", "evidence_uris", "reviewer_ids",
+    "split_scope", "allowed_uses", "rights_basis", "evidence_uris", "reviewer_ids",
     "adjudicator_id", "reviewed_at", "expires_at", "revoked_at",
     "noncommercial_only",
 }
@@ -78,6 +78,7 @@ def validate_source_receipts(
     expected_sha256: str,
     required_use: str,
     base_dir: str | Path,
+    required_scopes: dict[str, str] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Validate exact source coverage and return the parsed immutable snapshot."""
@@ -142,6 +143,12 @@ def validate_source_receipts(
         if "NC" in str(source["license_id"]).upper() or "NONCOMMERCIAL" in str(source["license_id"]).upper():
             raise ValueError(f"source {source_id} has a non-commercial-only license scope")
 
+    if required_scopes is not None:
+        if set(required_scopes) != set(source_map):
+            raise ValueError("source split-scope coverage must exactly match declared source IDs")
+        if any(scope not in {"train", "dev", "locked_test", "graph_input"} for scope in required_scopes.values()):
+            raise ValueError("source split scopes must be train, dev, locked_test, or graph_input")
+
     receipt_map: dict[str, dict[str, Any]] = {}
     receipt_ids: set[str] = set()
     try:
@@ -182,6 +189,14 @@ def validate_source_receipts(
 
         if receipt["decision"] != "approved":
             raise ValueError(f"source rights receipt {receipt_id} is not approved")
+        split_scope = _text(receipt["split_scope"], f"receipt {receipt_id}.split_scope")
+        if split_scope not in {"train", "dev", "locked_test", "graph_input"}:
+            raise ValueError(f"source rights receipt {receipt_id} has an unsupported split_scope")
+        if required_scopes is not None and split_scope != required_scopes[source_id]:
+            raise ValueError(
+                f"source rights receipt {receipt_id} is scoped to {split_scope}, "
+                f"not required split {required_scopes[source_id]}"
+            )
         uses = receipt["allowed_uses"]
         if (not isinstance(uses, list) or not uses
                 or any(not isinstance(item, str) or not item.strip() for item in uses)

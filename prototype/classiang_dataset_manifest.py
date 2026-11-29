@@ -159,12 +159,26 @@ def validate_manifest(
                 or source_path in resolved_paths or _same_file(source_path, rights_path)
                 or any(_same_file(source_path, item) for item in file_identities)):
             raise ValueError("source transcription objects must be separate from rights receipts and split datasets")
+    source_scopes: dict[str, str] = {}
+    for index, item in enumerate(groups_raw):
+        if not isinstance(item, dict):
+            raise ValueError(f"groups[{index}] must be an object")
+        source_id = _text(item.get("source_id"), f"groups[{index}].source_id")
+        split = _text(item.get("split"), f"groups[{index}].split")
+        if split not in _SPLITS:
+            raise ValueError(f"groups[{index}].split is unsupported")
+        previous = source_scopes.setdefault(source_id, split)
+        if previous != split:
+            raise ValueError(f"source {source_id} cannot move between split scopes")
+    if set(source_scopes) != set(sources):
+        raise ValueError("source split-scope coverage must exactly match manifest sources")
     rights_report = validate_source_receipts(
         sources=list(sources.values()),
         receipts_path=rights_path,
         expected_sha256=rights_digest,
         required_use=required_use,
         base_dir=manifest_file.parent,
+        required_scopes=source_scopes,
     )
 
     source_bytes_by_id: dict[str, bytes] = {}
