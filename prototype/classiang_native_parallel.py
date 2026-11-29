@@ -59,6 +59,8 @@ class ParallelSparseHyperedgeModel:
     output_bias: list[float]
     trained_examples: int = 0
     epochs: int = 0
+    confidence_threshold: float = 0.55
+    minimum_coverage: float = 0.8
     revision_history: list[dict] = field(default_factory=list)
 
     @classmethod
@@ -195,6 +197,8 @@ class ParallelSparseHyperedgeModel:
             raise ValueError("l2 must be finite and non-negative")
         for example in examples:
             example.validate(graph)
+            if example.receipt.split != "train":
+                raise ValueError("parallel model fitting accepts train split only")
             if len(example.order.relation_ids) > self.max_order:
                 raise ValueError("training example exceeds configured max_order")
 
@@ -290,6 +294,52 @@ class ParallelSparseHyperedgeModel:
         self.epochs += epochs
         return losses
 
+    def calibrate(
+        self, graph: SymbolGraph, validation: Sequence[AdmittedCompositionExample], *,
+        target_coverage: float = 0.8,
+    ) -> dict:
+        if not validation:
+            raise ValueError("validation examples must not be empty")
+        if isinstance(target_coverage, bool) or not math.isfinite(target_coverage) or not 0 < target_coverage <= 1:
+            raise ValueError("target_coverage must be in (0, 1]")
+        confidences: list[float] = []
+        correct: list[bool] = []
+        for example in validation:
+            example.validate(graph)
+            if example.receipt.split != "validation":
+                raise ValueError("calibration accepts validation split only")
+            if len(example.order.relation_ids) > self.max_order:
+                raise ValueError("validation example exceeds configured max_order")
+            features, _projected, _vectors, _coverage, _tokens_by_slot = self._forward_features(
+                graph, example.order.relation_ids, example.context,
+            )
+            probabilities = self._probabilities(features)
+            best = max(range(3), key=lambda index: probabilities[index])
+            confidences.append(probabilities[best])
+            correct.append(CLASSES[best] == example.label.label)
+        ordered = sorted(confidences, reverse=True)
+        cutoff = max(0, math.ceil(len(ordered) * target_coverage) - 1)
+        self.confidence_threshold = ordered[cutoff]
+        self.minimum_coverage = target_coverage
+        accepted = [
+            confidence >= self.confidence_threshold
+            for confidence in confidences
+        ]
+        accepted_count = sum(accepted)
+        selective_correct = sum(
+            is_correct for is_correct, keep in zip(correct, accepted) if keep
+        )
+        return {
+            "validation_examples": len(validation),
+            "target_coverage": target_coverage,
+            "confidence_threshold": self.confidence_threshold,
+            "achieved_coverage": accepted_count / len(validation),
+            "selective_accuracy": (
+                selective_correct / accepted_count if accepted_count else None
+            ),
+            "calibration_split": "validation",
+        }
+
     def predict_query(self, graph: SymbolGraph, query: NativeCompositionQuery) -> dict:
         query.validate(graph)
         _features, _projected, _vectors, coverage, _tokens_by_slot = self._forward_features(
@@ -308,13 +358,18 @@ class ParallelSparseHyperedgeModel:
                 evidence_ids.update(symbol_map[symbol_id].evidence_ids)
         ordered_evidence = sorted(evidence_ids)
         unreviewed = [item for item in ordered_evidence if not evidence_map[item].reviewed]
+        abstention_reason = (
+            "LOW_TYPED_VOCABULARY_COVERAGE" if coverage < self.minimum_coverage
+            else "LOW_PREDICTIVE_CONFIDENCE" if probabilities[best] < self.confidence_threshold
+            else None
+        )
         return {
-            "decision": None if coverage < 0.8 else CLASSES[best],
-            "decision_status": "abstained" if coverage < 0.8 else "classified",
+            "decision": None if abstention_reason else CLASSES[best],
+            "decision_status": "abstained" if abstention_reason else "classified",
             "predicted_class": CLASSES[best],
             "probabilities": {str(CLASSES[i]): probabilities[i] for i in range(3)},
             "coverage": coverage,
-            "abstention_reason": "LOW_TYPED_VOCABULARY_COVERAGE" if coverage < 0.8 else None,
+            "abstention_reason": abstention_reason,
             "ordered_relation_ids": list(query.ordered_relation_ids),
             "order_basis": "explicit_inference_hypothesis",
             "evidence_ids": ordered_evidence,
@@ -346,6 +401,8 @@ class ParallelSparseHyperedgeModel:
             "output_bias": self.output_bias,
             "trained_examples": self.trained_examples,
             "epochs": self.epochs,
+            "confidence_threshold": self.confidence_threshold,
+            "minimum_coverage": self.minimum_coverage,
             "revision_history": self.revision_history,
         }
 
@@ -368,6 +425,8 @@ class ParallelSparseHyperedgeModel:
             output_weights=payload["output_weights"], output_bias=payload["output_bias"],
             trained_examples=payload.get("trained_examples", 0),
             epochs=payload.get("epochs", 0),
+            confidence_threshold=payload.get("confidence_threshold", 0.55),
+            minimum_coverage=payload.get("minimum_coverage", 0.8),
             revision_history=payload.get("revision_history", []),
         )
         if len(model.output_weights) != 3 or len(model.output_bias) != 3:
