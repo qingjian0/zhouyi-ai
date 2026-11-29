@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -35,6 +36,12 @@ def _receipt(**overrides):
     }
     payload.update(overrides)
     return payload
+
+
+@dataclass(frozen=True)
+class _EvidenceRefFixture:
+    document_id: str
+    source_version: str
 
 
 class TrainingRightsReceiptTests(unittest.TestCase):
@@ -94,8 +101,8 @@ class TrainingRightsReceiptTests(unittest.TestCase):
     def test_rights_coverage_includes_every_m1_reference_resolved_by_m2(self):
         lineage = ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017")
         version = "manifest-sha256:" + "a" * 64
-        first = SimpleNamespace(document_id="m1-doc-001", source_version=version)
-        second = SimpleNamespace(document_id="m1-doc-002", source_version=version)
+        first = _EvidenceRefFixture(document_id="m1-doc-001", source_version=version)
+        second = _EvidenceRefFixture(document_id="m1-doc-002", source_version=version)
         record = SimpleNamespace(
             split=SimpleNamespace(value="train"),
             source_lineage_ids=lineage,
