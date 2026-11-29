@@ -10,6 +10,8 @@ The first tranche contains 15 work IDs:
 - **Cinaclassics Markdown, rights pending:** 荀子, 马王堆帛书之老子乙本, 庄子, 墨子, 韩非子, 管子, 吕氏春秋.
 - **License-restricted quarantine:** 周易十翼. muyen/decoding-iching supplies a standalone ten-key JSON file, but its repository license is CC BY-NC-SA 4.0 and its declared text source is gushiwen.cn. It is staged only in rights_pending; no M1 ingest or training use.
 
+The Ten Wings JSON has ten separately keyed wings and declares gushiwen.cn as its source. Its README inventory says 8,676 characters while the JSON metadata says 23,239; this count discrepancy and the exact edition/witness must be resolved before admission.
+
 The existing authoritative source catalog had 148 entries. The first-tranche reconciliation adds the missing `laozi` candidate, bringing it to 149 entries. The new record remains `candidate_not_ingested`.
 
 ## Run
