@@ -21,9 +21,13 @@ on:
     paths:
       - 'prototype/classiang_native_language.py'
       - 'prototype/classiang_native_language_train.py'
+      - 'prototype/classiang_native_operator_model.py'
+      - 'prototype/classiang_native_gold_eval.py'
       - 'prototype/training_rights_receipts.py'
       - 'tests/test_classiang_native_language.py'
       - 'tests/test_classiang_native_language_train.py'
+      - 'tests/test_classiang_native_operator_model.py'
+      - 'tests/test_classiang_native_gold_eval.py'
       - 'tests/test_training_rights_receipts.py'
       - 'pyproject.toml'
       - '.github/workflows/native-classiang-language.yml'
