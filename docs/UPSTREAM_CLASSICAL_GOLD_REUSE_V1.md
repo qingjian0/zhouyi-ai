@@ -8,7 +8,7 @@ The first-stage source corpus reuses two pinned public GitHub collections throug
 - **ECT-KRP CC BY-SA 4.0:** all 64 per-work JSONL sources at `b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f`. The repository README lists 64 titles and the repository LICENSE assigns CC BY-SA 4.0 to Kanseki texts. Each source is retained as a separate M1 document with series and record IDs, exact UTF-8 byte spans, text hashes, attribution and share-alike metadata.
 - **Derived Ten-Wings candidate:** ten separate candidate layers extracted from the pinned Gujilab Zhouyi records, with parent record references.
 
-Where ECT-KRP overlaps an existing Gujilab work, its alternate text remains available in the M1 candidate pool and is not duplicated into the seed. Unique ECT-KRP texts are exported to a physically separate CC BY-SA 4.0 seed cohort.
+Where ECT-KRP overlaps an existing Gujilab work, its alternate text remains available in the M1 candidate pool and is not duplicated into the seed. Unique ECT-KRP texts are exported to a physically separate CC BY-SA 4.0 seed cohort. Laozi/Dao De Jing has one canonical work ID (`laozi`); the legacy `daodejing` ID is a non-independent alias. ECT-KRP KR5c0057 is a received-text candidate only. Mawangdui B remains a separate rights-pending witness candidate; Guodian slips remain discovery-only until an exact source is acquired. Heshanggong and Wang Bi commentaries are separate, currently un-ingested layers.
 
 ## Provisional source-text seed
 
