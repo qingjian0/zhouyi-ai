@@ -26,8 +26,8 @@ _RECEIPT_KEYS = {
     "noncommercial_only",
 }
 _SOURCE_KEYS = {
-    "source_id", "source_family_id", "source_uri", "license_id",
-    "source_object_id", "source_content_sha256", "textual_layer",
+    "source_id", "source_family_id", "source_uri", "source_object_path",
+    "source_object_id", "source_content_sha256", "textual_layer", "license_id",
     "edition_or_witness_id",
 }
 
