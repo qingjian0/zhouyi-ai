@@ -17,10 +17,16 @@ from prototype.classiang_native_operator_model import (
     NativeRelationalCompositionModel,
     _summarize_test_predictions,
     build_examples_from_verified_admission,
+    NativeCompositionQuery,
+    _load_reviewed_task_annotations,
 )
 from prototype.classiang_native_parallel import (
     MODEL_TYPE as PARALLEL_MODEL_TYPE,
     ParallelSparseHyperedgeModel,
+)
+from prototype.classiang_native_foundation import (
+    MODEL_TYPE as FOUNDATION_MODEL_TYPE,
+    NativeClassiangFoundationModel,
 )
 from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
 from prototype.classiang_native_admission import assert_native_gold_split_disjoint
@@ -35,6 +41,8 @@ def _load_native_model_checkpoint(path: str | Path):
         return NativeRelationalCompositionModel.load(path)
     if model_type == PARALLEL_MODEL_TYPE:
         return ParallelSparseHyperedgeModel.load(path)
+    if model_type == FOUNDATION_MODEL_TYPE:
+        return NativeClassiangFoundationModel.load(path)
     raise ValueError(f"unsupported native Classiang checkpoint model_type: {model_type!r}")
 
 
@@ -79,6 +87,7 @@ def preflight_native_gold(
     test_labels_path: str | Path,
     train_admission_path: str | Path, validation_admission_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
+    test_task_annotations_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Verify all Gold partitions in a non-training process; return metadata only."""
     graph_file = Path(graph_path).resolve()
@@ -105,6 +114,8 @@ def preflight_native_gold(
         "test_labels": test_labels_path, "train_admission": train_admission_path,
         "validation_admission": validation_admission_path, "test_admission": test_admission_path,
     }
+    if test_task_annotations_path is not None:
+        paths["test_task_annotations"] = Path(test_task_annotations_path)
     initial_hashes = {key: _sha256(path) for key, path in paths.items()}
 
     graph = graph_from_json(graph_file)
@@ -161,6 +172,8 @@ def preflight_native_gold(
         "validation_admission": validation_admission_path,
         "test_admission": test_admission_path,
     }
+    if test_task_annotations_path is not None:
+        paths["test_task_annotations"] = Path(test_task_annotations_path)
     final_hashes = {key: _sha256(path) for key, path in paths.items()}
     if initial_hashes != final_hashes:
         raise ValueError("native Gold artifacts changed while preflight was reading them")
@@ -180,6 +193,7 @@ def preflight_native_gold(
         "source_family_count_by_split": {key: len(families[key]) for key in splits},
         "group_count_by_split": {key: len(groups[key]) for key in splits},
         "artifact_sha256": initial_hashes,
+        "locked_test_task_annotations_preflighted": test_task_annotations_path is not None,
         "locked_test_opened_by_process": "native_gold_preflight",
         "claim_boundary": (
             "Preflight validates M19/M1/M2 admission and split disjointness in a "
@@ -194,14 +208,23 @@ def evaluate_locked_test(
     checkpoint_path: str | Path, expected_test_graph_sha256: str,
     expected_test_labels_sha256: str, expected_test_admission_sha256: str,
     expected_checkpoint_sha256: str, expected_manifest_sha256: str,
+    test_task_annotations_path: str | Path | None = None,
+    expected_test_task_annotations_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Read test labels only in this post-seal, read-only evaluator process."""
-    for path, expected, name in (
+    sealed_inputs = [
         (test_graph_path, expected_test_graph_sha256, "test graph"),
         (test_labels_path, expected_test_labels_sha256, "test labels"),
         (test_admission_path, expected_test_admission_sha256, "test admission"),
         (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
-    ):
+    ]
+    if test_task_annotations_path is not None:
+        sealed_inputs.append((
+            test_task_annotations_path,
+            expected_test_task_annotations_sha256,
+            "locked-test task annotations",
+        ))
+    for path, expected, name in sealed_inputs:
         _require_digest(path, expected, name)
 
     test_graph_metadata = read_graph_artifact_metadata(
@@ -218,13 +241,71 @@ def evaluate_locked_test(
         raise ValueError("locked test Gold partition must be non-empty")
 
     model = _load_native_model_checkpoint(checkpoint_path)
+    task_evaluation: dict[str, Any] = {}
+    if getattr(model, "task_heads", None):
+        if test_task_annotations_path is None or not expected_test_task_annotations_sha256:
+            raise ValueError("foundation locked evaluation requires separately sealed task annotations")
+        _require_digest(
+            test_task_annotations_path, expected_test_task_annotations_sha256,
+            "locked-test task annotations",
+        )
+        task_targets = _load_reviewed_task_annotations(test_task_annotations_path)
+        if set(task_targets) != set(model.task_heads):
+            raise ValueError("locked-test task annotation heads do not match checkpoint task heads")
+        by_id = {row.label.example_id: row for row in test_examples}
+        task_evaluation = {}
+        predictions_by_id = {
+            row.label.example_id: model.predict_query(
+                test_graph,
+                NativeCompositionQuery(row.order.relation_ids, row.context),
+            )["task_predictions"]
+            for row in test_examples
+        }
+        for task, annotations in sorted(task_targets.items()):
+            labels = model.task_heads[task]["labels"]
+            confusion = {label: {predicted: 0 for predicted in labels} for label in labels}
+            correct = 0
+            classified = 0
+            for example_id, annotation in annotations.items():
+                if example_id not in by_id:
+                    raise ValueError(f"locked-test task {task!r} references a non-test example")
+                annotation.validate_for(
+                    by_id[example_id], task=task, label_space=set(labels),
+                )
+                prediction = predictions_by_id[example_id][task]
+                actual = annotation.label
+                predicted = prediction["predicted_label"]
+                confusion[actual][predicted] += 1
+                if prediction["decision_status"] == "classified":
+                    classified += 1
+                    correct += int(prediction["decision"] == actual)
+            if not annotations:
+                raise ValueError(f"locked-test task {task!r} has no reviewed annotations")
+            task_evaluation[task] = {
+                "examples": len(annotations),
+                "accuracy": sum(
+                    predictions_by_id[example_id][task]["predicted_label"] == annotation.label
+                    for example_id, annotation in annotations.items()
+                ) / len(annotations),
+                "decision_coverage": classified / len(annotations),
+                "selective_accuracy": correct / classified if classified else None,
+                "confusion_matrix": confusion,
+            }
+    elif test_task_annotations_path is not None:
+        raise ValueError("task annotations supplied for a checkpoint without task heads")
     # Close the TOCTOU window between hashing and parsing/loading the artifacts.
-    for path, expected, name in (
+    sealed_files = [
         (test_graph_path, expected_test_graph_sha256, "test graph"),
         (test_labels_path, expected_test_labels_sha256, "test labels"),
         (test_admission_path, expected_test_admission_sha256, "test admission"),
         (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
-    ):
+    ]
+    if test_task_annotations_path is not None:
+        sealed_files.append((
+            test_task_annotations_path, expected_test_task_annotations_sha256,
+            "locked-test task annotations",
+        ))
+    for path, expected, name in sealed_files:
         _require_digest(path, expected, name)
 
     predictions = [model.predict(test_graph, row) for row in test_examples]
@@ -244,6 +325,8 @@ def evaluate_locked_test(
         "checkpoint_sha256": expected_checkpoint_sha256,
         "checkpoint_sealed_before_test_load": True,
         "model_parameters_updated": False,
+        "task_evaluation": task_evaluation,
+        "test_task_annotations_sha256": expected_test_task_annotations_sha256,
         **_summarize_test_predictions(test_examples, predictions),
         "claim_boundary": (
             "Read-only test evaluation in a separate process after checkpoint sealing. "
@@ -262,6 +345,7 @@ def main(argv: list[str] | None = None) -> int:
         "m1-database", "checkpoint", "expected-test-graph-sha256",
         "expected-test-labels-sha256", "expected-test-admission-sha256",
         "expected-checkpoint-sha256", "expected-manifest-sha256",
+        "test-task-annotations", "expected-test-task-annotations-sha256",
     ):
         parser.add_argument("--" + name, required=False)
     args = parser.parse_args(argv)
@@ -284,6 +368,7 @@ def main(argv: list[str] | None = None) -> int:
             validation_admission_path=args.validation_admission,
             test_admission_path=args.test_admission,
             m1_database=args.m1_database,
+            test_task_annotations_path=args.test_task_annotations,
         )
     else:
         required = (
@@ -306,6 +391,8 @@ def main(argv: list[str] | None = None) -> int:
             expected_test_admission_sha256=args.expected_test_admission_sha256,
             expected_checkpoint_sha256=args.expected_checkpoint_sha256,
             expected_manifest_sha256=args.expected_manifest_sha256,
+            test_task_annotations_path=args.test_task_annotations,
+            expected_test_task_annotations_sha256=args.expected_test_task_annotations_sha256,
         )
 
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))

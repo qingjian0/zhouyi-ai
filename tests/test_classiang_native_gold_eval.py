@@ -7,6 +7,9 @@ from prototype.classiang_native_gold_eval import (
     _assert_train_test_graph_disjoint, _load_native_model_checkpoint,
 )
 from prototype.classiang_native_parallel import ParallelSparseHyperedgeModel
+from prototype.classiang_native_foundation import (
+    MODEL_TYPE as FOUNDATION_MODEL_TYPE, NativeClassiangFoundationModel,
+)
 from prototype.classiang_native_graph_artifact import build_graph_artifact_metadata, validate_graph_artifact_payload
 
 
@@ -54,6 +57,23 @@ class NativeGoldGraphIsolationTests(unittest.TestCase):
             loaded = _load_native_model_checkpoint(checkpoint)
         self.assertIsInstance(loaded, ParallelSparseHyperedgeModel)
         self.assertEqual(loaded.to_dict(), model.to_dict())
+
+    def test_locked_evaluator_dispatches_foundation_checkpoint_by_model_type(self):
+        graph = _graph("foundation", "source-foundation", "family-foundation")
+        model = NativeClassiangFoundationModel.initialize(
+            graph,
+            task_label_spaces={"aspect_selection": ("function", "shape")},
+            dimension=4,
+            max_order=4,
+            seed=7,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "foundation.json"
+            model.save(checkpoint)
+            loaded = _load_native_model_checkpoint(checkpoint)
+        self.assertIsInstance(loaded, NativeClassiangFoundationModel)
+        self.assertEqual(loaded.to_dict(), model.to_dict())
+        self.assertEqual(loaded.to_dict()["model_type"], FOUNDATION_MODEL_TYPE)
 
     def test_graph_artifact_metadata_binds_role_graph_only_and_manifest(self):
         manifest = "a" * 64
