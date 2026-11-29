@@ -171,7 +171,6 @@ def context_revision_context(
         ("retired_excluded_dimension", assessment.retired_excluded_dimensions),
         ("added_assumption", revision.added_assumptions),
         ("retired_assumption", revision.retired_assumptions),
-        ("trigger_evidence_ref", revision.trigger_evidence_refs),
         ("undeclared_change", assessment.undeclared_changes),
     ):
         tokens.update(f"context:v1:{label}:{value}" for value in values)
