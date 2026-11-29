@@ -179,6 +179,12 @@ def run_native_training(
     ):
         if hashlib.sha256(Path(path).read_bytes()).hexdigest() != admission_file_digests[split]:
             raise ValueError(f"{split} admission changed after rights preflight")
+    for split, path in (
+        ("train", train_rights_receipts),
+        ("validation", dev_rights_receipts),
+    ):
+        if hashlib.sha256(Path(path).read_bytes()).hexdigest() != rights_file_digests[split]:
+            raise ValueError(f"{split} rights receipts changed after rights preflight")
     train_metadata = _install_gold_labels(
         graph_out, train_gold_labels, labels_out,
         admission_path=train_gold_admission, m1_evidence_db=m1_evidence_db,
