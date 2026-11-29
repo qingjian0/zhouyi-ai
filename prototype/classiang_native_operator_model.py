@@ -908,6 +908,7 @@ def _run_native_locked_test_evaluator(
         "--expected-test-labels-sha256", hashes["test_labels"],
         "--expected-test-admission-sha256", hashes["test_admission"],
         "--expected-checkpoint-sha256", checkpoint_sha256,
+        "--expected-manifest-sha256", preflight["manifest_sha256"],
     ]
     completed = subprocess.run(command, check=False, capture_output=True, text=True)
     if completed.returncode != 0:

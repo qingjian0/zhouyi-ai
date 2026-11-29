@@ -91,7 +91,9 @@ def train_gold_from_manifest(
         raise ValueError("dev split contains no evaluable reviewed records")
 
     checkpoint_file.parent.mkdir(parents=True, exist_ok=True)
-    checkpoint_digest = model.save(checkpoint_file)
+    model.save(checkpoint_file)
+    # Seal the exact checkpoint envelope bytes consumed by the isolated evaluator.
+    checkpoint_digest = hashlib.sha256(checkpoint_file.read_bytes()).hexdigest()
 
     # This subprocess loads the sealed checkpoint and locked-test file only
     # after training has completed and the checkpoint digest is fixed.

@@ -19,6 +19,7 @@ from prototype.classiang_native_operator_model import (
 )
 from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
 from prototype.classiang_native_admission import assert_native_gold_split_disjoint
+from prototype.classiang_native_graph_artifact import read_graph_artifact_metadata
 
 
 def _sha256(path: str | Path) -> str:
@@ -73,6 +74,14 @@ def preflight_native_gold(
             raise ValueError("train/validation and locked-test graphs must not alias the same file")
     except OSError:
         pass
+
+    train_graph_metadata = read_graph_artifact_metadata(
+        graph_file, expected_role="train_validation", expected_graph_only=False,
+    )
+    test_graph_metadata = read_graph_artifact_metadata(
+        test_graph_file, expected_role="locked_test", expected_graph_only=True,
+        expected_manifest_sha256=train_graph_metadata["manifest_sha256"],
+    )
 
     paths = {
         "graph": graph_file, "test_graph": test_graph_file,
@@ -146,6 +155,11 @@ def preflight_native_gold(
         "source_family_splits_disjoint": True,
         "group_splits_disjoint": True,
         "train_validation_test_graphs_disjoint": True,
+        "manifest_sha256": train_graph_metadata["manifest_sha256"],
+        "graph_artifact_roles": {
+            "train_validation": train_graph_metadata["role"],
+            "locked_test": test_graph_metadata["role"],
+        },
         "example_count_by_split": {key: len(examples[key]) for key in splits},
         "source_family_count_by_split": {key: len(families[key]) for key in splits},
         "group_count_by_split": {key: len(groups[key]) for key in splits},
@@ -163,7 +177,7 @@ def evaluate_locked_test(
     test_admission_path: str | Path, m1_database: str | Path,
     checkpoint_path: str | Path, expected_test_graph_sha256: str,
     expected_test_labels_sha256: str, expected_test_admission_sha256: str,
-    expected_checkpoint_sha256: str,
+    expected_checkpoint_sha256: str, expected_manifest_sha256: str,
 ) -> dict[str, Any]:
     """Read test labels only in this post-seal, read-only evaluator process."""
     for path, expected, name in (
@@ -174,6 +188,10 @@ def evaluate_locked_test(
     ):
         _require_digest(path, expected, name)
 
+    test_graph_metadata = read_graph_artifact_metadata(
+        test_graph_path, expected_role="locked_test", expected_graph_only=True,
+        expected_manifest_sha256=expected_manifest_sha256,
+    )
     test_graph = graph_from_json(test_graph_path)
     test_labels = labels_from_jsonl(test_labels_path)
     test_examples = build_examples_from_verified_admission(
@@ -203,6 +221,8 @@ def evaluate_locked_test(
         "test_group_count": len({row.label.group_id for row in test_examples}),
         "test_gold_classes": sorted({row.label.label for row in test_examples}),
         "test_graph_sha256": expected_test_graph_sha256,
+        "graph_artifact_metadata": test_graph_metadata,
+        "manifest_sha256": expected_manifest_sha256,
         "test_labels_sha256": expected_test_labels_sha256,
         "test_admission_sha256": expected_test_admission_sha256,
         "checkpoint_sha256": expected_checkpoint_sha256,
@@ -225,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         "train-admission", "validation-admission", "test-admission",
         "m1-database", "checkpoint", "expected-test-graph-sha256",
         "expected-test-labels-sha256", "expected-test-admission-sha256",
-        "expected-checkpoint-sha256",
+        "expected-checkpoint-sha256", "expected-manifest-sha256",
     ):
         parser.add_argument("--" + name, required=False)
     args = parser.parse_args(argv)
@@ -254,6 +274,7 @@ def main(argv: list[str] | None = None) -> int:
             "test_graph", "test_labels", "test_admission", "m1_database", "checkpoint",
             "expected_test_graph_sha256", "expected_test_labels_sha256",
             "expected_test_admission_sha256", "expected_checkpoint_sha256",
+            "expected_manifest_sha256",
         )
         missing = [name for name in required if not getattr(args, name)]
         if missing:
@@ -268,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
             expected_test_labels_sha256=args.expected_test_labels_sha256,
             expected_test_admission_sha256=args.expected_test_admission_sha256,
             expected_checkpoint_sha256=args.expected_checkpoint_sha256,
+            expected_manifest_sha256=args.expected_manifest_sha256,
         )
 
     print(json.dumps(report, ensure_ascii=False, sort_keys=True))
