@@ -5,12 +5,12 @@ This entrypoint trains the native UTF-8 byte model from M1 source chunks only af
 ## Reused trust boundary
 
 - Reuses the existing native operator admission pipeline; caller-supplied M19/M2/M1 receipt strings are never trusted.
-- Requires separate source-specific rights receipts for every M1 document actually referenced by the exact M2 Gold text spans. Each receipt binds the M1 manifest version and M2 work/edition/witness lineage, exact text object/layer, license basis, explicit model-training permission, evidence URIs, two reviewers and an independent adjudicator.
+- Requires separate source-specific rights receipts for every M1 document actually referenced by the exact M2 Gold text spans. A dedicated subprocess checks all three split receipts against M2 metadata before the M1/M2 byte-verification preflight opens any source text. Each receipt binds the M1 manifest version and M2 work/edition/witness lineage, exact text object/layer, license basis, explicit model-training permission, evidence URIs, two reviewers and an independent adjudicator.
 - Missing, pending, denied, revoked, expired, scope-mismatched, scan/facsimile, or CC BY-NC-SA/non-commercial-only rights receipts fail closed. A public-domain scan does not clear a separately created transcription; an upstream dataset's license declaration does not automatically clear every aggregated source.
 - Rights receipts are auditable human-reviewed attestations, not cryptographic proof of reviewer identity. Their exact file digests and receipt IDs are preserved in the training report.
 - Derives training text only from exact M2 Gold byte spans after resolving their M1 EvidenceRef chunks and rechecking each span digest.
 - Train, validation and locked-test use separate admission files and the existing isolated native Gold preflight. The learner loads train/validation only.
-- The checkpoint is SHA-256 sealed before a separate evaluator process opens locked-test labels/admissions and resolves locked-test M1 text.
+- The checkpoint is SHA-256 sealed before a separate evaluator process opens locked-test labels/admissions and resolves locked-test M1 text. The locked-test rights receipt is checked against M2 metadata before that evaluator resolves any M1 text.
 - Source-family disjointness is enforced by preflight and checked again for train/validation.
 
 ## Run
