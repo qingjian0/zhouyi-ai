@@ -117,10 +117,68 @@ class ParallelSparseHyperedgeModel:
             f"composition-context:{item}" for item in context
         )
 
-    def _forward_features(
+    def _forward_features_numpy(
         self, graph: SymbolGraph, relation_ids: tuple[str, ...],
         context: tuple[str, ...],
-    ) -> tuple[list[float], list[list[float]], list[float], float, list[tuple[str, ...]]]:
+    ) -> tuple[list[float], list[list[float]], list[list[float]], float, list[tuple[str, ...]]]:
+        """Vectorize slot projection and all pair/hyperedge interactions with NumPy."""
+        try:
+            import numpy as np
+        except ImportError as exc:
+            raise RuntimeError("NumPy execution requires the optional numpy dependency") from exc
+        if not isinstance(relation_ids, tuple) or not 2 <= len(relation_ids) <= self.max_order:
+            raise ValueError(f"relation sequence length must be between 2 and {self.max_order}")
+        if len(set(relation_ids)) != len(relation_ids):
+            raise ValueError("relation sequence must not repeat relation IDs")
+        token_map = _tokens(graph)
+        slot_tokens = [self._slot_tokens(item, token_map, context) for item in relation_ids]
+        vocabulary_index = {token: index for index, token in enumerate(self.vocabulary)}
+        embedding_matrix = np.asarray(
+            [self.embeddings[token] for token in self.vocabulary], dtype=np.float64,
+        )
+        slot_vectors = np.zeros((len(relation_ids), self.dimension), dtype=np.float64)
+        coverages = []
+        for position, tokens in enumerate(slot_tokens):
+            known = [vocabulary_index[token] for token in tokens if token in vocabulary_index]
+            coverages.append(len(known) / max(1, len(tokens)))
+            if known:
+                slot_vectors[position] = embedding_matrix[known].mean(axis=0)
+
+        projected = np.tanh(
+            slot_vectors @ np.asarray(self.factors, dtype=np.float64).T
+            + np.asarray(self.position_bias[:len(relation_ids)], dtype=np.float64)
+        )
+        features = np.zeros(
+            (self.max_order + self.max_order * (self.max_order - 1) // 2 + 1)
+            * self.dimension,
+            dtype=np.float64,
+        )
+        rank = self.dimension
+        features[:len(relation_ids) * rank] = projected.reshape(-1)
+
+        left, right = np.triu_indices(len(relation_ids), k=1)
+        pair_features = projected[left] * projected[right]
+        pair_offset = self.max_order * rank
+        features[pair_offset:pair_offset + pair_features.size] = pair_features.reshape(-1)
+
+        high_offset = pair_offset + (
+            self.max_order * (self.max_order - 1) // 2
+        ) * rank
+        features[high_offset:high_offset + rank] = np.prod(1.0 + projected, axis=0)
+        coverage = float(np.mean(coverages)) if coverages else 0.0
+        return (
+            features.tolist(), projected.tolist(), slot_vectors.tolist(),
+            coverage, slot_tokens,
+        )
+
+    def _forward_features(
+        self, graph: SymbolGraph, relation_ids: tuple[str, ...],
+        context: tuple[str, ...], *, backend: str = "python",
+    ) -> tuple[list[float], list[list[float]], list[list[float]], float, list[tuple[str, ...]]]:
+        if backend == "numpy":
+            return self._forward_features_numpy(graph, relation_ids, context)
+        if backend != "python":
+            raise ValueError("backend must be python or numpy")
         if not isinstance(relation_ids, tuple) or not 2 <= len(relation_ids) <= self.max_order:
             raise ValueError(f"relation sequence length must be between 2 and {self.max_order}")
         if len(set(relation_ids)) != len(relation_ids):
@@ -363,10 +421,12 @@ class ParallelSparseHyperedgeModel:
             "calibration_split": "validation",
         }
 
-    def predict_query(self, graph: SymbolGraph, query: NativeCompositionQuery) -> dict:
+    def predict_query(
+        self, graph: SymbolGraph, query: NativeCompositionQuery, *, backend: str = "python",
+    ) -> dict:
         query.validate(graph)
         _features, _projected, _vectors, coverage, _tokens_by_slot = self._forward_features(
-            graph, query.ordered_relation_ids, query.context,
+            graph, query.ordered_relation_ids, query.context, backend=backend,
         )
         probabilities = self._probabilities(_features)
         best = max(range(3), key=lambda index: probabilities[index])
@@ -418,10 +478,11 @@ class ParallelSparseHyperedgeModel:
         return result
 
     def predict_many(
-        self, graph: SymbolGraph, queries: Sequence[NativeCompositionQuery],
+        self, graph: SymbolGraph, queries: Sequence[NativeCompositionQuery], *,
+        backend: str = "python",
     ) -> list[dict]:
-        """Score independent sparse hyperedges without autoregressive feedback."""
-        return [self.predict_query(graph, query) for query in queries]
+        """Score independent sparse hyperedges; NumPy also vectorizes each hyperedge internally."""
+        return [self.predict_query(graph, query, backend=backend) for query in queries]
 
     def to_dict(self) -> dict:
         return {
