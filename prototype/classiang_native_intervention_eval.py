@@ -12,10 +12,17 @@ import math
 from typing import Sequence
 
 from prototype.classiang_native import SymbolGraph
+from prototype.classiang_native_context import (
+    validate_context_revision_evidence,
+    validate_context_revision_pair_context,
+)
+from prototype.yixiang_context_revision_m22 import ContextRevision, assess_context_revision
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample,
     NativeCompositionQuery,
+    NativeRelationalCompositionModel,
 )
+from prototype.classiang_native_nonpath_mapping import search_native_nonpath_mappings
 from prototype.classiang_native_parallel import ParallelSparseHyperedgeModel
 
 
@@ -26,6 +33,8 @@ class ContextInterventionPair:
     intervened: AdmittedCompositionExample
     intervention_description: str
     changed_context_tokens: tuple[str, ...]
+    context_revision: ContextRevision | None = None
+    claim_id: str | None = None
 
     def validate(self, graph: SymbolGraph) -> None:
         if not isinstance(self.pair_id, str) or not self.pair_id.strip():
@@ -84,6 +93,25 @@ class ContextInterventionPair:
             raise ValueError("changed context tokens must be non-empty strings")
         if len(set(self.changed_context_tokens)) != len(self.changed_context_tokens):
             raise ValueError("changed context tokens must be unique")
+        if self.context_revision is None:
+            if self.claim_id is not None:
+                raise ValueError("claim_id requires an explicit M22 context_revision")
+        else:
+            if self.claim_id is None:
+                raise ValueError("M22 context_revision requires a claim_id for claim-specific staleness")
+            validate_context_revision_pair_context(
+                self.base.context,
+                self.intervened.context,
+                self.context_revision,
+                claim_id=self.claim_id,
+            )
+            admitted_evidence = tuple(sorted(
+                set(self.base.receipt.native_evidence_ids)
+                | set(self.intervened.receipt.native_evidence_ids)
+            ))
+            validate_context_revision_evidence(
+                self.context_revision, admitted_evidence,
+            )
         actual_delta = set(self.base.context).symmetric_difference(self.intervened.context)
         if actual_delta != set(self.changed_context_tokens):
             raise ValueError("declared changed tokens must equal the exact context symmetric difference")
@@ -133,6 +161,9 @@ def evaluate_context_interventions(
             "split": pair.base.receipt.split,
             "intervention_description": pair.intervention_description,
             "changed_context_tokens": list(pair.changed_context_tokens),
+            "context_revision_id": pair.context_revision.revision_id if pair.context_revision else None,
+            "context_revision_status": assess_context_revision(pair.context_revision).status.value if pair.context_revision else None,
+            "claim_id_in_model_tokens": False,
             "base_gold": base_label,
             "gold_label_changed": base_label != intervened_label,
             "reviewer_id": pair.base.label.reviewer_id,
@@ -178,3 +209,112 @@ def evaluate_context_interventions(
         "gold_generation": False,
         "results": rows,
     }
+
+def evaluate_context_intervention_baselines(
+    parallel_model: ParallelSparseHyperedgeModel,
+    recursive_model: NativeRelationalCompositionModel,
+    graph: SymbolGraph,
+    pairs: Sequence[ContextInterventionPair],
+    *,
+    backend: str = "python",
+) -> dict:
+    """Compare parallel and recursive predictors with an M58 context-agnostic control.
+
+    M58's current exact mapping API accepts graph structure but not the
+    ContextInterventionPair context tokens. Its output is therefore reported
+    only as a context-agnostic structural control, never as a label predictor
+    or a fair context-aware model baseline.
+    """
+    if not isinstance(recursive_model, NativeRelationalCompositionModel):
+        raise TypeError("recursive_model must be NativeRelationalCompositionModel")
+    parallel = evaluate_context_interventions(
+        parallel_model, graph, pairs, backend=backend,
+    )
+    recursive_rows = []
+    m58_rows = []
+    seen_pairs = set()
+    for pair in pairs:
+        pair.validate(graph)
+        if pair.pair_id in seen_pairs:
+            raise ValueError("pair IDs must be unique")
+        seen_pairs.add(pair.pair_id)
+        order = pair.base.order.relation_ids
+        base = recursive_model.predict_query(
+            graph, NativeCompositionQuery(order, pair.base.context),
+        )
+        intervened = recursive_model.predict_query(
+            graph, NativeCompositionQuery(order, pair.intervened.context),
+        )
+        l1 = sum(
+            abs(float(base["probabilities"][str(label)])
+                - float(intervened["probabilities"][str(label)]))
+            for label in (0, 1, 2)
+        )
+        recursive_rows.append({
+            "pair_id": pair.pair_id,
+            "base_prediction": base["predicted_class"],
+            "intervened_prediction": intervened["predicted_class"],
+            "base_gold": pair.base.label.label,
+            "intervened_gold": pair.intervened.label.label,
+            "prediction_changed": base["predicted_class"] != intervened["predicted_class"],
+            "base_correct": base["predicted_class"] == pair.base.label.label,
+            "intervened_correct": intervened["predicted_class"] == pair.intervened.label.label,
+            "probability_l1_delta": l1,
+        })
+
+        m58_base = search_native_nonpath_mappings(
+            graph, graph,
+            pattern_relation_ids=order,
+            target_relation_ids=order,
+            max_states=250_000,
+            max_solutions=2,
+        )
+        m58_intervened = search_native_nonpath_mappings(
+            graph, graph,
+            pattern_relation_ids=order,
+            target_relation_ids=order,
+            max_states=250_000,
+            max_solutions=2,
+        )
+        base_digests = tuple(item.definition_digest for item in m58_base.candidates)
+        intervened_digests = tuple(item.definition_digest for item in m58_intervened.candidates)
+        m58_rows.append({
+            "pair_id": pair.pair_id,
+            "base_status": m58_base.status,
+            "intervened_status": m58_intervened.status,
+            "base_mapping_digests": list(base_digests),
+            "intervened_mapping_digests": list(intervened_digests),
+            "mapping_output_unchanged": base_digests == intervened_digests,
+            "context_input_supported": False,
+            "role": "context_agnostic_structural_control_not_label_predictor",
+        })
+
+    count = len(recursive_rows)
+    return {
+        "schema_version": 1,
+        "evaluation": "paired_context_intervention_model_comparison",
+        "parallel_sparse_hyperedge": parallel,
+        "recursive_relational_composition": {
+            "pair_count": count,
+            "base_top1_accuracy": sum(row["base_correct"] for row in recursive_rows) / count,
+            "intervened_top1_accuracy": sum(row["intervened_correct"] for row in recursive_rows) / count,
+            "prediction_change_rate": sum(row["prediction_changed"] for row in recursive_rows) / count,
+            "mean_probability_l1_delta": sum(row["probability_l1_delta"] for row in recursive_rows) / count,
+            "results": recursive_rows,
+        },
+        "m58_structural_control": {
+            "pair_count": count,
+            "context_input_supported": False,
+            "mapping_output_unchanged_rate": (
+                sum(row["mapping_output_unchanged"] for row in m58_rows) / count
+            ),
+            "interpretation": (
+                "M58 receives the same graph on both sides and has no context-token input; "
+                "this is a context-agnostic structural control, not evidence of context invariance."
+            ),
+            "results": m58_rows,
+        },
+        "causal_identification_claim": False,
+        "gold_generation": False,
+    }
+
