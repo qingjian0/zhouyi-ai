@@ -144,14 +144,16 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
         manifest_file.parent, rights_descriptor["path"], "rights_receipts",
     )
     rights_digest = _sha256(rights_descriptor["sha256"], "rights_receipts.sha256")
+    if rights_path == manifest_file or _same_file(rights_path, manifest_file):
+        raise ValueError("rights receipts must be separate from the manifest")
     if rights_path in resolved_paths or any(_same_file(rights_path, item) for item in file_identities):
         raise ValueError("rights receipts must be stored separately from train/dev/locked_test datasets")
     for source in sources.values():
         source_relative = Path(source["source_object_path"])
         source_path = (manifest_file.parent / source_relative).resolve()
-        if source_path in resolved_paths or _same_file(source_path, rights_path) or any(
-            _same_file(source_path, item) for item in file_identities
-        ):
+        if (source_path == manifest_file or _same_file(source_path, manifest_file)
+                or source_path in resolved_paths or _same_file(source_path, rights_path)
+                or any(_same_file(source_path, item) for item in file_identities)):
             raise ValueError("source transcription objects must be separate from rights receipts and split datasets")
     rights_report = validate_source_receipts(
         sources=list(sources.values()),
@@ -228,11 +230,22 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
     # all source objects have purpose-specific, current rights receipts.
     for split in _SPLITS:
         _, path, expected = datasets[split]
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"datasets.{split} changed after rights preflight")
         records = load_records(path)
         if not records:
             raise ValueError(f"datasets.{split} must contain at least one record")
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             raise ValueError(f"datasets.{split} changed while it was being validated")
+    validate_source_receipts(
+        sources=list(sources.values()),
+        receipts_path=rights_path,
+        expected_sha256=rights_digest,
+        required_use=TEXT_SPAN_TRAINING,
+        base_dir=manifest_file.parent,
+    )
+    if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != hashlib.sha256(manifest_raw).hexdigest():
+        raise ValueError("manifest changed during source-rights admission")
 
     group_counts = Counter(row["split"] for row in groups.values())
     return {
