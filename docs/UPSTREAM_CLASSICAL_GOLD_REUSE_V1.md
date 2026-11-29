@@ -1,6 +1,6 @@
 # Upstream classical source acquisition v2
 
-This batch reuses pinned public GitHub corpora and the existing M1 evidence store. It expands the first-stage source pool from 16 to 38 work items without creating a parallel catalog, evidence store, or admission pipeline.
+This batch reuses pinned public GitHub corpora and the existing M1 evidence store. It expands the first-stage source pool from 16 to 38 work items without creating a parallel catalog, evidence store, or admission pipeline. Catalog `candidate_not_ingested` denotes no promotion into the authoritative source/Gold catalog; it does not mean the text has not been staged in the separate M1 candidate evidence store.
 
 ## Coverage: 38 work items
 
