@@ -178,3 +178,28 @@ parameters remain shared. The revision record binds the exact evidence IDs,
 source lineage and M2 verification digest. This is local parameter revision,
 not causal identification; counterfactual claims still require controlled
 interventions and held-out evaluation.
+
+
+## Held-out context intervention evaluation (Stage D increment)
+
+`prototype/classiang_native_intervention_eval.py` adds paired, held-out
+context-intervention sensitivity evaluation on top of the existing
+`AdmittedCompositionExample`, M19 order adjudication, M1/M2 admission receipt,
+and `ParallelSparseHyperedgeModel.predict_query`. It does not introduce a
+second state machine or generate labels.
+
+Each pair must:
+- contain two distinct, reviewed, M19/M1/M2-admitted examples from the same
+  held-out `test` or `ood_test` split;
+- share the same adjudicated group ID, exact source lineage and ordered
+  relation tuple;
+- differ in context, with `changed_context_tokens` exactly equal to the
+  symmetric difference of the two context sets.
+
+The evaluator reports paired top-1 accuracy, abstention rates, prediction
+change rate and mean probability L1 delta. This is a controlled context
+sensitivity measurement only. It is **not causal identification**, does not
+establish that the intervention is semantically valid, and cannot create or
+promote counterfactual Gold. The paired examples and intervention must already
+be independently reviewed and admitted. Tests cover the held-out split,
+fixed relation order/source lineage and exact changed-token contract.
