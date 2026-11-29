@@ -73,7 +73,8 @@
       "notes": [
         "README inventory identifies data/yizhuan/yizhuan_complete.json as the complete 8,676-character Ten Wings collection with separately keyed wings.",
         "The JSON declares gushiwen.cn as its source; the precise underlying edition and transcription witness still require review.",
-        "Repository license is CC BY-NC-SA 4.0. The file is quarantined only; do not put it in M1 or training without a compatible rights decision."
+        "Repository license is CC BY-NC-SA 4.0. The file is quarantined only; do not put it in M1 or training without a compatible rights decision.",
+        "The README inventory states 8,676 characters while the pinned JSON metadata declares total_characters=23,239; treat this as an unresolved count-definition/source discrepancy and verify before any admission."
       ]
     }
   ],
