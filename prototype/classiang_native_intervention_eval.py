@@ -50,6 +50,28 @@ class ContextInterventionPair:
             raise ValueError("paired examples must share exact source lineage")
         if self.base.order.relation_ids != self.intervened.order.relation_ids:
             raise ValueError("intervention must hold the adjudicated relation order fixed")
+        if self.base.order.evidence_ids != self.intervened.order.evidence_ids:
+            raise ValueError("paired examples must hold composition-order evidence fixed")
+        if (
+            self.base.order.reviewer_id != self.intervened.order.reviewer_id
+            or self.base.order.adjudicator_id != self.intervened.order.adjudicator_id
+            or self.base.order.scope != self.intervened.order.scope
+        ):
+            raise ValueError("paired examples must share the same order adjudication and scope")
+        if (
+            self.base.label.reviewer_id != self.intervened.label.reviewer_id
+            or self.base.label.adjudication_id != self.intervened.label.adjudication_id
+            or self.base.label.scope != self.intervened.label.scope
+            or self.base.label.source_family != self.intervened.label.source_family
+        ):
+            raise ValueError("paired examples must share the same independent review, adjudication, scope, and source family")
+        if (
+            not isinstance(self.base.context, tuple)
+            or not isinstance(self.intervened.context, tuple)
+            or len(set(self.base.context)) != len(self.base.context)
+            or len(set(self.intervened.context)) != len(self.intervened.context)
+        ):
+            raise ValueError("paired contexts must be tuples of unique tokens")
         if not self.base.context or not self.intervened.context or self.base.context == self.intervened.context:
             raise ValueError("intervention must change a non-empty context")
         if not isinstance(self.changed_context_tokens, tuple) or not self.changed_context_tokens:
@@ -105,8 +127,12 @@ def evaluate_context_interventions(
         rows.append({
             "pair_id": pair.pair_id,
             "split": pair.base.receipt.split,
+            "intervention_description": pair.intervention_description,
             "changed_context_tokens": list(pair.changed_context_tokens),
             "base_gold": base_label,
+            "gold_label_changed": base_label != intervened_label,
+            "reviewer_id": pair.base.label.reviewer_id,
+            "adjudication_id": pair.base.label.adjudication_id,
             "intervened_gold": intervened_label,
             "base_prediction": base["predicted_class"],
             "intervened_prediction": intervened["predicted_class"],
@@ -119,6 +145,14 @@ def evaluate_context_interventions(
         })
 
     count = len(rows)
+    unchanged_gold_rows = [row for row in rows if not row["gold_label_changed"]]
+    prediction_transition_counts = {
+        f"{left}->{right}": sum(
+            row["base_prediction"] == left and row["intervened_prediction"] == right
+            for row in rows
+        )
+        for left in (0, 1, 2) for right in (0, 1, 2)
+    }
     return {
         "schema_version": 1,
         "evaluation": "held_out_context_intervention_sensitivity",
@@ -126,6 +160,13 @@ def evaluate_context_interventions(
         "base_top1_accuracy": sum(row["base_correct"] for row in rows) / count,
         "intervened_top1_accuracy": sum(row["intervened_correct"] for row in rows) / count,
         "prediction_change_rate": sum(row["prediction_changed"] for row in rows) / count,
+        "gold_label_change_rate": sum(row["gold_label_changed"] for row in rows) / count,
+        "unchanged_gold_pair_count": len(unchanged_gold_rows),
+        "prediction_change_rate_when_gold_unchanged": (
+            sum(row["prediction_changed"] for row in unchanged_gold_rows)
+            / len(unchanged_gold_rows) if unchanged_gold_rows else None
+        ),
+        "prediction_transition_counts": prediction_transition_counts,
         "base_abstention_rate": sum(row["base_abstained"] for row in rows) / count,
         "intervened_abstention_rate": sum(row["intervened_abstained"] for row in rows) / count,
         "mean_probability_l1_delta": sum(row["probability_l1_delta"] for row in rows) / count,
