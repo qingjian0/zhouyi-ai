@@ -26,6 +26,7 @@ from prototype.streaming_evidence_ingest import SQLiteEvidenceIngestor
 GUJILAB_COMMIT = "09a6873e46760f20027e20bf48814f5c5cc05d66"
 CINACLASSICS_COMMIT = "f8e24c00427b3d8b0ea0872734b0ce1d1dedb113"
 MUYEN_COMMIT = "8ff4ffc8802ee9afd075da875cc3d39e8706be82"
+ECT_KRP_COMMIT = "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f"
 
 GUJILAB_BASE = (
     "https://raw.githubusercontent.com/gujilab/chinese-classical-corpus/"
@@ -38,6 +39,10 @@ CINACLASSICS_BASE = (
 MUYEN_BASE = (
     "https://raw.githubusercontent.com/muyen/decoding-iching/"
     + MUYEN_COMMIT + "/"
+)
+ECT_KRP_BASE = (
+    "https://raw.githubusercontent.com/direct-phonology/ect-krp/"
+    + ECT_KRP_COMMIT + "/jsonl/"
 )
 
 # One source file per work where the upstream corpus already provides it.
@@ -89,39 +94,46 @@ WORK_SOURCES = {
         "layer_status": "candidate_requires_edition_and_chapter_review",
     },
     "xunzi": {
-        "title": "荀子", "kind": "cinaclassics_markdown",
-        "path": "子藏/诸子/荀子.md",
-        "layer_status": "candidate_rights_pending",
+        "title": "荀子", "kind": "ect_krp_jsonl",
+        "path": "KR3a0002.jsonl",
+        "series_id": "KR3a0002",
+        "layer_status": "received Xunzi corpus; source preprocessing removes paratext, but inline Yang Liang annotation traces require review",
     },
     "laozi": {
-        "title": "老子", "kind": "cinaclassics_markdown",
-        "path": "道藏/藏外/马王堆帛书之老子乙本.md",
-        "layer_status": "candidate_rights_and_witness_review",
+        "title": "老子（道德经通行本）", "kind": "ect_krp_jsonl",
+        "path": "KR5c0057.jsonl",
+        "series_id": "KR5c0057",
+        "layer_status": "received Dao De Jing text; keep distinct from the separately available Mawangdui B witness",
     },
     "zhuangzi": {
-        "title": "庄子", "kind": "cinaclassics_markdown",
-        "path": "道藏/藏外/庄子.md",
-        "layer_status": "candidate_rights_and_textual_layer_review",
+        "title": "庄子", "kind": "ect_krp_jsonl",
+        "path": "KR5c0126.jsonl",
+        "series_id": "KR5c0126",
+        "layer_status": "received Zhuangzi text; inner/outer/miscellaneous chapter boundaries represented by upstream records",
     },
     "mozi": {
-        "title": "墨子", "kind": "cinaclassics_markdown",
-        "path": "子藏/诸子/墨子.md",
-        "layer_status": "candidate_rights_and_edition_review",
+        "title": "墨子", "kind": "ect_krp_jsonl",
+        "path": "KR3j0002.jsonl",
+        "series_id": "KR3j0002",
+        "layer_status": "received Mozi text; chapter/juan boundaries represented by upstream records",
     },
     "hanfeizi": {
-        "title": "韩非子", "kind": "cinaclassics_markdown",
-        "path": "子藏/法家/韩非子.md",
-        "layer_status": "candidate_rights_and_edition_review",
+        "title": "韩非子", "kind": "ect_krp_jsonl",
+        "path": "KR3c0005.jsonl",
+        "series_id": "KR3c0005",
+        "layer_status": "received Han Feizi text; chapter/juan boundaries represented by upstream records",
     },
     "guan_zi": {
-        "title": "管子", "kind": "cinaclassics_markdown",
-        "path": "子藏/法家/管子.md",
-        "layer_status": "candidate_rights_and_textual_layer_review",
+        "title": "管子", "kind": "ect_krp_jsonl",
+        "path": "KR3c0001.jsonl",
+        "series_id": "KR3c0001",
+        "layer_status": "received Guanzi text; chapter/juan boundaries represented by upstream records",
     },
     "lvshi_chunqiu": {
-        "title": "吕氏春秋", "kind": "cinaclassics_markdown",
-        "path": "子藏/诸子/吕氏春秋.md",
-        "layer_status": "candidate_rights_and_edition_review",
+        "title": "吕氏春秋", "kind": "ect_krp_jsonl",
+        "path": "KR3j0009.jsonl",
+        "series_id": "KR3j0009",
+        "layer_status": "received Lüshi Chunqiu text; twelve ji and other chapter boundaries represented by upstream records",
     },
 }
 
@@ -150,6 +162,39 @@ def _cinaclassics_url(path: str) -> str:
 
 def _muyen_url(path: str) -> str:
     return MUYEN_BASE + quote(path, safe="/")
+
+
+def parse_ect_krp_jsonl(raw: bytes, expected_series: str) -> list[dict]:
+    """Validate pinned Early Chinese Text Corpus JSONL without rewriting text."""
+    try:
+        decoded = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("ECT-KRP source must be valid UTF-8 JSONL") from exc
+    checked = []
+    seen_ids = set()
+    for line_number, line in enumerate(decoded.splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"ECT-KRP line {line_number} is invalid JSON") from exc
+        if not isinstance(record, dict):
+            raise ValueError(f"ECT-KRP line {line_number} must be an object")
+        record_id, series, content = record.get("id"), record.get("series"), record.get("text")
+        if not isinstance(record_id, str) or not record_id.strip():
+            raise ValueError(f"ECT-KRP line {line_number} has no stable id")
+        if record_id in seen_ids:
+            raise ValueError(f"duplicate ECT-KRP record id: {record_id}")
+        if series != expected_series or not record_id.startswith(expected_series + "_"):
+            raise ValueError(f"ECT-KRP record {record_id} belongs to an unexpected series")
+        if not isinstance(content, str) or not content:
+            raise ValueError(f"ECT-KRP record {record_id} has no source text")
+        seen_ids.add(record_id)
+        checked.append(record)
+    if not checked:
+        raise ValueError("ECT-KRP source contains no records")
+    return checked
 
 
 def parse_gujilab_records(raw: bytes) -> list[dict]:
@@ -346,6 +391,7 @@ def stage_gujilab_work(
     result = {
         "work_id": work_id,
         "title": spec["title"],
+        "source_family": "gujilab",
         "status": "upstream_candidate_requires_review",
         "layer_status": spec["layer_status"],
         "upstream_url": url,
@@ -360,6 +406,81 @@ def stage_gujilab_work(
     if work_id == "zhouyi_jing":
         result["source_quality_audit"] = audit_zhouyi_source_records(records)
     return result
+
+
+def _ect_krp_url(path: str) -> str:
+    return ECT_KRP_BASE + quote(path, safe="/")
+
+
+def stage_ect_krp_work(
+    work_id: str,
+    spec: dict,
+    output_dir: Path,
+    ingestor: SQLiteEvidenceIngestor | None,
+    fetcher: Callable[[str], bytes] = _download,
+) -> dict:
+    """Stage a cleaned, CC BY-SA 4.0 Kanseki-derived text as an M1 candidate."""
+    url = _ect_krp_url(spec["path"])
+    raw = fetcher(url)
+    records = parse_ect_krp_jsonl(raw, spec["series_id"])
+    raw_digest = sha256_bytes(raw)
+    raw_dir = output_dir / "upstream_raw" / "ect_krp"
+    text_dir = output_dir / "candidate_text" / "ect_krp" / work_id
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    text_dir.mkdir(parents=True, exist_ok=True)
+    raw_path = raw_dir / Path(spec["path"]).name
+    raw_path.write_bytes(raw)
+    artifacts = []
+    for record in records:
+        text = record["text"]
+        text_bytes = text.encode("utf-8")
+        text_digest = sha256_bytes(text_bytes)
+        record_key = _safe_component(record["id"])
+        text_path = text_dir / f"{record_key}-{text_digest[:12]}.txt"
+        text_path.write_bytes(text_bytes)
+        document_id = (
+            f"upstream-candidate:ect-krp:{work_id}:"
+            f"{record_key}:{text_digest[:16]}"
+        )
+        if ingestor is not None:
+            ingestor.ingest(
+                document_id,
+                f"{url}#record={record['id']}",
+                io.BytesIO(text_bytes),
+            )
+        artifacts.append({
+            "upstream_record_id": record["id"],
+            "upstream_series_id": record["series"],
+            "text_path": str(text_path),
+            "text_sha256": text_digest,
+            "utf8_bytes": len(text_bytes),
+            "m1_document_id": document_id if ingestor is not None else None,
+            "gold_admitted": False,
+        })
+    return {
+        "work_id": work_id,
+        "title": spec["title"],
+        "source_family": "ect_krp",
+        "status": "upstream_candidate_requires_review",
+        "layer_status": spec["layer_status"],
+        "upstream_url": url,
+        "upstream_commit": ECT_KRP_COMMIT,
+        "upstream_raw_path": str(raw_path),
+        "upstream_raw_sha256": raw_digest,
+        "upstream_license_declaration": "CC BY-SA 4.0 (ECT-KRP README and LICENSE)",
+        "upstream_attribution": [
+            "Early Chinese Texts from the Kanseki Repository (direct-phonology/ect-krp)",
+            "Kanseki Repository (kanripo)",
+        ],
+        "upstream_processing_note": (
+            "Upstream says it removes paratext, punctuation, whitespace and non-Chinese "
+            "characters. This is a candidate transcription, not proof that every inline "
+            "annotation or textual-layer issue has been resolved."
+        ),
+        "records": artifacts,
+        "gold_admitted": False,
+        "training_eligible": False,
+    }
 
 
 def stage_cinaclassics_work(
@@ -478,6 +599,10 @@ def build_candidate_manifest(
             works.append(stage_gujilab_work(
                 work_id, spec, output_dir, ingestor, fetcher
             ))
+        elif spec["kind"] == "ect_krp_jsonl":
+            works.append(stage_ect_krp_work(
+                work_id, spec, output_dir, ingestor, fetcher
+            ))
         elif spec["kind"] == "cinaclassics_markdown":
             works.append(stage_cinaclassics_work(
                 work_id, spec, output_dir, fetcher
@@ -496,7 +621,8 @@ def build_candidate_manifest(
             "upstream_text_is_gold": False,
             "gold_admitted": False,
             "training_eligible": False,
-            "m1_ingest_only_for_cc0_declared_candidate_text": True,
+            "m1_ingest_for_cc0_or_cc_by_sa_declared_candidate_text": True,
+            "ect_krp_cc_by_sa_requires_attribution_and_share_alike": True,
             "cinaclassics_rights_pending_is_quarantined_and_not_m1_ingested": True,
             "muyen_cc_by_nc_sa_is_quarantined_and_not_m1_ingested": True,
             "require_edition_textual_layer_and_rights_review": True,
@@ -507,6 +633,7 @@ def build_candidate_manifest(
             "gujilab_chinese_classical_corpus": GUJILAB_COMMIT,
             "cinagroup_cinaclassics": CINACLASSICS_COMMIT,
             "muyen_decoding_iching": MUYEN_COMMIT,
+            "ect_krp": ECT_KRP_COMMIT,
         },
         "works": works,
     }
