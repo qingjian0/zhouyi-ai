@@ -159,8 +159,9 @@ def _parse_jsonl(raw: bytes, source: str) -> list[dict[str, Any]]:
         for uri in uris:
             _https_uri(uri, "rights evidence URI")
         reviewers = row["reviewer_ids"]
-        if (not isinstance(reviewers, list) or len(set(reviewers)) < 2
-                or any(not isinstance(item, str) or not item.strip() for item in reviewers)):
+        if (not isinstance(reviewers, list)
+                or any(not isinstance(item, str) or not item.strip() for item in reviewers)
+                or len(set(reviewers)) < 2):
             raise SourceRightsError("rights review requires at least two distinct reviewers")
         if row["adjudicator_id"] in reviewers:
             raise SourceRightsError("rights adjudicator must be independent of both reviewers")
@@ -357,8 +358,11 @@ def verify_graph_source_rights(
             labels_text = labels_raw.decode("utf-8")
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise SourceRightsError(f"graph/label input {index} must be readable UTF-8") from exc
-        if not isinstance(graph, dict) or graph.get("schema_version") != 1:
-            raise SourceRightsError(f"graph input {index} must use schema_version 1")
+        if (not isinstance(graph, dict) or graph.get("schema_version") != 1
+                or graph.get("input_profile") != "source_rights_admitted"):
+            raise SourceRightsError(
+                f"graph input {index} must declare input_profile=source_rights_admitted"
+            )
         evidence_rows = graph.get("evidence")
         if not isinstance(evidence_rows, list) or not evidence_rows:
             raise SourceRightsError(f"graph input {index} must contain evidence")

@@ -143,7 +143,7 @@ class ClassiangGoldTrainingTests(unittest.TestCase):
             )
             self.assertTrue(checkpoint.exists())
             self.assertTrue(report_path.exists())
-            self.assertEqual(report["training_tier"], "gold")
+            self.assertEqual(report["training_tier"], "source_rights_admitted_text_gold")
             self.assertEqual(report["trainer_loaded_splits"], ["train", "dev"])
             self.assertEqual(report["train_records"], 2)
             self.assertEqual(report["dev_records"], 1)

@@ -484,8 +484,18 @@ def main() -> None:
                 raise ValueError("graph or labels changed after source-rights preflight")
         if hashlib.sha256(Path(args.rights_receipts).read_bytes()).hexdigest() != source_rights_preflight["rights_receipts_sha256"]:
             raise ValueError("graph source-rights receipts changed after preflight")
-    elif args.rights_receipts:
-        parser.error("--rights-receipts is only valid with source_rights_admitted")
+    else:
+        if args.rights_receipts:
+            parser.error("--rights-receipts is only valid with source_rights_admitted")
+        # Synthetic status must be explicit in each graph artifact too; a CLI flag
+        # alone must not silently relabel an unclassified graph as synthetic.
+        for graph_path, _ in input_pairs:
+            try:
+                profile_data = json.loads(Path(graph_path).read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError("synthetic graph input must be readable UTF-8 JSON") from exc
+            if not isinstance(profile_data, dict) or profile_data.get("input_profile") != "synthetic_research":
+                raise ValueError("synthetic_research CLI profile requires graph input_profile=synthetic_research")
 
     # Source-derived files are opened by the learner only after the isolated rights preflight.
     graph = graph_from_json(args.graph)

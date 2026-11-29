@@ -65,6 +65,7 @@ class GraphSourceRightsTests(unittest.TestCase):
         graph_path = root / "graph.json"
         graph_path.write_text(json.dumps({
             "schema_version": 1,
+            "input_profile": "source_rights_admitted",
             "evidence": [evidence],
             "symbols": [],
             "relations": [],

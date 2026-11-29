@@ -67,7 +67,7 @@ Pure in-memory learner functions remain usable by synthetic unit tests. The file
 - synthetic_research: labels the input as synthetic/research data; no historical Gold claim is made.
 - source_rights_admitted: requires --rights-receipts; every evidence source in the graph and every evidence ID consumed by label files must be covered by one graph_input receipt authorizing classiang_native_graph_label_training.
 
-Every graph evidence item in this profile must include source_object_id, source_version, textual_layer, and edition_witness_id in addition to its stable source identity. The rights gate runs in a short-lived subprocess before graph/label loading and seals graph, labels and receipt digests. Inputs without sufficient identity metadata are untrusted and cannot pass this profile.
+Every graph artifact must declare input_profile=synthetic_research or input_profile=source_rights_admitted to match the selected CLI profile. Every graph evidence item in the source-rights profile must include source_object_id, source_version, textual_layer, and edition_witness_id in addition to its stable source identity. The rights gate runs in a short-lived subprocess before graph/label loading and seals graph, labels and receipt digests. Inputs without sufficient identity metadata are untrusted and cannot pass the source-rights profile.
 
 Synthetic example:
 

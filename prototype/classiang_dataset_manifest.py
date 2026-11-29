@@ -75,6 +75,8 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
 
     # Metadata-only rights preflight must pass before any split text is opened.
     rights_report = verify_manifest_source_rights(manifest_file)
+    if rights_report["manifest_sha256"] != hashlib.sha256(manifest_raw).hexdigest():
+        raise ValueError("manifest changed between admission parsing and source-rights preflight")
 
     datasets_raw = _object(manifest["datasets"], set(_SPLITS), "datasets")
     datasets: dict[str, tuple[str, Path, str]] = {}
