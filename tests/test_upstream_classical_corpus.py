@@ -56,6 +56,11 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertEqual(Path(record["text_path"]).read_bytes(), text.encode("utf-8"))
         self.assertEqual(ingestor.calls[0][2], text.encode("utf-8"))
         self.assertEqual(record["text_sha256"], result["records"][0]["text_sha256"])
+        self.assertEqual(
+            record["upstream_metadata"],
+            {"author": "佚名", "era": "周", "category": "经", "chapter": "乾", "section": 1},
+        )
+        self.assertNotIn("content", record["upstream_metadata"])
         self.assertFalse(record["gold_admitted"])
         self.assertFalse(result["training_eligible"])
 
