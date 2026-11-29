@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import platform
 import statistics
 import sys
@@ -58,7 +59,7 @@ def _measure(model, graph, query, backend: str, warmup: int, repeats: int) -> di
         model.predict_query(graph, query, backend=backend)
         samples_ms.append((time.perf_counter_ns() - started) / 1_000_000)
     ordered = sorted(samples_ms)
-    p95_index = min(len(ordered) - 1, max(0, int(0.95 * len(ordered)) - 1))
+    p95_index = min(len(ordered) - 1, max(0, math.ceil(0.95 * len(ordered)) - 1))
     median_ms = statistics.median(ordered)
     return {
         "median_ms": median_ms,
