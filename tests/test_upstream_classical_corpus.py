@@ -27,8 +27,8 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def test_first_tranche_has_fifteen_candidates_and_ten_wings_is_quarantined(self):
-        self.assertEqual(len(WORK_SOURCES), 15)
+    def test_first_tranche_has_sixteen_candidates_and_ten_wings_is_quarantined(self):
+        self.assertEqual(len(WORK_SOURCES), 16)
         self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "restricted_json")
         self.assertIn("standalone_ten_wings_json", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
 
@@ -222,7 +222,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             audit["witness_hierarchy"]["rule"],
         )
 
-    def test_all_fifteen_work_ids_are_in_authoritative_source_catalog(self):
+    def test_all_sixteen_work_ids_are_in_authoritative_source_catalog(self):
         repo_root = Path(__file__).resolve().parents[1]
         catalog = json.loads(
             (repo_root / "data" / "classical_yixiang_source_catalog.json").read_text(
