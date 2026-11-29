@@ -70,18 +70,16 @@ class TrainingRightsReceipt:
             raise TrainingRightsError("scans/facsimiles are not eligible model text objects")
         if self.decision != "approved":
             raise TrainingRightsError("rights decision is not approved")
-        if "native_language_model_training" not in self.allowed_uses:
-            raise TrainingRightsError("receipt does not explicitly permit native language model training")
+        if (not isinstance(self.allowed_uses, tuple) or not self.allowed_uses
+                or any(not isinstance(item, str) or not item.strip() for item in self.allowed_uses)):
+            raise TrainingRightsError("allowed_uses must be a non-empty tuple of non-empty strings")
+        if len(set(self.allowed_uses)) != len(self.allowed_uses):
+            raise TrainingRightsError("allowed_uses contains duplicates")
         normalized_license = self.license_id.upper().replace(" ", "-")
         if self.noncommercial_only or "NONCOMMERCIAL" in normalized_license or "-NC-" in normalized_license:
             raise TrainingRightsError("non-commercial-only rights are not eligible for unrestricted training")
         if self.revoked_at is not None:
             raise TrainingRightsError("rights receipt has been revoked")
-        if (not isinstance(self.allowed_uses, tuple) or
-                any(not isinstance(item, str) or not item.strip() for item in self.allowed_uses)):
-            raise TrainingRightsError("allowed_uses must be a tuple of non-empty strings")
-        if len(set(self.allowed_uses)) != len(self.allowed_uses):
-            raise TrainingRightsError("allowed_uses contains duplicates")
         if (not isinstance(self.reviewer_ids, tuple) or len(set(self.reviewer_ids)) < 2
                 or any(not isinstance(item, str) or not item.strip() for item in self.reviewer_ids)):
             raise TrainingRightsError("rights review requires at least two distinct reviewers")
@@ -156,8 +154,11 @@ def verify_training_rights_receipts(
     path: str | Path,
     *,
     required_documents: Mapping[str, tuple[str, tuple[str, str, str]]],
+    required_use: str = "native_language_model_training",
 ) -> tuple[TrainingRightsReceipt, ...]:
-    """Require one approved receipt for each exact M1 document/version/lineage."""
+    """Require one approved receipt with exact purpose and M1 document/version/lineage."""
+    if not isinstance(required_use, str) or not required_use.strip():
+        raise TrainingRightsError("required_use must be a non-empty permission name")
     if not required_documents:
         raise TrainingRightsError("no M1 documents were supplied for rights verification")
     receipts = load_training_rights_receipts(path)
@@ -178,6 +179,10 @@ def verify_training_rights_receipts(
             raise TrainingRightsError(f"rights receipt M1 manifest mismatch: {document_id}")
         if receipt.source_lineage != expected_lineage:
             raise TrainingRightsError(f"rights receipt source lineage mismatch: {document_id}")
+        if required_use not in receipt.allowed_uses:
+            raise TrainingRightsError(
+                f"rights receipt does not explicitly permit {required_use}: {document_id}"
+            )
         verified.append(receipt)
     return tuple(verified)
 
@@ -195,8 +200,9 @@ def verify_training_rights_for_admission_file(
     admission_path: str | Path,
     rights_receipts_path: str | Path,
     split: str,
+    required_use: str = "native_language_model_training",
 ) -> dict:
-    """Verify exact source rights for every M1 document referenced by M2 Gold spans.
+    """Verify exact source rights and purpose for every M1 document referenced by M2 Gold spans.
 
     This reads only M2 admission metadata. It does not resolve any M1 text and
     must run before the M19/M1/M2 preflight that opens source bytes.
@@ -250,6 +256,7 @@ def verify_training_rights_for_admission_file(
         raise TrainingRightsError(f"{split} admission contains no M2 Gold text spans")
     receipts = verify_training_rights_receipts(
         rights_receipts_path, required_documents=required_documents,
+        required_use=required_use,
     )
     return {
         "split": split,
@@ -267,8 +274,9 @@ def run_training_rights_preflight(
     train_rights_receipts_path: str | Path,
     validation_rights_receipts_path: str | Path,
     test_rights_receipts_path: str | Path,
+    required_use: str = "native_language_model_training",
 ) -> dict:
-    """Run rights checks in an isolated process before any M1 text preflight."""
+    """Run purpose-specific rights checks in an isolated process before M1 text preflight."""
     command = [
         sys.executable, "-m", "prototype.training_rights_receipts", "preflight-rights",
         "--train-admission", str(train_admission_path),
@@ -277,6 +285,7 @@ def run_training_rights_preflight(
         "--train-rights-receipts", str(train_rights_receipts_path),
         "--validation-rights-receipts", str(validation_rights_receipts_path),
         "--test-rights-receipts", str(test_rights_receipts_path),
+        "--required-use", required_use,
     ]
     completed = subprocess.run(command, check=False, capture_output=True, text=True)
     if completed.returncode:
@@ -302,19 +311,25 @@ def main(argv: list[str] | None = None) -> int:
         "train-rights-receipts", "validation-rights-receipts", "test-rights-receipts",
     ):
         preflight.add_argument("--" + name, required=True)
+    preflight.add_argument("--required-use", required=False,
+                           choices=("native_language_model_training", "native_structural_model_training"),
+                           default="native_language_model_training")
     args = parser.parse_args(argv)
     splits = {
         "train": verify_training_rights_for_admission_file(
             admission_path=args.train_admission,
             rights_receipts_path=args.train_rights_receipts, split="train",
+            required_use=args.required_use,
         ),
         "validation": verify_training_rights_for_admission_file(
             admission_path=args.validation_admission,
             rights_receipts_path=args.validation_rights_receipts, split="validation",
+            required_use=args.required_use,
         ),
         "test": verify_training_rights_for_admission_file(
             admission_path=args.test_admission,
             rights_receipts_path=args.test_rights_receipts, split="test",
+            required_use=args.required_use,
         ),
     }
     report = {
