@@ -231,15 +231,16 @@ def build_native_interop_exchange(
         "definition_digest": definition_digest,
         "graph_slice": graph_slice,
     })
-    commit_id = f"native-commit:{digest_json({
-        'query_id': query_id,
-        'candidate_ref': resolved_candidate_ref,
-        'input_digest': input_digest,
-        'episode_id': episode_id,
-        'learner_track': learner_track,
-        'split': split.value,
-        'model_version': resolved_model_version,
-    })[:32]}"
+    commit_identity_digest = digest_json({
+        "query_id": query_id,
+        "candidate_ref": resolved_candidate_ref,
+        "input_digest": input_digest,
+        "episode_id": episode_id,
+        "learner_track": learner_track,
+        "split": split.value,
+        "model_version": resolved_model_version,
+    })
+    commit_id = f"native-commit:{commit_identity_digest[:32]}"
 
     commit = PredictionCommit(
         commit_id=commit_id,
