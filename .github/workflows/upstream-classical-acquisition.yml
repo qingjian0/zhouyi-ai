@@ -45,7 +45,6 @@ jobs:
           assert sum(item.get("source_family") == "gujilab" for item in works) == 30
           assert sum(item.get("source_family") == "ect_krp" for item in works) == 7
           assert sum(item.get("source_family") == "gujilab_ten_wings" for item in works) == 1
-          assert sum(item.get("source_family") == "gujilab_ten_wings" for item in works) == 1
           assert sum(bool(item.get("records")) for item in works) == 38
           assert all(item.get("gold_admitted") is False for item in works)
           assert all(item.get("training_eligible") is False for item in works)
@@ -69,7 +68,7 @@ jobs:
               "gujilab_derived_ten_wings_candidate_works": 1,
               "provisional_source_text_seed_records": seed["record_count"],
               "provisional_source_text_seed_works": seed["work_count"],
-              "provisional_source_text_seed_formal_gold": false,
+              "provisional_source_text_seed_formal_gold": False,
               "cinaclassics_quarantined_works": 0,
               "ten_wings_license_restricted": 0,
               "blocked_layer_separation": 0,
