@@ -8,7 +8,9 @@ from prototype.upstream_classical_corpus import (
     audit_zhouyi_source_records,
     build_candidate_manifest,
     parse_gujilab_records,
+    parse_ect_krp_jsonl,
     stage_cinaclassics_work,
+    stage_ect_krp_work,
     stage_gujilab_work,
 )
 
@@ -30,6 +32,8 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
     def test_first_tranche_has_sixteen_candidates_and_ten_wings_is_quarantined(self):
         self.assertEqual(len(WORK_SOURCES), 16)
         self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "restricted_json")
+        self.assertEqual(sum(spec["kind"] == "gujilab_json" for spec in WORK_SOURCES.values()), 8)
+        self.assertEqual(sum(spec["kind"] == "ect_krp_jsonl" for spec in WORK_SOURCES.values()), 7)
         self.assertIn("standalone_ten_wings_json", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
 
     def test_gujilab_records_preserve_exact_utf8_text_and_ingest_to_m1(self):
@@ -75,6 +79,35 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             "requires_record_repair_and_witness_review",
         )
         self.assertFalse(result["training_eligible"])
+
+    def test_ect_krp_jsonl_preserves_exact_text_and_ingests_cc_by_sa_candidate_to_m1(self):
+        raw = (
+            '{"id":"KR5c0057_001","series":"KR5c0057","text":"道可道非恒道"}\n'
+            '{"id":"KR5c0057_002","series":"KR5c0057","text":"天下皆知美之為美"}\n'
+        ).encode("utf-8")
+        ingestor = RecordingIngestor()
+        result = stage_ect_krp_work(
+            "laozi", WORK_SOURCES["laozi"], self.root, ingestor,
+            fetcher=lambda url: raw,
+        )
+        self.assertEqual(result["source_family"], "ect_krp")
+        self.assertEqual(result["upstream_license_declaration"], "CC BY-SA 4.0 (ECT-KRP README and LICENSE)")
+        self.assertEqual(len(result["records"]), 2)
+        self.assertEqual(ingestor.calls[0][2], "道可道非恒道".encode("utf-8"))
+        self.assertEqual(Path(result["records"][0]["text_path"]).read_bytes(), "道可道非恒道".encode("utf-8"))
+        self.assertFalse(result["gold_admitted"])
+        self.assertFalse(result["training_eligible"])
+
+    def test_ect_krp_parser_rejects_wrong_series_and_duplicate_ids(self):
+        wrong = b'{"id":"KR3a0002_001","series":"KR5c0057","text":"x"}\n'
+        with self.assertRaisesRegex(ValueError, "unexpected series"):
+            parse_ect_krp_jsonl(wrong, "KR3a0002")
+        duplicate = (
+            '{"id":"KR3a0002_001","series":"KR3a0002","text":"x"}\n'
+            '{"id":"KR3a0002_001","series":"KR3a0002","text":"y"}\n'
+        ).encode("utf-8")
+        with self.assertRaisesRegex(ValueError, "duplicate ECT-KRP record id"):
+            parse_ect_krp_jsonl(duplicate, "KR3a0002")
 
     def test_zhouyi_audit_detects_merged_and_duplicate_hexagram_records(self):
         records = [
@@ -147,7 +180,9 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
                 return raw
             if "muyen" in url:
                 return ten_wings
-            return b"# Xunzi\\n"
+            if "ect-krp" in url:
+                return b'{"id":"KR3a0002_001","series":"KR3a0002","text":"荀子原文"}\n'
+            return b"# Xunzi\n"
 
         manifest = build_candidate_manifest(
             self.root,
@@ -159,7 +194,8 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertTrue(all(not work["training_eligible"] for work in manifest["works"]))
         statuses = {work["work_id"]: work["status"] for work in manifest["works"]}
         self.assertEqual(statuses["zhouyi_shiyi"], "quarantined_license_restricted")
-        self.assertEqual(statuses["xunzi"], "quarantined_rights_pending")
+        self.assertEqual(statuses["xunzi"], "upstream_candidate_requires_review")
+        self.assertEqual(manifest["works"][0]["source_family"], "ect_krp")
 
 
     def test_ten_wings_are_separately_keyed_but_quarantined_under_nc_sa(self):
