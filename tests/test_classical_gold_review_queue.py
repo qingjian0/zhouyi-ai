@@ -30,7 +30,7 @@ class ClassicalGoldReviewQueueTests(unittest.TestCase):
                 document_id,
                 f"https://example.org/{work_id}.jsonl",
                 io.BytesIO(raw),
-                chunk_bytes=6,
+                chunk_bytes=9,
             )
             digest = "0" * 64 if corrupt_digest and work_id == "zhouyi_jing" else __import__("hashlib").sha256(raw).hexdigest()
             works.append({
