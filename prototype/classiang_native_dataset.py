@@ -18,6 +18,7 @@ import subprocess
 import sys
 
 from prototype.classiang_learning import load_records
+from prototype.classiang_source_rights import NATIVE_GRAPH_CANDIDATE_EXPORT
 from prototype.classiang_native_graph_artifact import build_graph_artifact_metadata
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_learning import CompositionLabel
@@ -56,13 +57,13 @@ def build_training_corpus(
     if isinstance(max_pairs_per_record, bool) or not isinstance(max_pairs_per_record, int) or max_pairs_per_record < 1:
         raise ValueError("max_pairs_per_record must be a positive integer")
     manifest_file = Path(manifest_path).resolve()
-    # Run complete v2 admission (including locked-test validation) in a
+    # Run complete v3 source-rights admission (including locked-test validation) in a
     # short-lived preflight process. This exporter receives only hashes and
     # aggregate counts; it never loads the other split files.
     completed = subprocess.run(
         [
             sys.executable, "-m", "prototype.classiang_dataset_manifest",
-            str(manifest_file), "--json",
+            str(manifest_file), "--required-use", NATIVE_GRAPH_CANDIDATE_EXPORT, "--json",
         ],
         check=False, capture_output=True, text=True,
     )
@@ -73,9 +74,10 @@ def build_training_corpus(
         admission = json.loads(completed.stdout)
     except json.JSONDecodeError as exc:
         raise RuntimeError("Gold manifest preflight returned invalid JSON") from exc
-    if (admission.get("schema_version") != 2
-            or admission.get("split_files_disjoint") is not True):
-        raise ValueError("native dataset export requires an admitted v2 split-isolated manifest")
+    if (admission.get("schema_version") != 3
+            or admission.get("split_files_disjoint") is not True
+            or admission.get("rights_required_use") != NATIVE_GRAPH_CANDIDATE_EXPORT):
+        raise ValueError("native dataset export requires v3 source rights for native graph candidate export")
     manifest_digest = hashlib.sha256(manifest_file.read_bytes()).hexdigest()
     if manifest_digest != admission.get("manifest_sha256"):
         raise ValueError("Gold manifest changed after preflight")
@@ -92,6 +94,22 @@ def build_training_corpus(
     records = load_records(dataset_path)
     if hashlib.sha256(dataset_path.read_bytes()).hexdigest() != dataset_item["sha256"]:
         raise ValueError(f"{split} dataset changed while being loaded")
+    rechecked = subprocess.run(
+        [
+            sys.executable, "-m", "prototype.classiang_dataset_manifest",
+            str(manifest_file), "--required-use", NATIVE_GRAPH_CANDIDATE_EXPORT, "--json",
+        ],
+        check=False, capture_output=True, text=True,
+    )
+    if rechecked.returncode != 0:
+        detail = rechecked.stderr.strip() or rechecked.stdout.strip()
+        raise ValueError(f"native candidate-export rights recheck failed: {detail}")
+    try:
+        rechecked_admission = json.loads(rechecked.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("native candidate-export rights recheck returned invalid JSON") from exc
+    if rechecked_admission != admission:
+        raise ValueError("source rights, source objects or dataset snapshots changed during candidate export")
     for record in records:
         if record.group_id not in groups or groups[record.group_id]["split"] != split:
             raise ValueError(f"{split} dataset contains a record assigned to another split")
