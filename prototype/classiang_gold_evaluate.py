@@ -11,21 +11,61 @@ import json
 from pathlib import Path
 
 from prototype.classiang_learning import TrainableTextEncoder, evaluate, load_records
+from prototype.classiang_source_rights import TEXT_SPAN_TRAINING, validate_source_receipts
 
 
 def evaluate_locked_test(
     *, dataset_path: str | Path, checkpoint_path: str | Path,
+    manifest_path: str | Path, rights_receipts_path: str | Path,
+    expected_manifest_sha256: str, expected_rights_receipts_sha256: str,
     expected_dataset_sha256: str, expected_checkpoint_sha256: str,
     threshold: float = 0.55,
 ) -> dict:
     dataset_file = Path(dataset_path).resolve()
     checkpoint_file = Path(checkpoint_path).resolve()
-    dataset_digest = hashlib.sha256(dataset_file.read_bytes()).hexdigest()
+    manifest_file = Path(manifest_path).resolve()
+    rights_file = Path(rights_receipts_path).resolve()
+
+    manifest_raw = manifest_file.read_bytes()
+    manifest_digest = hashlib.sha256(manifest_raw).hexdigest()
+    if manifest_digest != expected_manifest_sha256:
+        raise ValueError("manifest changed after source-rights admission")
+    manifest = json.loads(manifest_raw.decode("utf-8"))
+    if manifest.get("schema_version") != 3:
+        raise ValueError("locked-test evaluation requires a source-rights-admitted manifest v3")
+    descriptor = manifest.get("rights_receipts")
+    if not isinstance(descriptor, dict) or descriptor.get("sha256") != expected_rights_receipts_sha256:
+        raise ValueError("manifest does not bind the expected source rights receipt digest")
+    expected_rights_path = (manifest_file.parent / descriptor.get("path", "")).resolve()
+    if expected_rights_path != rights_file:
+        raise ValueError("locked-test evaluator received a different rights receipt file")
+    rights_report = validate_source_receipts(
+        sources=manifest.get("sources", []),
+        receipts_path=rights_file,
+        expected_sha256=expected_rights_receipts_sha256,
+        required_use=TEXT_SPAN_TRAINING,
+    )
+
+    locked_item = manifest.get("datasets", {}).get("locked_test", {})
+    expected_locked_path = (manifest_file.parent / locked_item.get("path", "")).resolve()
+    if expected_locked_path != dataset_file or locked_item.get("sha256") != expected_dataset_sha256:
+        raise ValueError("locked-test evaluator dataset does not match the sealed manifest entry")
+    dataset_raw = dataset_file.read_bytes()
+    dataset_digest = hashlib.sha256(dataset_raw).hexdigest()
     checkpoint_digest = hashlib.sha256(checkpoint_file.read_bytes()).hexdigest()
     if dataset_digest != expected_dataset_sha256:
         raise ValueError("locked-test dataset changed after manifest admission")
     if checkpoint_digest != expected_checkpoint_sha256:
         raise ValueError("checkpoint changed after training seal")
+    payload = json.loads(dataset_raw.decode("utf-8"))
+    if not isinstance(payload, dict) or not isinstance(payload.get("examples"), list):
+        raise ValueError("locked-test dataset has an invalid examples payload")
+    observed_sources = {
+        row.get("source_id") for row in payload["examples"]
+        if isinstance(row, dict) and isinstance(row.get("source_id"), str)
+    }
+    if not observed_sources or not observed_sources <= set(rights_report["source_ids"]):
+        raise ValueError("locked-test dataset references source objects without rights receipts")
     records = load_records(dataset_file)
     if hashlib.sha256(dataset_file.read_bytes()).hexdigest() != expected_dataset_sha256:
         raise ValueError("locked-test dataset changed while it was being loaded")
@@ -35,6 +75,18 @@ def evaluate_locked_test(
         raise ValueError("locked_test contains no reviewed labels for evaluation")
     model = TrainableTextEncoder.load(checkpoint_file)
     metrics = evaluate(model, records, threshold=threshold)
+    if hashlib.sha256(dataset_file.read_bytes()).hexdigest() != expected_dataset_sha256:
+        raise ValueError("locked-test dataset changed during evaluation")
+    if hashlib.sha256(checkpoint_file.read_bytes()).hexdigest() != expected_checkpoint_sha256:
+        raise ValueError("checkpoint changed during locked-test evaluation")
+    if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != expected_manifest_sha256:
+        raise ValueError("manifest changed during locked-test evaluation")
+    validate_source_receipts(
+        sources=manifest.get("sources", []),
+        receipts_path=rights_file,
+        expected_sha256=expected_rights_receipts_sha256,
+        required_use=TEXT_SPAN_TRAINING,
+    )
     if metrics["evaluated_records"] == 0:
         raise ValueError("locked_test has no evaluable reviewed records")
     return {
@@ -43,6 +95,10 @@ def evaluate_locked_test(
         "split": "locked_test",
         "dataset_sha256": dataset_digest,
         "checkpoint_sha256": checkpoint_digest,
+        "manifest_sha256": manifest_digest,
+        "rights_required_use": TEXT_SPAN_TRAINING,
+        "rights_receipts_sha256": rights_report["rights_file_sha256"],
+        "rights_receipt_ids": rights_report["receipt_ids"],
         "checkpoint_sealed_before_test_load": True,
         "model_parameters_updated": False,
         "metrics": metrics,
@@ -57,6 +113,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--manifest", required=True)
+    parser.add_argument("--rights-receipts", required=True)
+    parser.add_argument("--expected-manifest-sha256", required=True)
+    parser.add_argument("--expected-rights-receipts-sha256", required=True)
     parser.add_argument("--expected-dataset-sha256", required=True)
     parser.add_argument("--expected-checkpoint-sha256", required=True)
     parser.add_argument("--threshold", type=float, default=0.55)
@@ -64,6 +124,9 @@ def main() -> int:
     args = parser.parse_args()
     report = evaluate_locked_test(
         dataset_path=args.dataset, checkpoint_path=args.checkpoint,
+        manifest_path=args.manifest, rights_receipts_path=args.rights_receipts,
+        expected_manifest_sha256=args.expected_manifest_sha256,
+        expected_rights_receipts_sha256=args.expected_rights_receipts_sha256,
         expected_dataset_sha256=args.expected_dataset_sha256,
         expected_checkpoint_sha256=args.expected_checkpoint_sha256,
         threshold=args.threshold,
