@@ -109,11 +109,11 @@ def train_deploy_workflow(
     *,
     checkpoint_path: str | Path,
     report_path: str | Path,
+    input_profile: str,
     feedback_path: str | Path | None = None,
     seed: int = 17,
     validation_fraction: float = 0.2,
     threshold: float = 0.55,
-    input_profile: str,
 ):
     base = load_records(dataset_path)
     feedback = load_reviewed_feedback(feedback_path) if feedback_path else ()
