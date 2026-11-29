@@ -13,6 +13,9 @@ from prototype.classiang_native_operator_model import (
 from prototype.classiang_native_parallel import (
     MODEL_TYPE, ParallelSparseHyperedgeModel,
 )
+from prototype.classiang_native_intervention_eval import (
+    ContextInterventionPair, evaluate_context_interventions,
+)
 
 
 def graph_fixture(disconnected=False):
@@ -350,3 +353,64 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ContextInterventionEvaluationTests(unittest.TestCase):
+    def _example(self, example_id, context, label):
+        composition = CompositionLabel(
+            example_id=example_id, group_id="paired-group",
+            source_family="family1", relation_ids=("r1", "r2"),
+            evidence_ids=("e1", "e2"), label=label, reviewed=True,
+            label_basis="human_reviewed_pair", reviewer_id="reviewer-1",
+            adjudication_id="adjudicator-1", scope="context-intervention",
+            conditions=("matched-relation-order",), annotation_schema_version=2,
+            composition_order=("r1", "r2"),
+            composition_order_evidence_ids=("e1", "e2"),
+        )
+        receipt = NativeGoldAdmissionReceipt(
+            example_id=example_id, case_id="paired-group", split="test",
+            source_lineage=("work-1", "edition-1", "witness-1"),
+            native_evidence_ids=("e1", "e2"), m1_reference_count=2,
+            verified_span_count=2, m2_record_sha256="a" * 64,
+            m2_verification_sha256="b" * 64,
+        )
+        order = OrderAdjudication(
+            relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
+            reviewer_id="reviewer-1", adjudicator_id="adjudicator-1",
+            scope="context-intervention",
+        )
+        return AdmittedCompositionExample(composition, receipt, order, context)
+
+    def test_heldout_context_intervention_holds_order_and_lineage_fixed(self):
+        graph = graph_fixture()
+        base = self._example("base-1", ("season:spring",), 1)
+        changed = self._example("intervened-1", ("season:winter",), 1)
+        pair = ContextInterventionPair(
+            "pair-1", base, changed, "replace spring with winter",
+            ("season:spring", "season:winter"),
+        )
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=9,
+            context_values=("season:spring", "season:winter"),
+        )
+        report = evaluate_context_interventions(model, graph, (pair,))
+        self.assertEqual(report["pair_count"], 1)
+        self.assertFalse(report["causal_identification_claim"])
+        self.assertFalse(report["gold_generation"])
+        self.assertIn("prediction_change_rate", report)
+        self.assertIn("mean_probability_l1_delta", report)
+
+    def test_context_intervention_rejects_incomplete_or_wrong_delta(self):
+        graph = graph_fixture()
+        base = self._example("base-2", ("season:spring",), 1)
+        changed = self._example("intervened-2", ("season:winter",), 1)
+        pair = ContextInterventionPair(
+            "pair-2", base, changed, "replace spring with winter",
+            ("season:winter",),
+        )
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=10,
+            context_values=("season:spring", "season:winter"),
+        )
+        with self.assertRaisesRegex(ValueError, "exact context symmetric difference"):
+            evaluate_context_interventions(model, graph, (pair,))
