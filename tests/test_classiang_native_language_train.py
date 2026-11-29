@@ -94,6 +94,11 @@ class NativeLanguageTrainingTests(unittest.TestCase):
     def test_rights_gate_runs_before_m1_m2_admission_reads_source_text(self):
         from unittest.mock import patch
         calls = []
+
+        def stop_at_m1_resolution(**kwargs):
+            calls.append("m1_m2_resolution")
+            raise RuntimeError("stop")
+
         with patch(
             "prototype.classiang_native_language_train._verify_rights_for_admission_file",
             side_effect=lambda **kwargs: calls.append("rights") or {"receipt_ids": []},
@@ -105,7 +110,7 @@ class NativeLanguageTrainingTests(unittest.TestCase):
             return_value=[],
         ), patch(
             "prototype.classiang_native_language_train.build_examples_from_verified_admission",
-            side_effect=lambda **kwargs: (calls.append("m1_m2_resolution"), RuntimeError("stop"))[1],
+            side_effect=stop_at_m1_resolution,
         ):
             with self.assertRaisesRegex(RuntimeError, "stop"):
                 _load_admitted_text_spans(
