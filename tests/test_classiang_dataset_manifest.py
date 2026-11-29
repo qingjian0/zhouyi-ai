@@ -229,6 +229,21 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "does not authorize"):
                 validate_manifest(manifest_path)
 
+    def test_rejects_multi_purpose_text_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            rights_path = root / "rights.jsonl"
+            rows = [json.loads(line) for line in rights_path.read_text().splitlines()]
+            rows[0]["allowed_uses"].append("classiang_native_graph_label_training")
+            raw = "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows).encode()
+            rights_path.write_bytes(raw)
+            manifest["rights_receipts"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "must authorize only"):
+                validate_manifest(manifest_path)
+
     def test_rejects_missing_source_split_receipt(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

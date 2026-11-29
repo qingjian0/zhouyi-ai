@@ -29,7 +29,7 @@ The source URI must be an absolute HTTP(S) URI. The object version is the digest
 There must be exactly one receipt for each (source_id, split) pair referenced by groups, and no extra receipts. A receipt contains exactly:
 
 - Identity: schema_version 1, receipt_id, source_id, source_family_id, source_object_id, source_version, textual_layer, edition_witness_id, license_id.
-- Decision: decision approved, allowed_uses containing the exact purpose classiang_text_span_training, split_scope equal to train/dev/locked_test, and a non-empty rights_basis.
+- Decision: decision approved, allowed_uses containing only the exact purpose classiang_text_span_training, split_scope equal to train/dev/locked_test, and a non-empty rights_basis.
 - Evidence and review: non-empty absolute HTTP(S) evidence_uris, at least two distinct reviewer_ids, and an independent adjudicator_id.
 - Lifecycle: timezone-aware reviewed_at, nullable expires_at, nullable revoked_at, and noncommercial_only false.
 
@@ -65,7 +65,7 @@ Do not create another Gold store or evidence pipeline. Reuse streaming_evidence_
 Pure in-memory learner functions remain usable by synthetic unit tests. The file-based CLI now requires an explicit --input-profile:
 
 - synthetic_research: labels the input as synthetic/research data; no historical Gold claim is made.
-- source_rights_admitted: requires --rights-receipts; every evidence source in the graph and every evidence ID consumed by label files must be covered by one graph_input receipt authorizing classiang_native_graph_label_training.
+- source_rights_admitted: requires --rights-receipts; every evidence source in the graph and every evidence ID consumed by label files must be covered by one graph_input receipt whose only allowed use is classiang_native_graph_label_training.
 
 Every graph artifact must declare input_profile=synthetic_research or input_profile=source_rights_admitted to match the selected CLI profile. Every graph evidence item in the source-rights profile must include source_object_id, source_version, textual_layer, and edition_witness_id in addition to its stable source identity. The rights gate runs in a short-lived subprocess before graph/label loading and seals graph, labels and receipt digests. Inputs without sufficient identity metadata are untrusted and cannot pass the source-rights profile.
 

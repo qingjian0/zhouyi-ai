@@ -208,9 +208,9 @@ def _verify_receipt_identity(
             )
     if receipt["split_scope"] != scope:
         raise SourceRightsError("rights receipt split scope mismatch")
-    if purpose not in receipt["allowed_uses"]:
+    if receipt["allowed_uses"] != [purpose]:
         raise SourceRightsError(
-            f"rights receipt {receipt['receipt_id']} does not authorize {purpose}"
+            f"rights receipt {receipt['receipt_id']} must authorize only {purpose}"
         )
 
 

@@ -109,6 +109,15 @@ class GraphSourceRightsTests(unittest.TestCase):
             with self.assertRaisesRegex(SourceRightsError, "does not authorize"):
                 verify_graph_source_rights([graph], [labels], rights_receipts_path=rights)
 
+    def test_rejects_multi_purpose_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            graph, labels, rights, source = self._write_inputs(Path(directory))
+            row = _receipt(source)
+            row["allowed_uses"] = [GRAPH_PURPOSE, "classiang_text_span_training"]
+            rights.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(SourceRightsError, "must authorize only"):
+                verify_graph_source_rights([graph], [labels], rights_receipts_path=rights)
+
     def test_rejects_receipt_bound_to_a_different_source_object_version(self):
         with tempfile.TemporaryDirectory() as directory:
             graph, labels, rights, source = self._write_inputs(Path(directory))
