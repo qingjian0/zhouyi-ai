@@ -271,6 +271,7 @@ def verify_training_rights_for_admission_file(
     )
     return {
         "split": split,
+        "required_use": required_use,
         "receipt_ids": [receipt.receipt_id for receipt in receipts],
         "rights_file_sha256": _sha256_file(rights_receipts_path),
         "m1_document_count": len(required_documents),
@@ -306,10 +307,12 @@ def run_training_rights_preflight(
         report = json.loads(completed.stdout)
     except json.JSONDecodeError as exc:
         raise RuntimeError("source-rights preflight returned invalid JSON") from exc
-    if report.get("schema_version") != 1 or set(report.get("splits", {})) != {
-        "train", "validation", "test"
-    }:
-        raise TrainingRightsError("source-rights preflight did not attest all three splits")
+    if (report.get("schema_version") != 1
+            or report.get("required_use") != required_use
+            or set(report.get("splits", {})) != {"train", "validation", "test"}):
+        raise TrainingRightsError(
+            "source-rights preflight did not attest all three splits for the requested purpose"
+        )
     return report
 
 
@@ -346,6 +349,7 @@ def main(argv: list[str] | None = None) -> int:
     report = {
         "format": "zhouyi-ai.native-gold-rights-preflight",
         "schema_version": 1,
+        "required_use": args.required_use,
         "splits": splits,
         "rights_file_sha256": {
             split: summary["rights_file_sha256"] for split, summary in splits.items()
