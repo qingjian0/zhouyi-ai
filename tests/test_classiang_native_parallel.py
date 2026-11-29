@@ -351,10 +351,6 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
                 ParallelSparseHyperedgeModel.load(path)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ContextInterventionEvaluationTests(unittest.TestCase):
     def _example(self, example_id, context, label):
         composition = CompositionLabel(
@@ -414,3 +410,7 @@ class ContextInterventionEvaluationTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "exact context symmetric difference"):
             evaluate_context_interventions(model, graph, (pair,))
+
+
+if __name__ == "__main__":
+    unittest.main()
