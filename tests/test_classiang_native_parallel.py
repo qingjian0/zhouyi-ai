@@ -119,7 +119,34 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             scope="ordered-mechanism",
         )
         example = AdmittedCompositionExample(label, receipt, order, ("season:spring",))
-        losses = model.fit(graph, (example,), epochs=3, learning_rate=0.01, seed=2)
+        negative_label = CompositionLabel(
+            example_id="parallel-train-2", group_id="group-negative",
+            source_family="family1", relation_ids=("r1", "r2"),
+            evidence_ids=("e1", "e2"), label=0, reviewed=True,
+            label_basis="human_reviewed_pair", reviewer_id="reviewer-3",
+            adjudication_id="adjudicator-3", scope="ordered-mechanism",
+            conditions=("unconditional",), annotation_schema_version=2,
+            composition_order=("r1", "r2"),
+            composition_order_evidence_ids=("e1", "e2"),
+        )
+        negative_receipt = NativeGoldAdmissionReceipt(
+            example_id="parallel-train-2", case_id="group-negative", split="train",
+            source_lineage=("work-3", "edition-3", "witness-3"),
+            native_evidence_ids=("e1", "e2"), m1_reference_count=2,
+            verified_span_count=2, m2_record_sha256="e" * 64,
+            m2_verification_sha256="f" * 64,
+        )
+        negative_order = OrderAdjudication(
+            relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
+            reviewer_id="reviewer-3", adjudicator_id="adjudicator-3",
+            scope="ordered-mechanism",
+        )
+        negative_example = AdmittedCompositionExample(
+            negative_label, negative_receipt, negative_order, ("season:spring",)
+        )
+        losses = model.fit(
+            graph, (example, negative_example), epochs=3, learning_rate=0.01, seed=2
+        )
         self.assertEqual(len(losses), 3)
         self.assertNotEqual(before, model.factors)
         validation_label = CompositionLabel(
