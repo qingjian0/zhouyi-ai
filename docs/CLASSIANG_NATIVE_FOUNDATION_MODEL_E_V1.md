@@ -43,7 +43,7 @@ E 的代码交付与模型能力验收分开：
 - 验类/反例：反例冲突评分与局部责任槽定位；
 - 拒绝/校准：词表覆盖、证据准入、预测置信分别门控。
 
-不能从现有单一三分类标签虚构其他任务监督。各任务缺少独立标注时，只能使用明确定义的结构自监督目标，并在报告中区分监督来源。
+不能从现有单一三分类标签虚构其他任务监督。首版 `ReviewedTaskAnnotation` 要求每条任务标签独立携带 example_id、task、label、source_family、group_id、evidence_ids、reviewer_id、adjudication_id、scope、reviewed 与固定的 `human_reviewed_task` label_basis；标签证据必须是对应已准入样本证据的非空子集。训练与校准均拒绝缺少独立审阅/仲裁、跨来源族/组、证据不匹配或 split 不匹配的标签。各任务缺少独立标注时，只能使用明确定义的结构自监督目标，并在报告中区分监督来源。
 
 ## 3. 训练与更新
 
@@ -106,3 +106,11 @@ E 的代码交付与模型能力验收分开：
 - 只通过 CI 而没有能力评测；
 - 用外部 Transformer/LLM 的输出冒充原生模型能力；
 - 把候选预测、上下文敏感性或类比结果宣称为因果发现。
+
+
+## E implementation follow-up
+
+- The first implementation now requires typed `ReviewedTaskAnnotation` records for every auxiliary task target. Each annotation is bound to the exact admitted example, source family, group, and a non-empty subset of that example's admitted evidence IDs, with explicit independent reviewer, adjudicator, and scope.
+- Training and validation calibration reject plain string labels and reject annotation/evidence identity mismatches. Calibration writes are applied only after all requested task heads have passed validation.
+- Training and incremental-update reports preserve per-annotation review and evidence provenance.
+- This is an engineering schema and enforcement boundary; it does not create real reviewed annotations or satisfy the missing Gold data prerequisite.
