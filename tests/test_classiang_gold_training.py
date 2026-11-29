@@ -52,7 +52,7 @@ def _fixture(root: Path) -> Path:
         offset = 0
         for index, row in enumerate(rows):
             if index:
-                pieces.append(b"\\n")
+                pieces.append(b"\n")
                 offset += 1
             text_bytes = row["text"].encode("utf-8")
             row["source_start_byte"] = offset
