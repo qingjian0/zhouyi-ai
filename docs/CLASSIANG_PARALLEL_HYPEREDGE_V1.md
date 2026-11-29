@@ -74,7 +74,8 @@ general-purpose language model, or proof of Yi-Xiang semantic validity.
 
 `tests/test_classiang_native_parallel.py` covers order sensitivity,
 independent slot projections, non-adjacent high-order composition and isolated
-full-order-channel gradient updates, Gold-free
+full-order-channel gradient updates, evidence-bound local counterexample
+revision, Gold-free
 inference, admitted training, parameter updates, checkpoint round-trip and
 order-preserving query scoring.
 
@@ -143,3 +144,18 @@ feature and prediction parity; `tests/test_classiang_native_context.py` checks
 encoding convention,
 transition deltas, canonical validation and rejection of unregistered dynamic
 transitions.
+
+
+## Evidence-bound counterexample revision
+
+The parallel head reuses the existing `CounterexampleRevision` DTO and adds
+`revise_from_counterexample`. It requires a train-split M19/M1/M2-admitted,
+explicit positive/negative example that contradicts the current top prediction.
+The caller must name the responsible relation slot from the adjudicated order.
+The update propagates through that slot's unary feature, every incident
+all-pairs interaction and the all-slot hyperedge channel; other slot embeddings
+and position biases are not directly modified. Shared factors and classifier
+parameters remain shared. The revision record binds the exact evidence IDs,
+source lineage and M2 verification digest. This is local parameter revision,
+not causal identification; counterfactual claims still require controlled
+interventions and held-out evaluation.
