@@ -185,7 +185,7 @@ class NativeClassiangLanguageModel(nn.Module):
         if temperature <= 0:
             raise ValueError("temperature must be positive")
         text = F.normalize(self.structure_projection(pooled_text), dim=-1)
-        structure = F.normalize(structure_vectors.detach(), dim=-1)
+        structure = F.normalize(structure_vectors, dim=-1)
         scores = text @ structure.transpose(0, 1) / temperature
         targets = torch.arange(scores.shape[0], device=scores.device)
         return (F.cross_entropy(scores, targets) + F.cross_entropy(scores.T, targets)) / 2
