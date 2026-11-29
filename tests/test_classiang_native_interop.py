@@ -60,17 +60,20 @@ def _graph():
 
 
 def _exchange(model=None, query=None, **kwargs):
+    values = {
+        "query_id": "query-1",
+        "scope": "worldline:classiang-test",
+        "episode_id": "episode-1",
+        "learner_track": "classiang-native",
+        "split": EvidenceSplit.SUPPORT,
+        "budget_used": {"relation_evaluations": 2, "token_lookups": 14},
+    }
+    values.update(kwargs)
     return build_native_interop_exchange(
         model or FakeNativeModel(),
         _graph(),
         query or NativeCompositionQuery(("r1", "r2"), ("winter",)),
-        query_id="query-1",
-        scope="worldline:classiang-test",
-        episode_id="episode-1",
-        learner_track="classiang-native",
-        split=EvidenceSplit.SUPPORT,
-        budget_used={"relation_evaluations": 2, "token_lookups": 14},
-        **kwargs,
+        **values,
     )
 
 
