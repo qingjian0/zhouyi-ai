@@ -23,7 +23,8 @@ from prototype.streaming_evidence_ingest import SQLiteEvidenceIngestor
 
 
 GUJILAB_COMMIT = "09a6873e46760f20027e20bf48814f5c5cc05d66"
-CINACLASSICS_COMMIT = "f8e24c00427b3d8b0ea0872734b0ce1d1dedb113"\nMUYEN_COMMIT = "8ff4ffc8802ee9afd075da875cc3d39e8706be82"
+CINACLASSICS_COMMIT = "f8e24c00427b3d8b0ea0872734b0ce1d1dedb113"
+MUYEN_COMMIT = "8ff4ffc8802ee9afd075da875cc3d39e8706be82"
 
 GUJILAB_BASE = (
     "https://raw.githubusercontent.com/gujilab/chinese-classical-corpus/"
@@ -32,6 +33,10 @@ GUJILAB_BASE = (
 CINACLASSICS_BASE = (
     "https://raw.githubusercontent.com/cinagroup/cinaclassics/"
     + CINACLASSICS_COMMIT + "/"
+)
+MUYEN_BASE = (
+    "https://raw.githubusercontent.com/muyen/decoding-iching/"
+    + MUYEN_COMMIT + "/"
 )
 
 # One source file per work where the upstream corpus already provides it.
@@ -43,10 +48,9 @@ WORK_SOURCES = {
         "layer_status": "mixed_base_and_commentarial_layers",
     },
     "zhouyi_shiyi": {
-        "title": "周易十翼", "kind": "blocked",
-        "path": "output/wujing/zhouyi.json",
-        "layer_status": "not_separable_from_upstream_records",
-        "reason": "Upstream Zhouyi records interleave hexagram text, Ten Wings passages and commentarial material; no reliable layer-separated Ten Wings file was found.",
+        "title": "周易十翼", "kind": "restricted_json",
+        "path": "data/yizhuan/yizhuan_complete.json",
+        "layer_status": "standalone_ten_wings_json; internal wing keys are separated; source and textual witness still require review",
     },
     "shangshu": {
         "title": "尚书", "kind": "gujilab_json",
@@ -136,6 +140,10 @@ def _gujilab_url(path: str) -> str:
 
 def _cinaclassics_url(path: str) -> str:
     return CINACLASSICS_BASE + quote(path, safe="/")
+
+
+def _muyen_url(path: str) -> str:
+    return MUYEN_BASE + quote(path, safe="/")
 
 
 def parse_gujilab_records(raw: bytes) -> list[dict]:
