@@ -44,6 +44,7 @@ def evaluate_locked_test(
         receipts_path=rights_file,
         expected_sha256=expected_rights_receipts_sha256,
         required_use=TEXT_SPAN_TRAINING,
+        base_dir=manifest_file.parent,
     )
 
     locked_item = manifest.get("datasets", {}).get("locked_test", {})
