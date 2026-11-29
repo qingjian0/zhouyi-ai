@@ -183,7 +183,7 @@ class NativeJointGradientTests(unittest.TestCase):
         )
         class Resolver:
             def resolve(self, reference):
-                text = {ref_a: text_a, ref_b: text_b}[reference]
+                text = {"m1-chunk-a": text_a, "m1-chunk-b": text_b}[reference.chunk_id]
                 return SimpleNamespace(reference=reference, text=text)
 
         with tempfile.TemporaryDirectory() as directory:
