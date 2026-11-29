@@ -102,6 +102,29 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
                 ],
             )
 
+
+    @unittest.skipUnless(__import__("importlib").util.find_spec("opencc"), "optional OpenCC matcher is not installed")
+    def test_simplified_traditional_alignment_uses_opencc_without_changing_m1_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            corpus = [{
+                "record_id": "xunzi-s2t",
+                "work": {"title": "荀子·正名"},
+                "text": "推类之法",
+                "claims": [{"claim_id": "c1", "review_status": "unreviewed"}],
+            }]
+            queue, corpus_path = self._write_inputs(root, [self._queue_row(text="推類之法")], corpus)
+            report = build_existing_claim_reuse(
+                review_queue_dir=queue,
+                existing_corpus_path=corpus_path,
+            )
+            self.assertTrue(report["opencc_s2t_available"])
+            self.assertEqual(report["normalized_match_record_count"], 1)
+            row = json.loads((queue / "existing_claim_suggestions.jsonl").read_text(encoding="utf-8"))
+            self.assertEqual(row["matched_m1_source_text"], "推類之法")
+            self.assertEqual(row["original_candidate_quote"], "推类之法")
+            self.assertEqual(row["match_method"], "punctuation_whitespace_and_optional_s2t_normalized")
+
     def test_commentarial_and_non_target_material_is_not_mapped_to_the_16_books(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
