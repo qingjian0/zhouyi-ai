@@ -26,7 +26,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def test_first_tranche_has_fifteen_candidates_and_ten_wings_stays_blocked(self):
+    def test_first_tranche_has_fifteen_candidates_and_ten_wings_is_quarantined(self):
         self.assertEqual(len(WORK_SOURCES), 15)
         self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "restricted_json")
         self.assertIn("standalone_ten_wings_json", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
@@ -86,7 +86,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             "xici_upper", "xici_lower", "wenyan", "shuogua", "xugua", "zagua",
         }
         ten_wings = json.dumps({
-            "title": "十翼", "source": "gushiwen.cn",
+            "title": "十翼", "source": "gushiwen.cn", "total_wings": 10,
             "wings": {key: {"title": key, "content": "原文"} for key in wing_keys},
         }, ensure_ascii=False).encode("utf-8")
 
@@ -118,6 +118,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         raw = json.dumps({
             "title": "十翼",
             "source": "gushiwen.cn",
+            "total_wings": 10,
             "wings": {key: {"title": key, "content": "原文"} for key in keys},
         }, ensure_ascii=False).encode("utf-8")
         result = build_candidate_manifest(
