@@ -18,6 +18,7 @@ from typing import Sequence
 
 from prototype.classiang_native import SymbolGraph
 from prototype.classiang_native_operator_model import (
+    AdmittedCompositionExample,
     CLASSES,
     NativeCompositionQuery,
     _tokens,
@@ -188,9 +189,9 @@ class ParallelSparseHyperedgeModel:
             raise ValueError("training examples must not be empty")
         if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
             raise ValueError("epochs must be a positive integer")
-        if not math.isfinite(learning_rate) or learning_rate <= 0:
+        if isinstance(learning_rate, bool) or not math.isfinite(learning_rate) or learning_rate <= 0:
             raise ValueError("learning_rate must be finite and positive")
-        if not math.isfinite(l2) or l2 < 0:
+        if isinstance(l2, bool) or not math.isfinite(l2) or l2 < 0:
             raise ValueError("l2 must be finite and non-negative")
         for example in examples:
             example.validate(graph)
@@ -373,8 +374,23 @@ class ParallelSparseHyperedgeModel:
             raise ValueError("invalid classifier dimensions")
         if any(len(row) != len(model.output_weights[0]) for row in model.output_weights):
             raise ValueError("inconsistent classifier feature dimensions")
+        expected_features = (
+            model.max_order + model.max_order * (model.max_order - 1) // 2 + 1
+        ) * model.dimension
+        if any(len(row) != expected_features for row in model.output_weights):
+            raise ValueError("checkpoint classifier feature shape mismatch")
         if len(model.embeddings) != len(model.vocabulary):
             raise ValueError("checkpoint vocabulary/embedding mismatch")
+        if any(len(row) != model.dimension for row in model.embeddings.values()):
+            raise ValueError("checkpoint embedding dimension mismatch")
+        if len(model.factors) != model.dimension or any(
+            len(row) != model.dimension for row in model.factors
+        ):
+            raise ValueError("checkpoint factor shape mismatch")
+        if len(model.position_bias) != model.max_order or any(
+            len(row) != model.dimension for row in model.position_bias
+        ):
+            raise ValueError("checkpoint position-bias shape mismatch")
         if any(not math.isfinite(value) for row in model.embeddings.values() for value in row):
             raise ValueError("checkpoint contains non-finite embeddings")
         return model
@@ -385,8 +401,12 @@ def train_parallel_sparse_hyperedge_model(
     dimension: int = 16, max_order: int = 8, epochs: int = 80,
     learning_rate: float = 0.02, seed: int = 17,
 ) -> tuple[ParallelSparseHyperedgeModel, list[float]]:
+    context_values = tuple(sorted({
+        value for example in examples for value in example.context
+    }))
     model = ParallelSparseHyperedgeModel.initialize(
         graph, dimension=dimension, max_order=max_order, seed=seed,
+        context_values=context_values,
     )
     losses = model.fit(
         graph, examples, epochs=epochs, learning_rate=learning_rate, seed=seed,
