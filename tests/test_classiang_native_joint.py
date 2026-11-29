@@ -5,6 +5,10 @@ from pathlib import Path
 
 try:
     import torch
+except ImportError:
+    torch = None
+
+if torch is not None:
     from prototype.classiang_native_joint import (
         LANGUAGE_USE,
         STRUCTURE_USE,
@@ -28,10 +32,8 @@ try:
         AdmittedCompositionExample, OrderAdjudication,
     )
     JOINT_AVAILABLE = True
-except ImportError:
-    torch = None
+else:
     JOINT_AVAILABLE = False
-
 
 def make_graph():
     evidence = (
