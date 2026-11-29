@@ -61,6 +61,12 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertIsNotNone(self.model.blocks[0].workspace.slots.grad)
         self.assertIsNotNone(self.model.structure_projection.weight.grad)
 
+    def test_generation_is_bounded_and_preserves_input(self):
+        prefix = torch.tensor([[1, 20, 21]], dtype=torch.long)
+        generated = self.model.generate(prefix, max_new_tokens=4)
+        self.assertEqual(tuple(generated.shape), (1, 7))
+        self.assertTrue(torch.equal(generated[:, :3], prefix))
+
     def test_checkpoint_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "native-language.pt"
