@@ -167,6 +167,10 @@ class NativeJointGradientTests(unittest.TestCase):
     def test_joint_loader_binds_both_rights_purposes_and_exact_m2_m1_span(self):
         graph = make_graph()
         example = make_example("ex-1", "case-1", 1, ("season:spring",))
+        validation_example = make_example(
+            "ex-v1", "case-v1", 1, ("season:spring",),
+            source_family="family", split="validation",
+        )
         text_a, text_b = "乾元亨利貞", "坤元"
         raw_a, raw_b = text_a.encode("utf-8"), text_b.encode("utf-8")
         ref_a = SimpleNamespace(chunk_id="m1-chunk-a", byte_start=0, byte_end=len(raw_a))
@@ -184,6 +188,11 @@ class NativeJointGradientTests(unittest.TestCase):
             evidence_refs=(ref_a, ref_b),
             gold_evidence_spans=(span_a, span_b),
         )
+        validation_record = SimpleNamespace(
+            split=SimpleNamespace(value="validation"),
+            evidence_refs=(ref_a, ref_b),
+            gold_evidence_spans=(span_a, span_b),
+        )
         class Resolver:
             def resolve(self, reference):
                 text = {"m1-chunk-a": text_a, "m1-chunk-b": text_b}[reference.chunk_id]
@@ -196,8 +205,9 @@ class NativeJointGradientTests(unittest.TestCase):
             for split in ("train", "validation", "test"):
                 admissions[split] = root / f"{split}.jsonl"
                 rights[split] = root / f"{split}-rights.json"
+                example_id = {"train": "ex-1", "validation": "ex-v1", "test": "ex-test"}[split]
                 admissions[split].write_text(
-                    json.dumps({"example_id": "ex-1", "m2": {}}, ensure_ascii=False) + "\n",
+                    json.dumps({"example_id": example_id, "m2": {}}, ensure_ascii=False) + "\n",
                     encoding="utf-8",
                 )
                 rights[split].write_text('{"receipts":[]}\n', encoding="utf-8")
@@ -237,7 +247,10 @@ class NativeJointGradientTests(unittest.TestCase):
             }
             with (
                 patch("prototype.classiang_native_joint.run_training_rights_preflight", side_effect=preflight) as rights_gate,
-                patch("prototype.classiang_native_joint._m2_record_from_json", return_value=record),
+                patch(
+                    "prototype.classiang_native_joint._m2_record_from_json",
+                    side_effect=(record, validation_record),
+                ),
                 patch(
                     "prototype.classiang_native_joint.verify_gold_evidence_spans",
                     return_value=SimpleNamespace(
@@ -260,7 +273,21 @@ class NativeJointGradientTests(unittest.TestCase):
                     native_preflight_report=native_report,
                     max_seq_len=24,
                 )
-            self.assertEqual(rights_gate.call_count, 2)
+                validation_batch = load_verified_joint_text_batch(
+                    graph=graph,
+                    examples=(validation_example,),
+                    train_admission_path=admissions["train"],
+                    validation_admission_path=admissions["validation"],
+                    test_admission_path=admissions["test"],
+                    train_rights_receipts_path=rights["train"],
+                    validation_rights_receipts_path=rights["validation"],
+                    test_rights_receipts_path=rights["test"],
+                    m1_resolver=Resolver(),
+                    native_preflight_report=native_report,
+                    max_seq_len=24,
+                    split="validation",
+                )
+            self.assertEqual(rights_gate.call_count, 4)
             self.assertEqual(
                 {call.kwargs["required_use"] for call in rights_gate.call_args_list},
                 {LANGUAGE_USE, STRUCTURE_USE},
@@ -269,6 +296,8 @@ class NativeJointGradientTests(unittest.TestCase):
             self.assertEqual(batch.span_sha256s, (span_a.span_sha256,))
             self.assertEqual(batch.required_uses, (LANGUAGE_USE, STRUCTURE_USE))
             self.assertEqual(batch.split, "train")
+            self.assertEqual(validation_batch.split, "validation")
+            self.assertEqual(validation_batch.example_ids, ("ex-v1",))
 
     def test_torch_structure_mirror_matches_existing_native_encoder_logits(self):
         graph = make_graph()
