@@ -144,7 +144,7 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
             manifest["schema_version"] = 2
             manifest.pop("rights_receipts")
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "expected 3"):
+            with self.assertRaisesRegex(ValueError, "manifest must contain exactly"):
                 validate_manifest(manifest_path)
 
     def test_rejects_example_text_not_matching_source_byte_span(self):
