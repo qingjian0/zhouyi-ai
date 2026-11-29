@@ -161,11 +161,14 @@ class NativeClassiangFoundationTests(unittest.TestCase):
             graph, task_label_spaces={"aspect": ("a", "b")},
             dimension=8, max_order=4, context_values=("season:spring",),
         )
-        example.receipt = NativeGoldAdmissionReceipt(
+        validation_receipt = NativeGoldAdmissionReceipt(
             example_id="ex-1", case_id="ex-1", split="validation",
             source_lineage=("w", "e", "v"), native_evidence_ids=("e1", "e2"),
             m1_reference_count=2, verified_span_count=2,
             m2_record_sha256="a" * 64, m2_verification_sha256="b" * 64,
+        )
+        example = AdmittedCompositionExample(
+            example.label, validation_receipt, example.order, example.context,
         )
         with self.assertRaisesRegex(ValueError, "train-split"):
             model.update_task_heads(
