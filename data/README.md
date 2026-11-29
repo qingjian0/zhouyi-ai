@@ -1,6 +1,6 @@
 # 古籍类象来源目录
 
-- `classical_yixiang_source_catalog.json`：Zhouyi-AI 第一版传统古籍候选来源目录，共 178 个候选作品条目（跨领域候选来源持续扩充）。
+- `classical_yixiang_source_catalog.json`：Zhouyi-AI 第一版传统古籍候选来源目录，共 177 个规范作品条目（跨领域候选来源持续扩充）。
 - 清代以前材料为研究主体；清代及清以后条目仅用于辑佚、校勘、目录补漏和现代学术审查。
 - `ingestion_status=candidate_not_ingested` 表示尚未升级为权威来源 Gold/已审定原典，不表示文本尚未下载或未进入 M1 候选证据库。批量下载、M1 候选入库、文本种子和正式 Gold 准入是不同状态，分别记录在上游复用清单与采集产物中。
 - 入库时必须补齐可靠底本、版本信息、篇章定位、原文转录状态、异文和许可信息。关键主张需定位到具体段落。
@@ -10,7 +10,7 @@
 
 主规范见 [传统古籍类象研究总纲与语料建设规范](../docs/CLASSICAL_YIXIANG_CORPUS_AND_RESEARCH_PROTOCOL.md)。
 
-## 结构化语料与来源目录的区别
+《老子》/《道德经》统一使用 `laozi` 规范作品 ID；`daodejing` 保留为指向 `laozi` 的兼容别名，不形成第二个作品或来源家族。传世本、马王堆帛书乙本、郭店楚简及河上公注/王弼注分别作为独立文本见证或注释层管理。\n\n## 结构化语料与来源目录的区别
 
 `classical_yixiang_source_catalog.json` 是候选作品/篇章目录；它不表示文本已入库或已校勘。具体短引与主张级证据记录保存在 `classical_xiang_corpus.v0.1.json`，其格式见 `../schemas/classical-xiang-corpus.schema.json`。只有完成底本定位、文本核验和审核的条目才能升级状态。
 
