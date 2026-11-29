@@ -511,6 +511,163 @@ def _validate_manifest_v3(manifest_path: str | Path) -> dict[str, Any]:
     }
 
 
+
+def verify_locked_test_rights(
+    *,
+    manifest_path: str | Path,
+    locked_test_path: str | Path,
+    expected_manifest_sha256: str,
+    expected_dataset_sha256: str,
+    expected_rights_receipt_sha256: str | None,
+) -> dict[str, Any]:
+    """Reverify only the locked-test source objects and all source receipts post-seal."""
+    manifest_file = Path(manifest_path).resolve()
+    test_file = Path(locked_test_path).resolve()
+    try:
+        manifest_raw = manifest_file.read_bytes()
+        manifest = json.loads(manifest_raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("locked evaluator manifest must be readable UTF-8 JSON") from exc
+    manifest_digest = hashlib.sha256(manifest_raw).hexdigest()
+    if manifest_digest != expected_manifest_sha256:
+        raise ValueError("manifest changed after Gold admission")
+    _object(
+        manifest,
+        {"schema_version", "datasets", "split_policy", "corpus_class",
+         "rights_receipts", "sources", "groups"},
+        "manifest",
+    )
+    if manifest["schema_version"] != 3 or manifest["split_policy"] != "source_family_disjoint_v3":
+        raise ValueError("locked evaluator requires a manifest-v3 source contract")
+    corpus_class = _text(manifest["corpus_class"], "manifest.corpus_class")
+    if corpus_class not in {"historical_gold", "synthetic_fixture"}:
+        raise ValueError("unsupported manifest-v3 corpus_class")
+
+    datasets = _object(manifest["datasets"], set(_SPLITS), "datasets")
+    locked_entry = _object(
+        datasets["locked_test"], {"path", "sha256"}, "datasets.locked_test",
+    )
+    relative, declared_test_path = _safe_dataset_path(
+        manifest_file.parent, locked_entry["path"], "datasets.locked_test",
+    )
+    if declared_test_path != test_file:
+        raise ValueError("locked evaluator path does not match the admitted locked_test dataset")
+    dataset_digest = hashlib.sha256(test_file.read_bytes()).hexdigest()
+    declared_digest = _sha256(locked_entry["sha256"], "datasets.locked_test.sha256")
+    if dataset_digest != declared_digest or dataset_digest != expected_dataset_sha256:
+        raise ValueError("locked_test dataset changed after manifest admission")
+
+    try:
+        payload = json.loads(test_file.read_bytes().decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("locked_test dataset must be readable UTF-8 JSON") from exc
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1 or not isinstance(payload.get("examples"), list):
+        raise ValueError("locked_test dataset must use the Classiang text examples schema v1")
+
+    source_rows: dict[str, list[dict[str, Any]]] = {}
+    sources_raw = manifest["sources"]
+    if not isinstance(sources_raw, list) or not sources_raw:
+        raise ValueError("manifest sources must be a non-empty list")
+    source_metadata: dict[str, dict[str, Any]] = {}
+    source_keys = {
+        "source_id", "source_family_id", "source_uri",
+        "text_object_id", "textual_layer",
+        "work_id", "edition_id", "witness_id",
+        "object_kind", "license_id", "rights_basis", "source_text_sha256",
+    }
+    for index, item in enumerate(sources_raw):
+        row = _object(item, source_keys, f"sources[{index}]")
+        source_id = _text(row["source_id"], f"sources[{index}].source_id")
+        if source_id in source_metadata:
+            raise ValueError(f"duplicate source_id: {source_id}")
+        source = {
+            key: _text(row[key], f"sources[{index}].{key}")
+            for key in source_keys if key != "source_text_sha256"
+        }
+        source["source_text_sha256"] = _sha256(
+            row["source_text_sha256"], f"sources[{index}].source_text_sha256",
+        )
+        source_metadata[source_id] = source
+    for index, item in enumerate(payload["examples"]):
+        where = f"datasets.locked_test.examples[{index}]"
+        if not isinstance(item, dict):
+            raise ValueError(f"{where} must be an object")
+        source_id = _text(item.get("source_id"), f"{where}.source_id")
+        if source_id not in source_metadata:
+            raise ValueError(f"{where} references unknown source_id {source_id}")
+        _text(item.get("observation_id"), f"{where}.observation_id")
+        _text(item.get("text"), f"{where}.text")
+        source_rows.setdefault(source_id, []).append(item)
+    if not source_rows:
+        raise ValueError("locked_test contains no source text objects")
+    observed_source_digests = {
+        source_id: _source_text_digest(rows) for source_id, rows in source_rows.items()
+    }
+    for source_id, digest in observed_source_digests.items():
+        if digest != source_metadata[source_id]["source_text_sha256"]:
+            raise ValueError(f"locked_test source text digest mismatch: {source_id}")
+
+    receipt_ids: list[str] = []
+    receipt_digest: str | None = None
+    required_use: str | None = None
+    if corpus_class == "historical_gold":
+        receipt_entry = _object(
+            manifest["rights_receipts"], {"path", "sha256"}, "rights_receipts",
+        )
+        _, receipt_path = _safe_dataset_path(
+            manifest_file.parent, receipt_entry["path"], "rights_receipts",
+        )
+        declared_receipt_digest = _sha256(
+            receipt_entry["sha256"], "rights_receipts.sha256",
+        )
+        if expected_rights_receipt_sha256 != declared_receipt_digest:
+            raise ValueError("locked-test rights receipt seal differs from manifest")
+        required_sources = {
+            source_id: {
+                "source_text_sha256": source["source_text_sha256"],
+                "source_lineage": (source["work_id"], source["edition_id"], source["witness_id"]),
+                "text_object_id": source["text_object_id"],
+                "object_kind": source["object_kind"],
+                "textual_layer": source["textual_layer"],
+                "license_id": source["license_id"],
+                "rights_basis": source["rights_basis"],
+            }
+            for source_id, source in source_metadata.items()
+        }
+        verified, receipt_digest = verify_manifest_text_training_rights_receipts(
+            receipt_path, required_sources=required_sources,
+        )
+        if receipt_digest != declared_receipt_digest:
+            raise ValueError("locked-test rights receipt file changed after manifest admission")
+        receipt_ids = [item.receipt_id for item in verified]
+        required_use = "classiang_text_span_training"
+    else:
+        if manifest["rights_receipts"] is not None or expected_rights_receipt_sha256 is not None:
+            raise ValueError("synthetic_fixture must not claim historical rights receipts")
+        for source_id in source_rows:
+            if source_metadata[source_id]["object_kind"] != "synthetic_fixture":
+                raise ValueError("synthetic_fixture locked_test contains a non-synthetic source")
+
+    if hashlib.sha256(test_file.read_bytes()).hexdigest() != expected_dataset_sha256:
+        raise ValueError("locked_test dataset changed while locked rights were verified")
+    if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != expected_manifest_sha256:
+        raise ValueError("manifest changed while locked rights were verified")
+    if receipt_digest is not None:
+        receipt_path = (manifest_file.parent / manifest["rights_receipts"]["path"]).resolve()
+        if hashlib.sha256(receipt_path.read_bytes()).hexdigest() != receipt_digest:
+            raise ValueError("rights receipt file changed while locked rights were verified")
+    return {
+        "corpus_class": corpus_class,
+        "required_use": required_use,
+        "manifest_sha256": manifest_digest,
+        "dataset_sha256": dataset_digest,
+        "rights_receipt_sha256": receipt_digest,
+        "rights_receipt_ids": receipt_ids,
+        "source_text_sha256": observed_source_digests,
+    }
+
+
+
 def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
     """Dispatch v2 audit-only validation or the rights-gated manifest-v3 contract."""
     manifest_file = Path(manifest_path).resolve()
