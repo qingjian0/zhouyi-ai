@@ -166,8 +166,13 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             verified_span_count=2, m2_record_sha256="c" * 64,
             m2_verification_sha256="d" * 64,
         )
+        validation_order = OrderAdjudication(
+            relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
+            reviewer_id="reviewer-2", adjudicator_id="adjudicator-2",
+            scope="ordered-mechanism",
+        )
         validation_example = AdmittedCompositionExample(
-            validation_label, validation_receipt, order, ("season:spring",)
+            validation_label, validation_receipt, validation_order, ("season:spring",)
         )
         with self.assertRaisesRegex(ValueError, "train split only"):
             model.fit(graph, (validation_example,), epochs=1)
