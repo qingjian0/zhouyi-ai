@@ -227,15 +227,26 @@ second state machine or generate labels.
 Each pair must:
 - contain two distinct, reviewed, M19/M1/M2-admitted examples from the same
   held-out `test` or `ood_test` split;
-- share the same adjudicated group ID, exact source lineage and ordered
-  relation tuple;
-- differ in context, with `changed_context_tokens` exactly equal to the
-  symmetric difference of the two context sets.
+- share the same adjudicated group ID, exact source lineage, source family,
+  independent reviewer, adjudicator, adjudication scope, ordered relation
+  tuple and ordered-relation evidence IDs;
+- use unique context tokens on both sides and differ in context, with
+  `changed_context_tokens` exactly equal to the symmetric difference of the
+  two context sets.
 
 The evaluator reports paired top-1 accuracy, abstention rates, prediction
-change rate and mean probability L1 delta. This is a controlled context
-sensitivity measurement only. It is **not causal identification**, does not
-establish that the intervention is semantically valid, and cannot create or
-promote counterfactual Gold. The paired examples and intervention must already
-be independently reviewed and admitted. Tests cover the held-out split,
-fixed relation order/source lineage and exact changed-token contract.
+change rate, Gold-label change rate, prediction-change rate conditional on
+unchanged Gold labels, a 3×3 prediction transition-count matrix, and mean
+probability L1 delta. It records the intervention description and reviewer /
+adjudicator identity for auditability. Separating pairs whose adjudicated Gold
+label changes from those whose Gold label remains constant prevents a model
+prediction flip from being interpreted without its target-label context.
+
+This is a controlled context-sensitivity measurement only. It is **not causal
+identification**, does not establish that the intervention is semantically
+valid, and cannot create or promote counterfactual Gold. The paired examples
+and intervention must already be independently reviewed and admitted. Tests
+cover the held-out split, fixed relation order/source lineage, review and
+adjudication consistency, unique context tokens, and exact changed-token
+contract. The follow-up regression tests are committed, but only a successful
+exact-head CI run can certify them.
