@@ -158,6 +158,23 @@ def validate_graph_rights_manifest(
         required_use=NATIVE_GRAPH_TRAINING,
         base_dir=manifest_file.parent,
     )
+    input_paths = [manifest_file, rights_file, graph_file, labels_file]
+    if validation_graph_path is not None:
+        input_paths.extend([
+            Path(validation_graph_path).resolve(),
+            Path(validation_labels_path).resolve(),
+        ])
+    identities = []
+    for path in input_paths:
+        for previous in identities:
+            if path == previous or path.exists() and previous.exists() and path.samefile(previous):
+                raise ValueError("native graph rights, graph, labels and manifest files must be separate")
+        identities.append(path)
+    for source in source_rows:
+        source_path = (manifest_file.parent / source["source_object_path"]).resolve()
+        for input_path in input_paths:
+            if source_path == input_path or source_path.exists() and input_path.exists() and source_path.samefile(input_path):
+                raise ValueError("source transcription objects must be separate from graph admission inputs")
 
     observed_by_split: dict[str, dict[str, dict]] = {}
     for name, raw in (("train", graph_raw), ("validation", validation_graph_raw)):
@@ -246,6 +263,15 @@ def validate_graph_rights_manifest(
             raise ValueError("native validation labels changed during rights preflight")
     if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != hashlib.sha256(manifest_raw).hexdigest():
         raise ValueError("native graph rights manifest changed during preflight")
+    final_rights_report = validate_source_receipts(
+        sources=source_rows,
+        receipts_path=rights_file,
+        expected_sha256=descriptor["sha256"],
+        required_use=NATIVE_GRAPH_TRAINING,
+        base_dir=manifest_file.parent,
+    )
+    if final_rights_report["receipt_ids"] != rights_report["receipt_ids"]:
+        raise ValueError("native graph rights receipt set changed during preflight")
     return {
         "profile": manifest["profile"],
         "required_use": NATIVE_GRAPH_TRAINING,
