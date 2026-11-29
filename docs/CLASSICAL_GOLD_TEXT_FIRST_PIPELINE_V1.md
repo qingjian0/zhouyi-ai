@@ -10,6 +10,8 @@ A scan, facsimile page, or manuscript image may be retained as an optional witne
 
 Text-first does not mean provenance-free: a text fragment is not Gold merely because it is readable or has a URL.
 
+Implementation boundary: this contract makes verified text the canonical corpus payload; it does not claim that the current native structural encoder already consumes arbitrary prose. The current Stage E structural core operates on typed SymbolGraph/relations. A from-scratch native language branch and explicit text/structure alignment are still required before claiming that Zhouyi-AI has trained a text-native language model. Until then, the text corpus is the authoritative source/evidence carrier, while current structural experiments consume reviewed structured representations derived from it.
+
 ## 2. Three-layer record model
 
 ### SourceText
