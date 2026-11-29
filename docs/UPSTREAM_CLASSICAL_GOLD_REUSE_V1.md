@@ -8,7 +8,7 @@ The first tranche contains 15 work IDs:
 
 - **Gujilab structured JSON, CC0-declared:** 周易, 尚书, 诗经, 论语, 孟子, 礼记, 左传.
 - **Cinaclassics Markdown, rights pending:** 荀子, 马王堆帛书之老子乙本, 庄子, 墨子, 韩非子, 管子, 吕氏春秋.
-- **Blocked:** 周易十翼. The available Gujilab 周易 JSON interleaves hexagram text, Ten Wings passages and commentarial material; the adapter deliberately does not pretend it can extract a clean Ten Wings text layer.
+- **License-restricted quarantine:** 周易十翼. muyen/decoding-iching supplies a standalone ten-key JSON file, but its repository license is CC BY-NC-SA 4.0 and its declared text source is gushiwen.cn. It is staged only in rights_pending; no M1 ingest or training use.
 
 The existing authoritative source catalog had 148 entries. The first-tranche reconciliation adds the missing `laozi` candidate, bringing it to 149 entries. The new record remains `candidate_not_ingested`.
 
@@ -23,8 +23,8 @@ python -m prototype.upstream_classical_corpus
 The command downloads only the listed per-work files, pins upstream commits, records SHA-256 digests and writes under `.cache/upstream-classical-gold/`.
 
 - Gujilab JSON records are staged as exact UTF-8 `content` strings and optionally ingested into the existing M1 SQLite evidence store at `.cache/upstream-classical-gold/m1-evidence.sqlite3`.
-- Cinaclassics files are placed under `rights_pending/` byte-for-byte. The repository usage notice attributes the material to 殆知阁 but does not state an explicit data license. These files are **not** M1-ingested, training-eligible or Gold.
-- The Ten Wings entry is recorded as blocked and is not extracted from mixed source material.
+- Cinaclassics files are placed under `rights_pending/` byte-for-byte. The repository usage notice attributes the material to 殆知阁 but does not state an explicit data license. These files are **not** M1-ingested, training-eligible or Gold. The Ten Wings JSON is also quarantined under `rights_pending/` because its repository license is CC BY-NC-SA 4.0.
+- The Ten Wings entry is downloaded from its standalone JSON source into rights_pending; it is not extracted from the mixed Gujilab Zhouyi file and is not M1-ingested because of CC BY-NC-SA 4.0.
 
 To stage without writing M1:
 
