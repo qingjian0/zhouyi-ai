@@ -15,7 +15,9 @@ from pathlib import Path
 from typing import Any
 
 from prototype.classiang_learning import load_records
-from prototype.classiang_source_rights import (\n    NATIVE_GRAPH_CANDIDATE_EXPORT, TEXT_SPAN_TRAINING, validate_source_receipts,\n)
+from prototype.classiang_source_rights import (
+    NATIVE_GRAPH_CANDIDATE_EXPORT, TEXT_SPAN_TRAINING, validate_source_receipts,
+)
 
 _SPLITS = ("train", "dev", "locked_test")
 _TOP_KEYS = {"schema_version", "datasets", "split_policy", "sources", "groups", "rights_receipts"}
@@ -59,7 +61,9 @@ def _safe_dataset_path(manifest_dir: Path, value: Any, where: str) -> tuple[str,
     return relative, resolved
 
 
-def validate_manifest(\n    manifest_path: str | Path, *, required_use: str = TEXT_SPAN_TRAINING,\n) -> dict[str, Any]:
+def validate_manifest(
+    manifest_path: str | Path, *, required_use: str = TEXT_SPAN_TRAINING,
+) -> dict[str, Any]:
     """Validate three physically separate split files and their provenance."""
     manifest_file = Path(manifest_path).resolve()
     try:
@@ -307,9 +311,10 @@ def validate_manifest(\n    manifest_path: str | Path, *, required_use: str = TE
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", help="UTF-8 JSON v3 provenance/split manifest with source-specific rights receipts")
+    parser.add_argument("--required-use", choices=(TEXT_SPAN_TRAINING, NATIVE_GRAPH_CANDIDATE_EXPORT), default=TEXT_SPAN_TRAINING)
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     args = parser.parse_args()
-    report = validate_manifest(args.manifest)
+    report = validate_manifest(args.manifest, required_use=args.required_use)
     print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
     return 0
 
