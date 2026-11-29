@@ -203,6 +203,8 @@ def train_native_language_from_verified_gold(
         raise ValueError("invalid model dimensions, sequence length, batch size or epochs")
     if learning_rate <= 0 or weight_decay < 0:
         raise ValueError("invalid learning rate or weight decay")
+    if Path(checkpoint_path).resolve() == Path(report_path).resolve():
+        raise ValueError("checkpoint and report paths must differ")
     preflight = _run_native_gold_preflight(
         graph_path=graph_path, test_graph_path=test_graph_path,
         train_labels_path=train_labels_path, validation_labels_path=validation_labels_path,
