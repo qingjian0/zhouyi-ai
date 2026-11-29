@@ -28,8 +28,10 @@ def _run_admission_gate(manifest_path: Path) -> dict[str, Any]:
         report = json.loads(completed.stdout)
     except json.JSONDecodeError as exc:
         raise RuntimeError("Gold admission gate returned invalid JSON") from exc
-    if report.get("schema_version") != 2 or not report.get("split_files_disjoint"):
-        raise ValueError("Gold training requires an admitted v2 manifest with separate split files")
+    if report.get("schema_version") != 3 or not report.get("split_files_disjoint"):
+        raise ValueError("Gold training requires a source-rights-admitted v3 manifest with separate split files")
+    if report.get("rights_required_use") != "classiang_text_span_training":
+        raise ValueError("Gold admission did not attest the text-span training purpose")
     return report
 
 
@@ -43,6 +45,28 @@ def _split_path(manifest_file: Path, report: dict, split: str) -> Path:
     path = (manifest_file.parent / relative).resolve()
     if manifest_file.parent not in path.parents:
         raise ValueError(f"admitted {split} path escapes the manifest directory")
+    return path
+
+
+def _rights_receipts_path(manifest_file: Path, admission: dict) -> Path:
+    item = admission.get("rights_receipts")
+    if not isinstance(item, dict) or set(item) != {"path", "sha256", "receipt_ids"}:
+        raise ValueError("admission report is missing source rights receipt metadata")
+    relative = Path(item["path"])
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError("admitted rights receipt path is not a safe relative path")
+    path = (manifest_file.parent / relative).resolve()
+    if manifest_file.parent not in path.parents:
+        raise ValueError("admitted rights receipt path escapes the manifest directory")
+    return path
+
+
+def _verify_rights_snapshot(manifest_file: Path, admission: dict) -> Path:
+    path = _rights_receipts_path(manifest_file, admission)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != admission["rights_receipts"]["sha256"]:
+        raise ValueError("source rights receipts changed after admission")
+    if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != admission["manifest_sha256"]:
+        raise ValueError("manifest changed after source-rights admission")
     return path
 
 
@@ -75,11 +99,16 @@ def train_gold_from_manifest(
     manifest_digest = hashlib.sha256(manifest_file.read_bytes()).hexdigest()
     if manifest_digest != admission["manifest_sha256"]:
         raise ValueError("manifest changed after admission")
+    rights_path = _verify_rights_snapshot(manifest_file, admission)
 
     # The learner process loads only train and dev. It does not open the
     # locked_test file; the separate evaluator process receives that path later.
     train_path, train_records = _load_verified_split(manifest_file, admission, "train")
     dev_path, dev_records = _load_verified_split(manifest_file, admission, "dev")
+    _verify_rights_snapshot(manifest_file, admission)
+    rechecked_admission = _run_admission_gate(manifest_file)
+    if rechecked_admission != admission:
+        raise ValueError("source rights, transcription objects or split datasets changed after trainer loading")
     locked_path = _split_path(manifest_file, admission, "locked_test")
     locked_digest = admission["datasets"]["locked_test"]["sha256"]
     if locked_path in {train_path, dev_path}:
@@ -104,6 +133,10 @@ def train_gold_from_manifest(
                 sys.executable, "-m", "prototype.classiang_gold_evaluate",
                 "--dataset", str(locked_path),
                 "--checkpoint", str(checkpoint_file),
+                "--manifest", str(manifest_file),
+                "--rights-receipts", str(rights_path),
+                "--expected-manifest-sha256", manifest_digest,
+                "--expected-rights-receipts-sha256", admission["rights_receipts"]["sha256"],
                 "--expected-dataset-sha256", locked_digest,
                 "--expected-checkpoint-sha256", checkpoint_digest,
                 "--threshold", str(threshold),
@@ -121,6 +154,9 @@ def train_gold_from_manifest(
         "schema_version": 1,
         "training_tier": "gold",
         "manifest_sha256": manifest_digest,
+        "rights_required_use": admission["rights_required_use"],
+        "rights_receipts_sha256": admission["rights_receipts"]["sha256"],
+        "rights_receipt_ids": admission["rights_receipts"]["receipt_ids"],
         "admission": {
             "source_count": admission["source_count"],
             "source_family_count": admission["source_family_count"],
@@ -160,7 +196,7 @@ def train_gold_from_manifest(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", help="admitted Classiang Gold manifest v2")
+    parser.add_argument("manifest", help="source-rights-admitted Classiang Gold manifest v3")
     parser.add_argument("--checkpoint", default="artifacts/classiang-gold-text.json")
     parser.add_argument("--report", default="artifacts/classiang-gold-training-report.json")
     parser.add_argument("--seed", type=int, default=17)

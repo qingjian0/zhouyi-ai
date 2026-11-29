@@ -42,6 +42,25 @@ def _fixture(root: Path) -> Path:
         "dev": [_record(2, "source-dev", "dev-group")],
         "locked_test": [_record(3, "source-test", "test-group")],
     }
+    source_texts = {}
+    rows_by_source = {}
+    for rows in split_rows.values():
+        for row in rows:
+            rows_by_source.setdefault(row["source_id"], []).append(row)
+    for source_id, rows in rows_by_source.items():
+        pieces = []
+        offset = 0
+        for index, row in enumerate(rows):
+            if index:
+                pieces.append(b"\n")
+                offset += 1
+            text_bytes = row["text"].encode("utf-8")
+            row["source_start_byte"] = offset
+            row["source_end_byte"] = offset + len(text_bytes)
+            pieces.append(text_bytes)
+            offset += len(text_bytes)
+        source_texts[source_id] = b"".join(pieces)
+
     datasets = {}
     for split, rows in split_rows.items():
         raw = json.dumps(
@@ -54,36 +73,58 @@ def _fixture(root: Path) -> Path:
             "path": filename,
             "sha256": hashlib.sha256(raw).hexdigest(),
         }
+    sources = []
+    receipts = []
+    for source_id, family_id, source_uri, split in (
+        ("source-train", "family-train", "https://example.test/train", "train"),
+        ("source-dev", "family-dev", "https://example.test/dev", "dev"),
+        ("source-test", "family-test", "https://example.test/test", "locked_test"),
+    ):
+        source_object_path = f"source-objects/{source_id}.txt"
+        source_object_bytes = source_texts[source_id]
+        source_object_file = root / source_object_path
+        source_object_file.parent.mkdir(parents=True, exist_ok=True)
+        source_object_file.write_bytes(source_object_bytes)
+        source = {
+            "source_id": source_id,
+            "source_family_id": family_id,
+            "source_uri": source_uri,
+            "license_id": "CC0-1.0",
+            "source_object_path": source_object_path,
+            "source_object_id": f"transcription-{source_id}",
+            "source_content_sha256": hashlib.sha256(source_object_bytes).hexdigest(),
+            "textual_layer": "received-base-text-only",
+            "edition_or_witness_id": f"edition-{source_id}",
+        }
+        sources.append(source)
+        receipts.append({
+            "schema_version": 1,
+            "receipt_id": f"rights-{source_id}",
+            **source,
+            "decision": "approved",
+            "split_scope": split,
+            "allowed_uses": ["classiang_text_span_training"],
+            "rights_basis": "Test-only explicit source-object permission",
+            "evidence_uris": [f"https://example.test/rights/{source_id}"],
+            "reviewer_ids": ["reviewer-a", "reviewer-b"],
+            "adjudicator_id": "adjudicator-c",
+            "reviewed_at": "2026-11-28T00:00:00Z",
+            "expires_at": None,
+            "revoked_at": None,
+            "noncommercial_only": False,
+        })
+    rights_path = root / "rights.jsonl"
+    rights_raw = "".join(json.dumps(item, sort_keys=True) + "\n" for item in receipts).encode()
+    rights_path.write_bytes(rights_raw)
     manifest = {
-        "schema_version": 2,
+        "schema_version": 3,
         "datasets": datasets,
         "split_policy": "source_family_disjoint_v2",
-        "sources": [
-            {
-                "source_id": "source-train",
-                "source_family_id": "family-train",
-                "source_uri": "https://example.test/train",
-                "license_id": "CC-BY-4.0",
-                "license_verified": True,
-                "training_use_allowed": True,
-            },
-            {
-                "source_id": "source-dev",
-                "source_family_id": "family-dev",
-                "source_uri": "https://example.test/dev",
-                "license_id": "CC-BY-4.0",
-                "license_verified": True,
-                "training_use_allowed": True,
-            },
-            {
-                "source_id": "source-test",
-                "source_family_id": "family-test",
-                "source_uri": "https://example.test/test",
-                "license_id": "CC-BY-4.0",
-                "license_verified": True,
-                "training_use_allowed": True,
-            },
-        ],
+        "sources": sources,
+        "rights_receipts": {
+            "path": "rights.jsonl",
+            "sha256": hashlib.sha256(rights_raw).hexdigest(),
+        },
         "groups": [
             {
                 "group_id": "train-group-a", "source_id": "source-train",
@@ -156,6 +197,51 @@ class ClassiangGoldTrainingTests(unittest.TestCase):
                 )
             self.assertFalse(checkpoint.exists())
 
+    def test_locked_evaluator_rejects_mutated_source_transcription(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = _fixture(root)
+            report = train_gold_from_manifest(
+                manifest, checkpoint_path=root / "model.json",
+                report_path=root / "report.json",
+            )
+            (root / "source-objects" / "source-test.txt").write_text(
+                "changed locked-test transcription", encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "object content digest mismatch"):
+                evaluate_locked_test(
+                    dataset_path=root / "locked_test.json",
+                    checkpoint_path=root / "model.json",
+                    manifest_path=manifest,
+                    rights_receipts_path=root / "rights.jsonl",
+                    expected_manifest_sha256=report["manifest_sha256"],
+                    expected_rights_receipts_sha256=report["rights_receipts_sha256"],
+                    expected_dataset_sha256=report["dataset_sha256"]["locked_test"],
+                    expected_checkpoint_sha256=report["checkpoint_sha256"],
+                )
+
+    def test_locked_evaluator_rejects_mutated_rights_receipt_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = _fixture(root)
+            report = train_gold_from_manifest(
+                manifest, checkpoint_path=root / "model.json",
+                report_path=root / "report.json",
+            )
+            with (root / "rights.jsonl").open("ab") as handle:
+                handle.write(b" ")
+            with self.assertRaisesRegex(ValueError, "receipt file SHA-256 mismatch"):
+                evaluate_locked_test(
+                    dataset_path=root / "locked_test.json",
+                    checkpoint_path=root / "model.json",
+                    manifest_path=manifest,
+                    rights_receipts_path=root / "rights.jsonl",
+                    expected_manifest_sha256=report["manifest_sha256"],
+                    expected_rights_receipts_sha256=report["rights_receipts_sha256"],
+                    expected_dataset_sha256=report["dataset_sha256"]["locked_test"],
+                    expected_checkpoint_sha256=report["checkpoint_sha256"],
+                )
+
     def test_locked_evaluator_rejects_changed_or_unsealed_checkpoint(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -169,6 +255,10 @@ class ClassiangGoldTrainingTests(unittest.TestCase):
                 evaluate_locked_test(
                     dataset_path=test_path,
                     checkpoint_path=root / "model.json",
+                    manifest_path=manifest,
+                    rights_receipts_path=root / "rights.jsonl",
+                    expected_manifest_sha256=report["manifest_sha256"],
+                    expected_rights_receipts_sha256=report["rights_receipts_sha256"],
                     expected_dataset_sha256=report["dataset_sha256"]["locked_test"],
                     expected_checkpoint_sha256="0" * 64,
                 )

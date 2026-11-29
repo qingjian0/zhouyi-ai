@@ -14,6 +14,8 @@ import json
 import math
 from pathlib import Path
 import random
+import subprocess
+import sys
 from typing import Sequence
 
 from prototype.classiang_native import (
@@ -425,10 +427,64 @@ def labels_from_jsonl(path: str | Path) -> tuple[CompositionLabel, ...]:
     return tuple(rows)
 
 
+def _run_graph_rights_gate(
+    rights_manifest: str, graph: str, labels: str,
+    validation_graph: str | None, validation_labels: str | None,
+) -> dict:
+    command = [
+        sys.executable, "-m", "prototype.classiang_native_graph_rights",
+        rights_manifest, "--graph", graph, "--labels", labels, "--json",
+    ]
+    if validation_graph:
+        command.extend(["--validation-graph", validation_graph])
+        command.extend(["--validation-labels", validation_labels])
+    completed = subprocess.run(command, check=False, capture_output=True, text=True)
+    if completed.returncode != 0:
+        detail = completed.stderr.strip() or completed.stdout.strip()
+        raise ValueError(f"native graph source-rights preflight rejected inputs: {detail}")
+    try:
+        report = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("native graph source-rights preflight returned invalid JSON") from exc
+    if report.get("required_use") != "classiang_native_graph_training":
+        raise ValueError("native graph preflight did not attest the requested training purpose")
+    return report
+
+
+def _run_synthetic_graph_gate(
+    graph: str, labels: str, validation_graph: str | None, validation_labels: str | None,
+) -> dict:
+    command = [
+        sys.executable, "-m", "prototype.classiang_native_graph_rights",
+        "--synthetic-fixture", "--graph", graph, "--labels", labels, "--json",
+    ]
+    if validation_graph:
+        command.extend(["--validation-graph", validation_graph])
+        command.extend(["--validation-labels", validation_labels])
+    completed = subprocess.run(command, check=False, capture_output=True, text=True)
+    if completed.returncode != 0:
+        detail = completed.stderr.strip() or completed.stdout.strip()
+        raise ValueError(f"synthetic graph preflight rejected inputs: {detail}")
+    try:
+        report = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("synthetic graph preflight returned invalid JSON") from exc
+    if report.get("profile") != "synthetic_fixture" or report.get("historical_gold_claim") is not False:
+        raise ValueError("synthetic graph preflight did not attest the synthetic-only profile")
+    return report
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("graph", help="schema-v1 evidence-bound symbol graph JSON")
     parser.add_argument("labels", help="reviewed composition labels JSONL")
+    parser.add_argument(
+        "--input-profile", required=True,
+        choices=("synthetic_fixture", "source_rights_admitted", "untrusted"),
+        help="explicitly declare synthetic-only or source-rights-admitted input",
+    )
+    parser.add_argument("--rights-manifest")
+    parser.add_argument("--synthetic-fixture-reason")
     parser.add_argument("--checkpoint", default="artifacts/classiang-composition.json")
     parser.add_argument("--report", default="artifacts/classiang-composition-report.json")
     parser.add_argument("--seed", type=int, default=17)
@@ -443,8 +499,41 @@ def main() -> None:
     args = parser.parse_args()
     if bool(args.validation_graph) != bool(args.validation_labels):
         parser.error("--validation-graph and --validation-labels must be supplied together")
+    if args.input_profile == "untrusted":
+        parser.error("untrusted/source-ambiguous graph inputs cannot be used for training")
+    if args.input_profile == "source_rights_admitted":
+        if not args.rights_manifest or args.synthetic_fixture_reason:
+            parser.error("source_rights_admitted requires --rights-manifest and forbids synthetic fixture reasons")
+        rights_preflight = _run_graph_rights_gate(
+            args.rights_manifest, args.graph, args.labels,
+            args.validation_graph, args.validation_labels,
+        )
+    else:
+        if args.rights_manifest or not args.synthetic_fixture_reason or not args.synthetic_fixture_reason.strip():
+            parser.error("synthetic_fixture requires --synthetic-fixture-reason and forbids --rights-manifest")
+        rights_preflight = _run_synthetic_graph_gate(
+            args.graph, args.labels, args.validation_graph, args.validation_labels,
+        )
+
     graph = graph_from_json(args.graph)
     labels = labels_from_jsonl(args.labels)
+    if args.input_profile == "synthetic_fixture":
+        second_preflight = _run_synthetic_graph_gate(
+            args.graph, args.labels, args.validation_graph, args.validation_labels,
+        )
+        if second_preflight != rights_preflight:
+            raise ValueError("synthetic graph inputs changed after profile preflight")
+    else:
+        if hashlib.sha256(Path(args.graph).read_bytes()).hexdigest() != rights_preflight["graph_sha256"]:
+            raise ValueError("native graph changed after rights preflight")
+        if hashlib.sha256(Path(args.labels).read_bytes()).hexdigest() != rights_preflight["labels_sha256"]:
+            raise ValueError("native labels changed after rights preflight")
+        second_preflight = _run_graph_rights_gate(
+            args.rights_manifest, args.graph, args.labels,
+            args.validation_graph, args.validation_labels,
+        )
+        if second_preflight != rights_preflight:
+            raise ValueError("native graph rights admission changed after graph/label parsing")
     if args.model == "role-binding":
         validation_graph = graph_from_json(args.validation_graph) if args.validation_graph else None
         validation_labels = labels_from_jsonl(args.validation_labels) if args.validation_labels else None
@@ -466,6 +555,25 @@ def main() -> None:
         )
     report["graph_sha256"] = hashlib.sha256(Path(args.graph).read_bytes()).hexdigest()
     report["labels_sha256"] = hashlib.sha256(Path(args.labels).read_bytes()).hexdigest()
+    report["input_profile"] = args.input_profile
+    if args.input_profile == "synthetic_fixture":
+        final_preflight = _run_synthetic_graph_gate(
+            args.graph, args.labels, args.validation_graph, args.validation_labels,
+        )
+        if final_preflight != rights_preflight:
+            raise ValueError("synthetic graph inputs changed during model training")
+        report["synthetic_fixture_reason"] = args.synthetic_fixture_reason
+        report["synthetic_preflight"] = rights_preflight
+        report["historical_gold_claim"] = False
+    else:
+        final_preflight = _run_graph_rights_gate(
+            args.rights_manifest, args.graph, args.labels,
+            args.validation_graph, args.validation_labels,
+        )
+        if final_preflight != rights_preflight:
+            raise ValueError("native graph rights admission changed during model training")
+        report["rights_preflight"] = rights_preflight
+        report["historical_gold_claim"] = True
     report["checkpoint_sha256"] = model.save(args.checkpoint)
     report_path = Path(args.report)
     report_path.parent.mkdir(parents=True, exist_ok=True)

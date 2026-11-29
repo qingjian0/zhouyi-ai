@@ -37,6 +37,7 @@ def _write_fixture(
 ) -> Path:
     split_names = ("train", "dev", "locked_test")
     sources = []
+    receipts = []
     groups = []
     datasets = {}
     for index, split in enumerate(split_names):
@@ -46,9 +47,11 @@ def _write_fixture(
             "shared-family" if leak_family and index in (0, 1)
             else f"family-{index}"
         )
-        payload = {"schema_version": 1, "examples": [
-            _record(index, source_id, group_id),
-        ]}
+        record = _record(index, source_id, group_id)
+        source_object_bytes = record["text"].encode("utf-8")
+        record["source_start_byte"] = 0
+        record["source_end_byte"] = len(source_object_bytes)
+        payload = {"schema_version": 1, "examples": [record]}
         raw = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
         filename = f"{split}.json"
         (root / filename).write_bytes(raw)
@@ -56,13 +59,37 @@ def _write_fixture(
             "path": filename,
             "sha256": hashlib.sha256(raw).hexdigest(),
         }
-        sources.append({
+        source_object_path = f"source-objects/{source_id}.txt"
+        source_object_file = root / source_object_path
+        source_object_file.parent.mkdir(parents=True, exist_ok=True)
+        source_object_file.write_bytes(source_object_bytes)
+        source = {
             "source_id": source_id,
             "source_family_id": family_id,
             "source_uri": f"https://example.test/source/{index}",
-            "license_id": "CC-BY-4.0",
-            "license_verified": True,
-            "training_use_allowed": True,
+            "license_id": "CC0-1.0",
+            "source_object_path": source_object_path,
+            "source_object_id": f"transcription-{source_id}",
+            "source_content_sha256": hashlib.sha256(source_object_bytes).hexdigest(),
+            "textual_layer": "received-base-text-only",
+            "edition_or_witness_id": f"edition-{source_id}",
+        }
+        sources.append(source)
+        receipts.append({
+            "schema_version": 1,
+            "receipt_id": f"rights-{source_id}",
+            **source,
+            "decision": "approved",
+            "split_scope": split,
+            "allowed_uses": ["classiang_text_span_training"],
+            "rights_basis": "Test-only explicit source-object permission",
+            "evidence_uris": [f"https://example.test/rights/{source_id}"],
+            "reviewer_ids": ["reviewer-a", "reviewer-b"],
+            "adjudicator_id": "adjudicator-c",
+            "reviewed_at": "2026-11-28T00:00:00Z",
+            "expires_at": None,
+            "revoked_at": None,
+            "noncommercial_only": False,
         })
         groups.append({
             "group_id": group_id,
@@ -73,11 +100,20 @@ def _write_fixture(
                 else "human_reviewed"
             ),
         })
+    rights_raw = "".join(
+        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
+        for item in receipts
+    ).encode("utf-8")
+    (root / "rights.jsonl").write_bytes(rights_raw)
     manifest = {
-        "schema_version": 2,
+        "schema_version": 3,
         "datasets": datasets,
         "split_policy": "source_family_disjoint_v2",
         "sources": sources,
+        "rights_receipts": {
+            "path": "rights.jsonl",
+            "sha256": hashlib.sha256(rights_raw).hexdigest(),
+        },
         "groups": groups,
     }
     path = root / "manifest.json"
@@ -89,7 +125,7 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
     def test_valid_manifest_reports_physically_disjoint_reviewed_splits(self):
         with tempfile.TemporaryDirectory() as directory:
             report = validate_manifest(_write_fixture(Path(directory)))
-        self.assertEqual(report["schema_version"], 2)
+        self.assertEqual(report["schema_version"], 3)
         self.assertEqual(report["records_by_split"], {
             "train": 1, "dev": 1, "locked_test": 1,
         })
@@ -100,6 +136,72 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
         self.assertTrue(report["split_files_disjoint"])
         self.assertTrue(report["all_groups_human_reviewed"])
         self.assertEqual(set(report["datasets"]), {"train", "dev", "locked_test"})
+
+    def test_rejects_legacy_v2_boolean_only_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["schema_version"] = 2
+            manifest.pop("rights_receipts")
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "manifest must contain exactly"):
+                validate_manifest(manifest_path)
+
+    def test_rejects_example_text_not_matching_source_byte_span(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            train_path = root / "train.json"
+            payload = json.loads(train_path.read_text(encoding="utf-8"))
+            payload["examples"][0]["text"] = "fabricated text not in the source object"
+            raw = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            train_path.write_bytes(raw)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["datasets"]["train"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "does not match its exact source-object byte span"):
+                validate_manifest(manifest_path)
+
+    def test_rejects_missing_source_byte_span(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            train_path = root / "train.json"
+            payload = json.loads(train_path.read_text(encoding="utf-8"))
+            payload["examples"][0].pop("source_start_byte")
+            raw = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            train_path.write_bytes(raw)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["datasets"]["train"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "valid UTF-8 source byte span"):
+                validate_manifest(manifest_path)
+
+    def test_rejects_source_object_content_digest_mismatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            (root / "source-objects" / "source-0.txt").write_text(
+                "altered source text", encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "object content digest mismatch"):
+                validate_manifest(manifest_path)
+
+    def test_rejects_receipt_bound_to_a_different_split(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            rights_path = root / "rights.jsonl"
+            rows = [json.loads(line) for line in rights_path.read_text().splitlines()]
+            rows[0]["split_scope"] = "dev"
+            raw = "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows).encode()
+            rights_path.write_bytes(raw)
+            manifest["rights_receipts"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "not required split train"):
+                validate_manifest(manifest_path)
 
     def test_rejects_source_family_leakage(self):
         with tempfile.TemporaryDirectory() as directory:

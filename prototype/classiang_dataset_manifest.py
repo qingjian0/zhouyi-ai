@@ -1,6 +1,6 @@
 """Auditable Gold admission for source-grounded Classiang corpora.
 
-The v2 manifest stores train, dev and locked-test records in separate files.
+The v3 manifest stores train, dev and locked-test records in separate files and binds every example to exact UTF-8 byte offsets in a rights-reviewed source transcription object.
 The validator is intended to run as a short-lived gate process; a trainer must
 load only train/dev files and delegate locked-test evaluation to another
 process after checkpoint sealing.
@@ -15,9 +15,12 @@ from pathlib import Path
 from typing import Any
 
 from prototype.classiang_learning import load_records
+from prototype.classiang_source_rights import (
+    NATIVE_GRAPH_CANDIDATE_EXPORT, TEXT_SPAN_TRAINING, validate_source_receipts,
+)
 
 _SPLITS = ("train", "dev", "locked_test")
-_TOP_KEYS = {"schema_version", "datasets", "split_policy", "sources", "groups"}
+_TOP_KEYS = {"schema_version", "datasets", "split_policy", "sources", "groups", "rights_receipts"}
 
 
 def _object(value: Any, keys: set[str], where: str) -> dict[str, Any]:
@@ -58,7 +61,9 @@ def _safe_dataset_path(manifest_dir: Path, value: Any, where: str) -> tuple[str,
     return relative, resolved
 
 
-def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
+def validate_manifest(
+    manifest_path: str | Path, *, required_use: str = TEXT_SPAN_TRAINING,
+) -> dict[str, Any]:
     """Validate three physically separate split files and their provenance."""
     manifest_file = Path(manifest_path).resolve()
     try:
@@ -67,8 +72,8 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("manifest must be readable UTF-8 JSON") from exc
     _object(manifest, _TOP_KEYS, "manifest")
-    if manifest["schema_version"] != 2 or isinstance(manifest["schema_version"], bool):
-        raise ValueError("unsupported manifest schema_version; expected 2")
+    if manifest["schema_version"] != 3 or isinstance(manifest["schema_version"], bool):
+        raise ValueError("unsupported manifest schema_version; expected 3 with source-specific rights receipts")
     if manifest["split_policy"] != "source_family_disjoint_v2":
         raise ValueError("split_policy must be source_family_disjoint_v2")
 
@@ -103,11 +108,6 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
         # The validator process checks every split, including locked_test. The
         # learner process invokes this CLI as a subprocess and receives only
         # this metadata report; it never loads the locked-test records.
-        records = load_records(path)
-        if not records:
-            raise ValueError(f"datasets.{split} must contain at least one record")
-        if hashlib.sha256(path.read_bytes()).hexdigest() != actual:
-            raise ValueError(f"datasets.{split} changed while it was being validated")
         payloads[split] = payload
         datasets[split] = (relative, path, actual)
 
@@ -121,20 +121,77 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
     sources: dict[str, dict[str, str]] = {}
     source_keys = {
         "source_id", "source_family_id", "source_uri", "license_id",
-        "license_verified", "training_use_allowed",
+        "source_object_path", "source_object_id", "source_content_sha256", "textual_layer",
+        "edition_or_witness_id",
     }
     for index, item in enumerate(sources_raw):
         row = _object(item, source_keys, f"sources[{index}]")
         source_id = _text(row["source_id"], f"sources[{index}].source_id")
         if source_id in sources:
             raise ValueError(f"duplicate source_id: {source_id}")
-        if row["license_verified"] is not True or row["training_use_allowed"] is not True:
-            raise ValueError(f"source {source_id} is not verified and approved for training use")
         sources[source_id] = {
+            "source_id": source_id,
             "source_family_id": _text(row["source_family_id"], f"sources[{index}].source_family_id"),
             "source_uri": _text(row["source_uri"], f"sources[{index}].source_uri"),
+            "source_object_path": _text(row["source_object_path"], f"sources[{index}].source_object_path"),
             "license_id": _text(row["license_id"], f"sources[{index}].license_id"),
+            "source_object_id": _text(row["source_object_id"], f"sources[{index}].source_object_id"),
+            "source_content_sha256": _sha256(row["source_content_sha256"], f"sources[{index}].source_content_sha256"),
+            "textual_layer": _text(row["textual_layer"], f"sources[{index}].textual_layer"),
+            "edition_or_witness_id": _text(row["edition_or_witness_id"], f"sources[{index}].edition_or_witness_id"),
         }
+
+    rights_descriptor = _object(
+        manifest["rights_receipts"], {"path", "sha256"}, "rights_receipts",
+    )
+    rights_relative, rights_path = _safe_dataset_path(
+        manifest_file.parent, rights_descriptor["path"], "rights_receipts",
+    )
+    rights_digest = _sha256(rights_descriptor["sha256"], "rights_receipts.sha256")
+    if rights_path == manifest_file or _same_file(rights_path, manifest_file):
+        raise ValueError("rights receipts must be separate from the manifest")
+    if rights_path in resolved_paths or any(_same_file(rights_path, item) for item in file_identities):
+        raise ValueError("rights receipts must be stored separately from train/dev/locked_test datasets")
+    for source in sources.values():
+        source_relative = Path(source["source_object_path"])
+        source_path = (manifest_file.parent / source_relative).resolve()
+        if (source_path == manifest_file or _same_file(source_path, manifest_file)
+                or source_path in resolved_paths or _same_file(source_path, rights_path)
+                or any(_same_file(source_path, item) for item in file_identities)):
+            raise ValueError("source transcription objects must be separate from rights receipts and split datasets")
+    source_scopes: dict[str, str] = {}
+    for index, item in enumerate(groups_raw):
+        if not isinstance(item, dict):
+            raise ValueError(f"groups[{index}] must be an object")
+        source_id = _text(item.get("source_id"), f"groups[{index}].source_id")
+        split = _text(item.get("split"), f"groups[{index}].split")
+        if split not in _SPLITS:
+            raise ValueError(f"groups[{index}].split is unsupported")
+        previous = source_scopes.setdefault(source_id, split)
+        if previous != split:
+            raise ValueError(f"source {source_id} cannot move between split scopes")
+    if set(source_scopes) != set(sources):
+        raise ValueError("group references unknown source_id or source split-scope coverage does not match manifest sources")
+    rights_report = validate_source_receipts(
+        sources=list(sources.values()),
+        receipts_path=rights_path,
+        expected_sha256=rights_digest,
+        required_use=required_use,
+        base_dir=manifest_file.parent,
+        required_scopes=source_scopes,
+    )
+
+    source_bytes_by_id: dict[str, bytes] = {}
+    for source_id, source in sources.items():
+        source_path = (manifest_file.parent / source["source_object_path"]).resolve()
+        source_bytes = source_path.read_bytes()
+        if hashlib.sha256(source_bytes).hexdigest() != source["source_content_sha256"]:
+            raise ValueError(f"source {source_id} object changed after rights verification")
+        try:
+            source_bytes.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"source {source_id} object is not UTF-8 transcription text") from exc
+        source_bytes_by_id[source_id] = source_bytes
 
     groups: dict[str, dict[str, str]] = {}
     group_keys = {"group_id", "source_id", "split", "annotation_status"}
@@ -177,6 +234,21 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
                 raise ValueError(f"{where} must declare group_id explicitly")
             group_id = _text(item["group_id"], f"{where}.group_id")
             source_id = _text(item.get("source_id"), f"{where}.source_id")
+            text_value = item.get("text")
+            if not isinstance(text_value, str) or not text_value.strip():
+                raise ValueError(f"{where}.text must be non-empty text")
+            start_byte, end_byte = item.get("source_start_byte"), item.get("source_end_byte")
+            if (isinstance(start_byte, bool) or not isinstance(start_byte, int)
+                    or isinstance(end_byte, bool) or not isinstance(end_byte, int)
+                    or start_byte < 0 or end_byte <= start_byte
+                    or end_byte > len(source_bytes_by_id.get(source_id, b""))):
+                raise ValueError(f"{where} must declare a valid UTF-8 source byte span")
+            try:
+                source_span_text = source_bytes_by_id[source_id][start_byte:end_byte].decode("utf-8")
+            except (KeyError, UnicodeDecodeError) as exc:
+                raise ValueError(f"{where} source byte span is not a valid UTF-8 source slice") from exc
+            if source_span_text != text_value:
+                raise ValueError(f"{where}.text does not match its exact source-object byte span")
             if group_id not in groups:
                 raise ValueError(f"example references unmanifested group_id {group_id}")
             if groups[group_id]["split"] != split:
@@ -199,36 +271,64 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
     if observed_sources != set(sources):
         raise ValueError("manifest contains sources absent from the split datasets")
 
+    # Text records are parsed by this short-lived admission process only after
+    # all source objects have purpose-specific, current rights receipts.
+    for split in _SPLITS:
+        _, path, expected = datasets[split]
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"datasets.{split} changed after rights preflight")
+        records = load_records(path)
+        if not records:
+            raise ValueError(f"datasets.{split} must contain at least one record")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"datasets.{split} changed while it was being validated")
+    validate_source_receipts(
+        sources=list(sources.values()),
+        receipts_path=rights_path,
+        expected_sha256=rights_digest,
+        required_use=required_use,
+        base_dir=manifest_file.parent,
+    )
+    if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != hashlib.sha256(manifest_raw).hexdigest():
+        raise ValueError("manifest changed during source-rights admission")
+
     group_counts = Counter(row["split"] for row in groups.values())
     return {
         "format": "zhouyi-ai.classiang-dataset-admission-report",
-        "schema_version": 2,
+        "schema_version": 3,
         "manifest_sha256": hashlib.sha256(manifest_raw).hexdigest(),
         "datasets": {
             split: {"path": datasets[split][0], "sha256": datasets[split][2]}
             for split in _SPLITS
         },
         "source_count": len(sources),
+        "rights_required_use": required_use,
+        "rights_receipts": {
+            "path": rights_relative,
+            "sha256": rights_report["rights_file_sha256"],
+            "receipt_ids": rights_report["receipt_ids"],
+        },
         "source_family_count": len(family_splits),
         "group_count": len(groups),
         "groups_by_split": {split: group_counts[split] for split in _SPLITS},
         "records_by_split": {split: record_counts[split] for split in _SPLITS},
         "source_family_disjoint": True,
         "split_files_disjoint": True,
-        "all_sources_license_verified": True,
-        "all_sources_training_use_allowed": True,
+        "all_sources_rights_receipts_verified": True,
+        
         "all_groups_human_reviewed": True,
         "locked_test_role": "separate file; validator-only before training; evaluator-only after checkpoint sealing",
-        "claim_boundary": "Admission checks validate declared provenance and split contracts; they do not independently prove source ownership, license interpretation, annotation quality, or semantic truth.",
+        "claim_boundary": "Admission checks validate source-specific human-reviewed rights attestations and split contracts; they do not cryptographically prove reviewer identity or independently prove source ownership, license interpretation, annotation quality, or semantic truth.",
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", help="UTF-8 JSON v2 provenance/split manifest")
+    parser.add_argument("manifest", help="UTF-8 JSON v3 provenance/split manifest with source-specific rights receipts")
+    parser.add_argument("--required-use", choices=(TEXT_SPAN_TRAINING, NATIVE_GRAPH_CANDIDATE_EXPORT), default=TEXT_SPAN_TRAINING)
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     args = parser.parse_args()
-    report = validate_manifest(args.manifest)
+    report = validate_manifest(args.manifest, required_use=args.required_use)
     print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
     return 0
 
