@@ -16,6 +16,7 @@ from typing import Any
 
 TEXT_SPAN_TRAINING = "classiang_text_span_training"
 NATIVE_GRAPH_TRAINING = "classiang_native_graph_training"
+NATIVE_GRAPH_CANDIDATE_EXPORT = "classiang_native_graph_candidate_export"
 _ALLOWED_TEXTUAL_LAYERS = {
     "received-base-text-only", "diplomatic-transcription",
     "critical-edition-text", "normalized-text",
@@ -80,7 +81,7 @@ def validate_source_receipts(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Validate exact source coverage and return the parsed immutable snapshot."""
-    if required_use not in {TEXT_SPAN_TRAINING, NATIVE_GRAPH_TRAINING}:
+    if required_use not in {TEXT_SPAN_TRAINING, NATIVE_GRAPH_TRAINING, NATIVE_GRAPH_CANDIDATE_EXPORT}:
         raise ValueError("unsupported source-rights training purpose")
     receipt_file = Path(receipts_path).resolve()
     raw = receipt_file.read_bytes()
