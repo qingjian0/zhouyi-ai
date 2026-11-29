@@ -100,6 +100,8 @@ def validate_source_receipts(
         if source_id in source_map:
             raise ValueError(f"duplicate source_id: {source_id}")
         source_map[source_id] = source
+        for key in _SOURCE_KEYS - {"source_content_sha256"}:
+            _text(source[key], f"source {source_id}.{key}")
         source_path_raw = _text(source["source_object_path"], f"source {source_id}.source_object_path")
         source_relative = Path(source_path_raw)
         if source_relative.is_absolute() or ".." in source_relative.parts:
