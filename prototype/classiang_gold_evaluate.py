@@ -39,6 +39,15 @@ def evaluate_locked_test(
         raise ValueError("locked-test dataset changed while it was being loaded")
     if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != expected_manifest_sha256:
         raise ValueError("manifest changed while locked-test records were being loaded")
+    if rights_report["rights_receipt_sha256"] is not None:
+        relative = Path(rights_report["rights_receipts_path"])
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError("locked-test rights receipt path is not safe")
+        rights_path = (manifest_file.parent / relative).resolve()
+        if manifest_file.parent not in rights_path.parents:
+            raise ValueError("locked-test rights receipt path escapes the manifest directory")
+        if hashlib.sha256(rights_path.read_bytes()).hexdigest() != rights_report["rights_receipt_sha256"]:
+            raise ValueError("rights receipt file changed while locked-test records were being loaded")
     if hashlib.sha256(checkpoint_file.read_bytes()).hexdigest() != expected_checkpoint_sha256:
         raise ValueError("checkpoint changed while it was being loaded")
     if not any(row.annotations or row.negative_annotations for row in records):
