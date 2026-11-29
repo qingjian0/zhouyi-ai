@@ -179,6 +179,9 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
         calibration = model.calibrate(graph, (validation_example,), target_coverage=0.8)
         self.assertEqual(calibration["calibration_split"], "validation")
         self.assertEqual(calibration["validation_examples"], 1)
+        self.assertEqual(model.minimum_vocabulary_coverage, 0.8)
+        self.assertEqual(model.target_decision_coverage, 0.8)
+        self.assertEqual(calibration["achieved_coverage"], 1.0)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "parallel.json"
             digest = model.save(path)
