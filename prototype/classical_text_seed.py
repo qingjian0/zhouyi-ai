@@ -220,18 +220,19 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
     cc_by_sa = cohorts["CC-BY-SA-4.0"]
     if not cc0["records"]:
         raise ValueError("no eligible CC0-declared Gujilab source-text records were found")
-    if len(cc_by_sa["works"]) < 3:
-        raise ValueError("at least three independent CC BY-SA source families are required for a split")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     split_manifest, family_to_split = _write_license_splits(cc0["records"], output_dir)
-    licensed_dir = output_dir / "cc_by_sa_4.0"
-    licensed_splits, licensed_family_to_split = _write_license_splits(
-        cc_by_sa["records"], licensed_dir
-    )
-
-    licensed_sets = {
-        "CC-BY-SA-4.0": {
+    licensed_sets = {}
+    licensed_family_to_split = {}
+    if cc_by_sa["records"]:
+        if len(cc_by_sa["works"]) < 3:
+            raise ValueError("at least three independent CC BY-SA source families are required for a split")
+        licensed_dir = output_dir / "cc_by_sa_4.0"
+        licensed_splits, licensed_family_to_split = _write_license_splits(
+            cc_by_sa["records"], licensed_dir
+        )
+        licensed_sets["CC-BY-SA-4.0"] = {
             "source_license": "CC BY-SA 4.0",
             "attribution_required": True,
             "share_alike_required": True,
@@ -244,7 +245,6 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
             "semantic_gold_admitted": False,
             "training_eligible": False,
         }
-    }
     total_records = len(cc0["records"]) + len(cc_by_sa["records"])
     total_works = len(cc0["works"]) + len(cc_by_sa["works"])
     manifest = {
