@@ -32,6 +32,8 @@ To stage without writing M1:
 python -m prototype.upstream_classical_corpus --skip-m1
 ```
 
+Pull requests that modify this adapter or its source map also run `.github/workflows/upstream-classical-acquisition.yml`. That job downloads the pinned sources, performs the M1 candidate ingest, checks the 7/7/1 tranche boundaries, and uploads only the candidate manifest plus M1 database as a short-lived artifact. It deliberately does not upload the Cinaclassics rights-pending text files.
+
 To stage a subset:
 
 ```bash
