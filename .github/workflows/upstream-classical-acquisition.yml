@@ -108,6 +108,12 @@ jobs:
                   cursor = span["span_byte_end"]
               assert len(collected) == len(quote)
               assert cursor == suggestion["m1_quote_span"]["byte_end"]
+          assert reuse["opencc_s2t_available"] is True
+          for filename, metadata in reuse["files"].items():
+              payload = (root / filename).read_bytes()
+              assert hashlib.sha256(payload).hexdigest() == metadata["sha256"]
+              rows = [json.loads(line) for line in payload.splitlines() if line]
+              assert len(rows) == metadata["record_count"]
           for filename, metadata in report["files"].items():
               payload = (root / filename).read_bytes()
               import hashlib
