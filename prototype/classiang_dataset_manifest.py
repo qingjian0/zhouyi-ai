@@ -117,7 +117,7 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
     sources: dict[str, dict[str, str]] = {}
     source_keys = {
         "source_id", "source_family_id", "source_uri", "license_id",
-        "source_object_id", "source_content_sha256", "textual_layer",
+        "source_object_path", "source_object_id", "source_content_sha256", "textual_layer",
         "edition_or_witness_id",
     }
     for index, item in enumerate(sources_raw):
@@ -129,6 +129,7 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
             "source_id": source_id,
             "source_family_id": _text(row["source_family_id"], f"sources[{index}].source_family_id"),
             "source_uri": _text(row["source_uri"], f"sources[{index}].source_uri"),
+            "source_object_path": _text(row["source_object_path"], f"sources[{index}].source_object_path"),
             "license_id": _text(row["license_id"], f"sources[{index}].license_id"),
             "source_object_id": _text(row["source_object_id"], f"sources[{index}].source_object_id"),
             "source_content_sha256": _sha256(row["source_content_sha256"], f"sources[{index}].source_content_sha256"),
@@ -148,6 +149,7 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
         receipts_path=rights_path,
         expected_sha256=rights_digest,
         required_use=TEXT_SPAN_TRAINING,
+        base_dir=manifest_file.parent,
     )
 
     groups: dict[str, dict[str, str]] = {}
