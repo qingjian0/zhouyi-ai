@@ -1,0 +1,77 @@
+# Native Classiang parallel sparse hyperedge model v1
+
+## Purpose
+
+This is the first trainable non-autoregressive composition operator alongside
+`NativeRelationalCompositionModel`. It does not replace the recurrent
+operator; both are retained for controlled comparison on the same admitted
+examples and split policy.
+
+## Computation
+
+For an ordered sparse relation tuple of length n (2 ≤ n ≤ max_order):
+
+1. Each relation is encoded independently from the existing native typed
+   vocabulary (predicate, role names, role-bound symbol type/domain/attributes,
+   conditions and context).
+2. Every slot is projected through the same low-rank factors plus a
+   slot-position bias. No slot reads a previous slot's hidden state.
+3. The composition representation contains:
+   - each individual slot projection;
+   - a factorized interaction for every pair i < j, not only adjacent pairs;
+   - one full-order n-way interaction formed by multiplying the projected
+     slots in each latent factor.
+4. A three-class softmax predicts explicit-negative, positive, or adjudicated
+   unknown. Low vocabulary coverage abstains; it is not converted into class 2.
+
+The factorized representation avoids materializing a dense n-way tensor.
+For latent rank r, its interaction cost is O(n²r) and its parameter count is
+O(nr + r²) for the configured maximum order. Candidate relation tuples are
+sparse inputs; this scorer does not enumerate the power set of all graph
+relations.
+
+## Why this is non-autoregressive
+
+The relation slots are encoded independently and all pair/full-order
+interactions are functions of that common slot tensor. There is no recurrent
+transition from slot i to slot i+1, no next-candidate feedback, and no
+requirement for a connected adjacent-symbol path. An ordered tuple can contain
+non-adjacent or disconnected relations; order remains explicit through
+slot-position bias and must not be mistaken for adjudicated historical order.
+
+The current reference implementation uses deterministic Python loops to
+construct the factorized operations. Its dependency graph is parallelizable,
+but this version does **not** claim multi-core/GPU execution or measured
+hardware speedup. Kernel/vectorization work and compute-matched benchmarks are
+separate acceptance requirements.
+
+## Training and evidence boundary
+
+`fit` accepts only `AdmittedCompositionExample` values. Each example
+must pass the existing M19/M1/M2 admission validation, carry a schema-v2
+adjudicated order, and contain reviewed positive, explicit-negative, or
+unknown labels. Weak co-occurrence proxies are not accepted. The model has no
+API that writes Gold annotations.
+
+The existing recurrent native operator remains the sequential baseline. The
+new head is a research comparison model, not a completed CPG-EI engine,
+general-purpose language model, or proof of Yi-Xiang semantic validity.
+
+## Tests
+
+`tests/test_classiang_native_parallel.py` covers order sensitivity,
+independent slot projections, non-adjacent high-order composition, Gold-free
+inference, admitted training, parameter updates, checkpoint round-trip and
+order-preserving query scoring.
+
+## Remaining evaluation
+
+- Compare with the recurrent operator and M58 on identical M19/M1/M2-admitted
+  train/dev/locked-test examples.
+- Include order reversal, disconnected/non-adjacent relation tuples, 3–8 way
+  combinations, composition OOD and counterfactual negatives.
+- Match parameter count, training data, seeds, wall time and memory budget.
+- Add a vectorized execution backend only after scalar reference equivalence
+  tests exist; report actual CPU/GPU utilization and throughput.
+- Do not claim broad cognition or a native foundation model from synthetic
+  fixtures or CI success.
