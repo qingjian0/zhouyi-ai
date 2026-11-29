@@ -45,7 +45,7 @@ Focused tests cover M22 expansion/revision state serialization, goal/dimension/a
 
 ## Acceptance boundary
 
-The adapter and evaluator test only the software contract. They do not establish that a revised context is correct, that a stale claim is semantically false, or that a transfer generalizes. Real-domain acceptance still requires:
+The adapter and evaluator test only the software contract. A new comparison harness reports the parallel sparse-hyperedge predictor, the existing recursive relational-composition predictor, and an M58 exact-mapping control. M58 currently has no context-token input, so it is explicitly reported as a context-agnostic structural control—not a context-aware predictor and not evidence of invariance. These synthetic fixture comparisons do not establish that a revised context is correct, that a stale claim is semantically false, or that a transfer generalizes. Real-domain acceptance still requires:
 1. edition-verified source evidence and exact M1/M2 spans;
 2. independent M19 annotations and adjudication;
 3. source-family/object-family/context-family held-out cases;
