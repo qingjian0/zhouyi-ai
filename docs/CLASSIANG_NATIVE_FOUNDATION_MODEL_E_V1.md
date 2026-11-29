@@ -1,13 +1,13 @@
 # 原生类象基础模型 E 阶段架构契约 v1
 
 状态：E 阶段实施契约；不是训练完成或能力验收报告。  
-目标：在 A–D 的证据、数据、组合学习与动态修正基础上，形成 Zhouyi-AI 自有、非 Transformer 核心的原生基础模型。
+目标：在 A–D 的证据、数据、组合学习与动态修正基础上，形成 Zhouyi-AI 从随机初始化训练、拥有独立参数/权重/训练/推理/更新机制的 CPG-EI 原生基础模型；原生结构认知与自然语言建模必须共同发展，外部预训练模型不得充当本体。
 
 ## 1. 交付定义
 
 E 阶段交付的是一个可训练、可推理、可持续更新的原生结构认知模型，而不是把现有三分类器改名为 Foundation Model，也不是把外部语言模型包装成项目模型。
 
-模型核心计算对象是带来源和上下文的象元、角色、关系、过程与稀疏超边。Tokenizer/语言模型只允许作为可替换的输入输出适配器，不进入原生核心的状态更新或结构推理路径。
+结构认知核心的计算对象是带来源和上下文的象元、角色、关系、过程与稀疏超边。模型还必须拥有从随机初始化训练的原生自然语言分支及其独立权重；Tokenizer 可以是可替换的输入适配器，但外部语言模型不能替代原生语言建模或结构推理。
 
 E 的代码交付与模型能力验收分开：
 - 工程交付：架构、参数、训练入口、checkpoint、推理 API、增量更新 API、测试和可复现实验。
@@ -45,9 +45,18 @@ E 的代码交付与模型能力验收分开：
 
 不能从现有单一三分类标签虚构其他任务监督。首版 `ReviewedTaskAnnotation` 要求每条任务标签独立携带 example_id、task、label、source_family、group_id、evidence_ids、reviewer_id、adjudication_id、scope、reviewed 与固定的 `human_reviewed_task` label_basis；标签证据必须是对应已准入样本证据的非空子集。训练与校准均拒绝缺少独立审阅/仲裁、跨来源族/组、证据不匹配或 split 不匹配的标签。各任务缺少独立标注时，只能使用明确定义的结构自监督目标，并在报告中区分监督来源。
 
+### 2.4 原生自然语言建模分支（E 必需，当前未完成）
+
+- 自有词元/字节表示、编码/解码参数与训练入口；权重从随机初始化训练，不加载 Qwen/SmolLM 或其他预训练底座。
+- 自然语言目标与结构目标共同进入训练体系：至少覆盖文本去噪/片段重建、序列一致性、文本到结构 grounding、结构到语言表达及证据跨度保持。
+- 语言分支与结构分支通过可审计的共享潜在表示/对齐目标协同；不得仅把外部模型当作可插拔输入输出层后宣称项目拥有基础模型。
+- #618 的 Transformer/GRU 语言模型只能作为独立消融/对照，不作为原生模型权重或能力来源。具体序列算子应以匹配数据与计算预算的实验选择，不能凭架构名称宣称优势。
+- 当前 PR 已实现独立结构编码器与联合结构多任务优化，但尚未实现原生自然语言分支、文本训练数据准入及跨模态联合对齐；因此当前仍是 E 阶段结构核心原型，不是完整原生基础模型。
+
 ## 3. 训练与更新
 
 - 训练进程只读取 train；validation 只用于超参数/置信校准；locked-test 由独立进程在 checkpoint 封存后读取。
+- 结构与语言目标在有授权配对数据时进行联合优化；无配对标注时分别训练并明确报告，不能伪造跨模态监督。
 - 所有参数更新必须可复现：seed、优化器、学习率、训练步数、样本顺序、数据和 checkpoint digest 均进入报告。
 - 首版提供确定性 mini-batch/流式训练接口，避免把全量语料复制进内存。
 - 增量知识更新必须是 evidence-bound、版本化、可撤销的更新；未经审核的建议只进入候选队列，不直接改变 Gold 或正式模型知识。
@@ -82,6 +91,8 @@ E 的代码交付与模型能力验收分开：
 4. clean-checkout 训练与推理 CLI/API。
 5. 增量更新、撤销/回滚、模型版本与证据谱系。
 6. 确定性单测、端到端测试、流式/RSS 基准、checkpoint 损坏与恢复测试。
+7. 原生自然语言分支必须有独立参数、从零训练、文本推理/生成入口及可复现语言建模指标。
+8. 结构—语言共享表示与双向 grounding 必须通过配对数据消融验证。
 
 ### 科学门槛
 1. 真实、许可核验、独立审阅的 Gold 数据；
@@ -95,7 +106,7 @@ E 的代码交付与模型能力验收分开：
 
 ## 7. 当前已知阻塞
 
-截至 2026-11-29，仓库记录的历史 Gold 仍未通过准入：来源目录 148 项未导入；43 条语料记录及 52 条 claims 未完成审核；许可/训练权利和逐页 witness locator 仍有缺口。故 E 的工程实现可以继续，但真实古籍训练与科学能力验收被数据准入阻塞。
+截至 2026-11-29，仓库记录的历史 Gold 仍未通过准入：来源目录 148 项未导入；43 条语料记录及 52 条 claims 未完成审核；许可/训练权利和逐页 witness locator 仍有缺口。另，原生自然语言分支与跨模态联合训练尚未实现，任务标注独立 M2/M19 准入回执也未完成。故 E 的工程实现可以继续，但完整模型训练和 F 阶段科学能力验收仍被数据与模型缺口阻塞。
 
 ## 8. 明确禁止的完成声明
 
@@ -110,7 +121,9 @@ E 的代码交付与模型能力验收分开：
 
 ## E implementation follow-up
 
-- The first implementation now requires typed `ReviewedTaskAnnotation` records for every auxiliary task target. Each annotation is bound to the exact admitted example, source family, group, and a non-empty subset of that example's admitted evidence IDs, with explicit independent reviewer, adjudicator, and scope.
+- The first implementation now owns an independent role-bound slot encoder, token/relation/role embeddings, position parameters, all-pairs and n-way interactions, and a native composition head. It no longer inherits from or loads the C-stage `ParallelSparseHyperedgeModel`.
+- Composition and auxiliary task losses now jointly update the shared structural encoder in each training step; a regression test verifies that changing task targets changes shared encoder parameters.
+- The implementation requires typed `ReviewedTaskAnnotation` records for every auxiliary task target. Each annotation is bound to the exact admitted example, source family, group, and a non-empty subset of that example's admitted evidence IDs, with explicit independent reviewer, adjudicator, and scope.
 - Training and validation calibration reject plain string labels and reject annotation/evidence identity mismatches. Calibration writes are applied only after all requested task heads have passed validation.
 - Training and incremental-update reports preserve per-annotation review and evidence provenance.
 - This is an engineering schema and enforcement boundary; it does not create real reviewed annotations or satisfy the missing Gold data prerequisite.
@@ -125,4 +138,4 @@ The E backend is now selectable through `train_verified_native_model(..., model_
 - The locked evaluator dispatches the foundation checkpoint, verifies the task-head set against the separately reviewed locked-test annotation set, and reports per-task accuracy, decision coverage, selective accuracy, and confusion matrices.
 - Training and validation task-annotation file digests and annotation provenance are retained in the training report; locked-test task metrics and the locked annotation digest are copied into the final report.
 
-This closes the engineering route from admitted train/validation examples through foundation training and calibration to a separate task-aware locked-test evaluator. It does **not** yet provide a separate M2/M19-signed task-annotation admission receipt: the current task annotations are reviewer/adjudicator records bound to already admitted composition evidence. That stronger admission receipt remains an acceptance gate. The task heads are still trained after the shared composition trunk, not by joint end-to-end multi-task optimization.
+This closes the engineering route from admitted train/validation examples through joint structural multi-task training and calibration to a separate task-aware locked-test evaluator. It does **not** yet provide a separate M2/M19-signed task-annotation admission receipt: the current task annotations are reviewer/adjudicator records bound to already admitted composition evidence. The native natural-language branch, cross-modal joint training, and real Gold corpus remain outstanding acceptance gates.
