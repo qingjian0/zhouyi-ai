@@ -133,6 +133,93 @@ class TrainingRightsReceiptTests(unittest.TestCase):
                         split="train",
                     )
 
+    def test_admission_and_receipt_digests_bind_the_exact_verified_snapshots(self):
+        lineage = ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017")
+        version = "manifest-sha256:" + "a" * 64
+        first = _EvidenceRefFixture(document_id="m1-doc-001", source_version=version)
+        second = _EvidenceRefFixture(document_id="m1-doc-002", source_version=version)
+        record = SimpleNamespace(
+            split=SimpleNamespace(value="train"),
+            source_lineage_ids=lineage,
+            evidence_refs=(first, second),
+            gold_evidence_spans=(
+                SimpleNamespace(evidence_ref=first),
+                SimpleNamespace(evidence_ref=second),
+            ),
+        )
+        admission = {"example_id": "example-001", "m2": {}}
+        receipts = [
+            _receipt(),
+            _receipt(
+                receipt_id="rights-002",
+                document_id="m1-doc-002",
+                object_id="project-text-object-002",
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            admission_path = root / "admission.jsonl"
+            rights_path = root / "rights.jsonl"
+            admission_bytes = (json.dumps(admission, ensure_ascii=False) + "\\n").encode("utf-8")
+            rights_bytes = ("".join(
+                json.dumps(item, ensure_ascii=False) + "\\n" for item in receipts
+            )).encode("utf-8")
+            admission_path.write_bytes(admission_bytes)
+            rights_path.write_bytes(rights_bytes)
+            with patch(
+                "prototype.classiang_native_admission._m2_record_from_json",
+                return_value=record,
+            ):
+                result = verify_training_rights_for_admission_file(
+                    admission_path=admission_path,
+                    rights_receipts_path=rights_path,
+                    split="train",
+                    required_use="native_language_model_training",
+                )
+        self.assertEqual(
+            result["admission_file_sha256"],
+            hashlib.sha256(admission_bytes).hexdigest(),
+        )
+        self.assertEqual(
+            result["rights_file_sha256"],
+            hashlib.sha256(rights_bytes).hexdigest(),
+        )
+        self.assertEqual(result["required_use"], "native_language_model_training")
+        self.assertEqual(result["m1_document_count"], 2)
+
+    def test_admission_snapshot_change_during_rights_verification_fails_closed(self):
+        lineage = ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017")
+        version = "manifest-sha256:" + "a" * 64
+        reference = _EvidenceRefFixture(document_id="m1-doc-001", source_version=version)
+        record = SimpleNamespace(
+            split=SimpleNamespace(value="train"),
+            source_lineage_ids=lineage,
+            evidence_refs=(reference,),
+            gold_evidence_spans=(SimpleNamespace(evidence_ref=reference),),
+        )
+        admission = {"example_id": "example-001", "m2": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            admission_path = root / "admission.jsonl"
+            rights_path = root / "rights.jsonl"
+            admission_path.write_text(json.dumps(admission) + "\\n", encoding="utf-8")
+            rights_path.write_text(json.dumps(_receipt()) + "\\n", encoding="utf-8")
+            with patch(
+                "prototype.classiang_native_admission._m2_record_from_json",
+                return_value=record,
+            ), patch(
+                "prototype.training_rights_receipts._sha256_file",
+                return_value="0" * 64,
+            ):
+                with self.assertRaisesRegex(
+                    TrainingRightsError, "admission file changed during source-rights verification",
+                ):
+                    verify_training_rights_for_admission_file(
+                        admission_path=admission_path,
+                        rights_receipts_path=rights_path,
+                        split="train",
+                    )
+
     def test_pending_and_denied_decisions_are_rejected(self):
         for decision in ("pending", "denied"):
             with self.subTest(decision=decision):
