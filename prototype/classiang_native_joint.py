@@ -254,6 +254,10 @@ class VerifiedJointTextBatch:
             raise ValueError("joint text provenance rows must align one-to-one with examples")
         if self.example_ids != tuple(row.label.example_id for row in examples):
             raise ValueError("joint text/example identity order mismatch")
+        if len(set(self.example_ids)) != count:
+            raise ValueError("joint batch example IDs must be unique")
+        if len(set(self.span_sha256s)) != count:
+            raise ValueError("joint contrastive batch must not reuse identical M2 text spans")
         if self.required_uses != (LANGUAGE_USE, STRUCTURE_USE):
             raise ValueError("joint training requires separate language and structural rights purposes")
         if not all(_is_sha256(value) for value in (
@@ -474,9 +478,16 @@ def joint_train_step(
     if not isinstance(structure_model, TorchNativeStructureEncoder):
         raise TypeError("structure_model must be TorchNativeStructureEncoder")
     weights.validate()
-    if isinstance(max_grad_norm, bool) or not isinstance(max_grad_norm, (int, float)) or max_grad_norm <= 0:
-        raise ValueError("max_grad_norm must be positive")
+    if (
+        isinstance(max_grad_norm, bool)
+        or not isinstance(max_grad_norm, (int, float))
+        or not math.isfinite(max_grad_norm)
+        or max_grad_norm <= 0
+    ):
+        raise ValueError("max_grad_norm must be finite and positive")
     batch.validate(examples)
+    if batch.split != "train":
+        raise ValueError("optimizer steps accept train split only")
     if _sha256_file(admission_path) != batch.admission_sha256:
         raise ValueError("admission file changed after joint M19/M1/M2 preflight")
     if _sha256_file(rights_receipts_path) != batch.rights_sha256:
@@ -495,8 +506,12 @@ def joint_train_step(
         raise ValueError("joint optimizer must include every language and structure parameter")
 
     input_ids = batch.input_ids.to(next(language_model.parameters()).device)
+    if input_ids.shape[1] > language_model.config.max_seq_len:
+        raise ValueError("joint text batch exceeds the language model maximum sequence length")
     if input_ids.device != next(structure_model.parameters()).device:
         raise ValueError("language and structure modules must be on the same device")
+    language_model.train()
+    structure_model.train()
     optimizer.zero_grad(set_to_none=True)
     language_output = language_model(input_ids)
     structure_output = structure_model(graph, examples)
@@ -521,6 +536,11 @@ def joint_train_step(
     structure_grad_norm = _module_grad_norm(structure_model)
     if language_grad_norm <= 0 or structure_grad_norm <= 0:
         raise ValueError("joint objective must propagate non-zero gradients into both native branches")
+    if any(
+        not bool(torch.isfinite(parameter.grad).all())
+        for parameter in required_parameters if parameter.grad is not None
+    ):
+        raise ValueError("joint objective produced non-finite gradients")
     torch.nn.utils.clip_grad_norm_(required_parameters, float(max_grad_norm))
     optimizer.step()
 
@@ -528,6 +548,8 @@ def joint_train_step(
         raise ValueError("admission file changed during joint optimizer step; discard the step")
     if _sha256_file(rights_receipts_path) != batch.rights_sha256:
         raise ValueError("rights receipt file changed during joint optimizer step; discard the step")
+    if any(not bool(torch.isfinite(parameter).all()) for parameter in required_parameters):
+        raise ValueError("joint optimizer produced non-finite model parameters; discard the step")
     structure_model.sync_to_encoder()
     structure_model.base_encoder.trained_examples += len(examples)
     return {
