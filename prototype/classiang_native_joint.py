@@ -258,9 +258,6 @@ class VerifiedJointTextBatch:
             raise ValueError("joint batch provenance digests must be lowercase SHA-256")
         if any(not isinstance(value, str) or not value.strip() for value in self.m1_chunk_ids):
             raise ValueError("joint batch M1 chunk IDs must be non-empty")
-        for example, chunk_id in zip(examples, self.m1_chunk_ids):
-            if chunk_id not in example.receipt.native_evidence_ids:
-                raise ValueError("joint text chunk must be covered by its native M1/M2 admission receipt")
 
 
 def load_verified_joint_text_batch(
@@ -352,8 +349,8 @@ def load_verified_joint_text_batch(
         candidates = []
         for span in record.gold_evidence_spans:
             reference = span.evidence_ref
-            if reference.chunk_id not in example.receipt.native_evidence_ids:
-                raise ValueError("M2 span chunk is not covered by the example admission receipt")
+            if reference not in record.evidence_refs:
+                raise ValueError("M2 span EvidenceRef is absent from its own M2 record")
             resolved = m1_resolver.resolve(reference)
             if resolved.reference != reference:
                 raise ValueError("M1 resolver returned a different EvidenceRef")
