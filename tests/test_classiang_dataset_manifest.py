@@ -147,6 +147,36 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "expected 3"):
                 validate_manifest(manifest_path)
 
+    def test_rejects_example_text_not_matching_source_byte_span(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            train_path = root / "train.json"
+            payload = json.loads(train_path.read_text(encoding="utf-8"))
+            payload["examples"][0]["text"] = "fabricated text not in the source object"
+            raw = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            train_path.write_bytes(raw)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["datasets"]["train"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "does not match its exact source-object byte span"):
+                validate_manifest(manifest_path)
+
+    def test_rejects_missing_source_byte_span(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            train_path = root / "train.json"
+            payload = json.loads(train_path.read_text(encoding="utf-8"))
+            payload["examples"][0].pop("source_start_byte")
+            raw = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+            train_path.write_bytes(raw)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["datasets"]["train"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "valid UTF-8 source byte span"):
+                validate_manifest(manifest_path)
+
     def test_rejects_source_object_content_digest_mismatch(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
