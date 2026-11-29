@@ -4,6 +4,7 @@ from prototype.classiang_native_context import (
     dynamic_transition_context,
     context_revision_context,
     validate_context_revision_pair_context,
+    validate_context_revision_evidence,
     yixiang_state_context,
     yixiang_transition_context,
 )
@@ -175,6 +176,20 @@ class NativeClassiangContextTests(unittest.TestCase):
             validate_context_revision_pair_context(
                 tuple(sorted(set(base) | set(tokens))),
                 intervened, revision, claim_id="claim-private-456",
+            )
+
+
+    def test_m22_trigger_evidence_must_resolve_in_admission_receipts(self):
+        revision = self._context_revision()
+        self.assertEqual(
+            validate_context_revision_evidence(
+                revision, ("evidence-private-123", "other-admitted-evidence"),
+            ),
+            ("evidence-private-123",),
+        )
+        with self.assertRaisesRegex(ValueError, "covered by the paired M1/M2"):
+            validate_context_revision_evidence(
+                revision, ("other-admitted-evidence",),
             )
 
     def test_context_adapters_reject_forged_yixiang_values(self):
