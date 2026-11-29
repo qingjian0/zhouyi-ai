@@ -52,7 +52,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         ], dtype=torch.long)
         output = self.model(ids)
         lm_loss = causal_language_loss(output["logits"], ids)
-        structure = torch.randn(2, 16)
+        structure = torch.randn(2, 16, requires_grad=True)
         align_loss = self.model.structure_alignment_loss(output["pooled_text"], structure)
         (lm_loss + 0.1 * align_loss).backward()
         self.assertTrue(torch.isfinite(lm_loss))
@@ -60,6 +60,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertIsNotNone(self.model.blocks[0].recurrent.weight_ih_l0.grad)
         self.assertIsNotNone(self.model.blocks[0].workspace.slots.grad)
         self.assertIsNotNone(self.model.structure_projection.weight.grad)
+        self.assertIsNotNone(structure.grad)
 
     def test_generation_is_bounded_and_preserves_input(self):
         prefix = torch.tensor([[1, 20, 21]], dtype=torch.long)
