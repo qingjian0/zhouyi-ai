@@ -5,12 +5,15 @@ from pathlib import Path
 
 from prototype.upstream_classical_corpus import (
     WORK_SOURCES,
+    HEXAGRAM_NAMES,
+    extract_ten_wings_records,
     audit_zhouyi_source_records,
     build_candidate_manifest,
     parse_gujilab_records,
     parse_ect_krp_jsonl,
     stage_cinaclassics_work,
     stage_ect_krp_work,
+    stage_derived_ten_wings_work,
     stage_gujilab_work,
 )
 
@@ -31,10 +34,66 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
 
     def test_first_tranche_has_sixteen_candidates_and_ten_wings_is_quarantined(self):
         self.assertEqual(len(WORK_SOURCES), 16)
-        self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "restricted_json")
+        self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "derived_ten_wings")
         self.assertEqual(sum(spec["kind"] == "gujilab_json" for spec in WORK_SOURCES.values()), 8)
         self.assertEqual(sum(spec["kind"] == "ect_krp_jsonl" for spec in WORK_SOURCES.values()), 7)
+        self.assertEqual(sum(spec["kind"] == "derived_ten_wings" for spec in WORK_SOURCES.values()), 1)
         self.assertIn("standalone_ten_wings_json", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
+
+
+    def _zhouyi_ten_wings_fixture(self):
+        records = []
+        for index, name in enumerate(HEXAGRAM_NAMES, 1):
+            content = (
+                f"《{name}》：卦辞正文\\n"
+                f"《彖》曰：{name}彖传候选文本。\\n"
+                f"《象》曰：{name}象传候选文本。"
+            )
+            if name in ("乾", "坤"):
+                content += f"\\n《文言》曰：{name}文言候选文本。"
+            records.append({
+                "id": f"zhouyi#{index}",
+                "source": "周易",
+                "chapter": f"{index:02d}. {name}（卦{index}）",
+                "content": content,
+            })
+        for index, chapter in enumerate(("系辞上", "系辞下", "说卦", "序卦", "杂卦"), 65):
+            records.append({
+                "id": f"zhouyi#{index}",
+                "source": "周易",
+                "chapter": chapter,
+                "content": f"{chapter}候选正文。",
+            })
+        return records
+
+    def test_ten_wings_are_extracted_as_ten_distinct_candidate_layers(self):
+        wings = extract_ten_wings_records(self._zhouyi_ten_wings_fixture())
+        keys = {
+            "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
+            "wenyan", "xici_upper", "xici_lower", "shuogua", "xugua", "zagua",
+        }
+        self.assertEqual(set(wings) - {"_audit"}, keys)
+        self.assertEqual(wings["_audit"]["unique_hexagrams"], 64)
+        self.assertEqual(wings["_audit"]["tuan_upper_blocks"], 30)
+        self.assertEqual(wings["_audit"]["tuan_lower_blocks"], 34)
+        self.assertEqual(wings["_audit"]["xiang_upper_blocks"], 30)
+        self.assertEqual(wings["_audit"]["xiang_lower_blocks"], 34)
+        self.assertEqual(wings["_audit"]["wenyan_fragments"], 2)
+        self.assertTrue(all(wings[key]["content"] for key in keys))
+
+    def test_derived_ten_wings_are_ingested_as_ten_m1_candidates(self):
+        raw = json.dumps(self._zhouyi_ten_wings_fixture(), ensure_ascii=False).encode("utf-8")
+        ingestor = RecordingIngestor()
+        result = stage_derived_ten_wings_work(
+            "zhouyi_shiyi", WORK_SOURCES["zhouyi_shiyi"], self.root, ingestor,
+            fetcher=lambda url: raw,
+        )
+        self.assertEqual(result["source_family"], "gujilab_ten_wings")
+        self.assertEqual(len(result["records"]), 10)
+        self.assertEqual(len(ingestor.calls), 10)
+        self.assertEqual(result["source_quality_audit"]["total_wings"], 10)
+        self.assertFalse(result["gold_admitted"])
+        self.assertFalse(result["training_eligible"])
 
     def test_gujilab_records_preserve_exact_utf8_text_and_ingest_to_m1(self):
         text = "天行健，君子以自强不息。\n龍"
@@ -175,7 +234,11 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             "wings": {key: {"title": key, "content": "原文"} for key in wing_keys},
         }, ensure_ascii=False).encode("utf-8")
 
+        zhouyi_raw = json.dumps(self._zhouyi_ten_wings_fixture(), ensure_ascii=False).encode("utf-8")
+
         def fetcher(url):
+            if "zhouyi.json" in url:
+                return zhouyi_raw
             if "gujilab" in url:
                 return raw
             if "muyen" in url:
@@ -193,10 +256,12 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertTrue(all(not work["gold_admitted"] for work in manifest["works"]))
         self.assertTrue(all(not work["training_eligible"] for work in manifest["works"]))
         statuses = {work["work_id"]: work["status"] for work in manifest["works"]}
-        self.assertEqual(statuses["zhouyi_shiyi"], "quarantined_license_restricted")
+        self.assertEqual(statuses["zhouyi_shiyi"], "upstream_candidate_requires_review")
         self.assertEqual(statuses["xunzi"], "upstream_candidate_requires_review")
         xunzi_work = next(work for work in manifest["works"] if work["work_id"] == "xunzi")
         self.assertEqual(xunzi_work["source_family"], "ect_krp")
+        ten_wings_work = next(work for work in manifest["works"] if work["work_id"] == "zhouyi_shiyi")
+        self.assertEqual(ten_wings_work["source_family"], "gujilab_ten_wings")
 
 
     def test_ten_wings_are_separately_keyed_but_quarantined_under_nc_sa(self):
