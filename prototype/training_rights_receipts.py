@@ -57,8 +57,10 @@ class TrainingRightsReceipt:
             raise TrainingRightsError("unsupported rights receipt schema_version")
         if not isinstance(self.noncommercial_only, bool):
             raise TrainingRightsError("noncommercial_only must be a boolean")
-        if not re.fullmatch(r"manifest-sha256:[0-9a-f]{64}", self.source_version):
-            raise TrainingRightsError("source_version must be an exact M1 manifest digest")
+        if not re.fullmatch(r"(?:manifest|source-text)-sha256:[0-9a-f]{64}", self.source_version):
+            raise TrainingRightsError(
+                "source_version must be an exact M1 manifest or source-text digest"
+            )
         if (not isinstance(self.source_lineage, tuple) or len(self.source_lineage) != 3
                 or any(not isinstance(item, str) or not item.strip()
                        for item in self.source_lineage)):
@@ -124,6 +126,144 @@ def _receipt_from_json(payload: dict) -> TrainingRightsReceipt:
         if isinstance(exc, TrainingRightsError):
             raise
         raise TrainingRightsError(f"invalid rights receipt: {exc}") from exc
+
+
+
+
+@dataclass(frozen=True)
+class ManifestTextTrainingRightsReceipt:
+    """Rights receipt for a manifest-v3 source text object (not an M1 document)."""
+
+    schema_version: int
+    receipt_id: str
+    source_id: str
+    source_text_sha256: str
+    source_lineage: tuple[str, str, str]
+    object_kind: str
+    text_object_id: str
+    textual_layer: str
+    license_id: str
+    decision: str
+    allowed_uses: tuple[str, ...]
+    rights_basis: str
+    evidence_uris: tuple[str, ...]
+    reviewer_ids: tuple[str, ...]
+    adjudicator_id: str
+    reviewed_at: str
+    expires_at: str | None = None
+    revoked_at: str | None = None
+    noncommercial_only: bool = False
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.source_id, str) or not self.source_id.strip():
+            raise TrainingRightsError("source_id must be non-empty")
+        if not isinstance(self.source_lineage, tuple) or len(self.source_lineage) != 3:
+            raise TrainingRightsError("source_lineage must bind work, edition, and witness")
+        TrainingRightsReceipt(
+            schema_version=self.schema_version,
+            receipt_id=self.receipt_id,
+            document_id=self.source_id,
+            source_version="source-text-sha256:" + self.source_text_sha256,
+            source_lineage=self.source_lineage,
+            object_kind=self.object_kind,
+            object_id=self.text_object_id,
+            textual_layer=self.textual_layer,
+            license_id=self.license_id,
+            decision=self.decision,
+            allowed_uses=self.allowed_uses,
+            rights_basis=self.rights_basis,
+            evidence_uris=self.evidence_uris,
+            reviewer_ids=self.reviewer_ids,
+            adjudicator_id=self.adjudicator_id,
+            reviewed_at=self.reviewed_at,
+            expires_at=self.expires_at,
+            revoked_at=self.revoked_at,
+            noncommercial_only=self.noncommercial_only,
+        )
+
+
+def _manifest_text_receipt_from_json(payload: dict) -> ManifestTextTrainingRightsReceipt:
+    if not isinstance(payload, dict):
+        raise TrainingRightsError("manifest text rights receipt JSON must be an object")
+    try:
+        value = dict(payload)
+        for field in ("source_lineage", "allowed_uses", "evidence_uris", "reviewer_ids"):
+            value[field] = tuple(value[field])
+        return ManifestTextTrainingRightsReceipt(**value)
+    except (KeyError, TypeError, ValueError) as exc:
+        if isinstance(exc, TrainingRightsError):
+            raise
+        raise TrainingRightsError(f"invalid manifest text rights receipt: {exc}") from exc
+
+
+def verify_manifest_text_training_rights_receipts(
+    path: str | Path,
+    *,
+    required_sources: Mapping[str, Mapping[str, object]],
+    required_use: str = "classiang_text_span_training",
+) -> tuple[tuple[ManifestTextTrainingRightsReceipt, ...], str]:
+    """Verify exact manifest-v3 source objects and return the parsed receipt digest."""
+    if not isinstance(required_use, str) or not required_use.strip():
+        raise TrainingRightsError("required_use must be a non-empty permission name")
+    if not required_sources:
+        raise TrainingRightsError("no manifest-v3 source objects were supplied for rights verification")
+    source = Path(path)
+    try:
+        raw = source.read_bytes()
+        decoded = raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise TrainingRightsError(f"manifest-v3 rights receipt JSONL cannot be read as UTF-8: {source}") from exc
+    receipts: dict[str, ManifestTextTrainingRightsReceipt] = {}
+    receipt_ids: set[str] = set()
+    for number, line in enumerate(decoded.splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            receipt = _manifest_text_receipt_from_json(json.loads(line))
+        except (json.JSONDecodeError, TrainingRightsError) as exc:
+            raise TrainingRightsError(
+                f"invalid manifest-v3 rights receipt at {source}:{number}: {exc}"
+            ) from exc
+        if receipt.source_id in receipts:
+            raise TrainingRightsError(f"duplicate manifest-v3 rights receipt for source {receipt.source_id}")
+        if receipt.receipt_id in receipt_ids:
+            raise TrainingRightsError(f"duplicate manifest-v3 rights receipt ID: {receipt.receipt_id}")
+        receipts[receipt.source_id] = receipt
+        receipt_ids.add(receipt.receipt_id)
+    required_ids = set(required_sources)
+    supplied_ids = set(receipts)
+    if supplied_ids != required_ids:
+        raise TrainingRightsError(
+            f"manifest-v3 rights receipt coverage mismatch: "
+            f"missing={sorted(required_ids-supplied_ids)}, extra={sorted(supplied_ids-required_ids)}"
+        )
+    verified = []
+    for source_id in sorted(required_ids):
+        expected = required_sources[source_id]
+        receipt = receipts[source_id]
+        exact_fields = {
+            "source_text_sha256": receipt.source_text_sha256,
+            "source_lineage": receipt.source_lineage,
+            "text_object_id": receipt.text_object_id,
+            "object_kind": receipt.object_kind,
+            "textual_layer": receipt.textual_layer,
+            "license_id": receipt.license_id,
+            "rights_basis": receipt.rights_basis,
+        }
+        for field, actual in exact_fields.items():
+            expected_value = expected[field]
+            if field == "source_lineage":
+                expected_value = tuple(expected_value)
+            if actual != expected_value:
+                raise TrainingRightsError(
+                    f"manifest-v3 rights receipt {field} mismatch for source {source_id}"
+                )
+        if required_use not in receipt.allowed_uses:
+            raise TrainingRightsError(
+                f"manifest-v3 rights receipt does not explicitly permit {required_use}: {source_id}"
+            )
+        verified.append(receipt)
+    return tuple(verified), hashlib.sha256(raw).hexdigest()
 
 
 def _parse_training_rights_receipts(raw: bytes, source: str) -> dict[str, TrainingRightsReceipt]:
