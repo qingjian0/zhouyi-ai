@@ -1,63 +1,41 @@
-# Upstream classical Gold candidate acquisition v1
+# Upstream classical source acquisition v3
 
-This workflow reuses existing repositories and the project's existing M1/M2/M19/M62 evidence and Gold admission path. It does not create Gold labels and does not make upstream text training-eligible.
+The first-stage source corpus reuses two pinned public GitHub collections through the existing M1 evidence store. It now stages **95 source work items**: 30 Gujilab files, all 64 ECT-KRP files, and one derived Ten-Wings layer. Empty ECT-KRP placeholder rows are retained by ID in the raw source audit but skipped from M1 text spans. Alternate ECT witnesses map back to canonical catalog work IDs rather than creating duplicate canonical works.
 
-## Current coverage
+## Sources
 
-The first tranche contains 15 work IDs:
+- **Gujilab CC0-declared structured JSON:** 30 per-work files at `09a6873e46760f20027e20bf48814f5c5cc05d66`. Includes the core classics, Four Books, Shisanjing additions, fifteen histories and Zizhi Tongjian.
+- **ECT-KRP CC BY-SA 4.0:** all 64 per-work JSONL sources at `b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f`. The repository README lists 64 titles and the repository LICENSE assigns CC BY-SA 4.0 to Kanseki texts. Each source is retained as a separate M1 document with series and record IDs, exact UTF-8 byte spans, text hashes, attribution and share-alike metadata.
+- **Derived Ten-Wings candidate:** ten separate candidate layers extracted from the pinned Gujilab Zhouyi records, with parent record references.
 
-- **Gujilab structured JSON, CC0-declared:** 周易, 尚书, 诗经, 论语, 孟子, 礼记, 左传.
-- **Cinaclassics Markdown, rights pending:** 荀子, 马王堆帛书之老子乙本, 庄子, 墨子, 韩非子, 管子, 吕氏春秋.
-- **License-restricted quarantine:** 周易十翼. muyen/decoding-iching supplies a standalone ten-key JSON file, but its repository license is CC BY-NC-SA 4.0 and its declared text source is gushiwen.cn. It is staged only in rights_pending; no M1 ingest or training use.
+Where ECT-KRP overlaps an existing Gujilab work, its alternate text remains available in the M1 candidate pool and is not duplicated into the seed. Unique ECT-KRP texts are exported to a physically separate CC BY-SA 4.0 seed cohort. Laozi/Dao De Jing has one canonical work ID (`laozi`); the legacy `daodejing` ID is a non-independent alias. ECT-KRP KR5c0057 is a received-text candidate only. Mawangdui B remains a separate rights-pending witness candidate; Guodian slips remain discovery-only until an exact source is acquired. Heshanggong and Wang Bi commentaries are separate, currently un-ingested layers.
 
-The Ten Wings JSON has ten separately keyed wings and declares gushiwen.cn as its source. Its README inventory says 8,676 characters while the JSON metadata says 23,239; this count discrepancy and the exact edition/witness must be resolved before admission.
+## Provisional source-text seed
 
-The existing authoritative source catalog had 148 entries. The first-tranche reconciliation adds the missing `laozi` candidate, bringing it to 149 entries. The new record remains `candidate_not_ingested`.
+CI exports two license cohorts, each with `train.jsonl`, `dev.jsonl`, and `locked_test.jsonl`:
+
+- CC0 primary corpus: the existing 28-work cohort with exact source text, M1 anchors and deterministic source-family splits.
+- CC BY-SA 4.0 sidecar: **705 non-empty records across 50 unique ECT-KRP works**. The 14 ECT-KRP alternate-witness work items overlapping Gujilab works are retained in M1 for comparison but excluded from the seed to avoid duplicate-work leakage. All 64 source files remain staged. Empty upstream placeholder rows are preserved by ID in candidate metadata, not fabricated into text spans.
+
+Every seed row preserves exact UTF-8 text hash, M1 document ID, byte offsets, source record ID, license cohort and source lineage. Split family assignments are disjoint within each license cohort.
+
+The seed is a source-text package, **not adjudicated semantic Gold** and not a training-authorized dataset. Gold admission remains false until the project's existing evidence/rights receipts and annotation/adjudication path is completed.
+
+## Source caveats retained
+
+- ECT-KRP preprocessing removes paratext, punctuation, whitespace and non-Chinese characters. Treat as cleaned textual candidates, not diplomatic transcriptions.
+- Gujilab's Zhouyi record contains mixed textual layers, so Zhouyi and the derived Ten-Wings set are withheld from the clean seed.
+- Gujilab Guliang has a Wikisource CC BY-SA lineage; it remains excluded from the CC0 cohort.
+- Shuowen records containing `□` are kept in M1 but excluded from the clean seed.
+- Nanshi vols 2/7/68/74 have Wikisource source lineage.
+- Zizhi Tongjian vol 258 has a known `寀`/`宋` source issue; preserve and flag rather than silently correcting.
+- ECT-KRP overlaps are alternate witnesses, not extra independent canonical source families.
 
 ## Run
 
-From the repository root:
-
 ```bash
 python -m prototype.upstream_classical_corpus
+python -m prototype.classical_text_seed --candidate-dir .cache/upstream-classical-gold --output-dir .cache/upstream-classical-gold/source_text_seed
 ```
 
-The command downloads only the listed per-work files, pins upstream commits, records SHA-256 digests and writes under `.cache/upstream-classical-gold/`.
-
-- Gujilab JSON records are staged as exact UTF-8 `content` strings and optionally ingested into the existing M1 SQLite evidence store at `.cache/upstream-classical-gold/m1-evidence.sqlite3`.
-- Cinaclassics files are placed under `rights_pending/` byte-for-byte. The repository usage notice attributes the material to 殆知阁 but does not state an explicit data license. These files are **not** M1-ingested, training-eligible or Gold. The Ten Wings JSON is also quarantined under `rights_pending/` because its repository license is CC BY-NC-SA 4.0.
-- The Ten Wings entry is downloaded from its standalone JSON source into rights_pending; it is not extracted from the mixed Gujilab Zhouyi file and is not M1-ingested because of CC BY-NC-SA 4.0.
-
-To stage without writing M1:
-
-```bash
-python -m prototype.upstream_classical_corpus --skip-m1
-```
-
-Pull requests that modify this adapter or its source map also run `.github/workflows/upstream-classical-acquisition.yml`. That job downloads the pinned sources, performs the M1 candidate ingest, checks the 7/7/1 tranche boundaries, and uploads only the candidate manifest plus M1 database as a short-lived artifact. It deliberately does not upload the Cinaclassics rights-pending text files.
-
-To stage a subset:
-
-```bash
-python -m prototype.upstream_classical_corpus --only shijing lunyu mengzi
-```
-
-## Admission boundary
-
-All downloaded material remains an upstream candidate. A Gold record still requires, through the existing project workflow:
-
-1. exact edition/witness and textual-layer identity;
-2. rights review for the exact digital transcription;
-3. immutable project-owned UTF-8 source text and M1 digest;
-4. M2 byte-exact evidence spans;
-5. independent text verification and independent annotation;
-6. adjudication and source-family/document-disjoint split assignment.
-
-Do not use the upstream proofreading state, source filename, CC0 declaration, or a generated instruction pair as a substitute for these gates. Do not merge base text with later commentaries. No source-catalog status is automatically promoted by this downloader.
-
-## Upstream references
-
-- [gujilab/chinese-classical-corpus](https://github.com/gujilab/chinese-classical-corpus)
-- [cinagroup/cinaclassics](https://github.com/cinagroup/cinaclassics)
-- [muyen/decoding-iching](https://github.com/muyen/decoding-iching) (Ten Wings candidate only; CC BY-NC-SA 4.0 quarantine)
-- Pinned revisions and exact per-work paths: `data/upstream_classical_gold_reuse_v1.json`
+The workflow validates the complete 95-item tranche, all 64 ECT-KRP series, source-family split isolation, M1 byte spans, artifact digests and explicit zero Gold/training admission.

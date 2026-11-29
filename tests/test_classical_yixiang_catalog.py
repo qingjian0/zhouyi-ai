@@ -27,6 +27,26 @@ class ClassicalYixiangCatalogTests(unittest.TestCase):
             "^[a-z0-9_]+$",
         )
 
+    def test_laozi_and_daodejing_share_one_canonical_work_and_keep_witness_layers(self):
+        catalog = json.loads(
+            (ROOT / "data" / "classical_yixiang_source_catalog.json").read_text(encoding="utf-8")
+        )
+        works = catalog["works"]
+        ids = {work["work_id"] for work in works}
+        self.assertIn("laozi", ids)
+        self.assertNotIn("daodejing", ids)
+        alias = catalog["work_aliases"]["daodejing"]
+        self.assertEqual(alias["canonical_work_id"], "laozi")
+        self.assertFalse(alias["independent_work"])
+        laozi = next(work for work in works if work["work_id"] == "laozi")
+        self.assertEqual(set(laozi["title_aliases"]), {"老子", "道德经", "老子道德经"})
+        witnesses = {item["witness_id"]: item for item in laozi["textual_witnesses"]}
+        self.assertEqual(witnesses["received_ect_krp_kr5c0057"]["license"], "CC BY-SA 4.0")
+        self.assertEqual(witnesses["mawangdui_b"]["status"], "rights_pending_and_transcription_unverified")
+        self.assertEqual(witnesses["guodian_chu_slips"]["status"], "discovery_only_not_yet_acquired")
+        self.assertEqual({item["layer_id"] for item in laozi["commentary_layers"]},
+                         {"heshanggong_commentary", "wangbi_commentary"})
+
     def test_catalog_preserves_pre_qing_primary_policy(self):
         catalog = json.loads(
             (ROOT / "data" / "classical_yixiang_source_catalog.json").read_text(encoding="utf-8")

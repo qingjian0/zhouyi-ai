@@ -5,10 +5,15 @@ from pathlib import Path
 
 from prototype.upstream_classical_corpus import (
     WORK_SOURCES,
+    HEXAGRAM_NAMES,
+    extract_ten_wings_records,
     audit_zhouyi_source_records,
     build_candidate_manifest,
     parse_gujilab_records,
+    parse_ect_krp_jsonl,
     stage_cinaclassics_work,
+    stage_ect_krp_work,
+    stage_derived_ten_wings_work,
     stage_gujilab_work,
 )
 
@@ -27,10 +32,68 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def test_first_tranche_has_fifteen_candidates_and_ten_wings_is_quarantined(self):
-        self.assertEqual(len(WORK_SOURCES), 15)
-        self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "restricted_json")
-        self.assertIn("standalone_ten_wings_json", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
+    def test_full_batch_has_ninety_five_candidates_and_all_ect_krp_texts_are_present(self):
+        self.assertEqual(len(WORK_SOURCES), 95)
+        self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "derived_ten_wings")
+        self.assertEqual(sum(spec["kind"] == "gujilab_json" for spec in WORK_SOURCES.values()), 30)
+        self.assertEqual(sum(spec["kind"] == "ect_krp_jsonl" for spec in WORK_SOURCES.values()), 64)
+        self.assertEqual(sum(spec["kind"] == "derived_ten_wings" for spec in WORK_SOURCES.values()), 1)
+        self.assertIn("ten separate candidate layers", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
+
+
+    def _zhouyi_ten_wings_fixture(self):
+        records = []
+        for index, name in enumerate(HEXAGRAM_NAMES, 1):
+            content = (
+                f"《{name}》：卦辞正文\\n"
+                f"《彖》曰：{name}彖传候选文本。\\n"
+                f"《象》曰：{name}象传候选文本。"
+            )
+            if name in ("乾", "坤"):
+                content += f"\\n《文言》曰：{name}文言候选文本。"
+            records.append({
+                "id": f"zhouyi#{index}",
+                "source": "周易",
+                "chapter": f"{index:02d}. {name}（卦{index}）",
+                "content": content,
+            })
+        for index, chapter in enumerate(("系辞上", "系辞下", "说卦", "序卦", "杂卦"), 65):
+            records.append({
+                "id": f"zhouyi#{index}",
+                "source": "周易",
+                "chapter": chapter,
+                "content": f"{chapter}候选正文。",
+            })
+        return records
+
+    def test_ten_wings_are_extracted_as_ten_distinct_candidate_layers(self):
+        wings = extract_ten_wings_records(self._zhouyi_ten_wings_fixture())
+        keys = {
+            "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
+            "wenyan", "xici_upper", "xici_lower", "shuogua", "xugua", "zagua",
+        }
+        self.assertEqual(set(wings) - {"_audit"}, keys)
+        self.assertEqual(wings["_audit"]["unique_hexagrams"], 64)
+        self.assertEqual(wings["_audit"]["tuan_upper_blocks"], 30)
+        self.assertEqual(wings["_audit"]["tuan_lower_blocks"], 34)
+        self.assertEqual(wings["_audit"]["xiang_upper_blocks"], 30)
+        self.assertEqual(wings["_audit"]["xiang_lower_blocks"], 34)
+        self.assertEqual(wings["_audit"]["wenyan_fragments"], 2)
+        self.assertTrue(all(wings[key]["content"] for key in keys))
+
+    def test_derived_ten_wings_are_ingested_as_ten_m1_candidates(self):
+        raw = json.dumps(self._zhouyi_ten_wings_fixture(), ensure_ascii=False).encode("utf-8")
+        ingestor = RecordingIngestor()
+        result = stage_derived_ten_wings_work(
+            "zhouyi_shiyi", WORK_SOURCES["zhouyi_shiyi"], self.root, ingestor,
+            fetcher=lambda url: raw,
+        )
+        self.assertEqual(result["source_family"], "gujilab_ten_wings")
+        self.assertEqual(len(result["records"]), 10)
+        self.assertEqual(len(ingestor.calls), 10)
+        self.assertEqual(result["source_quality_audit"]["total_wings"], 10)
+        self.assertFalse(result["gold_admitted"])
+        self.assertFalse(result["training_eligible"])
 
     def test_gujilab_records_preserve_exact_utf8_text_and_ingest_to_m1(self):
         text = "天行健，君子以自强不息。\n龍"
@@ -75,6 +138,76 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             "requires_record_repair_and_witness_review",
         )
         self.assertFalse(result["training_eligible"])
+
+    def test_gujilab_batches_records_into_one_m1_document_with_exact_byte_spans(self):
+        texts = ["甲文。", "乙文。\n丙文。"]
+        raw = json.dumps([
+            {"id": "sample#1", "source": "样例", "chapter": "甲", "section": 1, "content": texts[0]},
+            {"id": "sample#2", "source": "样例", "chapter": "乙", "section": 2, "content": texts[1]},
+        ], ensure_ascii=False).encode("utf-8")
+        ingestor = RecordingIngestor()
+        result = stage_gujilab_work(
+            "lunyu", WORK_SOURCES["lunyu"], self.root, ingestor,
+            fetcher=lambda url: raw,
+        )
+        self.assertEqual(len(ingestor.calls), 1)
+        self.assertEqual(len(result["records"]), 2)
+        m1 = ingestor.calls[0][2]
+        for item, expected in zip(result["records"], texts):
+            actual = m1[item["m1_byte_start"]:item["m1_byte_end"]]
+            self.assertEqual(actual, expected.encode("utf-8"))
+            self.assertEqual(item["m1_span_sha256"], item["text_sha256"])
+        self.assertEqual(result["records"][0]["m1_document_id"], result["records"][1]["m1_document_id"])
+
+    def test_ect_krp_jsonl_preserves_exact_text_and_ingests_cc_by_sa_candidate_to_m1(self):
+        raw = (
+            '{"id":"KR5c0057_001","series":"KR5c0057","text":"道可道非恒道"}\n'
+            '{"id":"KR5c0057_002","series":"KR5c0057","text":"天下皆知美之為美"}\n'
+        ).encode("utf-8")
+        ingestor = RecordingIngestor()
+        result = stage_ect_krp_work(
+            "laozi", WORK_SOURCES["laozi"], self.root, ingestor,
+            fetcher=lambda url: raw,
+        )
+        self.assertEqual(result["source_family"], "ect_krp")
+        self.assertEqual(result["upstream_license_declaration"], "CC BY-SA 4.0 (ECT-KRP README and LICENSE)")
+        self.assertEqual(len(result["records"]), 2)
+        self.assertEqual(ingestor.calls[0][2][result["records"][0]["m1_byte_start"]:result["records"][0]["m1_byte_end"]], "道可道非恒道".encode("utf-8"))
+        self.assertEqual(Path(result["records"][0]["text_path"]).read_bytes(), "道可道非恒道".encode("utf-8"))
+        self.assertFalse(result["gold_admitted"])
+        self.assertFalse(result["training_eligible"])
+
+    def test_ect_krp_skips_empty_source_records_without_fabricating_text(self):
+        raw = (
+            '{"id":"KR3a0012_001","series":"KR3a0012","text":"有效原文"}\\n'
+            '{"id":"KR3a0012_003","series":"KR3a0012","text":""}\\n'
+        ).encode("utf-8")
+        ingestor = RecordingIngestor()
+        spec = {
+            "title": "中论", "kind": "ect_krp_jsonl",
+            "path": "KR3a0012.jsonl", "series_id": "KR3a0012",
+            "catalog_work_id": "zhonglun", "source_family_id": "zhonglun",
+            "seed_include": True, "layer_status": "candidate",
+        }
+        result = stage_ect_krp_work(
+            "zhonglun", spec, self.root, ingestor, fetcher=lambda url: raw,
+        )
+        self.assertEqual(result["source_record_count"], 2)
+        self.assertEqual(result["empty_record_count"], 1)
+        self.assertEqual(result["empty_record_ids"], ["KR3a0012_003"])
+        self.assertEqual(len(result["records"]), 1)
+        self.assertEqual(ingestor.calls[0][2], "有效原文".encode("utf-8"))
+
+    def test_ect_krp_parser_rejects_wrong_series_and_duplicate_ids(self):
+        wrong = b'{"id":"KR3a0002_001","series":"KR5c0057","text":"x"}\n'
+        with self.assertRaisesRegex(ValueError, "unexpected series"):
+            parse_ect_krp_jsonl(wrong, "KR3a0002")
+        duplicate = (
+            '{"id":"KR3a0002_001","series":"KR3a0002","text":"x"}\n'
+            '{"id":"KR3a0002_001","series":"KR3a0002","text":"y"}\n'
+        ).encode("utf-8")
+        with self.assertRaisesRegex(ValueError, "duplicate ECT-KRP record id"):
+            parse_ect_krp_jsonl(duplicate, "KR3a0002")
 
     def test_zhouyi_audit_detects_merged_and_duplicate_hexagram_records(self):
         records = [
@@ -137,17 +270,16 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
             "xici_upper", "xici_lower", "wenyan", "shuogua", "xugua", "zagua",
         }
-        ten_wings = json.dumps({
-            "title": "十翼", "source": "gushiwen.cn", "total_wings": 10,
-            "wings": {key: {"title": key, "content": "原文"} for key in wing_keys},
-        }, ensure_ascii=False).encode("utf-8")
+        zhouyi_raw = json.dumps(self._zhouyi_ten_wings_fixture(), ensure_ascii=False).encode("utf-8")
 
         def fetcher(url):
+            if "zhouyi.json" in url:
+                return zhouyi_raw
             if "gujilab" in url:
                 return raw
-            if "muyen" in url:
-                return ten_wings
-            return b"# Xunzi\\n"
+            if "ect-krp" in url:
+                return '{"id":"KR3a0002_001","series":"KR3a0002","text":"荀子原文"}\n'.encode("utf-8")
+            return b"# Xunzi\n"
 
         manifest = build_candidate_manifest(
             self.root,
@@ -158,32 +290,12 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertTrue(all(not work["gold_admitted"] for work in manifest["works"]))
         self.assertTrue(all(not work["training_eligible"] for work in manifest["works"]))
         statuses = {work["work_id"]: work["status"] for work in manifest["works"]}
-        self.assertEqual(statuses["zhouyi_shiyi"], "quarantined_license_restricted")
-        self.assertEqual(statuses["xunzi"], "quarantined_rights_pending")
-
-
-    def test_ten_wings_are_separately_keyed_but_quarantined_under_nc_sa(self):
-        keys = {
-            "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
-            "xici_upper", "xici_lower", "wenyan", "shuogua", "xugua", "zagua",
-        }
-        raw = json.dumps({
-            "title": "十翼",
-            "source": "gushiwen.cn",
-            "total_wings": 10,
-            "wings": {key: {"title": key, "content": "原文"} for key in keys},
-        }, ensure_ascii=False).encode("utf-8")
-        result = build_candidate_manifest(
-            self.root,
-            include_work_ids={"zhouyi_shiyi"},
-            fetcher=lambda url: raw,
-        )["works"][0]
-        self.assertEqual(result["status"], "quarantined_license_restricted")
-        self.assertEqual(result["upstream_license_declaration"], "CC BY-NC-SA 4.0")
-        self.assertEqual(set(result["separately_keyed_wings"]), keys)
-        self.assertEqual(Path(result["upstream_raw_path"]).read_bytes(), raw)
-        self.assertFalse(result["gold_admitted"])
-        self.assertFalse(result["training_eligible"])
+        self.assertEqual(statuses["zhouyi_shiyi"], "upstream_candidate_requires_review")
+        self.assertEqual(statuses["xunzi"], "upstream_candidate_requires_review")
+        xunzi_work = next(work for work in manifest["works"] if work["work_id"] == "xunzi")
+        self.assertEqual(xunzi_work["source_family"], "ect_krp")
+        ten_wings_work = next(work for work in manifest["works"] if work["work_id"] == "zhouyi_shiyi")
+        self.assertEqual(ten_wings_work["source_family"], "gujilab_ten_wings")
 
 
     def test_invalid_json_records_fail_closed(self):
@@ -222,7 +334,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             audit["witness_hierarchy"]["rule"],
         )
 
-    def test_all_fifteen_work_ids_are_in_authoritative_source_catalog(self):
+    def test_all_source_items_map_to_authoritative_canonical_catalog_ids(self):
         repo_root = Path(__file__).resolve().parents[1]
         catalog = json.loads(
             (repo_root / "data" / "classical_yixiang_source_catalog.json").read_text(
@@ -230,7 +342,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             )
         )
         catalog_ids = {item["work_id"] for item in catalog["works"]}
-        self.assertTrue(set(WORK_SOURCES).issubset(catalog_ids))
+        self.assertTrue({spec.get("catalog_work_id", work_id) for work_id, spec in WORK_SOURCES.items()}.issubset(catalog_ids))
         source_map = json.loads(
             (repo_root / "data" / "upstream_classical_gold_reuse_v1.json").read_text(
                 encoding="utf-8"
