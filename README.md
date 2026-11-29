@@ -12,11 +12,12 @@
 - 已进入 dev：类象关系保持 OOD 基准、易象 M22–M26 模块、卦爻编码状态转移与 M21 配对输入校验，以及 N0.10、M1/M2、CPG-EI 等计算与数据支撑资产。
 - 类象认知核心已通过 PR #543 合并；PR #605/#607 建立统一符号闭环与 SROK 结构训练；PR #611/#612 增加监督文本跨度学习、审阅反馈、困难负例训练及三阶关系对照；PR #613 增加证据保真的主动审阅队列。PR #614（精确跨度边界修复）和 PR #616（移除精确短语查表捷径）均已合并到 dev。模型建议仍必须人工审核，不会自动成为 Gold；CI 通过不等于语义能力通过。
 - E12-A6/ZPCM：权威事件日志、candidate/evidence/action SQLite 当前状态投影（事务触发器）、digest 校验与原子重建、SQLite scratch 有界重放已进入 dev；启动仍为 O(N) 语义重放，持久化快速 checkpoint、故障压力和 exact-head RSS 验收未完成。
-- 近期已合并：PR #517、#519–#521、#523–#530（CPG-EI、N0.10、M1/M2、易象编码及实验审计支撑；#518 已由 #529 重建替代）、#543–#551（类象核心与计算/记忆支撑）、#605–#607、#611–#622（类象闭环、训练、主动审阅、精确跨度修复、移除查表捷径、Gold 准入、E09 快照发布、原生有序关系组合、CPG-EI 互操作及 M58 非路径映射）；更早成果见 Git 历史。
+- 近期已合并：PR #517、#519–#521、#523–#530（CPG-EI、N0.10、M1/M2、易象编码及实验审计支撑；#518 已由 #529 重建替代）、#543–#551（类象核心与计算/记忆支撑）、#605–#607、#611–#622（类象闭环、训练、主动审阅、Gold 准入、E09 快照、原生组合及互操作）、#624（稀疏高阶组合头）、#627（原生结构/语言工程基线）、#628（组合学习器梯度回归）、#629（古籍文本优先规范）、#631（15 部上游古籍候选复用与 M1 暂存）；更早成果见 Git 历史。
 - 已清理重复/过时 PR：#433、#438、#445–#449、#518。M22、M24–M26 文件与测试已在 dev；M23 的 dev 版本比旧 PR 分支更新。#433 的旧聚合分支没有带来 dev 缺失文件，保留的编码转移和配对校验改进已单独移植。
-- Gold / 原生模型主线：PR #617（Gold 准入门禁）、PR #606（E09 SQLite 原子快照发布器）、PR #620（原生有序关系组合）、PR #621（原生算子 CPG-EI 互操作）和 PR #622（复用 M58 的证据约束非路径映射）已合并到 dev。#622 精确头 CI #46209435479 的单测、E12-A6 RSS、M2 RSS 和 research detection 均通过；研究矩阵按路径条件跳过。合并提交 `59f8013c6b4ab7ed56e54c1fe6fbb699a8c1b8b1` 的集成工作流 #46213539690 正在执行。上述原型不是通用语言基础模型，尚未用真实古籍 Gold 训练。
+- Gold / 原生模型主线：PR #617（Gold 准入门禁）、#606（E09 SQLite 原子快照）、#620（原生有序关系组合）、#621（CPG-EI 互操作）、#622（M58 证据约束非路径映射）和 #627（原生结构+UTF-8 byte 语言模型及 Gold-gated 训练入口）已合并到 dev。PR #627 合并提交 `0cbc73fbaf56e911d6f9b3ae03f1d547646410cb`；精确头 `da1d7c4d55c60666de37a1a4a427c560c1386e41` 的原生语言专项 CI #46248124904 与整仓 CI #46248124877 全部成功。原生结构编码器仍是独立手工梯度实现，尚未与 PyTorch 语言分支形成端到端联合梯度；Gold-gated trainer 已实现，但当前没有真实 Gold 训练结果。
 - PR #624 已合并到 `dev`（合并提交 `53392b0e90131edf8aa7cca5e6b9fc60604f514b`）：加入非自回归稀疏高阶组合头、NumPy CPU 向量化前向、易象/动态状态上下文适配、证据约束反例修正及 held-out context-intervention sensitivity evaluator。合并前精确头 `559282ca7a149d56ded1d1cc82e71099e8acef51` 的 Actions [#46230939550](https://github.com/qingjian0/zhouyi-ai/actions/runs/46230939550) 中 unit-tests、E12-A6 RSS、M2 RSS 和 research detection 全部成功；research-evaluations 按路径条件跳过。该模型仍是研究学习器，不是完成的 CPG-EI 生成器或通用基础模型；真实古籍 Gold、强基线对照、目标设备性能和 A–F 科学验收仍未完成。
 - Omega 模型：PR #618 保留为混合 Transformer/GRU 消融基线，CI 通过仅证明小规模工程冒烟路径，不代表真实语言学习或最终基础模型；不作为类象主线替代架构。
+- Stage B 古籍候选：PR #629/#631 已建立 UTF-8 文本优先规范和上游复用。15 部候选中，7 部 Gujilab 候选已暂存至 M1（524 文档、657 证据块、1,699,629 UTF-8 字节）；7 部 Cinaclassics 因许可待核验隔离，十翼因 CC BY-NC-SA 4.0 隔离。正式 Gold 准入仍为 0；候选入库不等于底本、转录、版权和人工审定通过。
 - CI 按变更路径执行必要验证；dev 集成提交仍须通过全量测试。研究评测只在对应研究路径变更时触发。
 - 科学边界：合成基准、有限规则语法和声明审计原型不等同于真实古籍 Gold 证据、自然语言能力、因果发现或通用认知能力。
 
@@ -45,6 +46,8 @@
 - [Classiang Gold 数据准入 v2](docs/CLASSIANG_GOLD_DATASET_ADMISSION_V2.md)
 - [Classiang Gold 独立分区训练入口](prototype/classiang_gold_train.py)
 - [Classiang 原生关系组合模型与数据隔离架构](docs/CLASSIANG_NATIVE_ARCHITECTURE_V1.md)
+- [原生 Classiang 结构/语言模型 E 阶段契约](docs/CLASSIANG_NATIVE_FOUNDATION_MODEL_E_V1.md)
+- [原生语言 Gold-gated 训练入口](docs/CLASSIANG_NATIVE_LANGUAGE_TRAINING_V1.md)
 - [非自回归稀疏高阶超边组合模型 v1](docs/CLASSIANG_PARALLEL_HYPEREDGE_V1.md)
 - [并行稀疏超边 CPU 推理基准](benchmarks/benchmark_classiang_parallel.py)
 
