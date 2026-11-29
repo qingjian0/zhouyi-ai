@@ -53,9 +53,14 @@ jobs:
           assert seed["release_tier"] == "provisional_source_text_seed"
           assert seed["work_count"] == 28, seed["work_count"]
           assert seed["licensed_sets"]["CC-BY-SA-4.0"]["work_count"] == 50
-          assert seed["licensed_sets"]["CC-BY-SA-4.0"]["record_count"] == 221
+          assert seed["licensed_sets"]["CC-BY-SA-4.0"]["record_count"] == 705
           assert seed["total_work_count_across_license_sets"] == 78
-          assert seed["total_record_count_across_license_sets"] > 10204
+          assert seed["total_record_count_across_license_sets"] == 10688
+          ect_empty_records = sum(
+              int(item.get("empty_record_count", 0))
+              for item in works if item.get("source_family") == "ect_krp"
+          )
+          assert ect_empty_records >= 1
           assert seed["formal_semantic_gold_admitted"] is False
           assert seed["training_eligible"] is False
           assert len(seed["splits"]) == 3
@@ -79,6 +84,7 @@ jobs:
               "provisional_source_text_seed_records": seed["record_count"],
               "provisional_source_text_seed_works": seed["work_count"],
               "cc_by_sa_source_text_seed_records": seed["licensed_sets"]["CC-BY-SA-4.0"]["record_count"],
+              "ect_krp_empty_source_records_preserved_by_id": ect_empty_records,
               "cc_by_sa_source_text_seed_works": seed["licensed_sets"]["CC-BY-SA-4.0"]["work_count"],
               "total_source_text_seed_records": seed["total_record_count_across_license_sets"],
               "total_source_text_seed_works": seed["total_work_count_across_license_sets"],
