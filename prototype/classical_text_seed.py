@@ -75,7 +75,7 @@ def _write_license_splits(rows: list[dict], output_dir: Path) -> tuple[dict, dic
         if not split_rows:
             raise ValueError(f"source-family split is empty: {split_name}")
         payload = b"".join(
-            (json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\\n").encode("utf-8")
+            (json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
             for row in split_rows
         )
         path = output_dir / f"{split_name}.jsonl"
@@ -277,7 +277,7 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
         ],
     }
     manifest_path = output_dir / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
 
 def main(argv: list[str] | None = None) -> int:
