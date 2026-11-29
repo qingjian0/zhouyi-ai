@@ -81,18 +81,21 @@ def _sha256_file(path: str | Path) -> str:
 
 def _verify_rights_for_admission_file(
     *, admission_path: str | Path, rights_receipts_path: str | Path, split: str,
+    required_use: str = "native_language_model_training",
 ) -> dict:
     """Compatibility wrapper over the shared native Gold rights verifier."""
     return verify_training_rights_for_admission_file(
         admission_path=admission_path,
         rights_receipts_path=rights_receipts_path,
         split=split,
+        required_use=required_use,
     )
 
 
 def _run_rights_preflight(
     *, train_admission_path, validation_admission_path, test_admission_path,
     train_rights_receipts_path, validation_rights_receipts_path, test_rights_receipts_path,
+    required_use: str = "native_language_model_training",
 ) -> dict:
     """Use the shared isolated rights gate before M1/M2 text preflight."""
     return run_training_rights_preflight(
@@ -102,6 +105,7 @@ def _run_rights_preflight(
         train_rights_receipts_path=train_rights_receipts_path,
         validation_rights_receipts_path=validation_rights_receipts_path,
         test_rights_receipts_path=test_rights_receipts_path,
+        required_use=required_use,
     )
 
 def _load_admitted_text_spans(
@@ -116,7 +120,8 @@ def _load_admitted_text_spans(
         raise ValueError("split must be train, validation, or test")
     rights_result = _verify_rights_for_admission_file(
         admission_path=admission_path, rights_receipts_path=rights_receipts_path,
-        split=split, 
+        split=split,
+        required_use="native_language_model_training",
     )
     if (expected_admission_sha256 is not None
             and rights_result["admission_file_sha256"] != expected_admission_sha256):
@@ -299,6 +304,7 @@ def train_native_language_from_verified_gold(
         train_rights_receipts_path=train_rights_receipts_path,
         validation_rights_receipts_path=validation_rights_receipts_path,
         test_rights_receipts_path=test_rights_receipts_path,
+        required_use="native_language_model_training",
     )
     rights_hashes = rights_preflight["rights_file_sha256"]
     preflight = _run_native_gold_preflight(
@@ -505,6 +511,10 @@ def main(argv=None):
                  "train-rights-receipts", "validation-rights-receipts",
                  "test-rights-receipts"):
         rights_preflight_parser.add_argument("--" + name, required=True)
+    rights_preflight_parser.add_argument(
+        "--required-use", choices=("native_language_model_training",),
+        default="native_language_model_training",
+    )
     evaluate = sub.add_parser("evaluate")
     for name in ("test-graph", "test-labels", "test-admission", "test-rights-receipts",
                  "expected-test-rights-sha256", "m1-database", "checkpoint",
@@ -518,16 +528,20 @@ def main(argv=None):
         report = {
             "format": "zhouyi-ai.native-classiang-language-rights-preflight",
             "schema_version": 1,
+            "required_use": args.required_use,
             "splits": {
                 "train": _verify_rights_for_admission_file(
                     admission_path=args.train_admission,
-                    rights_receipts_path=args.train_rights_receipts, split="train"),
+                    rights_receipts_path=args.train_rights_receipts, split="train",
+                    required_use=args.required_use),
                 "validation": _verify_rights_for_admission_file(
                     admission_path=args.validation_admission,
-                    rights_receipts_path=args.validation_rights_receipts, split="validation"),
+                    rights_receipts_path=args.validation_rights_receipts, split="validation",
+                    required_use=args.required_use),
                 "test": _verify_rights_for_admission_file(
                     admission_path=args.test_admission,
-                    rights_receipts_path=args.test_rights_receipts, split="test"),
+                    rights_receipts_path=args.test_rights_receipts, split="test",
+                    required_use=args.required_use),
             },
             "claim_boundary": "Rights receipts are checked against M2 source lineage before any M1 text is resolved; this is an auditable human attestation, not cryptographic identity proof.",
         }
