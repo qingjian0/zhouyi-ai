@@ -185,6 +185,7 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
                 "work_title": work.get("title"),
                 "source_family_id": family,
                 "upstream_record_id": upstream_record_id,
+                "upstream_series_id": record.get("upstream_series_id"),
                 "source_title": record.get("source_title") or work.get("title"),
                 "chapter": record.get("chapter"),
                 "subchapter": record.get("subchapter"),
@@ -201,6 +202,7 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
                 "license_id": license_id,
                 "rights_basis": rights_basis,
                 "upstream_attribution": work.get("upstream_attribution", []),
+                "upstream_processing_note": work.get("upstream_processing_note"),
                 "annotation_status": "source_text_only_not_semantically_annotated",
                 "semantic_gold_admitted": False,
                 "training_eligible": False,
@@ -234,6 +236,9 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
         )
         licensed_sets["CC-BY-SA-4.0"] = {
             "source_license": "CC BY-SA 4.0",
+            "source_repository": "https://github.com/direct-phonology/ect-krp",
+            "source_commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+            "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
             "attribution_required": True,
             "share_alike_required": True,
             "record_count": len(cc_by_sa["records"]),
@@ -254,7 +259,18 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
         "status": "candidate_source_text_package_ready",
         "upstream_source": "gujilab/chinese-classical-corpus",
         "upstream_commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
-        "source_license_declaration": "CC0-1.0",
+        "source_license_declaration": "CC0-1.0 (primary cohort)",
+        "license_cohort_sources": {
+            "CC0-1.0": {
+                "repository": "https://github.com/gujilab/chinese-classical-corpus",
+                "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
+            },
+            "CC-BY-SA-4.0": {
+                "repository": "https://github.com/direct-phonology/ect-krp",
+                "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+                "attribution_and_share_alike_required": True,
+            },
+        },
         "record_count": len(cc0["records"]),
         "work_count": len(cc0["works"]),
         "source_family_count": len(family_to_split),
