@@ -11,7 +11,8 @@ A v3 manifest contains:
 - a source row for every source used by the splits;
 - a relative path and SHA-256 for each exact source transcription object;
 - source identity, family, source URI, license identifier, textual layer, and edition/witness identity;
-- a separate `rights_receipts` JSONL path and SHA-256.
+- a separate `rights_receipts` JSONL path and SHA-256;
+- `source_start_byte` and `source_end_byte` on every example, proving that its `text` is the exact UTF-8 slice of the declared source object.
 
 Each source row has exactly these fields:
 
@@ -39,7 +40,7 @@ Each JSONL receipt repeats the exact source identity and object digest, and adds
 - a timezone-aware review time, optional expiry, and revocation time;
 - `noncommercial_only: false`.
 
-Missing, extra, mismatched, expired, revoked, pending, denied, wrong-purpose, mutated, or non-commercial-only receipts fail closed. The validator hashes the exact source-object bytes and receipt JSONL bytes. It checks receipts in a short-lived admission process before the trainer loads train/dev text. The trainer rechecks the manifest and receipt snapshots; the independent locked-test evaluator revalidates the source objects and rights receipts before and after loading/evaluating locked-test.
+Missing, extra, mismatched, expired, revoked, pending, denied, wrong-purpose, mutated, or non-commercial-only receipts fail closed. Each example's source byte offsets are checked against the actual transcription bytes; a record cannot merely claim a source ID while carrying fabricated or altered text. The validator hashes the exact source-object bytes and receipt JSONL bytes. It checks receipts in a short-lived admission process before the trainer loads train/dev text. The trainer rechecks the manifest and receipt snapshots; the independent locked-test evaluator revalidates the source objects and rights receipts before and after loading/evaluating locked-test.
 
 ## Native graph + label CLI
 
