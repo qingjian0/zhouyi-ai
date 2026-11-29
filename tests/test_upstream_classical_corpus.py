@@ -78,6 +78,11 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
                 "content": "屯：元亨，利贞。",
             },
             {
+                "id": "zhouyi#33",
+                "chapter": "33. 遯（卦三十三）",
+                "content": "《遯》：亨。小利贞。",
+            },
+            {
                 "id": "zhouyi#64",
                 "chapter": "系辞下",
                 "content": "天尊地卑，乾坤定矣。",
@@ -89,6 +94,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertEqual(report["merged_records"][0]["embedded_hexagrams"], ["坤", "屯"])
         self.assertEqual(report["duplicate_hexagrams"]["屯"], ["zhouyi#2", "zhouyi#68"])
         self.assertEqual(report["explicit_ten_wing_chapters"], ["系辞下"])
+        self.assertNotIn("遁", report["missing_hexagrams"])
         self.assertEqual(report["embedded_wing_markers"]["彖"], 1)
         self.assertIn("edition", report["missing_edition_witness_fields"])
         self.assertFalse(report["gold_admitted"])
