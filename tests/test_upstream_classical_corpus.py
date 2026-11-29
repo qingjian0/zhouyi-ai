@@ -177,6 +177,27 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertFalse(result["gold_admitted"])
         self.assertFalse(result["training_eligible"])
 
+    def test_ect_krp_skips_empty_source_records_without_fabricating_text(self):
+        raw = (
+            '{"id":"KR3a0012_001","series":"KR3a0012","text":"有效原文"}\\n'
+            '{"id":"KR3a0012_003","series":"KR3a0012","text":""}\\n'
+        ).encode("utf-8")
+        ingestor = RecordingIngestor()
+        spec = {
+            "title": "中论", "kind": "ect_krp_jsonl",
+            "path": "KR3a0012.jsonl", "series_id": "KR3a0012",
+            "catalog_work_id": "zhonglun", "source_family_id": "zhonglun",
+            "seed_include": True, "layer_status": "candidate",
+        }
+        result = stage_ect_krp_work(
+            "zhonglun", spec, self.root, ingestor, fetcher=lambda url: raw,
+        )
+        self.assertEqual(result["source_record_count"], 2)
+        self.assertEqual(result["empty_record_count"], 1)
+        self.assertEqual(result["empty_record_ids"], ["KR3a0012_003"])
+        self.assertEqual(len(result["records"]), 1)
+        self.assertEqual(ingestor.calls[0][2], "有效原文".encode("utf-8"))
+
     def test_ect_krp_parser_rejects_wrong_series_and_duplicate_ids(self):
         wrong = b'{"id":"KR3a0002_001","series":"KR5c0057","text":"x"}\n'
         with self.assertRaisesRegex(ValueError, "unexpected series"):
