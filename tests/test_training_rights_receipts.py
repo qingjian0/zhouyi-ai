@@ -35,7 +35,7 @@ def _receipt(**overrides):
 
 
 class TrainingRightsReceiptTests(unittest.TestCase):
-    def _verify(self, payload, required=None):
+    def _verify(self, payload, required=None, required_use="native_language_model_training"):
         required = required or {
             "m1-doc-001": (
                 "manifest-sha256:" + "a" * 64,
@@ -45,10 +45,26 @@ class TrainingRightsReceiptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "rights.jsonl"
             path.write_text(json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8")
-            return verify_training_rights_receipts(path, required_documents=required)
+            return verify_training_rights_receipts(
+                path, required_documents=required, required_use=required_use,
+            )
 
     def test_exact_source_specific_training_permission_passes(self):
         receipts = self._verify(_receipt())
+        self.assertEqual([item.receipt_id for item in receipts], ["rights-001"])
+
+    def test_language_permission_does_not_imply_structural_training_permission(self):
+        with self.assertRaisesRegex(TrainingRightsError, "does not explicitly permit native_structural_model_training"):
+            self._verify(
+                _receipt(),
+                required_use="native_structural_model_training",
+            )
+
+    def test_explicit_structural_training_permission_passes(self):
+        receipts = self._verify(
+            _receipt(allowed_uses=["native_structural_model_training"]),
+            required_use="native_structural_model_training",
+        )
         self.assertEqual([item.receipt_id for item in receipts], ["rights-001"])
 
     def test_missing_document_receipt_fails_closed(self):
