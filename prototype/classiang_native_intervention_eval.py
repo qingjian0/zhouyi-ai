@@ -12,7 +12,10 @@ import math
 from typing import Sequence
 
 from prototype.classiang_native import SymbolGraph
-from prototype.classiang_native_context import validate_context_revision_pair_context
+from prototype.classiang_native_context import (
+    validate_context_revision_evidence,
+    validate_context_revision_pair_context,
+)
 from prototype.yixiang_context_revision_m22 import ContextRevision, assess_context_revision
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample,
@@ -100,12 +103,13 @@ class ContextInterventionPair:
                 self.context_revision,
                 claim_id=self.claim_id,
             )
-            admitted_evidence = (
+            admitted_evidence = tuple(sorted(
                 set(self.base.receipt.native_evidence_ids)
                 | set(self.intervened.receipt.native_evidence_ids)
+            ))
+            validate_context_revision_evidence(
+                self.context_revision, admitted_evidence,
             )
-            if not set(self.context_revision.trigger_evidence_refs) <= admitted_evidence:
-                raise ValueError("M22 trigger evidence must be covered by the paired M1/M2 admission receipts")
         actual_delta = set(self.base.context).symmetric_difference(self.intervened.context)
         if actual_delta != set(self.changed_context_tokens):
             raise ValueError("declared changed tokens must equal the exact context symmetric difference")
