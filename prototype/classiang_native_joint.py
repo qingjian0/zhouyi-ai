@@ -834,7 +834,6 @@ def train_joint_epochs(
                 max_grad_norm=max_grad_norm,
             )
             epoch_steps.append(step_report)
-            best_step_report = step_report
             total_steps += 1
 
         validation_report = evaluate_joint_model(
@@ -860,6 +859,7 @@ def train_joint_epochs(
             best_language_state = copy.deepcopy(language_model.state_dict())
             best_structure_state = copy.deepcopy(structure_model.state_dict())
             best_optimizer_state = copy.deepcopy(optimizer.state_dict())
+            best_step_report = copy.deepcopy(epoch_steps[-1])
             epochs_without_improvement = 0
         else:
             epochs_without_improvement += 1
