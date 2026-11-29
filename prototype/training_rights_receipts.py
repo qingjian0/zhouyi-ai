@@ -245,11 +245,20 @@ def verify_training_rights_for_admission_file(
     # Import lazily to avoid a module cycle with the native admission layer.
     from prototype.classiang_native_admission import _m2_record_from_json
 
+    admission_file = Path(admission_path)
+    try:
+        admission_raw = admission_file.read_bytes()
+    except OSError as exc:
+        raise TrainingRightsError(f"{split} admission file cannot be read: {admission_file}") from exc
+    admission_digest = hashlib.sha256(admission_raw).hexdigest()
+    try:
+        admission_text = admission_raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise TrainingRightsError(f"{split} admission file must be UTF-8: {admission_file}") from exc
+
     required_documents: dict[str, tuple[str, tuple[str, str, str]]] = {}
     seen_examples: set[str] = set()
-    for number, line in enumerate(
-        Path(admission_path).read_text(encoding="utf-8").splitlines(), 1
-    ):
+    for number, line in enumerate(admission_text.splitlines(), 1):
         if not line.strip():
             continue
         try:
@@ -298,15 +307,20 @@ def verify_training_rights_for_admission_file(
                 )
     if not seen_examples or not required_documents:
         raise TrainingRightsError(f"{split} admission contains no M2 Gold text spans")
-    receipts = verify_training_rights_receipts(
+    receipts, rights_digest = _verify_training_rights_receipts_snapshot(
         rights_receipts_path, required_documents=required_documents,
         required_use=required_use,
     )
+    if _sha256_file(admission_file) != admission_digest:
+        raise TrainingRightsError(
+            f"{split} admission file changed during source-rights verification"
+        )
     return {
         "split": split,
         "required_use": required_use,
         "receipt_ids": [receipt.receipt_id for receipt in receipts],
-        "rights_file_sha256": _sha256_file(rights_receipts_path),
+        "rights_file_sha256": rights_digest,
+        "admission_file_sha256": admission_digest,
         "m1_document_count": len(required_documents),
     }
 
@@ -386,6 +400,9 @@ def main(argv: list[str] | None = None) -> int:
         "splits": splits,
         "rights_file_sha256": {
             split: summary["rights_file_sha256"] for split, summary in splits.items()
+        },
+        "admission_file_sha256": {
+            split: summary["admission_file_sha256"] for split, summary in splits.items()
         },
         "claim_boundary": (
             "Rights receipts are human-reviewed source-specific attestations, "
