@@ -32,12 +32,38 @@ def _record(index: int, source_id: str, group_id: str) -> dict:
     }
 
 
+def _rights_receipt(source: dict, split: str, suffix: str = "") -> dict:
+    return {
+        "schema_version": 1,
+        "receipt_id": f"receipt-{source['source_id']}-{split}{suffix}",
+        "source_id": source["source_id"],
+        "source_family_id": source["source_family_id"],
+        "source_object_id": source["source_object_id"],
+        "source_version": source["source_version"],
+        "textual_layer": source["textual_layer"],
+        "edition_witness_id": source["edition_witness_id"],
+        "license_id": source["license_id"],
+        "decision": "approved",
+        "allowed_uses": ["classiang_text_span_training"],
+        "split_scope": split,
+        "rights_basis": "Test-only source-specific permission fixture",
+        "evidence_uris": [f"https://example.test/rights/{source['source_id']}"],
+        "reviewer_ids": ["reviewer-a", "reviewer-b"],
+        "adjudicator_id": "independent-adjudicator",
+        "reviewed_at": "2026-11-29T09:00:00Z",
+        "expires_at": None,
+        "revoked_at": None,
+        "noncommercial_only": False,
+    }
+
+
 def _write_fixture(
     root: Path, *, leak_family: bool = False, reviewed: bool = True,
 ) -> Path:
     split_names = ("train", "dev", "locked_test")
     sources = []
     groups = []
+    rights_receipts = []
     datasets = {}
     for index, split in enumerate(split_names):
         source_id = f"source-{index}"
@@ -56,14 +82,18 @@ def _write_fixture(
             "path": filename,
             "sha256": hashlib.sha256(raw).hexdigest(),
         }
-        sources.append({
+        source = {
             "source_id": source_id,
             "source_family_id": family_id,
             "source_uri": f"https://example.test/source/{index}",
+            "source_object_id": f"object-{index}",
+            "source_version": "sha256:" + hashlib.sha256(f"immutable-source-{index}".encode()).hexdigest(),
+            "textual_layer": "received-base-text",
+            "edition_witness_id": f"witness-{index}",
             "license_id": "CC-BY-4.0",
-            "license_verified": True,
-            "training_use_allowed": True,
-        })
+        }
+        sources.append(source)
+        rights_receipts.append(_rights_receipt(source, split))
         groups.append({
             "group_id": group_id,
             "source_id": source_id,
@@ -73,11 +103,14 @@ def _write_fixture(
                 else "human_reviewed"
             ),
         })
+    rights_raw = "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rights_receipts).encode("utf-8")
+    (root / "rights.jsonl").write_bytes(rights_raw)
     manifest = {
         "schema_version": 2,
         "datasets": datasets,
         "split_policy": "source_family_disjoint_v2",
         "sources": sources,
+        "rights_receipts": {"path": "rights.jsonl", "sha256": hashlib.sha256(rights_raw).hexdigest()},
         "groups": groups,
     }
     path = root / "manifest.json"
@@ -167,6 +200,47 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
             manifest["datasets"]["dev"] = dict(manifest["datasets"]["train"])
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "separate dataset files"):
+                validate_manifest(manifest_path)
+
+    def test_rejects_legacy_boolean_rights_claims(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest.pop("rights_receipts")
+            manifest["sources"][0]["license_verified"] = True
+            manifest["sources"][0]["training_use_allowed"] = True
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "source-rights preflight"):
+                validate_manifest(manifest_path)
+
+    def test_rejects_wrong_purpose_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            rights_path = root / "rights.jsonl"
+            rows = [json.loads(line) for line in rights_path.read_text().splitlines()]
+            rows[0]["allowed_uses"] = ["another_model_training"]
+            raw = "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows).encode()
+            rights_path.write_bytes(raw)
+            manifest["rights_receipts"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "does not authorize"):
+                validate_manifest(manifest_path)
+
+    def test_rejects_missing_source_split_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            rights_path = root / "rights.jsonl"
+            rows = rights_path.read_text().splitlines()
+            rights_path.write_text("\n".join(rows[:-1]) + "\n", encoding="utf-8")
+            raw = rights_path.read_bytes()
+            manifest["rights_receipts"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "coverage mismatch"):
                 validate_manifest(manifest_path)
 
     def test_rejects_path_escape(self):
