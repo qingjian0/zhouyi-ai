@@ -408,7 +408,7 @@ class ParallelSparseHyperedgeModel:
         result = self.predict_query(
             graph, NativeCompositionQuery(example.order.relation_ids, example.context),
         )
-        result["order_basis"] = "M19_adjudicated_training_or_validation_example"
+        result["order_basis"] = "M19_adjudicated_Gold_order"
         result["evidence_ids"] = sorted(
             set(result["evidence_ids"]) | set(example.order.evidence_ids)
         )
