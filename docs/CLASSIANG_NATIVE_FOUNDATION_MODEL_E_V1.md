@@ -114,3 +114,15 @@ E 的代码交付与模型能力验收分开：
 - Training and validation calibration reject plain string labels and reject annotation/evidence identity mismatches. Calibration writes are applied only after all requested task heads have passed validation.
 - Training and incremental-update reports preserve per-annotation review and evidence provenance.
 - This is an engineering schema and enforcement boundary; it does not create real reviewed annotations or satisfy the missing Gold data prerequisite.
+
+
+## Verified Gold trainer and locked task evaluation integration
+
+The E backend is now selectable through `train_verified_native_model(..., model_backend="foundation")` and the native operator CLI. This mode requires explicit task label spaces plus separate train, validation, and locked-test task-annotation JSONL files.
+
+- Train and validation task annotations are loaded only by the training process; each typed record must bind to the exact admitted composition example, source family, group, and a non-empty subset of its admitted evidence IDs.
+- The locked-test task-annotation file is hashed in the isolated preflight process. The training process does not parse it. Its digest is passed to the separate post-checkpoint evaluator, which rechecks the digest before and after evaluation.
+- The locked evaluator dispatches the foundation checkpoint, verifies the task-head set against the separately reviewed locked-test annotation set, and reports per-task accuracy, decision coverage, selective accuracy, and confusion matrices.
+- Training and validation task-annotation file digests are retained in the training report; task annotation provenance is retained in the model's training report/checkpoint.
+
+This closes the engineering route from admitted train/validation examples through foundation training and calibration to a separate task-aware locked-test evaluator. It does **not** yet provide a separate M2/M19-signed task-annotation admission receipt: the current task annotations are reviewer/adjudicator records bound to already admitted composition evidence. That stronger admission receipt remains an acceptance gate. The task heads are still trained after the shared composition trunk, not by joint end-to-end multi-task optimization.
