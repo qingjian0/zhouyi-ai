@@ -401,7 +401,7 @@ def main(argv: list[str] | None = None) -> int:
         "graph", "test-graph", "train-labels", "validation-labels", "test-labels",
         "train-admission", "validation-admission", "test-admission",
         "train-rights-receipts", "validation-rights-receipts", "test-rights-receipts",
-        "expected-test-rights-receipts-sha256", "required-use",
+        "expected-test-rights-receipts-sha256",
         "m1-database", "checkpoint", "expected-test-graph-sha256",
         "expected-test-labels-sha256", "expected-test-admission-sha256",
         "expected-checkpoint-sha256", "expected-manifest-sha256",
