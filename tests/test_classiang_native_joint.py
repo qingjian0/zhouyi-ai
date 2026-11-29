@@ -93,7 +93,7 @@ class NativeJointGradientTests(unittest.TestCase):
         structure_model = TorchNativeStructureEncoder(encoder, output_dimension=8)
         language_model = NativeClassiangLanguageModel(
             NativeLanguageConfig(
-                vocab_size=257, d_model=8, n_layers=1, num_classiang_slots=2,
+                vocab_size=259, d_model=8, n_layers=1, num_classiang_slots=2,
                 max_seq_len=24, dropout=0.0,
             )
         )
