@@ -35,7 +35,8 @@
         "output/wujing/liji.json",
         "output/wujing/zuozhuan.json",
         "output/sishu/lunyu.json",
-        "output/sishu/mengzi.json"
+        "output/sishu/mengzi.json",
+        "output/sishu/zhongyong.json"
       ],
       "license_note": "Repository declares output data CC0-1.0; source aggregation and edition-level provenance still require project review."
     },
@@ -293,6 +294,19 @@
       "catalog_work_id": "zuozhuan",
       "catalog_presence": "present_in_existing_source_catalog",
       "upstream_file": "gujilab:output/wujing/zuozhuan.json",
+      "acquisition_status": "candidate_available_cc0_declared_edition_review_required",
+      "training_eligible": false,
+      "gold_admitted": false
+    },
+    {
+      "work_id": "zhongyong",
+      "title": "中庸",
+      "priority": "P0",
+      "preferred_upstream": "gujilab_chinese_classical_corpus",
+      "textual_layer": "received base text candidate; preserve chapter segmentation and do not merge later commentarial material",
+      "catalog_work_id": "zhongyong",
+      "catalog_presence": "added_to_existing_source_catalog",
+      "upstream_file": "gujilab:output/sishu/zhongyong.json",
       "acquisition_status": "candidate_available_cc0_declared_edition_review_required",
       "training_eligible": false,
       "gold_admitted": false
