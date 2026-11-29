@@ -44,6 +44,7 @@
 - [Classiang Gold 数据准入 v2](docs/CLASSIANG_GOLD_DATASET_ADMISSION_V2.md)
 - [Classiang Gold 独立分区训练入口](prototype/classiang_gold_train.py)
 - [Classiang 原生关系组合模型与数据隔离架构](docs/CLASSIANG_NATIVE_ARCHITECTURE_V1.md)
+- [非自回归稀疏高阶超边组合模型 v1](docs/CLASSIANG_PARALLEL_HYPEREDGE_V1.md)
 
 - [研究总纲与问题定义](docs/RESEARCH_CHARTER.md)
 - [数学理论 v0.3](docs/THEORY_v0.3.md)
