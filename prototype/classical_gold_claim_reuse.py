@@ -1,8 +1,8 @@
-"""Bind existing unreviewed classical claim proposals to exact M1 source spans.
+"""Bind existing unreviewed classical claim proposals to M1 source spans.
 
-This adapter reuses the repository's existing 43-record/52-claim candidate
-corpus. It performs exact text matching only; it does not review or promote
-claims and never creates Gold labels.
+This adapter reuses the repository's existing candidate corpus. It performs
+unique exact or punctuation/whitespace-normalized text matching only; it does
+not review or promote claims and never creates Gold labels.
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import unicodedata
 from typing import Any
 
 
@@ -63,6 +64,31 @@ def _target_work_id(title: Any) -> str | None:
     return None
 
 
+def _normalizer():
+    try:
+        from opencc import OpenCC
+        return OpenCC("s2t")
+    except ImportError:
+        return None
+
+
+def _normalize_with_offsets(text: str, converter) -> tuple[str, list[int]]:
+    normalized = []
+    original_indexes = []
+    for index, original_char in enumerate(text):
+        converted = converter.convert(original_char) if converter is not None else original_char
+        for char in converted:
+            if char.isspace():
+                continue
+            # Punctuation is ignored for alignment, but ellipses remain hard
+            # boundaries so an omitted passage cannot be silently bridged.
+            if unicodedata.category(char).startswith("P") and char not in {"…", "⋯"}:
+                continue
+            normalized.append(char)
+            original_indexes.append(index)
+    return "".join(normalized), original_indexes
+
+
 def _read_queue_rows(queue_dir: Path) -> list[dict[str, Any]]:
     rows = []
     seen = set()
@@ -89,20 +115,51 @@ def _read_queue_rows(queue_dir: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def _exact_occurrences(haystack: str, needle: str) -> list[int]:
+def _find_normalized_matches(
+    source_text: str,
+    excerpt: str,
+    *,
+    converter,
+) -> list[tuple[int, int, str]]:
+    haystack, offsets = _normalize_with_offsets(source_text, converter)
+    needle, _ = _normalize_with_offsets(excerpt, converter)
     if not needle:
         return []
-    return [match.start() for match in re.finditer(re.escape(needle), haystack)]
+    matches = []
+    search_from = 0
+    while True:
+        normalized_start = haystack.find(needle, search_from)
+        if normalized_start < 0:
+            break
+        normalized_end = normalized_start + len(needle)
+        original_start = offsets[normalized_start]
+        original_end = offsets[normalized_end - 1] + 1
+        matched_source = source_text[original_start:original_end]
+        normalized_source, _ = _normalize_with_offsets(matched_source, converter)
+        if normalized_source == needle:
+            method = (
+                "exact"
+                if matched_source == excerpt
+                else "punctuation_whitespace_and_optional_s2t_normalized"
+            )
+            matches.append((original_start, original_end, method))
+        search_from = normalized_start + 1
+    return matches
 
 
-def _quote_m1_spans(row: dict[str, Any], quote: str) -> dict[str, Any]:
+def _quote_m1_spans(
+    row: dict[str, Any],
+    quote: str,
+    *,
+    character_start: int,
+    character_end: int,
+) -> dict[str, Any]:
     quote_raw = quote.encode("utf-8")
     source_raw = row["text"].encode("utf-8")
-    character_start = row["text"].find(quote)
-    if character_start < 0 or row["text"].count(quote) != 1:
-        raise ValueError("quote must occur exactly once in the matched M1 candidate record")
     local_start = len(row["text"][:character_start].encode("utf-8"))
-    local_end = local_start + len(quote_raw)
+    local_end = len(row["text"][:character_end].encode("utf-8"))
+    if source_raw[local_start:local_end] != quote_raw:
+        raise ValueError("matched source substring does not match its UTF-8 byte offsets")
     record_start = int(row["m1_record_span"]["byte_start"])
     absolute_start = record_start + local_start
     absolute_end = record_start + local_end
@@ -125,8 +182,8 @@ def _quote_m1_spans(row: dict[str, Any], quote: str) -> dict[str, Any]:
             "span_sha256": _sha256(selected),
         })
         cursor = overlap_end
-    if cursor != absolute_end or source_raw[local_start:local_end] != quote_raw:
-        raise ValueError("matched claim quote does not resolve to exact M1 bytes")
+    if cursor != absolute_end:
+        raise ValueError("matched claim quote does not resolve to complete M1 evidence spans")
     return {
         "document_id": row["m1_record_span"]["document_id"],
         "byte_start": absolute_start,
@@ -142,7 +199,7 @@ def build_existing_claim_reuse(
     existing_corpus_path: str | Path,
     output_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Exact-match existing unreviewed claim proposals against the 16-book M1 queue."""
+    """Align existing unreviewed claims to unique candidate M1 text spans."""
     queue_dir = Path(review_queue_dir)
     corpus_path = Path(existing_corpus_path)
     destination = Path(output_dir) if output_dir is not None else queue_dir
@@ -157,6 +214,7 @@ def build_existing_claim_reuse(
     corpus = json.loads(corpus_raw.decode("utf-8"))
     if not isinstance(corpus, list):
         raise ValueError("existing classical corpus must be a JSON array")
+    converter = _normalizer()
 
     suggestions = []
     audit = []
@@ -166,7 +224,8 @@ def build_existing_claim_reuse(
         "target_scope_record_count": 0,
         "target_scope_claim_count": 0,
         "exact_match_record_count": 0,
-        "exact_match_claim_count": 0,
+        "normalized_match_record_count": 0,
+        "matched_claim_count": 0,
         "unmatched_record_count": 0,
         "ambiguous_record_count": 0,
         "outside_16_book_scope_record_count": 0,
@@ -176,7 +235,8 @@ def build_existing_claim_reuse(
         if not isinstance(source_record, dict):
             raise ValueError("existing classical corpus contains a non-object record")
         record_id = str(source_record.get("record_id") or "")
-        work_title = str((source_record.get("work") or {}).get("title") or "")
+        work = source_record.get("work")
+        work_title = str(work.get("title") or "") if isinstance(work, dict) else ""
         excerpt = source_record.get("text")
         claims = source_record.get("claims")
         if not isinstance(claims, list):
@@ -209,15 +269,17 @@ def build_existing_claim_reuse(
 
         matches = []
         for row in queue_by_work.get(work_id, []):
-            for char_start in _exact_occurrences(row["text"], excerpt):
-                matches.append((row, char_start))
+            for start, end, method in _find_normalized_matches(
+                row["text"], excerpt, converter=converter,
+            ):
+                matches.append((row, start, end, method))
         if len(matches) == 0:
             totals["unmatched_record_count"] += 1
             audit.append({
                 "source_record_id": record_id,
                 "work_title": work_title,
                 "work_id": work_id,
-                "status": "no_exact_m1_match",
+                "status": "no_unique_normalized_m1_match",
                 "claim_count": len(claims),
                 "matched_review_task_case_ids": [],
             })
@@ -228,16 +290,21 @@ def build_existing_claim_reuse(
                 "source_record_id": record_id,
                 "work_title": work_title,
                 "work_id": work_id,
-                "status": "ambiguous_exact_m1_match",
+                "status": "ambiguous_normalized_m1_match",
                 "claim_count": len(claims),
-                "matched_review_task_case_ids": sorted({row["case_id"] for row, _ in matches}),
+                "matched_review_task_case_ids": sorted({row["case_id"] for row, _, _, _ in matches}),
             })
             continue
 
-        row, _ = matches[0]
-        quote_span = _quote_m1_spans(row, excerpt)
-        totals["exact_match_record_count"] += 1
-        totals["exact_match_claim_count"] += len(claims)
+        row, start, end, method = matches[0]
+        matched_source_text = row["text"][start:end]
+        quote_span = _quote_m1_spans(
+            row, matched_source_text, character_start=start, character_end=end,
+        )
+        if method == "exact":
+            totals["exact_match_record_count"] += 1
+        else:
+            totals["normalized_match_record_count"] += 1
         for index, claim in enumerate(claims):
             if not isinstance(claim, dict):
                 raise ValueError(f"existing claim is not an object: {record_id}/{index}")
@@ -251,8 +318,10 @@ def build_existing_claim_reuse(
                 "source_record_id": record_id,
                 "source_locator": source_record.get("locator"),
                 "license_id": row["license_id"],
-                "quote": excerpt,
-                "quote_sha256": _sha256(excerpt.encode("utf-8")),
+                "match_method": method,
+                "original_candidate_quote": excerpt,
+                "matched_m1_source_text": matched_source_text,
+                "quote_sha256": _sha256(matched_source_text.encode("utf-8")),
                 "m1_quote_span": quote_span,
                 "existing_claim": claim,
                 "existing_review_status": str(claim.get("review_status") or "unspecified"),
@@ -260,17 +329,17 @@ def build_existing_claim_reuse(
                 "gold_admitted": False,
                 "training_eligible": False,
             })
+        totals["matched_claim_count"] += len(claims)
         audit.append({
             "source_record_id": record_id,
             "work_title": work_title,
             "work_id": work_id,
-            "status": "exact_m1_match",
+            "status": "exact_m1_match" if method == "exact" else "normalized_m1_match",
+            "match_method": method,
             "claim_count": len(claims),
             "matched_review_task_case_ids": [row["case_id"]],
         })
 
-    if totals["corpus_record_count"] != len(corpus):
-        raise ValueError("existing corpus record count changed during alignment")
     destination.mkdir(parents=True, exist_ok=True)
     suggestions_payload = b"".join(_json_bytes(item) + b"\n" for item in suggestions)
     audit_payload = b"".join(_json_bytes(item) + b"\n" for item in audit)
@@ -279,13 +348,14 @@ def build_existing_claim_reuse(
 
     summary = {
         "schema_version": "classical-existing-claim-reuse-manifest-v1",
-        "status": "unreviewed_suggestions_exactly_bound_to_m1",
+        "status": "unreviewed_suggestions_bound_to_m1",
         "existing_corpus_sha256": _sha256(corpus_raw),
         **totals,
         "suggestion_count": len(suggestions),
         "candidate_claims_reviewed": 0,
         "gold_admitted": 0,
         "training_eligible": 0,
+        "opencc_s2t_available": converter is not None,
         "files": {
             "existing_claim_suggestions.jsonl": {
                 "record_count": len(suggestions),
@@ -300,7 +370,9 @@ def build_existing_claim_reuse(
         },
         "policy": {
             "only_existing_repository_claims_reused": True,
-            "exact_text_match_only": True,
+            "unique_text_match_required": True,
+            "punctuation_whitespace_normalization_allowed": True,
+            "optional_opencc_simplified_to_traditional_alignment": converter is not None,
             "ambiguous_matches_not_attached": True,
             "commentarial_and_non_target_sources_excluded": True,
             "claim_review_status_preserved": True,
