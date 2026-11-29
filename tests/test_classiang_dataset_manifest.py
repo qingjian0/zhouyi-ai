@@ -135,6 +135,27 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
         self.assertTrue(report["all_groups_human_reviewed"])
         self.assertEqual(set(report["datasets"]), {"train", "dev", "locked_test"})
 
+    def test_rejects_legacy_v2_boolean_only_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["schema_version"] = 2
+            manifest.pop("rights_receipts")
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "expected 3"):
+                validate_manifest(manifest_path)
+
+    def test_rejects_source_object_content_digest_mismatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_fixture(root)
+            (root / "source-objects" / "source-0.txt").write_text(
+                "altered source text", encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "object content digest mismatch"):
+                validate_manifest(manifest_path)
+
     def test_rejects_source_family_leakage(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ValueError, "source-family leakage"):
