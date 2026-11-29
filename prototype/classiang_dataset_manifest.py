@@ -144,6 +144,15 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
         manifest_file.parent, rights_descriptor["path"], "rights_receipts",
     )
     rights_digest = _sha256(rights_descriptor["sha256"], "rights_receipts.sha256")
+    if rights_path in resolved_paths or any(_same_file(rights_path, item) for item in file_identities):
+        raise ValueError("rights receipts must be stored separately from train/dev/locked_test datasets")
+    for source in sources.values():
+        source_relative = Path(source["source_object_path"])
+        source_path = (manifest_file.parent / source_relative).resolve()
+        if source_path in resolved_paths or _same_file(source_path, rights_path) or any(
+            _same_file(source_path, item) for item in file_identities
+        ):
+            raise ValueError("source transcription objects must be separate from rights receipts and split datasets")
     rights_report = validate_source_receipts(
         sources=list(sources.values()),
         receipts_path=rights_path,
