@@ -179,8 +179,8 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
 
     def test_ect_krp_skips_empty_source_records_without_fabricating_text(self):
         raw = (
-            '{"id":"KR3a0012_001","series":"KR3a0012","text":"有效原文"}\\n'
-            '{"id":"KR3a0012_003","series":"KR3a0012","text":""}\\n'
+            '{"id":"KR3a0012_001","series":"KR3a0012","text":"有效原文"}\n'
+            '{"id":"KR3a0012_003","series":"KR3a0012","text":""}\n'
         ).encode("utf-8")
         ingestor = RecordingIngestor()
         spec = {
