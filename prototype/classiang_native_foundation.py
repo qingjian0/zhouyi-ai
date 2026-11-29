@@ -101,6 +101,8 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                     for _ in labels
                 ],
                 "bias": [0.0 for _ in labels],
+                "confidence_threshold": 0.55,
+                "target_coverage": 0.8,
                 "updates": 0,
             }
         return cls(
@@ -141,7 +143,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
             for example_id, target in values.items():
                 if example_id not in by_id:
                     raise ValueError(f"task {task!r} references an example outside the train split")
-                if target not in labels:
+                if not isinstance(target, str) or target not in labels:
                     raise ValueError(f"task {task!r} target is outside its declared label space")
                 normalized_values[example_id] = target
             if len(set(normalized_values.values())) < 2:
@@ -267,6 +269,93 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
             self.__dict__.update(previous_state)
             raise
 
+    def calibrate_task_heads(
+        self,
+        graph: SymbolGraph,
+        validation_examples: Sequence[AdmittedCompositionExample],
+        task_targets: Mapping[str, Mapping[str, str]],
+        *,
+        target_coverage: float = 0.8,
+    ) -> dict[str, dict]:
+        """Calibrate task-head selective decisions using validation receipts only."""
+        graph.validate()
+        if not validation_examples:
+            raise ValueError("task calibration requires validation examples")
+        if (
+            isinstance(target_coverage, bool)
+            or not _finite(target_coverage)
+            or not 0.0 < target_coverage <= 1.0
+        ):
+            raise ValueError("target_coverage must be in (0, 1]")
+        by_id: dict[str, AdmittedCompositionExample] = {}
+        for example in validation_examples:
+            if not isinstance(example, AdmittedCompositionExample):
+                raise TypeError("validation examples must be typed admitted examples")
+            example.validate(graph)
+            if example.receipt.split != "validation":
+                raise ValueError("task calibration accepts validation-split receipts only")
+            if example.label.example_id in by_id:
+                raise ValueError("validation example IDs must be unique")
+            by_id[example.label.example_id] = example
+        reports: dict[str, dict] = {}
+        for task, targets in task_targets.items():
+            if task not in self.task_heads or not isinstance(targets, Mapping) or not targets:
+                raise ValueError(f"invalid validation targets for task {task!r}")
+            labels = self.task_heads[task]["labels"]
+            label_index = {label: index for index, label in enumerate(labels)}
+            rows = []
+            for example_id, target in targets.items():
+                if example_id not in by_id:
+                    raise ValueError(f"task {task!r} references an example outside validation")
+                if not isinstance(target, str) or target not in label_index:
+                    raise ValueError(f"task {task!r} validation target is outside its label space")
+                example = by_id[example_id]
+                features, _projected, _vectors, coverage, _tokens = self._forward_features(
+                    graph, example.order.relation_ids, example.context,
+                )
+                head = self.task_heads[task]
+                logits = [
+                    head["bias"][index]
+                    + sum(weight * feature for weight, feature in zip(
+                        head["weights"][index], features,
+                    ))
+                    for index in range(len(labels))
+                ]
+                probabilities = _softmax(logits)
+                best = max(range(len(probabilities)), key=probabilities.__getitem__)
+                rows.append((max(probabilities), coverage, best == label_index[target]))
+            eligible = sorted(
+                (confidence for confidence, coverage, _correct in rows
+                 if coverage >= self.minimum_vocabulary_coverage),
+                reverse=True,
+            )
+            required = math.ceil(len(rows) * target_coverage)
+            if len(eligible) < required:
+                raise ValueError(
+                    f"task {task!r} target coverage is infeasible under vocabulary gate"
+                )
+            threshold = eligible[required - 1]
+            accepted = [
+                coverage >= self.minimum_vocabulary_coverage and confidence >= threshold
+                for confidence, coverage, _correct in rows
+            ]
+            accepted_count = sum(accepted)
+            correct_count = sum(
+                correct for (_confidence, _coverage, correct), keep in zip(rows, accepted)
+                if keep
+            )
+            self.task_heads[task]["confidence_threshold"] = threshold
+            self.task_heads[task]["target_coverage"] = target_coverage
+            reports[task] = {
+                "validation_examples": len(rows),
+                "target_coverage": target_coverage,
+                "achieved_coverage": accepted_count / len(rows),
+                "confidence_threshold": threshold,
+                "selective_accuracy": correct_count / accepted_count if accepted_count else None,
+                "calibration_split": "validation",
+            }
+        return reports
+
     def update_task_heads(
         self,
         graph: SymbolGraph,
@@ -353,9 +442,21 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
             ]
             probabilities = _softmax(logits)
             best = max(range(len(probabilities)), key=probabilities.__getitem__)
+            confidence = probabilities[best]
+            abstention_reason = (
+                "LOW_TYPED_VOCABULARY_COVERAGE"
+                if result["coverage"] < self.minimum_vocabulary_coverage
+                else "LOW_TASK_CONFIDENCE"
+                if confidence < head.get("confidence_threshold", 0.55)
+                else None
+            )
             task_predictions[task] = {
-                "label": head["labels"][best],
-                "confidence": probabilities[best],
+                "decision": None if abstention_reason else head["labels"][best],
+                "predicted_label": head["labels"][best],
+                "decision_status": "abstained" if abstention_reason else "classified",
+                "abstention_reason": abstention_reason,
+                "confidence": confidence,
+                "confidence_threshold": head.get("confidence_threshold", 0.55),
                 "probabilities": {
                     label: probabilities[index]
                     for index, label in enumerate(head["labels"])
@@ -446,6 +547,12 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 or any(not _finite(value) for value in bias)
             ):
                 raise ValueError(f"invalid foundation task head: {task}")
+            for name, default in (("confidence_threshold", 0.55), ("target_coverage", 0.8)):
+                value = head.get(name, default)
+                if not _finite(value) or not 0.0 <= value <= 1.0 or (
+                    name == "target_coverage" and value == 0.0
+                ):
+                    raise ValueError(f"invalid task calibration field: {task}.{name}")
             updates = head.get("updates", 0)
             if isinstance(updates, bool) or not isinstance(updates, int) or updates < 0:
                 raise ValueError(f"invalid task update counter: {task}")
