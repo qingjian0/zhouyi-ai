@@ -290,7 +290,11 @@ def stage_restricted_json_work(
         "xici_upper", "xici_lower", "wenyan", "shuogua", "xugua", "zagua",
     }
     wings = payload.get("wings") if isinstance(payload, dict) else None
-    if not isinstance(wings, dict) or set(wings) != expected_wings:
+    if (
+        not isinstance(wings, dict)
+        or set(wings) != expected_wings
+        or payload.get("total_wings") != 10
+    ):
         raise ValueError("Ten Wings source must contain the ten separately keyed wings")
     if any(
         not isinstance(item, dict)
