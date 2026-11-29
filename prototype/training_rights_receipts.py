@@ -244,8 +244,19 @@ def verify_training_rights_for_admission_file(
             raise TrainingRightsError(
                 f"M2 source lineage must bind work/edition/witness: {example_id}"
             )
-        for span in record.gold_evidence_spans:
-            reference = span.evidence_ref
+        # The M1 verifier resolves every EvidenceRef on the M2 record,
+        # not only references that happen to carry an annotated positive span.
+        # Rights coverage must match the full read set to prevent an unspanned
+        # evidence chunk from being resolved without a training-use receipt.
+        record_references = tuple(record.evidence_refs)
+        if not record_references:
+            raise TrainingRightsError(f"M2 record has no source EvidenceRefs for {example_id}")
+        span_references = {span.evidence_ref for span in record.gold_evidence_spans}
+        if not span_references <= set(record_references):
+            raise TrainingRightsError(
+                f"M2 Gold spans reference EvidenceRefs absent from the record: {example_id}"
+            )
+        for reference in record_references:
             expected = (reference.source_version, lineage)
             previous = required_documents.setdefault(reference.document_id, expected)
             if previous != expected:
