@@ -87,6 +87,7 @@ def preflight_native_gold(
     test_labels_path: str | Path,
     train_admission_path: str | Path, validation_admission_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
+    test_task_annotations_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Verify all Gold partitions in a non-training process; return metadata only."""
     graph_file = Path(graph_path).resolve()
@@ -113,6 +114,8 @@ def preflight_native_gold(
         "test_labels": test_labels_path, "train_admission": train_admission_path,
         "validation_admission": validation_admission_path, "test_admission": test_admission_path,
     }
+    if test_task_annotations_path is not None:
+        paths["test_task_annotations"] = Path(test_task_annotations_path)
     initial_hashes = {key: _sha256(path) for key, path in paths.items()}
 
     graph = graph_from_json(graph_file)
@@ -188,6 +191,7 @@ def preflight_native_gold(
         "source_family_count_by_split": {key: len(families[key]) for key in splits},
         "group_count_by_split": {key: len(groups[key]) for key in splits},
         "artifact_sha256": initial_hashes,
+        "locked_test_task_annotations_preflighted": test_task_annotations_path is not None,
         "locked_test_opened_by_process": "native_gold_preflight",
         "claim_boundary": (
             "Preflight validates M19/M1/M2 admission and split disjointness in a "
@@ -283,12 +287,18 @@ def evaluate_locked_test(
     elif test_task_annotations_path is not None:
         raise ValueError("task annotations supplied for a checkpoint without task heads")
     # Close the TOCTOU window between hashing and parsing/loading the artifacts.
-    for path, expected, name in (
+    sealed_files = [
         (test_graph_path, expected_test_graph_sha256, "test graph"),
         (test_labels_path, expected_test_labels_sha256, "test labels"),
         (test_admission_path, expected_test_admission_sha256, "test admission"),
         (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
-    ):
+    ]
+    if test_task_annotations_path is not None:
+        sealed_files.append((
+            test_task_annotations_path, expected_test_task_annotations_sha256,
+            "locked-test task annotations",
+        ))
+    for path, expected, name in sealed_files:
         _require_digest(path, expected, name)
 
     predictions = [model.predict(test_graph, row) for row in test_examples]
@@ -351,6 +361,7 @@ def main(argv: list[str] | None = None) -> int:
             validation_admission_path=args.validation_admission,
             test_admission_path=args.test_admission,
             m1_database=args.m1_database,
+            test_task_annotations_path=args.test_task_annotations,
         )
     else:
         required = (
