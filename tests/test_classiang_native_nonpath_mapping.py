@@ -1,7 +1,12 @@
 import unittest
 
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
-from prototype.classiang_native_nonpath_mapping import search_native_nonpath_mappings
+from prototype.cpg_interop import CandidateProposal, InferenceStatus
+from prototype.classiang_native_nonpath_mapping import (
+    search_native_nonpath_mappings,
+    to_cpg_candidate_proposal,
+    to_cpg_inference_result,
+)
 
 
 def _evidence(prefix: str, count: int, *, reviewed: bool = True):
@@ -172,6 +177,47 @@ class NativeNonpathMappingTests(unittest.TestCase):
                 _pattern_graph(), _target_graph(),
                 pattern_relation_ids=("does-not-exist",),
             )
+
+    def test_nonpath_candidates_and_results_use_shared_cpg_interop_dtos(self):
+        result = search_native_nonpath_mappings(_pattern_graph(), _target_graph())
+        proposal = to_cpg_candidate_proposal(
+            result.candidates[0],
+            scope="domain-transfer:source-to-target",
+        )
+        self.assertIsInstance(proposal, CandidateProposal)
+        self.assertEqual(proposal.candidate_ref, result.candidates[0].mapping_ref)
+        self.assertEqual(proposal.evidence_refs, result.evidence_ids)
+        self.assertEqual(proposal.definition_digest, result.candidates[0].definition_digest)
+
+        inference = to_cpg_inference_result(
+            result,
+            query_id="nonpath-query-1",
+            scope="domain-transfer:source-to-target",
+        )
+        self.assertEqual(inference.status, InferenceStatus.IDENTIFIED)
+        self.assertEqual(inference.ranked_hypothesis_refs, (proposal.candidate_ref,))
+        self.assertEqual(inference.evidence_refs, proposal.evidence_refs)
+        self.assertEqual(dict(inference.budget_used)["m58_search_states"], result.evaluated_states)
+
+    def test_ambiguous_and_budget_exhausted_states_survive_shared_interop(self):
+        ambiguous = search_native_nonpath_mappings(
+            _pattern_graph(),
+            _target_graph(include_hyperedge=True, duplicate_solution=True),
+        )
+        ambiguous_result = to_cpg_inference_result(
+            ambiguous, query_id="ambiguous", scope="worldline:test",
+        )
+        self.assertEqual(ambiguous_result.status, InferenceStatus.AMBIGUOUS)
+        self.assertEqual(len(ambiguous_result.ranked_hypothesis_refs), 2)
+
+        exhausted = search_native_nonpath_mappings(
+            _pattern_graph(), _target_graph(), max_states=1,
+        )
+        exhausted_result = to_cpg_inference_result(
+            exhausted, query_id="budget", scope="worldline:test",
+        )
+        self.assertEqual(exhausted_result.status, InferenceStatus.BUDGET_EXHAUSTED)
+        self.assertEqual(exhausted_result.ranked_hypothesis_refs, ())
 
     def test_invalid_type_projection_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "non-empty strings"):

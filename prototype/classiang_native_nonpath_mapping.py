@@ -13,6 +13,11 @@ import json
 from typing import Mapping
 
 from prototype.classiang_native import Relation, SymbolGraph
+from prototype.cpg_interop import (
+    CandidateProposal,
+    InferenceResult,
+    InferenceStatus,
+)
 from prototype.yixiang_m58_autonomous_mapping import enumerate_mappings
 
 
@@ -25,6 +30,7 @@ class NativeNonpathMappingCandidate:
     target_evidence_ids: tuple[str, ...]
     evidence_reviewed: bool
     exact_structural_score: float = 1.0
+    definition_digest: str = ""
     gold_status: str = "not_gold"
 
 
@@ -341,6 +347,7 @@ def search_native_nonpath_mappings(
             source_evidence_ids=source_evidence_ids,
             target_evidence_ids=target_evidence_ids,
             evidence_reviewed=reviewed,
+            definition_digest=mapping_digest,
         ))
 
     aggregate_evidence_ids = tuple(sorted(
@@ -364,4 +371,67 @@ def search_native_nonpath_mappings(
         evidence_ids=aggregate_evidence_ids,
         evidence_reviewed=aggregate_reviewed,
         **common,
+    )
+
+
+def to_cpg_candidate_proposal(
+    candidate: NativeNonpathMappingCandidate,
+    *,
+    scope: str,
+    track_id: str = "classiang-native-nonpath",
+    grammar_version: str = "m57-m58-nonpath-v1",
+    estimated_cost: float = 0.0,
+) -> CandidateProposal:
+    """Project one immutable non-path mapping into the shared CPG-EI candidate DTO."""
+    if not isinstance(candidate, NativeNonpathMappingCandidate):
+        raise ValueError("candidate must be NativeNonpathMappingCandidate")
+    if not isinstance(candidate.definition_digest, str) or len(candidate.definition_digest) != 64:
+        raise ValueError("candidate definition digest must be a full SHA-256")
+    evidence_refs = tuple(sorted(set(
+        candidate.source_evidence_ids + candidate.target_evidence_ids
+    )))
+    return CandidateProposal(
+        candidate_ref=candidate.mapping_ref,
+        track_id=track_id,
+        scope=scope,
+        grammar_version=grammar_version,
+        definition_digest=candidate.definition_digest,
+        evidence_refs=evidence_refs,
+        estimated_cost=estimated_cost,
+        complexity=max(1, len(candidate.role_bindings)),
+    )
+
+
+def to_cpg_inference_result(
+    result: NativeNonpathMappingResult,
+    *,
+    query_id: str,
+    scope: str,
+    budget_name: str = "m58_search_states",
+) -> InferenceResult:
+    """Map M58 search statuses and budget use into the shared CPG-EI result DTO."""
+    if not isinstance(result, NativeNonpathMappingResult):
+        raise ValueError("result must be NativeNonpathMappingResult")
+    status_map = {
+        "unique": InferenceStatus.IDENTIFIED,
+        "ambiguous": InferenceStatus.AMBIGUOUS,
+        "no_solution": InferenceStatus.INCONSISTENT,
+        "budget_exhausted": InferenceStatus.BUDGET_EXHAUSTED,
+    }
+    try:
+        status = status_map[result.status]
+    except KeyError as exc:
+        raise ValueError("unsupported native non-path mapping status") from exc
+    ranked_refs = (
+        tuple(item.mapping_ref for item in result.candidates)
+        if status in (InferenceStatus.IDENTIFIED, InferenceStatus.AMBIGUOUS)
+        else ()
+    )
+    return InferenceResult(
+        query_id=query_id,
+        scope=scope,
+        status=status,
+        ranked_hypothesis_refs=ranked_refs,
+        evidence_refs=tuple(sorted(set(result.evidence_ids))),
+        budget_used=((budget_name, result.evaluated_states),),
     )

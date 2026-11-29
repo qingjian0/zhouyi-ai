@@ -33,6 +33,12 @@ constraints in this initial adapter.
 
 Ambiguous outcomes are lower bounds because M58 stops after the requested
 solution cap. A budget-exhausted outcome is not equivalent to no-solution.
+
+Each mapping can be projected into the shared CPG-EI CandidateProposal DTO via
+`to_cpg_candidate_proposal`; the aggregate search result maps to the shared
+InferenceResult DTO via `to_cpg_inference_result`. The adapter therefore reuses
+the single cross-track candidate and inference contracts rather than creating
+another registry or result protocol.
 The adapter checks finite structural correspondence only; it does not establish
 semantic equivalence, historical interpretation, causality or valid analogy.
 
