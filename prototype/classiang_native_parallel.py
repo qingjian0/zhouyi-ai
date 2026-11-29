@@ -60,7 +60,8 @@ class ParallelSparseHyperedgeModel:
     trained_examples: int = 0
     epochs: int = 0
     confidence_threshold: float = 0.55
-    minimum_coverage: float = 0.8
+    minimum_vocabulary_coverage: float = 0.8
+    target_decision_coverage: float = 0.8
     revision_history: list[dict] = field(default_factory=list)
 
     @classmethod
@@ -307,6 +308,7 @@ class ParallelSparseHyperedgeModel:
         if isinstance(target_coverage, bool) or not math.isfinite(target_coverage) or not 0 < target_coverage <= 1:
             raise ValueError("target_coverage must be in (0, 1]")
         confidences: list[float] = []
+        vocabulary_coverages: list[float] = []
         correct: list[bool] = []
         for example in validation:
             if not isinstance(example, AdmittedCompositionExample):
@@ -322,14 +324,27 @@ class ParallelSparseHyperedgeModel:
             probabilities = self._probabilities(features)
             best = max(range(3), key=lambda index: probabilities[index])
             confidences.append(probabilities[best])
+            vocabulary_coverages.append(_coverage)
             correct.append(CLASSES[best] == example.label.label)
-        ordered = sorted(confidences, reverse=True)
-        cutoff = max(0, math.ceil(len(ordered) * target_coverage) - 1)
-        self.confidence_threshold = ordered[cutoff]
-        self.minimum_coverage = target_coverage
+        eligible = sorted(
+            (
+                confidence for confidence, coverage in zip(confidences, vocabulary_coverages)
+                if coverage >= self.minimum_vocabulary_coverage
+            ),
+            reverse=True,
+        )
+        required = math.ceil(len(validation) * target_coverage)
+        if len(eligible) < required:
+            raise ValueError(
+                "target decision coverage is infeasible under the minimum vocabulary coverage gate"
+            )
+        cutoff = max(0, required - 1)
+        self.confidence_threshold = eligible[cutoff]
+        self.target_decision_coverage = target_coverage
         accepted = [
-            confidence >= self.confidence_threshold
-            for confidence in confidences
+            coverage >= self.minimum_vocabulary_coverage
+            and confidence >= self.confidence_threshold
+            for confidence, coverage in zip(confidences, vocabulary_coverages)
         ]
         accepted_count = sum(accepted)
         selective_correct = sum(
@@ -408,7 +423,8 @@ class ParallelSparseHyperedgeModel:
             "trained_examples": self.trained_examples,
             "epochs": self.epochs,
             "confidence_threshold": self.confidence_threshold,
-            "minimum_coverage": self.minimum_coverage,
+            "minimum_vocabulary_coverage": self.minimum_vocabulary_coverage,
+            "target_decision_coverage": self.target_decision_coverage,
             "revision_history": self.revision_history,
         }
 
@@ -432,7 +448,8 @@ class ParallelSparseHyperedgeModel:
             trained_examples=payload.get("trained_examples", 0),
             epochs=payload.get("epochs", 0),
             confidence_threshold=payload.get("confidence_threshold", 0.55),
-            minimum_coverage=payload.get("minimum_coverage", 0.8),
+            minimum_vocabulary_coverage=payload.get("minimum_vocabulary_coverage", 0.8),
+            target_decision_coverage=payload.get("target_decision_coverage", 0.8),
             revision_history=payload.get("revision_history", []),
         )
         if len(model.output_weights) != 3 or len(model.output_bias) != 3:
