@@ -212,6 +212,8 @@ def validate_training_input_profile(
     """Keep file-based research training synthetic-only outside the Gold gate.
 
     Source-rights-admitted historical text must use the v3 manifest trainer.
+    The profile/namespace is a caller declaration, not proof of origin or rights;
+    source text must never be relabeled as synthetic to bypass admission.
     Pure in-memory algorithm primitives remain available for controlled tests.
     """
     if input_profile != "synthetic_fixture":
