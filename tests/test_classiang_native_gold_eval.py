@@ -122,7 +122,7 @@ class NativeGoldGraphIsolationTests(unittest.TestCase):
         calls = []
 
         def block_on_rights(**kwargs):
-            calls.append(kwargs["split"])
+            calls.append((kwargs["split"], kwargs.get("required_use")))
             raise ValueError("source rights not approved")
 
         with patch(
@@ -146,7 +146,7 @@ class NativeGoldGraphIsolationTests(unittest.TestCase):
                     test_rights_receipts_path="unused-test-rights.jsonl",
                     m1_database="unused-m1.sqlite",
                 )
-        self.assertEqual(calls, ["train"])
+        self.assertEqual(calls, [("train", "native_structural_model_training")])
         read_graph.assert_not_called()
 
     def test_locked_evaluator_checks_test_rights_before_graph_or_m1_load(self):
