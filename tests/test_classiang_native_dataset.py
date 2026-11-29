@@ -156,6 +156,25 @@ def _write_manifest(root):
 
 
 class NativeDatasetBuilderTests(unittest.TestCase):
+    def test_candidate_export_requires_its_own_rights_purpose(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest_path = _write_manifest(root)
+            rights_path = root / "rights.jsonl"
+            receipts = [
+                json.loads(line)
+                for line in rights_path.read_text(encoding="utf-8").splitlines()
+            ]
+            for receipt in receipts:
+                receipt["allowed_uses"] = ["classiang_text_span_training"]
+            raw = "".join(json.dumps(item, sort_keys=True) + "\n" for item in receipts).encode()
+            rights_path.write_bytes(raw)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["rights_receipts"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "not authorized for classiang_native_graph_candidate_export"):
+                build_training_corpus(manifest_path)
+
     def test_exports_only_train_split_and_marks_pairs_as_unreviewed_candidates(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
