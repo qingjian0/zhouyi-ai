@@ -32,13 +32,13 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def test_first_tranche_has_sixteen_candidates_and_ten_wings_is_quarantined(self):
+    def test_first_tranche_has_sixteen_candidates_and_ten_wings_are_separated(self):
         self.assertEqual(len(WORK_SOURCES), 16)
         self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "derived_ten_wings")
         self.assertEqual(sum(spec["kind"] == "gujilab_json" for spec in WORK_SOURCES.values()), 8)
         self.assertEqual(sum(spec["kind"] == "ect_krp_jsonl" for spec in WORK_SOURCES.values()), 7)
         self.assertEqual(sum(spec["kind"] == "derived_ten_wings" for spec in WORK_SOURCES.values()), 1)
-        self.assertIn("standalone_ten_wings_json", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
+        self.assertIn("ten separate candidate layers", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
 
 
     def _zhouyi_ten_wings_fixture(self):
@@ -229,11 +229,6 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
             "xici_upper", "xici_lower", "wenyan", "shuogua", "xugua", "zagua",
         }
-        ten_wings = json.dumps({
-            "title": "十翼", "source": "gushiwen.cn", "total_wings": 10,
-            "wings": {key: {"title": key, "content": "原文"} for key in wing_keys},
-        }, ensure_ascii=False).encode("utf-8")
-
         zhouyi_raw = json.dumps(self._zhouyi_ten_wings_fixture(), ensure_ascii=False).encode("utf-8")
 
         def fetcher(url):
@@ -241,8 +236,6 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
                 return zhouyi_raw
             if "gujilab" in url:
                 return raw
-            if "muyen" in url:
-                return ten_wings
             if "ect-krp" in url:
                 return b'{"id":"KR3a0002_001","series":"KR3a0002","text":"荀子原文"}\n'
             return b"# Xunzi\n"
@@ -262,30 +255,6 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertEqual(xunzi_work["source_family"], "ect_krp")
         ten_wings_work = next(work for work in manifest["works"] if work["work_id"] == "zhouyi_shiyi")
         self.assertEqual(ten_wings_work["source_family"], "gujilab_ten_wings")
-
-
-    def test_ten_wings_are_separately_keyed_but_quarantined_under_nc_sa(self):
-        keys = {
-            "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
-            "xici_upper", "xici_lower", "wenyan", "shuogua", "xugua", "zagua",
-        }
-        raw = json.dumps({
-            "title": "十翼",
-            "source": "gushiwen.cn",
-            "total_wings": 10,
-            "wings": {key: {"title": key, "content": "原文"} for key in keys},
-        }, ensure_ascii=False).encode("utf-8")
-        result = build_candidate_manifest(
-            self.root,
-            include_work_ids={"zhouyi_shiyi"},
-            fetcher=lambda url: raw,
-        )["works"][0]
-        self.assertEqual(result["status"], "quarantined_license_restricted")
-        self.assertEqual(result["upstream_license_declaration"], "CC BY-NC-SA 4.0")
-        self.assertEqual(set(result["separately_keyed_wings"]), keys)
-        self.assertEqual(Path(result["upstream_raw_path"]).read_bytes(), raw)
-        self.assertFalse(result["gold_admitted"])
-        self.assertFalse(result["training_eligible"])
 
 
     def test_invalid_json_records_fail_closed(self):
