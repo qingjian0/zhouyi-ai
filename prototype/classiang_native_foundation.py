@@ -47,6 +47,54 @@ def _finite(value: object) -> bool:
     )
 
 
+@dataclass(frozen=True)
+class ReviewedTaskAnnotation:
+    """Independent human-reviewed task label bound to admitted evidence."""
+
+    example_id: str
+    task: str
+    label: str
+    source_family: str
+    group_id: str
+    evidence_ids: tuple[str, ...]
+    reviewer_id: str
+    adjudication_id: str
+    scope: str
+    label_basis: str = "human_reviewed_task"
+    reviewed: bool = True
+
+    def validate_for(
+        self,
+        example: AdmittedCompositionExample,
+        *,
+        task: str,
+        label_space: set[str],
+    ) -> None:
+        if self.example_id != example.label.example_id:
+            raise ValueError("task annotation example identity mismatch")
+        if self.task != task:
+            raise ValueError("task annotation task identity mismatch")
+        if self.label not in label_space:
+            raise ValueError(f"task {task!r} target is outside its declared label space")
+        if self.source_family != example.label.source_family or self.group_id != example.label.group_id:
+            raise ValueError("task annotation source-family/group identity mismatch")
+        admitted_evidence = set(example.label.evidence_ids) | set(example.order.evidence_ids)
+        if (
+            not self.evidence_ids
+            or len(set(self.evidence_ids)) != len(self.evidence_ids)
+            or not set(self.evidence_ids).issubset(admitted_evidence)
+        ):
+            raise ValueError("task annotation evidence must be non-empty, unique and admitted for its example")
+        if (
+            not self.reviewed
+            or self.label_basis != "human_reviewed_task"
+            or not self.reviewer_id.strip()
+            or not self.adjudication_id.strip()
+            or not self.scope.strip()
+        ):
+            raise ValueError("task annotation requires independent human review and adjudication")
+
+
 @dataclass
 class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
     """Shared native structure encoder with independently trainable task heads.
@@ -118,7 +166,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
         self,
         graph: SymbolGraph,
         examples: Sequence[AdmittedCompositionExample],
-        task_targets: Mapping[str, Mapping[str, str]],
+        task_targets: Mapping[str, Mapping[str, ReviewedTaskAnnotation]],
     ) -> dict[str, dict[str, str]]:
         if not examples:
             raise ValueError("foundation training requires admitted examples")
@@ -142,12 +190,13 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 raise ValueError(f"task {task!r} requires a non-empty target mapping")
             labels = set(self.task_heads[task]["labels"])
             normalized_values: dict[str, str] = {}
-            for example_id, target in values.items():
+            for example_id, annotation in values.items():
                 if example_id not in by_id:
                     raise ValueError(f"task {task!r} references an example outside the train split")
-                if not isinstance(target, str) or target not in labels:
-                    raise ValueError(f"task {task!r} target is outside its declared label space")
-                normalized_values[example_id] = target
+                if not isinstance(annotation, ReviewedTaskAnnotation):
+                    raise TypeError("task targets must be independently reviewed ReviewedTaskAnnotation records")
+                annotation.validate_for(by_id[example_id], task=task, label_space=labels)
+                normalized_values[example_id] = annotation.label
             if len(set(normalized_values.values())) < 2:
                 raise ValueError(f"task {task!r} requires at least two observed target classes")
             normalized[task] = normalized_values
@@ -224,7 +273,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
         self,
         graph: SymbolGraph,
         examples: Sequence[AdmittedCompositionExample],
-        task_targets: Mapping[str, Mapping[str, str]],
+        task_targets: Mapping[str, Mapping[str, ReviewedTaskAnnotation]],
         *,
         epochs: int = 80,
         learning_rate: float = 0.02,
@@ -286,7 +335,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
         self,
         graph: SymbolGraph,
         validation_examples: Sequence[AdmittedCompositionExample],
-        task_targets: Mapping[str, Mapping[str, str]],
+        task_targets: Mapping[str, Mapping[str, ReviewedTaskAnnotation]],
         *,
         target_coverage: float = 0.8,
     ) -> dict[str, dict]:
@@ -311,6 +360,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 raise ValueError("validation example IDs must be unique")
             by_id[example.label.example_id] = example
         reports: dict[str, dict] = {}
+        calibrations: dict[str, tuple[float, float]] = {}
         for task, targets in task_targets.items():
             if task not in self.task_heads or not isinstance(targets, Mapping) or not targets:
                 raise ValueError(f"invalid validation targets for task {task!r}")
@@ -322,12 +372,13 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
             labels = self.task_heads[task]["labels"]
             label_index = {label: index for index, label in enumerate(labels)}
             rows = []
-            for example_id, target in targets.items():
+            for example_id, annotation in targets.items():
                 if example_id not in by_id:
                     raise ValueError(f"task {task!r} references an example outside validation")
-                if not isinstance(target, str) or target not in label_index:
-                    raise ValueError(f"task {task!r} validation target is outside its label space")
+                if not isinstance(annotation, ReviewedTaskAnnotation):
+                    raise TypeError("validation targets must be independently reviewed ReviewedTaskAnnotation records")
                 example = by_id[example_id]
+                annotation.validate_for(example, task=task, label_space=set(labels))
                 features, _projected, _vectors, coverage, _tokens = self._forward_features(
                     graph, example.order.relation_ids, example.context,
                 )
@@ -341,7 +392,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 ]
                 probabilities = _softmax(logits)
                 best = max(range(len(probabilities)), key=probabilities.__getitem__)
-                rows.append((max(probabilities), coverage, best == label_index[target]))
+                rows.append((max(probabilities), coverage, best == label_index[annotation.label]))
             eligible = sorted(
                 (confidence for confidence, coverage, _correct in rows
                  if coverage >= self.minimum_vocabulary_coverage),
