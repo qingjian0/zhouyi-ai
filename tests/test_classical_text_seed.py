@@ -43,7 +43,7 @@ class ClassicalTextSeedTests(unittest.TestCase):
             "status": "upstream_candidate_requires_review",
             "upstream_license_declaration": ("CC BY-SA 4.0 (ECT-KRP README and LICENSE)" if source_family == "ect_krp" else "CC0-1.0 (upstream dataset declaration)"),
             "upstream_attribution": (["Early Chinese Texts from the Kanseki Repository (direct-phonology/ect-krp)", "Kanseki Repository (kanripo)"] if source_family == "ect_krp" else []),
-            "upstream_commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
+            "upstream_commit": ("b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f" if source_family == "ect_krp" else "09a6873e46760f20027e20bf48814f5c5cc05d66"),
             "upstream_url": f"https://example.invalid/{work_id}.json",
             "records": records or [],
         }
@@ -128,6 +128,8 @@ class ClassicalTextSeedTests(unittest.TestCase):
             rows.extend(json.loads(line) for line in payload.decode("utf-8").splitlines())
         self.assertEqual({row["license_id"] for row in rows}, {"CC-BY-SA-4.0"})
         self.assertTrue(all(row["upstream_attribution"] for row in rows))
+        self.assertTrue(all(row["upstream_series_id"] for row in rows))
+        self.assertTrue(all(row["upstream_commit"] == "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f" for row in rows))
         self.assertFalse(any(row["semantic_gold_admitted"] for row in rows))
         self.assertFalse(any(row["training_eligible"] for row in rows))
         self.assertEqual(manifest["total_record_count_across_license_sets"], 6)
