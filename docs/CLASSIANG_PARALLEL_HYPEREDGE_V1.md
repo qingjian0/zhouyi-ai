@@ -40,11 +40,17 @@ requirement for a connected adjacent-symbol path. An ordered tuple can contain
 non-adjacent or disconnected relations; order remains explicit through
 slot-position bias and must not be mistaken for adjudicated historical order.
 
-The current reference implementation uses deterministic Python loops to
-construct the factorized operations. Its dependency graph is parallelizable,
-but this version does **not** claim multi-core/GPU execution or measured
-hardware speedup. Kernel/vectorization work and compute-matched benchmarks are
-separate acceptance requirements.
+The dependency-free Python implementation remains the scalar reference. An
+optional NumPy execution path now vectorizes the selected relation-slot
+projection, triangular all-pairs interaction tensor and all-slot hyperedge
+product within one composition; this is not merely a loop over independent
+candidate batches. The backend is selected with `predict_query(...,
+backend="numpy")` or `predict_many(..., backend="numpy")`. Exact feature and
+prediction parity against the scalar path is tested to 1e-12. NumPy is already
+installed by the repository's test workflow but remains an optional runtime
+dependency. This establishes vectorized CPU execution, not GPU/multi-core
+parallelism or a measured speedup; paired performance and resource benchmarks
+remain required.
 
 ## Training and evidence boundary
 
@@ -132,6 +138,8 @@ facts are part of the reviewed, evidence-admitted source record. The existing
 train-only vocabulary initialization ensures validation/test-only context
 values remain out of the learned vocabulary.
 
-Tests: `tests/test_classiang_native_context.py` checks encoding convention,
+Tests: `tests/test_classiang_native_parallel.py` also checks NumPy/scalar
+feature and prediction parity; `tests/test_classiang_native_context.py` checks
+encoding convention,
 transition deltas, canonical validation and rejection of unregistered dynamic
 transitions.
