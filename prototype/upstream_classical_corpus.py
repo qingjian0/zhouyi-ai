@@ -715,6 +715,82 @@ def stage_gujilab_work(
         }
     return result
 
+def stage_derived_ten_wings_work(
+    work_id: str,
+    spec: dict,
+    output_dir: Path,
+    ingestor: SQLiteEvidenceIngestor | None,
+    fetcher: Callable[[str], bytes] = _download,
+) -> dict:
+    """Extract ten separate Ten-Wing candidate layers from the pinned Gujilab Zhouyi corpus."""
+    url = _gujilab_url(spec["path"])
+    raw = fetcher(url)
+    records = parse_gujilab_records(raw)
+    wings = extract_ten_wings_records(records)
+    raw_digest = sha256_bytes(raw)
+    raw_dir = output_dir / "upstream_raw" / "gujilab"
+    text_dir = output_dir / "candidate_text" / "gujilab_ten_wings" / work_id
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    text_dir.mkdir(parents=True, exist_ok=True)
+    raw_path = raw_dir / _safe_component(Path(spec["path"]).name)
+    raw_path.write_bytes(raw)
+    artifacts = []
+    for wing_key in (
+        "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
+        "wenyan", "xici_upper", "xici_lower", "shuogua", "xugua", "zagua",
+    ):
+        wing = wings[wing_key]
+        text_bytes = wing["content"].encode("utf-8")
+        digest = sha256_bytes(text_bytes)
+        text_path = text_dir / f"{wing_key}-{digest[:12]}.txt"
+        text_path.write_bytes(text_bytes)
+        document_id = (
+            f"upstream-candidate:gujilab-ten-wings:{work_id}:"
+            f"{wing_key}:{digest[:16]}"
+        )
+        if ingestor is not None:
+            ingestor.ingest(
+                document_id,
+                f"{url}#derived-wing={wing_key}",
+                io.BytesIO(text_bytes),
+            )
+        artifacts.append({
+            "wing_key": wing_key,
+            "title": wing["title"],
+            "parent_record_ids": wing["parent_record_ids"],
+            "source_part_count": wing["part_count"],
+            "text_path": str(text_path),
+            "text_sha256": digest,
+            "utf8_bytes": len(text_bytes),
+            "m1_document_id": document_id if ingestor is not None else None,
+            "gold_admitted": False,
+        })
+    return {
+        "work_id": work_id,
+        "title": spec["title"],
+        "source_family": "gujilab_ten_wings",
+        "status": "upstream_candidate_requires_review",
+        "layer_status": spec["layer_status"],
+        "upstream_url": url,
+        "upstream_commit": GUJILAB_COMMIT,
+        "upstream_raw_path": str(raw_path),
+        "upstream_raw_sha256": raw_digest,
+        "upstream_license_declaration": "CC0-1.0 (derived candidate layers from the Gujilab declared output source; textual-layer review required)",
+        "derived_from_work_id": "zhouyi_jing",
+        "derived_from_source_records": len(records),
+        "upstream_processing_note": (
+            "Ten Wings are extracted into ten separate candidate layers from the pinned "
+            "Gujilab Zhouyi records: 64 hexagram sections supply 彖传/象传/文言 fragments; "
+            "five separately keyed records supply 系辞上下、说卦、序卦、杂卦. "
+            "Original source bytes and parent record IDs are retained."
+        ),
+        "source_quality_audit": wings["_audit"],
+        "records": artifacts,
+        "gold_admitted": False,
+        "training_eligible": False,
+    }
+
+
 def _ect_krp_url(path: str) -> str:
     return ECT_KRP_BASE + quote(path, safe="/")
 
