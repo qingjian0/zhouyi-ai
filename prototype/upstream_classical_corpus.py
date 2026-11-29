@@ -54,9 +54,9 @@ WORK_SOURCES = {
         "layer_status": "mixed_base_and_commentarial_layers; merged_and_duplicate_hexagram_records_detected; edition_witness_metadata_missing",
     },
     "zhouyi_shiyi": {
-        "title": "周易十翼", "kind": "restricted_json",
-        "path": "data/yizhuan/yizhuan_complete.json",
-        "layer_status": "standalone_ten_wings_json; internal wing keys are separated; source and textual witness still require review",
+        "title": "周易十翼", "kind": "derived_ten_wings",
+        "path": "output/wujing/zhouyi.json",
+        "layer_status": "ten wings derived as ten separate candidate layers from the existing Gujilab Zhouyi corpus; marker extraction and source witness require review",
     },
     "shangshu": {
         "title": "尚书", "kind": "gujilab_json",
@@ -246,6 +246,176 @@ _PLAIN_HEXAGRAM = re.compile(
     r"节|中孚|小过|既济|未济|遯)\s*[：:]"
 )
 _CHAPTER_TITLE = re.compile(r"^\s*\d+[.．、]\s*([^\s（(]+)")
+
+
+
+
+_HEXAGRAM_HEADER = re.compile(
+    r"《(" + "|".join(
+        re.escape(name) for name in sorted(
+            (*HEXAGRAM_NAMES, "遯"), key=len, reverse=True
+        )
+    ) + r")》\s*[：:]"
+)
+_WING_MARKER = re.compile(r"《(彖|象|文言)》\s*曰\s*[：:]?")
+
+
+def extract_ten_wings_records(records: list[dict]) -> dict[str, dict]:
+    """Derive ten separately keyed Ten-Wing candidate layers from Gujilab Zhouyi records.
+
+    The source corpus stores 64 hexagrams (with 彖/象 and 文言 fragments embedded)
+    plus five separately keyed commentarial records. This routine preserves the
+    original source bytes elsewhere and emits ten traceable candidate layers.
+    """
+    hexagrams: dict[str, dict] = {}
+    for record in records:
+        content = record.get("content", "")
+        matches = list(_HEXAGRAM_HEADER.finditer(content))
+        for index, match in enumerate(matches):
+            raw_title = match.group(1)
+            title = "遁" if raw_title == "遯" else raw_title
+            end = matches[index + 1].start() if index + 1 < len(matches) else len(content)
+            section = content[match.start():end].strip()
+            marker_matches = list(_WING_MARKER.finditer(section))
+            blocks = []
+            for marker_index, marker in enumerate(marker_matches):
+                block_end = (
+                    marker_matches[marker_index + 1].start()
+                    if marker_index + 1 < len(marker_matches) else len(section)
+                )
+                body = section[marker.end():block_end].strip()
+                if body:
+                    blocks.append({
+                        "kind": marker.group(1),
+                        "text": f"《{marker.group(1)}》曰：{body}",
+                    })
+            existing = hexagrams.get(title)
+            if existing is None or len(blocks) > len(existing["blocks"]):
+                hexagrams[title] = {
+                    "record_id": record.get("id"),
+                    "blocks": blocks,
+                }
+
+    missing_hexagrams = [name for name in HEXAGRAM_NAMES if name not in hexagrams]
+    if missing_hexagrams:
+        raise ValueError(
+            "Ten Wings extraction is missing hexagram sections: "
+            + ", ".join(missing_hexagrams)
+        )
+
+    wing_parts: dict[str, list[dict]] = {
+        "tuan_upper": [], "tuan_lower": [],
+        "xiang_upper": [], "xiang_lower": [],
+        "wenyan": [],
+    }
+    tuan_counts = Counter()
+    xiang_counts = Counter()
+    for index, title in enumerate(HEXAGRAM_NAMES):
+        item = hexagrams[title]
+        side = "upper" if index < 30 else "lower"
+        tuan = [block for block in item["blocks"] if block["kind"] == "彖"]
+        xiang = [block for block in item["blocks"] if block["kind"] == "象"]
+        wenyan = [block for block in item["blocks"] if block["kind"] == "文言"]
+        if not tuan:
+            raise ValueError(f"Ten Wings extraction has no 彖传 block for {title}")
+        if not xiang:
+            raise ValueError(f"Ten Wings extraction has no 象传 block for {title}")
+        tuan_counts[side] += len(tuan)
+        xiang_counts[side] += len(xiang)
+        for block in tuan:
+            wing_parts[f"tuan_{side}"].append({
+                "hexagram": title,
+                "record_id": item["record_id"],
+                "text": block["text"],
+            })
+        for block in xiang:
+            wing_parts[f"xiang_{side}"].append({
+                "hexagram": title,
+                "record_id": item["record_id"],
+                "text": block["text"],
+            })
+        for block in wenyan:
+            wing_parts["wenyan"].append({
+                "hexagram": title,
+                "record_id": item["record_id"],
+                "text": block["text"],
+            })
+
+    standalone = {
+        "系辞上": "xici_upper",
+        "系辞下": "xici_lower",
+        "说卦": "shuogua",
+        "序卦": "xugua",
+        "杂卦": "zagua",
+    }
+    standalone_found = {}
+    for record in records:
+        chapter = str(record.get("chapter", "")).strip()
+        if chapter in standalone:
+            key = standalone[chapter]
+            if key in standalone_found:
+                raise ValueError(f"duplicate standalone Ten Wings chapter: {chapter}")
+            content = record.get("content")
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError(f"empty standalone Ten Wings chapter: {chapter}")
+            standalone_found[key] = {
+                "title": chapter,
+                "parts": [{
+                    "hexagram": None,
+                    "record_id": record.get("id"),
+                    "text": content.strip(),
+                }],
+            }
+
+    missing_standalone = set(standalone.values()) - set(standalone_found)
+    if missing_standalone:
+        raise ValueError(
+            "Ten Wings extraction is missing standalone chapters: "
+            + ", ".join(sorted(missing_standalone))
+        )
+    if len(wing_parts["wenyan"]) < 2:
+        raise ValueError("Ten Wings extraction must include both 乾 and 坤 文言 fragments")
+
+    specs = {
+        "tuan_upper": "彖传上", "tuan_lower": "彖传下",
+        "xiang_upper": "象传上", "xiang_lower": "象传下",
+        "wenyan": "文言", "xici_upper": "系辞上",
+        "xici_lower": "系辞下", "shuogua": "说卦",
+        "xugua": "序卦", "zagua": "杂卦",
+    }
+    output = {}
+    for key, title in specs.items():
+        parts = wing_parts.get(key)
+        if parts is None:
+            parts = standalone_found[key]["parts"]
+        if not parts:
+            raise ValueError(f"Ten Wings extraction produced an empty wing: {title}")
+        text_parts = []
+        parent_ids = []
+        for part in parts:
+            prefix = f"《{part['hexagram']}》\n" if part["hexagram"] else ""
+            text_parts.append(prefix + part["text"])
+            if part["record_id"] and part["record_id"] not in parent_ids:
+                parent_ids.append(part["record_id"])
+        output[key] = {
+            "title": title,
+            "content": "\n\n".join(text_parts),
+            "parent_record_ids": parent_ids,
+            "part_count": len(parts),
+        }
+    output["_audit"] = {
+        "unique_hexagrams": len(hexagrams),
+        "tuan_upper_blocks": tuan_counts["upper"],
+        "tuan_lower_blocks": tuan_counts["lower"],
+        "xiang_upper_blocks": xiang_counts["upper"],
+        "xiang_lower_blocks": xiang_counts["lower"],
+        "wenyan_fragments": len(wing_parts["wenyan"]),
+        "separately_keyed_wings": 5,
+        "total_wings": 10,
+        "gold_admitted": False,
+        "training_eligible": False,
+    }
+    return output
 
 
 def audit_zhouyi_source_records(records: list[dict]) -> dict:
@@ -483,6 +653,82 @@ def stage_ect_krp_work(
     }
 
 
+def stage_derived_ten_wings_work(
+    work_id: str,
+    spec: dict,
+    output_dir: Path,
+    ingestor: SQLiteEvidenceIngestor | None,
+    fetcher: Callable[[str], bytes] = _download,
+) -> dict:
+    """Extract ten separate Ten-Wing candidate layers from the pinned Gujilab Zhouyi corpus."""
+    url = _gujilab_url(spec["path"])
+    raw = fetcher(url)
+    records = parse_gujilab_records(raw)
+    wings = extract_ten_wings_records(records)
+    raw_digest = sha256_bytes(raw)
+    raw_dir = output_dir / "upstream_raw" / "gujilab"
+    text_dir = output_dir / "candidate_text" / "gujilab_ten_wings" / work_id
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    text_dir.mkdir(parents=True, exist_ok=True)
+    raw_path = raw_dir / Path(spec["path"]).name
+    raw_path.write_bytes(raw)
+    artifacts = []
+    for wing_key in (
+        "tuan_upper", "tuan_lower", "xiang_upper", "xiang_lower",
+        "wenyan", "xici_upper", "xici_lower", "shuogua", "xugua", "zagua",
+    ):
+        wing = wings[wing_key]
+        text_bytes = wing["content"].encode("utf-8")
+        digest = sha256_bytes(text_bytes)
+        text_path = text_dir / f"{wing_key}-{digest[:12]}.txt"
+        text_path.write_bytes(text_bytes)
+        document_id = (
+            f"upstream-candidate:gujilab-ten-wings:{work_id}:"
+            f"{wing_key}:{digest[:16]}"
+        )
+        if ingestor is not None:
+            ingestor.ingest(
+                document_id,
+                f"{url}#derived-wing={wing_key}",
+                io.BytesIO(text_bytes),
+            )
+        artifacts.append({
+            "wing_key": wing_key,
+            "title": wing["title"],
+            "parent_record_ids": wing["parent_record_ids"],
+            "source_part_count": wing["part_count"],
+            "text_path": str(text_path),
+            "text_sha256": digest,
+            "utf8_bytes": len(text_bytes),
+            "m1_document_id": document_id if ingestor is not None else None,
+            "gold_admitted": False,
+        })
+    return {
+        "work_id": work_id,
+        "title": spec["title"],
+        "source_family": "gujilab_ten_wings",
+        "status": "upstream_candidate_requires_review",
+        "layer_status": spec["layer_status"],
+        "upstream_url": url,
+        "upstream_commit": GUJILAB_COMMIT,
+        "upstream_raw_path": str(raw_path),
+        "upstream_raw_sha256": raw_digest,
+        "upstream_license_declaration": "CC0-1.0 (upstream dataset declaration; project-level rights review still required)",
+        "derived_from_work_id": "zhouyi_jing",
+        "derived_from_source_records": len(records),
+        "upstream_processing_note": (
+            "Ten Wings are extracted into ten separate candidate layers from the pinned "
+            "Gujilab Zhouyi records: 64 hexagram sections supply 彖传/象传/文言 fragments; "
+            "five separately keyed records supply 系辞上下、说卦、序卦、杂卦. "
+            "Original source bytes and parent record IDs are retained."
+        ),
+        "source_quality_audit": wings["_audit"],
+        "records": artifacts,
+        "gold_admitted": False,
+        "training_eligible": False,
+    }
+
+
 def stage_cinaclassics_work(
     work_id: str,
     spec: dict,
@@ -597,6 +843,10 @@ def build_candidate_manifest(
             })
         elif spec["kind"] == "gujilab_json":
             works.append(stage_gujilab_work(
+                work_id, spec, output_dir, ingestor, fetcher
+            ))
+        elif spec["kind"] == "derived_ten_wings":
+            works.append(stage_derived_ten_wings_work(
                 work_id, spec, output_dir, ingestor, fetcher
             ))
         elif spec["kind"] == "ect_krp_jsonl":
