@@ -99,6 +99,26 @@ class M19Tests(unittest.TestCase):
         with self.assertRaises(ValueError): to_benchmark_case(bad,split_group="test")
 
 
+    def test_versioned_composition_order_requires_order_evidence(self):
+        ordered = adjudication(
+            ordered_relation_ids=("relation-a", "relation-b"),
+            order_evidence_refs=("adjudication:record-1",),
+            annotation_schema_version=2,
+        )
+        self.assertTrue(assess_review_packet(packet(adjudication=ordered)).gold_eligible)
+        missing = adjudication(
+            ordered_relation_ids=("relation-a", "relation-b"),
+            order_evidence_refs=(), annotation_schema_version=2,
+        )
+        with self.assertRaisesRegex(ValueError, "requires at least two relation IDs"):
+            assess_review_packet(packet(adjudication=missing))
+        legacy = adjudication(
+            ordered_relation_ids=("relation-a", "relation-b"),
+            order_evidence_refs=("adjudication:record-1",),
+        )
+        with self.assertRaisesRegex(ValueError, "schema-v1"):
+            assess_review_packet(packet(adjudication=legacy))
+
     def test_malformed_enum_values_raise_value_error(self):
         with self.assertRaises(ValueError):
             assess_review_packet(packet(source=SourceVerification([], "w","e","v","loc","text",(),(),"note")))
