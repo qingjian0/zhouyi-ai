@@ -158,7 +158,7 @@ def _evaluate(model, spans, resolver, *, max_seq_len, batch_size):
     windows = 0
     try:
         with torch.no_grad():
-            for batch in _batches(refs, resolver, max_seq_len=max_seq_len,
+            for batch in _batches(spans, resolver, max_seq_len=max_seq_len,
                                   batch_size=batch_size, seed=0, epoch=0):
                 loss = causal_language_loss(model(batch)["logits"], batch)
                 count = int((batch[:, 1:] != PAD_ID).sum().item())
@@ -198,14 +198,14 @@ def evaluate_locked_test(
     model = load_native_language_checkpoint(checkpoint)
     if model.config.max_seq_len != max_seq_len:
         raise ValueError("locked evaluator sequence length differs from checkpoint")
-    metrics = _evaluate(model, refs, SQLiteEvidenceRefResolver(m1_database),
+    metrics = _evaluate(model, spans, SQLiteEvidenceRefResolver(m1_database),
                         max_seq_len=max_seq_len, batch_size=batch_size)
     for name, (path, digest) in expected.items():
         if _sha256_file(path) != digest:
             raise ValueError(f"{name} changed during locked evaluation")
     return {
         "evaluation_split": "M2_test", "test_examples": examples,
-        "test_source_families": list(families), "test_m1_chunks": len(refs),
+        "test_source_families": list(families), "test_m2_spans": len(spans),
         "checkpoint_sha256": expected_checkpoint_sha256,
         "test_graph_sha256": expected_test_graph_sha256,
         "test_labels_sha256": expected_test_labels_sha256,
@@ -247,7 +247,7 @@ def train_native_language_from_verified_gold(
     ):
         if _sha256_file(path) != hashes[name]:
             raise ValueError(f"{name} changed after Gold preflight")
-    train_spans, train_families, train_count = _load_admitted_text_references(
+    train_spans, train_families, train_count = _load_admitted_text_spans(
         graph_path=graph_path, labels_path=train_labels_path,
         admission_path=train_admission_path, m1_database=m1_database, split="train",
     )
