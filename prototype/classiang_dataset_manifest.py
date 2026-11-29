@@ -272,7 +272,7 @@ def validate_manifest(
         sources=list(sources.values()),
         receipts_path=rights_path,
         expected_sha256=rights_digest,
-        required_use=TEXT_SPAN_TRAINING,
+        required_use=required_use,
         base_dir=manifest_file.parent,
     )
     if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != hashlib.sha256(manifest_raw).hexdigest():
