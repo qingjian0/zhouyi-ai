@@ -9,7 +9,7 @@ from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample, NativeCompositionQuery, NativeRelationalCompositionModel,
     OrderAdjudication, _load_reviewed_task_annotations, _summarize_test_predictions,
-    _tokens, project_graph_for_examples,
+    _tokens, project_graph_for_examples, train_verified_native_model,
 )
 
 
@@ -102,6 +102,23 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         self.assertLessEqual(threshold, 1.0)
 
 
+
+    def test_foundation_gold_backend_fails_closed_without_three_task_partitions(self):
+        with self.assertRaisesRegex(ValueError, "task label spaces"):
+            train_verified_native_model(
+                graph_path="unused-train-graph.json",
+                test_graph_path="unused-test-graph.json",
+                train_labels_path="unused-train-labels.jsonl",
+                validation_labels_path="unused-validation-labels.jsonl",
+                test_labels_path="unused-test-labels.jsonl",
+                train_admission_path="unused-train-admission.jsonl",
+                validation_admission_path="unused-validation-admission.jsonl",
+                test_admission_path="unused-test-admission.jsonl",
+                m1_database="unused-m1.sqlite",
+                checkpoint_path="unused-checkpoint.json",
+                report_path="unused-report.json",
+                model_backend="foundation",
+            )
 
     def test_reviewed_task_annotation_loader_preserves_task_and_example_identity(self):
         payload = {
