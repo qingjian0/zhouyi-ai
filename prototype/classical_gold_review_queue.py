@@ -45,9 +45,14 @@ def _json_bytes(value: Any) -> bytes:
 
 
 def _license_cohort(value: Any) -> str:
-    if value not in LICENSE_FILES:
+    if not isinstance(value, str):
         raise ValueError(f"unsupported or missing source license cohort: {value!r}")
-    return "CC0-1.0" if value == "CC0-1.0" else "CC BY-SA 4.0"
+    declaration = value.strip()
+    if declaration.startswith("CC0-1.0"):
+        return "CC0-1.0"
+    if declaration.startswith(("CC BY-SA 4.0", "CC-BY-SA-4.0")):
+        return "CC BY-SA 4.0"
+    raise ValueError(f"unsupported or missing source license cohort: {value!r}")
 
 
 def _record_text_and_refs(
