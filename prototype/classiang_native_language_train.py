@@ -1,0 +1,376 @@
+"""M19/M1/M2-gated trainer for the native UTF-8 byte language model."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import random
+import subprocess
+import sys
+from pathlib import Path
+from typing import Iterable, Sequence
+
+try:
+    import torch
+except ImportError as exc:  # pragma: no cover
+    raise ImportError("Install the optional model extra: pip install -e '.[model]'") from exc
+
+from prototype.classiang_native_language import (
+    PAD_ID, NativeClassiangLanguageModel, NativeLanguageConfig,
+    causal_language_loss, encode_utf8_bytes, load_native_language_checkpoint,
+    save_native_language_checkpoint,
+)
+from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
+from prototype.classiang_native_admission import _m2_record_from_json
+from prototype.classiang_native_operator_model import (
+    _run_native_gold_preflight, build_examples_from_verified_admission,
+)
+from prototype.evidence_ref_resolver import SQLiteEvidenceRefResolver
+from prototype.observation_contract import EvidenceRef
+
+
+def iter_token_windows(text: str, *, max_seq_len: int) -> Iterable[list[int]]:
+    """Overlapping windows preserve every adjacent next-byte prediction target."""
+    if not isinstance(text, str) or not text:
+        raise ValueError("admitted source text must be non-empty UTF-8 text")
+    if isinstance(max_seq_len, bool) or not isinstance(max_seq_len, int) or max_seq_len < 2:
+        raise ValueError("max_seq_len must be an integer >= 2")
+    ids = encode_utf8_bytes(text)
+    start = 0
+    while start < len(ids) - 1:
+        window = ids[start:start + max_seq_len]
+        if len(window) < 2:
+            break
+        yield window
+        if start + max_seq_len >= len(ids):
+            break
+        start += max_seq_len - 1
+
+
+def collate_token_windows(windows: Sequence[Sequence[int]]) -> torch.Tensor:
+    if not windows or any(len(row) < 2 for row in windows):
+        raise ValueError("a batch requires non-empty windows with at least two IDs")
+    width = max(map(len, windows))
+    batch = torch.full((len(windows), width), PAD_ID, dtype=torch.long)
+    for index, row in enumerate(windows):
+        batch[index, :len(row)] = torch.tensor(row, dtype=torch.long)
+    return batch
+
+
+def _sha256_file(path: str | Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _load_admitted_text_references(
+    *, graph_path: str | Path, labels_path: str | Path,
+    admission_path: str | Path, m1_database: str | Path, split: str,
+) -> tuple[tuple[EvidenceRef, ...], tuple[str, ...], int]:
+    """Resolve corpus membership only after existing M19/M2/M1 admission succeeds."""
+    if split not in {"train", "validation", "test"}:
+        raise ValueError("split must be train, validation, or test")
+    graph = graph_from_json(graph_path)
+    labels = labels_from_jsonl(labels_path)
+    examples = build_examples_from_verified_admission(
+        graph=graph, labels=labels, admission_path=admission_path,
+        m1_database=m1_database, split=split,
+    )
+    if not examples:
+        raise ValueError(f"{split} admitted language corpus is empty")
+    bundles = {}
+    for number, line in enumerate(Path(admission_path).read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        bundle = json.loads(line)
+        example_id = bundle.get("example_id") if isinstance(bundle, dict) else None
+        if not isinstance(example_id, str) or example_id in bundles:
+            raise ValueError(f"invalid or duplicate {split} admission bundle at line {number}")
+        bundles[example_id] = bundle
+    refs: dict[tuple[str, str], EvidenceRef] = {}
+    families = set()
+    for example in examples:
+        bundle = bundles.get(example.label.example_id)
+        if bundle is None or not isinstance(bundle.get("m2"), dict):
+            raise ValueError(f"missing M2 record for {example.label.example_id}")
+        record = _m2_record_from_json(bundle["m2"])
+        if record.split.value != split:
+            raise ValueError(f"M2 split mismatch for {example.label.example_id}")
+        if not record.evidence_refs or not record.gold_evidence_spans:
+            raise ValueError(f"M2 record lacks byte-exact evidence spans: {example.label.example_id}")
+        families.add(example.label.source_family)
+        for ref in record.evidence_refs:
+            key = (ref.document_id, ref.chunk_id)
+            previous = refs.setdefault(key, ref)
+            if previous != ref:
+                raise ValueError(f"conflicting M1 reference identity for {key}")
+    return tuple(refs[key] for key in sorted(refs)), tuple(sorted(families)), len(examples)
+
+
+def _batches(refs, resolver, *, max_seq_len, batch_size, seed, epoch):
+    ordered = list(refs)
+    random.Random(seed + epoch).shuffle(ordered)
+    pending = []
+    for ref in ordered:
+        resolved = resolver.resolve(ref)
+        if resolved.reference != ref:
+            raise ValueError("M1 resolver returned a different EvidenceRef")
+        for window in iter_token_windows(resolved.text, max_seq_len=max_seq_len):
+            pending.append(window)
+            if len(pending) == batch_size:
+                yield collate_token_windows(pending)
+                pending = []
+    if pending:
+        yield collate_token_windows(pending)
+
+
+def _evaluate(model, refs, resolver, *, max_seq_len, batch_size):
+    was_training = model.training
+    model.eval()
+    loss_sum = 0.0
+    targets = 0
+    windows = 0
+    try:
+        with torch.no_grad():
+            for batch in _batches(refs, resolver, max_seq_len=max_seq_len,
+                                  batch_size=batch_size, seed=0, epoch=0):
+                loss = causal_language_loss(model(batch)["logits"], batch)
+                count = int((batch[:, 1:] != PAD_ID).sum().item())
+                loss_sum += float(loss.item()) * count
+                targets += count
+                windows += batch.shape[0]
+    finally:
+        model.train(was_training)
+    if not targets:
+        raise ValueError("evaluation produced no next-byte targets")
+    mean = loss_sum / targets
+    return {"mean_next_byte_cross_entropy": mean,
+            "perplexity": math.exp(min(mean, 30.0)),
+            "target_byte_count": targets, "window_count": windows,
+            "evidence_chunk_count": len(refs)}
+
+
+def evaluate_locked_test(
+    *, test_graph, test_labels, test_admission, m1_database, checkpoint,
+    expected_checkpoint_sha256, expected_test_graph_sha256,
+    expected_test_labels_sha256, expected_test_admission_sha256,
+    max_seq_len=512, batch_size=8,
+):
+    expected = {
+        "checkpoint": (checkpoint, expected_checkpoint_sha256),
+        "test_graph": (test_graph, expected_test_graph_sha256),
+        "test_labels": (test_labels, expected_test_labels_sha256),
+        "test_admission": (test_admission, expected_test_admission_sha256),
+    }
+    for name, (path, digest) in expected.items():
+        if _sha256_file(path) != digest:
+            raise ValueError(f"{name} digest mismatch before locked evaluation")
+    refs, families, examples = _load_admitted_text_references(
+        graph_path=test_graph, labels_path=test_labels,
+        admission_path=test_admission, m1_database=m1_database, split="test",
+    )
+    model = load_native_language_checkpoint(checkpoint)
+    if model.config.max_seq_len != max_seq_len:
+        raise ValueError("locked evaluator sequence length differs from checkpoint")
+    metrics = _evaluate(model, refs, SQLiteEvidenceRefResolver(m1_database),
+                        max_seq_len=max_seq_len, batch_size=batch_size)
+    for name, (path, digest) in expected.items():
+        if _sha256_file(path) != digest:
+            raise ValueError(f"{name} changed during locked evaluation")
+    return {
+        "evaluation_split": "M2_test", "test_examples": examples,
+        "test_source_families": list(families), "test_m1_chunks": len(refs),
+        "checkpoint_sha256": expected_checkpoint_sha256,
+        "test_graph_sha256": expected_test_graph_sha256,
+        "test_labels_sha256": expected_test_labels_sha256,
+        "test_admission_sha256": expected_test_admission_sha256,
+        "checkpoint_sealed_before_test_load": True,
+        "model_parameters_updated": False, "metrics": metrics,
+    }
+
+
+def train_native_language_from_verified_gold(
+    *, graph_path, test_graph_path, train_labels_path, validation_labels_path,
+    test_labels_path, train_admission_path, validation_admission_path,
+    test_admission_path, m1_database, checkpoint_path, report_path,
+    dimension=128, layers=2, slots=16, max_seq_len=512, batch_size=8,
+    epochs=3, learning_rate=2e-4, weight_decay=0.01, seed=17,
+):
+    if min(dimension, layers, slots, batch_size, epochs) < 1 or max_seq_len < 2:
+        raise ValueError("invalid model dimensions, sequence length, batch size or epochs")
+    if learning_rate <= 0 or weight_decay < 0:
+        raise ValueError("invalid learning rate or weight decay")
+    preflight = _run_native_gold_preflight(
+        graph_path=graph_path, test_graph_path=test_graph_path,
+        train_labels_path=train_labels_path, validation_labels_path=validation_labels_path,
+        test_labels_path=test_labels_path, train_admission_path=train_admission_path,
+        validation_admission_path=validation_admission_path,
+        test_admission_path=test_admission_path, m1_database=m1_database,
+    )
+    hashes = preflight["artifact_sha256"]
+    graph = graph_from_json(graph_path)
+    train_labels = labels_from_jsonl(train_labels_path)
+    validation_labels = labels_from_jsonl(validation_labels_path)
+    for name, path in (
+        ("graph", graph_path), ("train_labels", train_labels_path),
+        ("validation_labels", validation_labels_path),
+        ("train_admission", train_admission_path),
+        ("validation_admission", validation_admission_path),
+    ):
+        if _sha256_file(path) != hashes[name]:
+            raise ValueError(f"{name} changed after Gold preflight")
+    train_refs, train_families, train_count = _load_admitted_text_references(
+        graph_path=graph_path, labels_path=train_labels_path,
+        admission_path=train_admission_path, m1_database=m1_database, split="train",
+    )
+    dev_refs, dev_families, dev_count = _load_admitted_text_references(
+        graph_path=graph_path, labels_path=validation_labels_path,
+        admission_path=validation_admission_path, m1_database=m1_database, split="validation",
+    )
+    if set(train_families) & set(dev_families):
+        raise ValueError("source-family leakage across language train/dev")
+    for name, path in (
+        ("graph", graph_path), ("train_labels", train_labels_path),
+        ("validation_labels", validation_labels_path),
+        ("train_admission", train_admission_path),
+        ("validation_admission", validation_admission_path),
+    ):
+        if _sha256_file(path) != hashes[name]:
+            raise ValueError(f"{name} changed while language data were admitted")
+
+    torch.manual_seed(seed)
+    random.seed(seed)
+    model = NativeClassiangLanguageModel(NativeLanguageConfig(
+        d_model=dimension, n_layers=layers, num_classiang_slots=slots,
+        max_seq_len=max_seq_len,
+    ))
+    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
+    resolver = SQLiteEvidenceRefResolver(m1_database)
+    epoch_metrics = []
+    for epoch in range(epochs):
+        model.train()
+        loss_sum = 0.0
+        target_count = 0
+        window_count = 0
+        for batch in _batches(train_refs, resolver, max_seq_len=max_seq_len,
+                              batch_size=batch_size, seed=seed, epoch=epoch):
+            optimizer.zero_grad(set_to_none=True)
+            loss = causal_language_loss(model(batch)["logits"], batch)
+            if not torch.isfinite(loss):
+                raise FloatingPointError("non-finite native language loss")
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+            optimizer.step()
+            count = int((batch[:, 1:] != PAD_ID).sum().item())
+            loss_sum += float(loss.detach().item()) * count
+            target_count += count
+            window_count += batch.shape[0]
+        if not target_count:
+            raise ValueError("native language training produced no next-byte targets")
+        epoch_metrics.append({"epoch": epoch + 1,
+                              "train_cross_entropy": loss_sum / target_count,
+                              "train_target_bytes": target_count,
+                              "train_windows": window_count})
+    dev_metrics = _evaluate(model, dev_refs, resolver,
+                            max_seq_len=max_seq_len, batch_size=batch_size)
+    save_native_language_checkpoint(model, checkpoint_path)
+    checkpoint_digest = _sha256_file(checkpoint_path)
+    command = [
+        sys.executable, "-m", "prototype.classiang_native_language_train", "evaluate",
+        "--test-graph", str(test_graph_path), "--test-labels", str(test_labels_path),
+        "--test-admission", str(test_admission_path), "--m1-database", str(m1_database),
+        "--checkpoint", str(checkpoint_path),
+        "--expected-checkpoint-sha256", checkpoint_digest,
+        "--expected-test-graph-sha256", hashes["test_graph"],
+        "--expected-test-labels-sha256", hashes["test_labels"],
+        "--expected-test-admission-sha256", hashes["test_admission"],
+        "--max-seq-len", str(max_seq_len), "--batch-size", str(batch_size),
+    ]
+    result = subprocess.run(command, check=False, capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError("isolated locked-test evaluator failed: " +
+                           (result.stderr.strip() or result.stdout.strip()))
+    test_report = json.loads(result.stdout)
+    report = {
+        "format": "zhouyi-ai.native-classiang-language-training-report",
+        "schema_version": 1, "model_type": model.model_type,
+        "architecture": model.architecture, "seed": seed,
+        "config": {"dimension": dimension, "layers": layers, "slots": slots,
+                   "max_seq_len_bytes": max_seq_len, "batch_size": batch_size,
+                   "epochs": epochs, "learning_rate": learning_rate,
+                   "weight_decay": weight_decay},
+        "artifact_sha256": hashes, "train_examples": train_count,
+        "validation_examples": dev_count, "train_source_families": list(train_families),
+        "validation_source_families": list(dev_families),
+        "train_m1_chunks": len(train_refs), "validation_m1_chunks": len(dev_refs),
+        "epoch_metrics": epoch_metrics, "validation_metrics": dev_metrics,
+        "checkpoint_sha256": checkpoint_digest, "locked_test_evaluator": test_report,
+        "trainer_loaded_splits": ["train", "validation"],
+        "locked_test_loaded_by_training_process": False,
+        "admission": "M19 adjudication + M2 byte-exact spans + live M1 SQLite resolution",
+        "claim_boundary": "A verified-source byte-LM training run is not proof of historical truth, semantic understanding, cross-modal grounding or scientific generalization.",
+    }
+    target = Path(report_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+                      encoding="utf-8")
+    return report
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    train = sub.add_parser("train")
+    for name in ("graph", "test-graph", "train-labels", "validation-labels", "test-labels",
+                 "train-admission", "validation-admission", "test-admission", "m1-database"):
+        train.add_argument("--" + name, required=True)
+    train.add_argument("--checkpoint", default="artifacts/classiang-native-language.pt")
+    train.add_argument("--report", default="artifacts/classiang-native-language-report.json")
+    train.add_argument("--dimension", type=int, default=128)
+    train.add_argument("--layers", type=int, default=2)
+    train.add_argument("--slots", type=int, default=16)
+    train.add_argument("--max-seq-len", type=int, default=512)
+    train.add_argument("--batch-size", type=int, default=8)
+    train.add_argument("--epochs", type=int, default=3)
+    train.add_argument("--learning-rate", type=float, default=2e-4)
+    train.add_argument("--weight-decay", type=float, default=0.01)
+    train.add_argument("--seed", type=int, default=17)
+    evaluate = sub.add_parser("evaluate")
+    for name in ("test-graph", "test-labels", "test-admission", "m1-database", "checkpoint",
+                 "expected-checkpoint-sha256", "expected-test-graph-sha256",
+                 "expected-test-labels-sha256", "expected-test-admission-sha256"):
+        evaluate.add_argument("--" + name, required=True)
+    evaluate.add_argument("--max-seq-len", type=int, default=512)
+    evaluate.add_argument("--batch-size", type=int, default=8)
+    args = parser.parse_args(argv)
+    if args.command == "evaluate":
+        report = evaluate_locked_test(
+            test_graph=args.test_graph, test_labels=args.test_labels,
+            test_admission=args.test_admission, m1_database=args.m1_database,
+            checkpoint=args.checkpoint,
+            expected_checkpoint_sha256=args.expected_checkpoint_sha256,
+            expected_test_graph_sha256=args.expected_test_graph_sha256,
+            expected_test_labels_sha256=args.expected_test_labels_sha256,
+            expected_test_admission_sha256=args.expected_test_admission_sha256,
+            max_seq_len=args.max_seq_len, batch_size=args.batch_size)
+    else:
+        report = train_native_language_from_verified_gold(
+            graph_path=args.graph, test_graph_path=args.test_graph,
+            train_labels_path=args.train_labels, validation_labels_path=args.validation_labels,
+            test_labels_path=args.test_labels, train_admission_path=args.train_admission,
+            validation_admission_path=args.validation_admission,
+            test_admission_path=args.test_admission, m1_database=args.m1_database,
+            checkpoint_path=args.checkpoint, report_path=args.report,
+            dimension=args.dimension, layers=args.layers, slots=args.slots,
+            max_seq_len=args.max_seq_len, batch_size=args.batch_size,
+            epochs=args.epochs, learning_rate=args.learning_rate,
+            weight_decay=args.weight_decay, seed=args.seed)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
