@@ -253,9 +253,14 @@ _CHAPTER_TITLE = re.compile(r"^\s*\d+[.．、]\s*([^\s（(]+)")
 _HEXAGRAM_HEADER = re.compile(
     r"《(" + "|".join(
         re.escape(name) for name in sorted(
-            (*HEXAGRAM_NAMES, "遯"), key=len, reverse=True
+            (*HEXAGRAM_NAMES, "遯", "习坎"), key=len, reverse=True
         )
     ) + r")》\s*[：:]"
+)
+_PLAIN_HEXAGRAM_HEADER = re.compile(
+    r"(?m)^\s*(" + "|".join(
+        re.escape(name) for name in sorted(HEXAGRAM_NAMES, key=len, reverse=True)
+    ) + r")\s*[：:]"
 )
 _WING_MARKER = re.compile(r"《(彖|象|文言)》\s*曰\s*[：:]?")
 
@@ -270,12 +275,19 @@ def extract_ten_wings_records(records: list[dict]) -> dict[str, dict]:
     hexagrams: dict[str, dict] = {}
     for record in records:
         content = record.get("content", "")
-        matches = list(_HEXAGRAM_HEADER.finditer(content))
-        for index, match in enumerate(matches):
-            raw_title = match.group(1)
-            title = "遁" if raw_title == "遯" else raw_title
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(content)
-            section = content[match.start():end].strip()
+        matches = [
+            (match.start(), match.end(), match.group(1))
+            for match in _HEXAGRAM_HEADER.finditer(content)
+        ]
+        matches.extend(
+            (match.start(), match.end(), match.group(1))
+            for match in _PLAIN_HEXAGRAM_HEADER.finditer(content)
+        )
+        matches.sort(key=lambda item: item[0])
+        for index, (start, marker_end, raw_title) in enumerate(matches):
+            title = {"遯": "遁", "习坎": "坎"}.get(raw_title, raw_title)
+            end = matches[index + 1][0] if index + 1 < len(matches) else len(content)
+            section = content[start:end].strip()
             marker_matches = list(_WING_MARKER.finditer(section))
             blocks = []
             for marker_index, marker in enumerate(marker_matches):
