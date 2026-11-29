@@ -47,11 +47,17 @@ separate acceptance requirements.
 
 ## Training and evidence boundary
 
-`fit` accepts only `AdmittedCompositionExample` values. Each example
-must pass the existing M19/M1/M2 admission validation, carry a schema-v2
-adjudicated order, and contain reviewed positive, explicit-negative, or
-unknown labels. Weak co-occurrence proxies are not accepted. The model has no
-API that writes Gold annotations.
+`fit` accepts only typed `AdmittedCompositionExample` values, checks the
+schema-v2 adjudicated order, reviewed label contract, and train split, and
+rejects weak co-occurrence proxies. The method itself does not execute the
+isolated Gold preflight or re-verify M1 byte spans. Production training is now
+wired through `train_verified_native_model --model-backend parallel_sparse_hyperedge`:
+that path performs the existing separate M19/M1/M2 preflight, builds examples
+with `build_examples_from_verified_admission`, fits on train only, calibrates
+on validation only, seals the checkpoint, and delegates locked-test to the
+isolated evaluator. The evaluator dispatches by the checkpoint's exact model
+type. Hand-constructed receipts in unit tests are optimizer fixtures, not Gold
+evidence. The model has no API that writes Gold annotations.
 
 The existing recurrent native operator remains the sequential baseline. The
 new head is a research comparison model, not a completed CPG-EI engine,
