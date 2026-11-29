@@ -70,7 +70,26 @@ The CText catalogue, Wikisource index, DJVU file page, page transcriptions, and 
 
 This source candidate is now more actionable than a catalogue-only lead: page images are accessible, page locators are stable, and a commentary-layer passage about the generation and selection of images can be investigated against the facsimile. The next scholarly task is to collate this Wang Bi commentarial passage with earlier/later witnesses and with the separate 《系辞下》 base-text sentence, while retaining their distinct textual status. It is not yet evidence that the passage accurately describes the earliest historical formation of 易象 or that it validates a modern computational theory.
 
-## References
+
+## 7. Rights and training-use review
+
+The digital scan and the platform transcription are separate objects with separate rights:
+
+- The Wikimedia Commons file page identifies the DJVU as a mechanical scan of a public-domain original and marks the scan **PD-scan / Public Domain Mark 1.0**. It reports 146 pages, 2,591 × 4,217 pixels, and the 2017-05-07 upload.
+- The Wikisource work page separately states that the work is public domain worldwide on its stated publication/author-term rationale. The Wikisource site's textual contributions are separately offered under CC BY-SA; that transcription is **not** imported into this project's training corpus.
+- The CText catalogue supplies bibliographic and edition discovery metadata; it is not used as a blanket license grant for its digital text.
+
+Accordingly, the scanned page images are marked eligible for an independently produced scan-derived transcription under the recorded public-domain scan assessment. This does **not** admit the existing Wikisource transcription, does not establish transcription accuracy, and does not waive jurisdiction-specific copyright review. The project must retain the original DJVU URI, page index, derived image URI, checksum, access date, and textual-layer attribution.
+
+This rights review advances the source's **bibliographic/rights metadata only**. The work status is now `metadata_reviewed`; it is not `text_sampled`, `chapter_indexed`, `fully_collated`, or Gold-admissible. Page 9/10 spot-checks remain preliminary, and independent annotators/adjudication are still required.
+
+## 8. References
+
+- Wikimedia Commons scan and PD-scan/PDM licensing statement: https://commons.wikimedia.org/wiki/File:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu
+- Wikisource scan index and page map: https://zh.wikisource.org/wiki/Index:Sibu_Congkan0001-王弼-周易-2-1.djvu
+- Wikisource work page and public-domain statement: https://zh.wikisource.org/zh-hans/%E5%91%A8%E6%98%93_%28%E5%9B%9B%E9%83%A8%E5%8F%A2%E5%88%8A%E6%9C%AC%29
+- CText edition catalogue: https://ctext.org/library.pl?if=gb&remap=gb&res=77330
+- 《四部丛刊》版本说明（初编民国十一年/1922 年影印本）: https://www.unihan.com.cn/books/jingdian/sbck
 
 - CText catalog entry for the 四部丛刊初编《周易》: https://ctext.org/library.pl?if=gb&remap=gb&res=77330
 - Wikisource work page: https://zh.wikisource.org/zh-hans/周易_(四部丛刊本)

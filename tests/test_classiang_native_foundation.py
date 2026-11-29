@@ -1,6 +1,8 @@
+import math
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
@@ -379,6 +381,95 @@ class NativeClassiangFoundationTests(unittest.TestCase):
                 graph, (example,), {"aspect": {"ex-1": _task(example, "aspect", "a")}}, epochs=1,
             )
 
+
+
+    def test_joint_composition_and_task_gradient_matches_finite_difference(self):
+        graph = _graph()
+        examples = (
+            _example("fd-1", 1, ()),
+            _example("fd-2", 0, ()),
+        )
+        model = NativeClassiangFoundationModel.initialize(
+            graph,
+            task_label_spaces={"aspect_selection": ("function", "shape")},
+            dimension=4,
+            max_order=2,
+            seed=71,
+        )
+        task_targets = {"aspect_selection": {
+            "fd-1": _task(examples[0], "aspect_selection", "function"),
+            "fd-2": _task(examples[1], "aspect_selection", "shape"),
+        }}
+
+        def cross_entropy(logits, target):
+            peak = max(logits)
+            log_partition = peak + math.log(sum(math.exp(value - peak) for value in logits))
+            return log_partition - logits[target]
+
+        def joint_loss(candidate):
+            features, *_ = candidate._forward_cache(
+                graph, examples[0].order.relation_ids, examples[0].context,
+            )
+            composition_logits = [
+                candidate.output_bias[index]
+                + sum(weight * feature for weight, feature in zip(
+                    candidate.output_weights[index], features,
+                ))
+                for index in range(3)
+            ]
+            head = candidate.task_heads["aspect_selection"]
+            task_logits = [
+                head["bias"][index]
+                + sum(weight * feature for weight, feature in zip(
+                    head["weights"][index], features,
+                ))
+                for index in range(len(head["labels"]))
+            ]
+            return (
+                cross_entropy(composition_logits, examples[0].label.label)
+                + cross_entropy(task_logits, head["labels"].index("function"))
+            )
+
+        learning_rate = 1e-3
+        epsilon = 1e-5
+        before = model.slot_projection[0][0]
+        model.slot_projection[0][0] = before + epsilon
+        plus = joint_loss(model)
+        model.slot_projection[0][0] = before - epsilon
+        minus = joint_loss(model)
+        model.slot_projection[0][0] = before
+        numeric_gradient = (plus - minus) / (2.0 * epsilon)
+        self.assertGreater(abs(numeric_gradient), 1e-8)
+
+        original_backprop = model._backprop_core
+        captured = []
+
+        class StopAfterFirstUpdate(RuntimeError):
+            pass
+
+        def capture_first_update(cache, feature_gradient, *, learning_rate, l2):
+            original_backprop(
+                cache, feature_gradient, learning_rate=learning_rate, l2=l2,
+            )
+            captured.append(model.slot_projection[0][0])
+            raise StopAfterFirstUpdate()
+
+        with patch(
+            "prototype.classiang_native_foundation.random.Random.shuffle",
+            lambda _rng, _values: None,
+        ):
+            with patch.object(model, "_backprop_core", side_effect=capture_first_update):
+                with self.assertRaises(StopAfterFirstUpdate):
+                    model.fit_foundation(
+                        graph, examples, task_targets, epochs=1,
+                        learning_rate=learning_rate, l2=0.0, seed=71,
+                    )
+
+        self.assertEqual(len(captured), 1)
+        expected = before - learning_rate * numeric_gradient
+        self.assertAlmostEqual(captured[0], expected, delta=1e-6)
+        # The interrupted fit must still restore the full model state.
+        self.assertEqual(model.slot_projection[0][0], before)
 
 if __name__ == "__main__":
     unittest.main()

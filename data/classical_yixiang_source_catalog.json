@@ -33,9 +33,46 @@
       "priority": "P0",
       "focus": "卦画、卦名、卦辞、爻辞；经文层与传世编排分开",
       "target_sections": "经文逐卦；卦辞、爻辞分别索引",
-      "ingestion_status": "candidate_not_ingested",
-      "edition": null,
-      "locator_policy": "必须在具体主张入库前填写可复核底本与篇章定位"
+      "ingestion_status": "metadata_reviewed",
+      "edition": "《四部丛刊初编》第1–2册《周易》，景上海涵芬楼藏宋刊本；民国十一年（1922）商务印书馆影印本；数字见证为 Wikimedia Commons 的 2017 年 DJVU 扫描（146 页）。该见证同时包含传世经文与王弼、韩康伯、邢璹等注释层，须分层标注。",
+      "locator_policy": "底本链已完成书目与扫描权属元数据初审；具体主张仍须记录 DJVU 页索引、影印叶码/页码、文本层次和精确跨度。第 9、10 页仅做初步图像抽查，未完成逐字转录、异文校勘或独立标注，不能据此标记 text_sampled 或 Gold。",
+      "edition_metadata": {
+        "catalog_source": "https://ctext.org/library.pl?if=gb&remap=gb&res=77330",
+        "catalog_description": "《四部丛刊初编》第1–2册；景上海涵芬楼藏宋刊本；九卷附略例一卷。",
+        "underlying_exemplar": "目录著录为上海涵芬楼藏宋刊本；此为被影印的底本身份，不等于当前可访问的数字文件是原宋版原件。",
+        "reproduction": "《四部丛刊初编》民国十一年（1922）商务印书馆影印本；1922 年版本信息另有书同文《四部丛刊》版本说明支持。",
+        "textual_layers": [
+          "传世《周易》经文层（文本形成层次仍须分别研究）",
+          "魏王弼注",
+          "晋韩康伯注",
+          "王弼《略例》",
+          "唐邢璹注"
+        ],
+        "digital_witness": {
+          "file": "Sibu Congkan0001-王弼-周易-2-1.djvu",
+          "uri": "https://commons.wikimedia.org/wiki/File:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu",
+          "uploaded_at": "2017-05-07",
+          "page_count": 146,
+          "dimensions_px": [
+            2591,
+            4217
+          ],
+          "sha1": "fc08090cca7b480ca657a82c6697ce7cd1f055f0",
+          "inspected_page_indices": [
+            9,
+            10
+          ],
+          "index_uri": "https://zh.wikisource.org/wiki/Index:Sibu_Congkan0001-王弼-周易-2-1.djvu"
+        },
+        "rights_review": {
+          "scan_license": "Commons marks the scan PD-scan and Public Domain Mark 1.0; the Commons file page states it is a mechanical scan of a public-domain original.",
+          "training_use_allowed_for_scan": true,
+          "transcription_source_reused": false,
+          "wikisource_transcription_license": "Wikisource page text is offered under CC BY-SA; its transcription is not imported into the project's training corpus.",
+          "caveat": "The training-eligible object is the public-domain scan, not an unreviewed third-party transcription. Produce and review an independent transcription from the scan; preserve jurisdiction-specific copyright caveats and source attribution."
+        },
+        "accessed_at": "2026-11-29"
+      }
     },
     {
       "work_id": "zhouyi_shiyi",
