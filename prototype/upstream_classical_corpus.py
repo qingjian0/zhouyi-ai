@@ -217,6 +217,14 @@ def stage_gujilab_work(
             "chapter": record.get("chapter"),
             "subchapter": record.get("subchapter"),
             "section": record.get("section"),
+            # Preserve every other upstream metadata field without treating
+            # upstream assertions as verified edition or authorship facts.
+            # The raw source JSON and its digest remain the byte-exact witness.
+            "upstream_metadata": {
+                key: value
+                for key, value in record.items()
+                if key not in {"id", "source", "content"}
+            },
             "text_path": str(text_path),
             "text_sha256": text_digest,
             "utf8_bytes": len(text_bytes),
