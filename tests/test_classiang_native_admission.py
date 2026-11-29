@@ -85,7 +85,7 @@ class NativeGoldAdmissionTests(unittest.TestCase):
                 "noncommercial_only": False,
             })
         path.write_text(
-            "".join(json.dumps(item, ensure_ascii=False) + "\\n" for item in receipts),
+            "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in receipts),
             encoding="utf-8",
         )
         return receipts
