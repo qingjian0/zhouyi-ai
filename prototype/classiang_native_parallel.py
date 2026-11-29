@@ -8,7 +8,7 @@ composition. This is a research model, not a claim of hardware-parallel speedup.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 import hashlib
 import json
 import math
@@ -17,9 +17,7 @@ import random
 from typing import Sequence
 
 from prototype.classiang_native import SymbolGraph
-from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
-    AdmittedCompositionExample,
     CLASSES,
     NativeCompositionQuery,
     _tokens,
@@ -66,6 +64,7 @@ class ParallelSparseHyperedgeModel:
     def initialize(
         cls, graph: SymbolGraph, *, dimension: int = 16,
         max_order: int = 8, seed: int = 17,
+        context_values: Sequence[str] = (),
     ) -> "ParallelSparseHyperedgeModel":
         graph.validate()
         if isinstance(dimension, bool) or not isinstance(dimension, int) or not 4 <= dimension <= 128:
@@ -73,7 +72,10 @@ class ParallelSparseHyperedgeModel:
         if isinstance(max_order, bool) or not isinstance(max_order, int) or not 2 <= max_order <= 32:
             raise ValueError("max_order must be between 2 and 32")
         token_map = _tokens(graph)
-        vocabulary = tuple(sorted({token for values in token_map.values() for token in values}))
+        vocabulary = tuple(sorted(
+            {token for values in token_map.values() for token in values}
+            | {f"composition-context:{item}" for item in context_values}
+        ))
         if not vocabulary:
             raise ValueError("graph must provide a non-empty relation vocabulary")
         rng = random.Random(seed)
