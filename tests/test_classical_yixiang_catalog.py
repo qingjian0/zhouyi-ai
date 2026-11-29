@@ -59,8 +59,10 @@ class ClassicalYixiangCatalogTests(unittest.TestCase):
         self.assertEqual(work["ingestion_status"], "metadata_reviewed")
         self.assertIsNotNone(work["edition"])
         rights = work["edition_metadata"]["rights_review"]
-        self.assertTrue(rights["training_use_allowed_for_scan"])
+        self.assertTrue(rights["scan_use_allowed_for_human_verification"])
+        self.assertFalse(rights["scan_use_allowed_as_model_input"])
         self.assertFalse(rights["transcription_source_reused"])
+        self.assertEqual(rights["transcription_rights_status"], "not_yet_reviewed")
         self.assertIn("PD-scan", rights["scan_license"])
         self.assertIn("CC BY-SA", rights["wikisource_transcription_license"])
         self.assertEqual(work["edition_metadata"]["digital_witness"]["page_count"], 146)
