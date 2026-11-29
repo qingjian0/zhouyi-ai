@@ -40,6 +40,12 @@ The batch loader assumes its examples were created by the existing build_example
 
 Focused tests compare the differentiable structural mirror against the existing encoder logits/coverage and verify non-zero gradients in both language and structural branches after one synthetic optimizer step. These are software/gradient-path tests only.
 
+## Checkpoint boundary
+
+- The checkpoint contains optimizer state and restores both native branches for a continued run.
+- The current runner writes its checkpoint after a completed run; automatic mid-epoch recovery and scheduler-state restoration are not claimed.
+- A checkpoint whose locked test has already been evaluated must not be used to tune against that same test set.
+
 ## Remaining acceptance
 
 - Add a direct canonical admission-bundle adapter that builds AdmittedCompositionExample objects itself instead of requiring callers to pass examples created by the existing builder.
