@@ -381,28 +381,37 @@ def load_verified_joint_text_batch(
             reference = span.evidence_ref
             if reference not in record.evidence_refs:
                 raise ValueError("M2 span EvidenceRef is absent from its own M2 record")
-            resolved = m1_resolver.resolve(reference)
-            if resolved.reference != reference:
-                raise ValueError("M1 resolver returned a different EvidenceRef")
-            raw = resolved.text.encode("utf-8")
-            start = span.byte_start - reference.byte_start
-            end = span.byte_end - reference.byte_start
-            if start < 0 or end <= start or end > len(raw):
-                raise ValueError("M2 byte span is outside its resolved M1 chunk")
-            payload = raw[start:end]
-            digest = hashlib.sha256(payload).hexdigest()
-            if digest != span.span_sha256:
-                raise ValueError("M2 span digest does not match immutable M1 bytes")
-            text = payload.decode("utf-8", errors="strict")
-            ids = encode_utf8_bytes(text)
-            if len(ids) > max_seq_len:
-                ids = ids[:max_seq_len - 1] + [EOS_ID]
-            if len(ids) >= 2:
-                candidates.append((len(payload), reference.chunk_id, span.byte_start, ids, digest))
+            if span.byte_end <= span.byte_start or not _is_sha256(span.span_sha256):
+                raise ValueError("M2 span has invalid byte bounds or digest")
+            candidates.append((
+                span.byte_end - span.byte_start,
+                reference.chunk_id,
+                span.byte_start,
+                span,
+            ))
         if not candidates:
             raise ValueError(f"no usable M2 span for {example.label.example_id}")
         candidates.sort(key=lambda row: (-row[0], row[1], row[2]))
-        _, chunk_id, _, ids, digest = candidates[0]
+        _, chunk_id, _, selected_span = candidates[0]
+        reference = selected_span.evidence_ref
+        resolved = m1_resolver.resolve(reference)
+        if resolved.reference != reference:
+            raise ValueError("M1 resolver returned a different EvidenceRef")
+        raw = resolved.text.encode("utf-8")
+        start = selected_span.byte_start - reference.byte_start
+        end = selected_span.byte_end - reference.byte_start
+        if start < 0 or end <= start or end > len(raw):
+            raise ValueError("M2 byte span is outside its resolved M1 chunk")
+        payload = raw[start:end]
+        digest = hashlib.sha256(payload).hexdigest()
+        if digest != selected_span.span_sha256:
+            raise ValueError("M2 span digest does not match immutable M1 bytes")
+        text = payload.decode("utf-8", errors="strict")
+        ids = encode_utf8_bytes(text)
+        if len(ids) > max_seq_len:
+            ids = ids[:max_seq_len - 1] + [EOS_ID]
+        if len(ids) < 2:
+            raise ValueError(f"selected M2 span is too short for language training: {example.label.example_id}")
         token_rows.append(ids)
         selected_chunks.append(chunk_id)
         selected_digests.append(digest)
