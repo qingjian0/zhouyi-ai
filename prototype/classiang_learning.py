@@ -206,6 +206,30 @@ def load_records(path: str | Path) -> tuple[TextRecord, ...]:
     return tuple(records)
 
 
+def validate_training_input_profile(
+    records: tuple[TextRecord, ...], *, input_profile: str,
+) -> None:
+    """Keep file-based research training synthetic-only outside the Gold gate.
+
+    Source-rights-admitted historical text must use the v3 manifest trainer.
+    Pure in-memory algorithm primitives remain available for controlled tests.
+    """
+    if input_profile != "synthetic_fixture":
+        raise ValueError(
+            "file-based Classiang research training only accepts synthetic_fixture; "
+            "use classiang_gold_train with a source-rights-admitted v3 manifest "
+            "for historical/source-derived text"
+        )
+    if not records:
+        raise ValueError("synthetic fixture training requires at least one record")
+    invalid = sorted({row.source_id for row in records
+                      if not row.source_id.startswith("synthetic:")})
+    if invalid:
+        raise ValueError(
+            "synthetic_fixture requires every source_id to use the synthetic: namespace"
+        )
+
+
 class TrainableTextEncoder:
     """Multinomial NB span proposer with explicit unknown/none rejection."""
 
@@ -645,6 +669,10 @@ def append_reviewed_feedback(path: str | Path, record: dict[str, Any]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset")
+    parser.add_argument(
+        "--input-profile", required=True, choices=("synthetic_fixture",),
+        help="file-based research CLI is synthetic-only; use classiang_gold_train for source-rights-admitted text",
+    )
     parser.add_argument("--checkpoint", default="artifacts/classiang-text.json")
     parser.add_argument("--report", default="artifacts/classiang-text-report.json")
     parser.add_argument("--seed", type=int, default=17)
@@ -652,10 +680,14 @@ def main() -> None:
     parser.add_argument("--threshold", type=float, default=0.55)
     args = parser.parse_args()
     records = load_records(args.dataset)
+    validate_training_input_profile(records, input_profile=args.input_profile)
     model, report = train_and_evaluate(
         records, seed=args.seed, validation_fraction=args.validation_fraction,
         threshold=args.threshold,
     )
+    report["input_profile"] = args.input_profile
+    report["training_tier"] = "synthetic_fixture"
+    report["historical_gold_claim"] = False
     report["dataset_sha256"] = hashlib.sha256(Path(args.dataset).read_bytes()).hexdigest()
     report["checkpoint_sha256"] = model.save(args.checkpoint)
     Path(args.report).parent.mkdir(parents=True, exist_ok=True)
