@@ -22,6 +22,10 @@ from prototype.classiang_native_parallel import (
     MODEL_TYPE as PARALLEL_MODEL_TYPE,
     ParallelSparseHyperedgeModel,
 )
+from prototype.classiang_native_foundation import (
+    MODEL_TYPE as FOUNDATION_MODEL_TYPE,
+    NativeClassiangFoundationModel,
+)
 from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
 from prototype.classiang_native_admission import assert_native_gold_split_disjoint
 from prototype.classiang_native_graph_artifact import read_graph_artifact_metadata
@@ -35,6 +39,8 @@ def _load_native_model_checkpoint(path: str | Path):
         return NativeRelationalCompositionModel.load(path)
     if model_type == PARALLEL_MODEL_TYPE:
         return ParallelSparseHyperedgeModel.load(path)
+    if model_type == FOUNDATION_MODEL_TYPE:
+        return NativeClassiangFoundationModel.load(path)
     raise ValueError(f"unsupported native Classiang checkpoint model_type: {model_type!r}")
 
 
