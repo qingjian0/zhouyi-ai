@@ -345,12 +345,12 @@ def load_verified_joint_text_batch(
 
     admission_sha = language_rights["admission_file_sha256"][split]
     rights_sha = language_rights["rights_file_sha256"][split]
-    for split in ("train", "validation", "test"):
+    for split_name in ("train", "validation", "test"):
         if (
-            _sha256_file(admission_paths[split]) != language_rights["admission_file_sha256"][split]
-            or _sha256_file(rights_paths[split]) != language_rights["rights_file_sha256"][split]
+            _sha256_file(admission_paths[split_name]) != language_rights["admission_file_sha256"][split_name]
+            or _sha256_file(rights_paths[split_name]) != language_rights["rights_file_sha256"][split_name]
         ):
-            raise ValueError(f"joint {split} admission or rights receipt file changed after preflight")
+            raise ValueError(f"joint {split_name} admission or rights receipt file changed after preflight")
 
     bundles: dict[str, dict] = {}
     for number, line in enumerate(Path(admission_paths[split]).read_text(encoding="utf-8").splitlines(), 1):
@@ -422,12 +422,12 @@ def load_verified_joint_text_batch(
         selected_chunks.append(chunk_id)
         selected_digests.append(digest)
 
-    for split in ("train", "validation", "test"):
+    for split_name in ("train", "validation", "test"):
         if (
-            _sha256_file(admission_paths[split]) != language_rights["admission_file_sha256"][split]
-            or _sha256_file(rights_paths[split]) != language_rights["rights_file_sha256"][split]
+            _sha256_file(admission_paths[split_name]) != language_rights["admission_file_sha256"][split_name]
+            or _sha256_file(rights_paths[split_name]) != language_rights["rights_file_sha256"][split_name]
         ):
-            raise ValueError(f"joint {split} admission or rights receipt file changed while loading M2 spans")
+            raise ValueError(f"joint {split_name} admission or rights receipt file changed while loading M2 spans")
     batch = VerifiedJointTextBatch(
         input_ids=collate_token_windows(token_rows),
         example_ids=tuple(row.label.example_id for row in examples),
