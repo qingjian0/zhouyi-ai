@@ -106,6 +106,9 @@ def train_gold_from_manifest(
     train_path, train_records = _load_verified_split(manifest_file, admission, "train")
     dev_path, dev_records = _load_verified_split(manifest_file, admission, "dev")
     _verify_rights_snapshot(manifest_file, admission)
+    rechecked_admission = _run_admission_gate(manifest_file)
+    if rechecked_admission != admission:
+        raise ValueError("source rights, transcription objects or split datasets changed after trainer loading")
     locked_path = _split_path(manifest_file, admission, "locked_test")
     locked_digest = admission["datasets"]["locked_test"]["sha256"]
     if locked_path in {train_path, dev_path}:
