@@ -102,6 +102,19 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no source content"):
             parse_gujilab_records(b'[{"id":"x#1","source":"x","content":""}]')
 
+    def test_all_fifteen_work_ids_are_in_authoritative_source_catalog(self):
+        repo_root = Path(__file__).resolve().parents[1]
+        catalog = json.loads(
+            (repo_root / "data" / "classical_yixiang_source_catalog.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        catalog_ids = {item["work_id"] for item in catalog["works"]}
+        self.assertTrue(set(WORK_SOURCES).issubset(catalog_ids))
+        laozi = next(item for item in catalog["works"] if item["work_id"] == "laozi")
+        self.assertEqual(laozi["ingestion_status"], "candidate_not_ingested")
+        self.assertIsNone(laozi["edition"])
+
 
 if __name__ == "__main__":
     unittest.main()
