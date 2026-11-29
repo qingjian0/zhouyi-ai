@@ -6,6 +6,8 @@ a full native Gold preflight report, and exact M1-resolved M2 text spans.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import copy
+import random
 import hashlib
 import json
 import math
@@ -24,6 +26,7 @@ from prototype.classiang_native_foundation import NativeStructureEncoder
 from prototype.classiang_native_language import (
     EOS_ID,
     NativeClassiangLanguageModel,
+    NativeLanguageConfig,
     causal_language_loss,
     encode_utf8_bytes,
 )
@@ -243,8 +246,8 @@ class VerifiedJointTextBatch:
 
     def validate(self, examples: Sequence[AdmittedCompositionExample]) -> None:
         count = len(examples)
-        if self.split != "train":
-            raise ValueError("joint optimizer steps accept train split only")
+        if self.split not in {"train", "validation", "test"}:
+            raise ValueError("joint text batch split must be train, validation, or test")
         if self.input_ids.ndim != 2 or self.input_ids.shape[0] != count:
             raise ValueError("joint text tensor batch must align one-to-one with admitted examples")
         if not (len(self.example_ids) == len(self.m1_chunk_ids) == len(self.span_sha256s) == count):
@@ -276,21 +279,24 @@ def load_verified_joint_text_batch(
     m1_resolver,
     native_preflight_report: Mapping,
     max_seq_len: int,
+    split: str = "train",
 ) -> VerifiedJointTextBatch:
-    """Load one train-only aligned text/structure batch after both rights gates.
+    """Load one split-aligned text/structure batch after both rights gates.
 
     Examples must come from build_examples_from_verified_admission(), and the
     native preflight report must come from _run_native_gold_preflight().
     M2 span bytes are resolved through the existing M1 EvidenceRef resolver.
     """
+    if split not in {"train", "validation", "test"}:
+        raise ValueError("split must be train, validation, or test")
     if not examples:
         raise ValueError("joint training requires admitted examples")
     if isinstance(max_seq_len, bool) or not isinstance(max_seq_len, int) or max_seq_len < 2:
         raise ValueError("max_seq_len must be an integer >= 2")
     for example in examples:
         example.validate(graph)
-        if example.receipt.split != "train":
-            raise ValueError("joint language/structure training accepts train examples only")
+        if example.receipt.split != split:
+            raise ValueError(f"joint {split} loader received an example from another split")
 
     rights_paths = {
         "train": train_rights_receipts_path,
@@ -337,8 +343,8 @@ def load_verified_joint_text_batch(
     ):
         raise ValueError("joint rights receipts differ from the native Gold preflight split snapshots")
 
-    admission_sha = language_rights["admission_file_sha256"]["train"]
-    rights_sha = language_rights["rights_file_sha256"]["train"]
+    admission_sha = language_rights["admission_file_sha256"][split]
+    rights_sha = language_rights["rights_file_sha256"][split]
     for split in ("train", "validation", "test"):
         if (
             _sha256_file(admission_paths[split]) != language_rights["admission_file_sha256"][split]
@@ -347,17 +353,17 @@ def load_verified_joint_text_batch(
             raise ValueError(f"joint {split} admission or rights receipt file changed after preflight")
 
     bundles: dict[str, dict] = {}
-    for number, line in enumerate(Path(train_admission_path).read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(Path(admission_paths[split]).read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
         bundle = json.loads(line)
         example_id = bundle.get("example_id") if isinstance(bundle, dict) else None
         if not isinstance(example_id, str) or example_id in bundles:
-            raise ValueError(f"invalid or duplicate train admission bundle at line {number}")
+            raise ValueError(f"invalid or duplicate {split} admission bundle at line {number}")
         bundles[example_id] = bundle
     expected_ids = {row.label.example_id for row in examples}
     if set(bundles) != expected_ids:
-        raise ValueError("train admission bundles do not exactly match admitted examples")
+        raise ValueError(f"{split} admission bundles do not exactly match admitted examples")
 
     token_rows = []
     selected_chunks = []
@@ -367,8 +373,8 @@ def load_verified_joint_text_batch(
         if not isinstance(bundle.get("m2"), dict):
             raise ValueError(f"missing M2 record for {example.label.example_id}")
         record = _m2_record_from_json(bundle["m2"])
-        if record.split.value != "train" or not record.gold_evidence_spans:
-            raise ValueError(f"M2 train record lacks exact Gold spans: {example.label.example_id}")
+        if record.split.value != split or not record.gold_evidence_spans:
+            raise ValueError(f"M2 {split} record lacks exact Gold spans: {example.label.example_id}")
         verification = verify_gold_evidence_spans(record, m1_resolver)
         if (
             verification.record_sha256 != example.receipt.m2_record_sha256
@@ -427,7 +433,7 @@ def load_verified_joint_text_batch(
         example_ids=tuple(row.label.example_id for row in examples),
         m1_chunk_ids=tuple(selected_chunks),
         span_sha256s=tuple(selected_digests),
-        split="train",
+        split=split,
         admission_sha256=admission_sha,
         rights_sha256=rights_sha,
         required_uses=(LANGUAGE_USE, STRUCTURE_USE),
