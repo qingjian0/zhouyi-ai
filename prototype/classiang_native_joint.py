@@ -959,8 +959,8 @@ def load_joint_checkpoint(
         max_order=encoder_state["max_order"],
         seed=0,
         context_values=context_values,
-        minimum_vocabulary_coverage=encoder_state["minimum_vocabulary_coverage"],
     )
+    encoder.minimum_vocabulary_coverage = encoder_state["minimum_vocabulary_coverage"]
     if (
         set(encoder.embeddings) != set(encoder_state["embeddings"])
         or set(encoder.relation_embeddings) != set(encoder_state["relation_embeddings"])
