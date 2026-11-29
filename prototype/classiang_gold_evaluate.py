@@ -42,12 +42,17 @@ def evaluate_locked_test(
     expected_rights_path = (manifest_file.parent / rights_relative).resolve()
     if manifest_file.parent not in expected_rights_path.parents or expected_rights_path != rights_file:
         raise ValueError("locked-test evaluator received a different or unsafe rights receipt file")
+    source_scopes = {}
+    for group in manifest.get("groups", []):
+        if isinstance(group, dict) and isinstance(group.get("source_id"), str):
+            source_scopes[group["source_id"]] = group.get("split")
     rights_report = validate_source_receipts(
         sources=manifest.get("sources", []),
         receipts_path=rights_file,
         expected_sha256=expected_rights_receipts_sha256,
         required_use=TEXT_SPAN_TRAINING,
         base_dir=manifest_file.parent,
+        required_scopes=source_scopes,
     )
 
     locked_item = manifest.get("datasets", {}).get("locked_test", {})
@@ -132,6 +137,7 @@ def evaluate_locked_test(
         expected_sha256=expected_rights_receipts_sha256,
         required_use=TEXT_SPAN_TRAINING,
         base_dir=manifest_file.parent,
+        required_scopes=source_scopes,
     )
     if metrics["evaluated_records"] == 0:
         raise ValueError("locked_test has no evaluable reviewed records")

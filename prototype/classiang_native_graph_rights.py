@@ -157,6 +157,7 @@ def validate_graph_rights_manifest(
         expected_sha256=descriptor["sha256"],
         required_use=NATIVE_GRAPH_TRAINING,
         base_dir=manifest_file.parent,
+        required_scopes={item["source_id"]: "graph_input" for item in source_rows},
     )
     input_paths = [manifest_file, rights_file, graph_file, labels_file]
     if validation_graph_path is not None:
@@ -269,6 +270,7 @@ def validate_graph_rights_manifest(
         expected_sha256=descriptor["sha256"],
         required_use=NATIVE_GRAPH_TRAINING,
         base_dir=manifest_file.parent,
+        required_scopes={item["source_id"]: "graph_input" for item in source_rows},
     )
     if final_rights_report["receipt_ids"] != rights_report["receipt_ids"]:
         raise ValueError("native graph rights receipt set changed during preflight")
