@@ -8,9 +8,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
+import sys
 from typing import Mapping
 from urllib.parse import urlparse
 
@@ -176,3 +180,158 @@ def verify_training_rights_receipts(
             raise TrainingRightsError(f"rights receipt source lineage mismatch: {document_id}")
         verified.append(receipt)
     return tuple(verified)
+
+
+def _sha256_file(path: str | Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_training_rights_for_admission_file(
+    *,
+    admission_path: str | Path,
+    rights_receipts_path: str | Path,
+    split: str,
+) -> dict:
+    """Verify exact source rights for every M1 document referenced by M2 Gold spans.
+
+    This reads only M2 admission metadata. It does not resolve any M1 text and
+    must run before the M19/M1/M2 preflight that opens source bytes.
+    """
+    if split not in {"train", "validation", "test"}:
+        raise ValueError("split must be train, validation, or test")
+    # Import lazily to avoid a module cycle with the native admission layer.
+    from prototype.classiang_native_admission import _m2_record_from_json
+
+    required_documents: dict[str, tuple[str, tuple[str, str, str]]] = {}
+    seen_examples: set[str] = set()
+    for number, line in enumerate(
+        Path(admission_path).read_text(encoding="utf-8").splitlines(), 1
+    ):
+        if not line.strip():
+            continue
+        try:
+            bundle = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise TrainingRightsError(
+                f"invalid {split} admission JSON at line {number}: {exc}"
+            ) from exc
+        if not isinstance(bundle, dict) or not isinstance(bundle.get("example_id"), str):
+            raise TrainingRightsError(f"invalid {split} admission bundle at line {number}")
+        example_id = bundle["example_id"]
+        if not example_id.strip() or example_id in seen_examples:
+            raise TrainingRightsError(f"empty or duplicate {split} admission example {example_id!r}")
+        seen_examples.add(example_id)
+        if not isinstance(bundle.get("m2"), dict):
+            raise TrainingRightsError(f"missing M2 record for {example_id}")
+        try:
+            record = _m2_record_from_json(bundle["m2"])
+        except (TypeError, ValueError, KeyError) as exc:
+            raise TrainingRightsError(f"invalid M2 record for {example_id}: {exc}") from exc
+        if record.split.value != split or not record.gold_evidence_spans:
+            raise TrainingRightsError(f"M2 split or Gold spans are invalid for {example_id}")
+        lineage = tuple(record.source_lineage_ids)
+        if len(lineage) != 3:
+            raise TrainingRightsError(
+                f"M2 source lineage must bind work/edition/witness: {example_id}"
+            )
+        for span in record.gold_evidence_spans:
+            reference = span.evidence_ref
+            expected = (reference.source_version, lineage)
+            previous = required_documents.setdefault(reference.document_id, expected)
+            if previous != expected:
+                raise TrainingRightsError(
+                    f"conflicting source identity for M1 document {reference.document_id}"
+                )
+    if not seen_examples or not required_documents:
+        raise TrainingRightsError(f"{split} admission contains no M2 Gold text spans")
+    receipts = verify_training_rights_receipts(
+        rights_receipts_path, required_documents=required_documents,
+    )
+    return {
+        "split": split,
+        "receipt_ids": [receipt.receipt_id for receipt in receipts],
+        "rights_file_sha256": _sha256_file(rights_receipts_path),
+        "m1_document_count": len(required_documents),
+    }
+
+
+def run_training_rights_preflight(
+    *,
+    train_admission_path: str | Path,
+    validation_admission_path: str | Path,
+    test_admission_path: str | Path,
+    train_rights_receipts_path: str | Path,
+    validation_rights_receipts_path: str | Path,
+    test_rights_receipts_path: str | Path,
+) -> dict:
+    """Run rights checks in an isolated process before any M1 text preflight."""
+    command = [
+        sys.executable, "-m", "prototype.training_rights_receipts", "preflight-rights",
+        "--train-admission", str(train_admission_path),
+        "--validation-admission", str(validation_admission_path),
+        "--test-admission", str(test_admission_path),
+        "--train-rights-receipts", str(train_rights_receipts_path),
+        "--validation-rights-receipts", str(validation_rights_receipts_path),
+        "--test-rights-receipts", str(test_rights_receipts_path),
+    ]
+    completed = subprocess.run(command, check=False, capture_output=True, text=True)
+    if completed.returncode:
+        detail = completed.stderr.strip() or completed.stdout.strip()
+        raise TrainingRightsError("source-rights preflight rejected a split: " + detail)
+    try:
+        report = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("source-rights preflight returned invalid JSON") from exc
+    if report.get("schema_version") != 1 or set(report.get("splits", {})) != {
+        "train", "validation", "test"
+    }:
+        raise TrainingRightsError("source-rights preflight did not attest all three splits")
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    preflight = sub.add_parser("preflight-rights")
+    for name in (
+        "train-admission", "validation-admission", "test-admission",
+        "train-rights-receipts", "validation-rights-receipts", "test-rights-receipts",
+    ):
+        preflight.add_argument("--" + name, required=True)
+    args = parser.parse_args(argv)
+    splits = {
+        "train": verify_training_rights_for_admission_file(
+            admission_path=args.train_admission,
+            rights_receipts_path=args.train_rights_receipts, split="train",
+        ),
+        "validation": verify_training_rights_for_admission_file(
+            admission_path=args.validation_admission,
+            rights_receipts_path=args.validation_rights_receipts, split="validation",
+        ),
+        "test": verify_training_rights_for_admission_file(
+            admission_path=args.test_admission,
+            rights_receipts_path=args.test_rights_receipts, split="test",
+        ),
+    }
+    report = {
+        "format": "zhouyi-ai.native-gold-rights-preflight",
+        "schema_version": 1,
+        "splits": splits,
+        "rights_file_sha256": {
+            split: summary["rights_file_sha256"] for split, summary in splits.items()
+        },
+        "claim_boundary": (
+            "Rights receipts are human-reviewed source-specific attestations, "
+            "not cryptographic proof of reviewer identity."
+        ),
+    }
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
