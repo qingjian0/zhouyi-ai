@@ -38,7 +38,7 @@ The fixed 16-work tranche is:
 
 ## Reuse of existing claim work
 
-The acquisition workflow also reuses the repository's existing `data/classical_xiang_corpus.v0.1.json` (43 candidate source records / 52 unreviewed claims). It aligns only records that belong to the 16-book scope and only attaches a claim when its source excerpt has one unique match in the corresponding M1-bound text. Matching supports punctuation/whitespace normalization and an optional OpenCC simplified-to-traditional pass; ellipses remain hard boundaries. Exact and normalized matches are distinguished, and unmatched or ambiguous records remain in a separate audit file.
+The acquisition workflow also reuses the repository's existing `data/classical_xiang_corpus.v0.1.json` (43 candidate source records / 52 unreviewed claims). It aligns only records that belong to the 16-book scope and only attaches a claim when its source excerpt has one unique match in the corresponding M1-bound text. Matching supports punctuation/whitespace normalization and an OpenCC simplified-to-traditional pass; ellipses remain hard boundaries. Exact and normalized matches are distinguished, and unmatched or ambiguous records remain in a separate audit file. The acquisition workflow installs the optional OpenCC matcher so the artifact is reproducible.
 
 Each reused claim suggestion preserves its original claim object and review status, links to the M19 source-task `case_id`, and carries an exact UTF-8 M1 byte span plus per-chunk M1 span hashes. Commentarial and non-target works are excluded rather than silently mapped into a canonical book. These are pre-existing unreviewed suggestions, not new M19 annotations or Gold labels.
 
