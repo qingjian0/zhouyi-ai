@@ -184,6 +184,24 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no source content"):
             parse_gujilab_records(b'[{"id":"x#1","source":"x","content":""}]')
 
+    def test_pinned_zhouyi_quality_audit_stays_quarantined(self):
+        repo_root = Path(__file__).resolve().parents[1]
+        audit = json.loads(
+            (repo_root / "data" / "zhouyi_upstream_source_quality_audit_v1.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(audit["source"]["commit"],
+                         "09a6873e46760f20027e20bf48814f5c5cc05d66")
+        self.assertEqual(audit["metrics"]["record_count"], 69)
+        self.assertEqual(audit["metrics"]["unique_hexagrams"], 64)
+        self.assertEqual(audit["metrics"]["duplicate_hexagrams"]["屯"],
+                         ["zhouyi#2", "zhouyi#68"])
+        self.assertEqual(audit["metrics"]["merged_records"][0]["record_id"], "zhouyi#2")
+        self.assertEqual(audit["status"], "requires_record_repair_and_witness_review")
+        self.assertFalse(audit["boundaries"]["gold_admitted"])
+        self.assertFalse(audit["boundaries"]["training_eligible"])
+
     def test_all_fifteen_work_ids_are_in_authoritative_source_catalog(self):
         repo_root = Path(__file__).resolve().parents[1]
         catalog = json.loads(
@@ -193,6 +211,16 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         )
         catalog_ids = {item["work_id"] for item in catalog["works"]}
         self.assertTrue(set(WORK_SOURCES).issubset(catalog_ids))
+        source_map = json.loads(
+            (repo_root / "data" / "upstream_classical_gold_reuse_v1.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        zhouyi = next(item for item in source_map["works"] if item["work_id"] == "zhouyi_jing")
+        self.assertEqual(
+            zhouyi["source_quality_audit"]["artifact"],
+            "data/zhouyi_upstream_source_quality_audit_v1.json",
+        )
         laozi = next(item for item in catalog["works"] if item["work_id"] == "laozi")
         self.assertEqual(laozi["ingestion_status"], "candidate_not_ingested")
         self.assertIsNone(laozi["edition"])
