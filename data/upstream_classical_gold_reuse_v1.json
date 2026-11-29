@@ -91,7 +91,15 @@
       "upstream_file": "gujilab:output/wujing/zhouyi.json",
       "acquisition_status": "candidate_available_but_layers_mixed",
       "training_eligible": false,
-      "gold_admitted": false
+      "gold_admitted": false,
+      "source_quality_audit": {
+        "artifact": "data/zhouyi_upstream_source_quality_audit_v1.json",
+        "status": "requires_record_repair_and_witness_review",
+        "pinned_source_commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
+        "duplicate_hexagram": "屯",
+        "merged_record": "zhouyi#2",
+        "edition_witness_metadata_complete": false
+      }
     },
     {
       "work_id": "zhouyi_shiyi",
