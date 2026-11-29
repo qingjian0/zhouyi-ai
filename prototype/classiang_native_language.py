@@ -166,6 +166,8 @@ class NativeClassiangLanguageModel(nn.Module):
     ) -> Tensor:
         if input_ids.ndim != 2 or input_ids.shape[1] < 1:
             raise ValueError("generation input must have shape [batch, non-empty time]")
+        if torch.any(input_ids == PAD_ID):
+            raise ValueError("generation input must not contain padding")
         if max_new_tokens < 0 or temperature <= 0:
             raise ValueError("max_new_tokens must be non-negative and temperature positive")
         was_training = self.training
