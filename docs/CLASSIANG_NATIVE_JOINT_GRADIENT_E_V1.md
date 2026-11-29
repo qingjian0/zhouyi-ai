@@ -1,6 +1,6 @@
 # Stage E — Native language/structure joint gradient path v1
 
-Status: joint optimizer, split-aware provenance-bound loader, validation-selected epoch trainer, locked-test-once evaluation, and model/optimizer checkpoint restore implemented. This is not a completed real-corpus training run.
+Status: canonical M19/M1/M2 admission-builder adapter, split-aware provenance-bound loader, joint optimizer, validation-selected epoch trainer, locked-test-once evaluation, and model/optimizer checkpoint restore implemented. This is not a completed real-corpus training run.
 
 ## Existing components reused
 
@@ -48,7 +48,6 @@ Focused tests compare the differentiable structural mirror against the existing 
 
 ## Remaining acceptance
 
-- Add a direct canonical admission-bundle adapter that builds AdmittedCompositionExample objects itself instead of requiring callers to pass examples created by the existing builder.
 - Run on real M19-adjudicated examples only after source/edition rights clearance, independent transcription review, and adjudication.
 - Report multi-seed metrics, calibration, ablations, failure cases, and comparisons against the separate native branches and M58.
 
