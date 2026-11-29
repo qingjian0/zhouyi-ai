@@ -99,7 +99,7 @@ def _write_fixture(
             ),
         })
     rights_raw = "".join(
-        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\\n"
+        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
         for item in receipts
     ).encode("utf-8")
     (root / "rights.jsonl").write_bytes(rights_raw)
