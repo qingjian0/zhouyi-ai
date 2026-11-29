@@ -856,6 +856,7 @@ def _run_native_gold_preflight(
     test_labels_path: str | Path,
     train_admission_path: str | Path, validation_admission_path: str | Path,
     test_admission_path: str | Path, m1_database: str | Path,
+    test_task_annotations_path: str | Path | None = None,
 ) -> dict:
     import subprocess
     import sys
