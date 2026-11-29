@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
@@ -396,7 +397,7 @@ class ContextInterventionEvaluationTests(unittest.TestCase):
         self.assertIn("prediction_change_rate", report)
         self.assertIn("mean_probability_l1_delta", report)
 
-    def test_context_intervention_rejects_mismatched_source_family(self):
+    def test_context_intervention_rejects_paired_source_family_mismatch_after_member_admission(self):
         graph = graph_fixture()
         base = self._example("base-review", ("season:spring",), 1)
         changed = self._example("changed-review", ("season:winter",), 1)
@@ -417,8 +418,12 @@ class ContextInterventionEvaluationTests(unittest.TestCase):
             "pair-review", base, changed, "replace spring with winter",
             ("season:spring", "season:winter"),
         )
-        with self.assertRaisesRegex(ValueError, "same independent review"):
-            pair.validate(graph)
+        # Each admitted example normally validates its evidence-family binding first.
+        # Stub that member-level gate here to isolate the pair-level invariant: two
+        # otherwise admitted records must not be paired across source families.
+        with patch.object(AdmittedCompositionExample, "validate", return_value=None):
+            with self.assertRaisesRegex(ValueError, "same independent review"):
+                pair.validate(graph)
 
     def test_context_intervention_reports_label_controlled_sensitivity(self):
         graph = graph_fixture()
