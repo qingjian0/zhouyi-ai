@@ -20,7 +20,9 @@ from prototype.yixiang_context_revision_m22 import ContextRevision, assess_conte
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample,
     NativeCompositionQuery,
+    NativeRelationalCompositionModel,
 )
+from prototype.classiang_native_nonpath_mapping import search_native_nonpath_mappings
 from prototype.classiang_native_parallel import ParallelSparseHyperedgeModel
 
 
@@ -207,3 +209,112 @@ def evaluate_context_interventions(
         "gold_generation": False,
         "results": rows,
     }
+
+def evaluate_context_intervention_baselines(
+    parallel_model: ParallelSparseHyperedgeModel,
+    recursive_model: NativeRelationalCompositionModel,
+    graph: SymbolGraph,
+    pairs: Sequence[ContextInterventionPair],
+    *,
+    backend: str = "python",
+) -> dict:
+    """Compare parallel and recursive predictors with an M58 context-agnostic control.
+
+    M58's current exact mapping API accepts graph structure but not the
+    ContextInterventionPair context tokens. Its output is therefore reported
+    only as a context-agnostic structural control, never as a label predictor
+    or a fair context-aware model baseline.
+    """
+    if not isinstance(recursive_model, NativeRelationalCompositionModel):
+        raise TypeError("recursive_model must be NativeRelationalCompositionModel")
+    parallel = evaluate_context_interventions(
+        parallel_model, graph, pairs, backend=backend,
+    )
+    recursive_rows = []
+    m58_rows = []
+    seen_pairs = set()
+    for pair in pairs:
+        pair.validate(graph)
+        if pair.pair_id in seen_pairs:
+            raise ValueError("pair IDs must be unique")
+        seen_pairs.add(pair.pair_id)
+        order = pair.base.order.relation_ids
+        base = recursive_model.predict_query(
+            graph, NativeCompositionQuery(order, pair.base.context),
+        )
+        intervened = recursive_model.predict_query(
+            graph, NativeCompositionQuery(order, pair.intervened.context),
+        )
+        l1 = sum(
+            abs(float(base["probabilities"][str(label)])
+                - float(intervened["probabilities"][str(label)]))
+            for label in (0, 1, 2)
+        )
+        recursive_rows.append({
+            "pair_id": pair.pair_id,
+            "base_prediction": base["predicted_class"],
+            "intervened_prediction": intervened["predicted_class"],
+            "base_gold": pair.base.label.label,
+            "intervened_gold": pair.intervened.label.label,
+            "prediction_changed": base["predicted_class"] != intervened["predicted_class"],
+            "base_correct": base["predicted_class"] == pair.base.label.label,
+            "intervened_correct": intervened["predicted_class"] == pair.intervened.label.label,
+            "probability_l1_delta": l1,
+        })
+
+        m58_base = search_native_nonpath_mappings(
+            graph, graph,
+            pattern_relation_ids=order,
+            target_relation_ids=order,
+            max_states=250_000,
+            max_solutions=2,
+        )
+        m58_intervened = search_native_nonpath_mappings(
+            graph, graph,
+            pattern_relation_ids=order,
+            target_relation_ids=order,
+            max_states=250_000,
+            max_solutions=2,
+        )
+        base_digests = tuple(item.definition_digest for item in m58_base.candidates)
+        intervened_digests = tuple(item.definition_digest for item in m58_intervened.candidates)
+        m58_rows.append({
+            "pair_id": pair.pair_id,
+            "base_status": m58_base.status,
+            "intervened_status": m58_intervened.status,
+            "base_mapping_digests": list(base_digests),
+            "intervened_mapping_digests": list(intervened_digests),
+            "mapping_output_unchanged": base_digests == intervened_digests,
+            "context_input_supported": False,
+            "role": "context_agnostic_structural_control_not_label_predictor",
+        })
+
+    count = len(recursive_rows)
+    return {
+        "schema_version": 1,
+        "evaluation": "paired_context_intervention_model_comparison",
+        "parallel_sparse_hyperedge": parallel,
+        "recursive_relational_composition": {
+            "pair_count": count,
+            "base_top1_accuracy": sum(row["base_correct"] for row in recursive_rows) / count,
+            "intervened_top1_accuracy": sum(row["intervened_correct"] for row in recursive_rows) / count,
+            "prediction_change_rate": sum(row["prediction_changed"] for row in recursive_rows) / count,
+            "mean_probability_l1_delta": sum(row["probability_l1_delta"] for row in recursive_rows) / count,
+            "results": recursive_rows,
+        },
+        "m58_structural_control": {
+            "pair_count": count,
+            "context_input_supported": False,
+            "mapping_output_unchanged_rate": (
+                sum(row["mapping_output_unchanged"] for row in m58_rows) / count
+            ),
+            "interpretation": (
+                "M58 receives the same graph on both sides and has no context-token input; "
+                "this is a context-agnostic structural control, not evidence of context invariance."
+            ),
+            "results": m58_rows,
+        },
+        "causal_identification_claim": False,
+        "gold_generation": False,
+    }
+
