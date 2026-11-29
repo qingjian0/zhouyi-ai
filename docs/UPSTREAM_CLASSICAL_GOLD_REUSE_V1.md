@@ -15,7 +15,7 @@ Where ECT-KRP overlaps an existing Gujilab work, its alternate text remains avai
 CI exports two license cohorts, each with `train.jsonl`, `dev.jsonl`, and `locked_test.jsonl`:
 
 - CC0 primary corpus: the existing 28-work cohort with exact source text, M1 anchors and deterministic source-family splits.
-- CC BY-SA 4.0 sidecar: unique ECT-KRP works only; includes series IDs, attribution, license, upstream commit and processing notes. Alternate ECT witnesses for works already represented by Gujilab are staged in M1 but excluded from this seed to avoid duplicate-work leakage.
+- CC BY-SA 4.0 sidecar: **705 non-empty records across 50 unique ECT-KRP works**. The 14 ECT-KRP alternate-witness work items overlapping Gujilab works are retained in M1 for comparison but excluded from the seed to avoid duplicate-work leakage. All 64 source files remain staged. Empty upstream placeholder rows are preserved by ID in candidate metadata, not fabricated into text spans.
 
 Every seed row preserves exact UTF-8 text hash, M1 document ID, byte offsets, source record ID, license cohort and source lineage. Split family assignments are disjoint within each license cohort.
 
