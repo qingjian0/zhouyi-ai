@@ -172,6 +172,8 @@ def preflight_native_gold(
         "validation_admission": validation_admission_path,
         "test_admission": test_admission_path,
     }
+    if test_task_annotations_path is not None:
+        paths["test_task_annotations"] = Path(test_task_annotations_path)
     final_hashes = {key: _sha256(path) for key, path in paths.items()}
     if initial_hashes != final_hashes:
         raise ValueError("native Gold artifacts changed while preflight was reading them")
