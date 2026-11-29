@@ -1,0 +1,138 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
+from prototype.classiang_native_operator_model import NativeCompositionQuery
+from prototype.classiang_native_parallel import (
+    MODEL_TYPE, ParallelSparseHyperedgeModel,
+)
+
+
+def graph_fixture(disconnected=False):
+    evidence = (
+        EvidenceRef("e1", "src1", "family1", "p.1", "CC-BY-4.0", True),
+        EvidenceRef("e2", "src2", "family2", "p.2", "CC-BY-4.0", True),
+        EvidenceRef("e3", "src3", "family3", "p.3", "CC-BY-4.0", True),
+    )
+    symbols = (
+        Symbol("a", "natural", "agent", (("kind", "active"),), ("e1",)),
+        Symbol("b", "natural", "object", (("kind", "passive"),), ("e1",)),
+        Symbol("c", "natural", "agent", (("kind", "active"),), ("e2",)),
+        Symbol("d", "natural", "state", (("kind", "changed"),), ("e2",)),
+        Symbol("e", "natural", "process", (("kind", "ongoing"),), ("e3",)),
+        Symbol("f", "natural", "state", (("kind", "stable"),), ("e3",)),
+    )
+    if disconnected:
+        relations = (
+            Relation("r1", "initiates", (("agent", "a"), ("patient", "b")), ("e1",)),
+            Relation("r2", "transforms", (("agent", "c"), ("result", "d")), ("e2",)),
+            Relation("r3", "stabilizes", (("process", "e"), ("result", "f")), ("e3",)),
+        )
+    else:
+        relations = (
+            Relation("r1", "initiates", (("agent", "a"), ("patient", "b")), ("e1",)),
+            Relation("r2", "transforms", (("source", "b"), ("target", "c")), ("e2",)),
+            Relation("r3", "stabilizes", (("subject", "c"), ("object", "d")), ("e3",)),
+        )
+    return SymbolGraph(evidence, symbols, relations)
+
+
+class ParallelSparseHyperedgeTests(unittest.TestCase):
+    def test_ordered_slots_are_encoded_without_recurrent_state(self):
+        graph = graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=7,
+            context_values=("season:spring",),
+        )
+        forward, *_ = model._forward_features(
+            graph, ("r1", "r2", "r3"), ("season:spring",),
+        )
+        reverse, *_ = model._forward_features(
+            graph, ("r3", "r2", "r1"), ("season:spring",),
+        )
+        self.assertNotEqual(forward, reverse)
+        self.assertFalse(hasattr(model, "recurrent"))
+        self.assertEqual(len(forward), (4 + 6 + 1) * 8)
+
+    def test_nonadjacent_relations_form_a_direct_high_order_hyperedge(self):
+        graph = graph_fixture(disconnected=True)
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=11,
+        )
+        features, projected, *_ = model._forward_features(
+            graph, ("r1", "r2", "r3"), (),
+        )
+        self.assertEqual(len(projected), 3)
+        # All three pair slots are populated despite no shared-symbol path.
+        pair_offset = model.max_order * model.dimension
+        pair_count = 3
+        pair_values = features[pair_offset:pair_offset + pair_count * model.dimension]
+        self.assertTrue(any(value != 0.0 for value in pair_values))
+        high_offset = pair_offset + (
+            model.max_order * (model.max_order - 1) // 2
+        ) * model.dimension
+        self.assertTrue(any(value != 0.0 for value in features[high_offset:]))
+
+    def test_query_scores_unconnected_relation_slots_without_gold_or_path_gate(self):
+        graph = graph_fixture(disconnected=True)
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8, seed=3)
+        result = model.predict_query(
+            graph, NativeCompositionQuery(("r1", "r2", "r3"), ()),
+        )
+        self.assertEqual(result["model_type"], MODEL_TYPE)
+        self.assertEqual(result["interaction"], "all_pairs_plus_full_order_hyperedge")
+        self.assertEqual(result["gold_status"], "not_gold")
+        self.assertEqual(result["ordered_relation_ids"], ["r1", "r2", "r3"])
+
+    def test_training_updates_factorized_parameters_and_checkpoint_roundtrips(self):
+        graph = graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=5,
+            context_values=("season:spring",),
+        )
+        before = [row[:] for row in model.factors]
+        # Use a minimal admitted-example-shaped object to exercise the learner's
+        # public validation contract without fabricating an M19/M1/M2 receipt.
+        class Label:
+            label = 1
+        class Order:
+            relation_ids = ("r1", "r2")
+        class Example:
+            label = Label()
+            order = Order()
+            context = ("season:spring",)
+            def validate(self, supplied_graph):
+                supplied_graph.validate()
+        losses = model.fit(graph, (Example(),), epochs=3, learning_rate=0.01, seed=2)
+        self.assertEqual(len(losses), 3)
+        self.assertNotEqual(before, model.factors)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "parallel.json"
+            digest = model.save(path)
+            restored = ParallelSparseHyperedgeModel.load(path)
+            self.assertEqual(restored.to_dict(), model.to_dict())
+            self.assertEqual(len(digest), 64)
+            query = NativeCompositionQuery(("r1", "r2"), ("season:spring",))
+            self.assertEqual(
+                restored.predict_query(graph, query),
+                model.predict_query(graph, query),
+            )
+
+    def test_predict_many_is_independent_and_order_preserving(self):
+        graph = graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8, seed=9)
+        queries = (
+            NativeCompositionQuery(("r1", "r2"), ()),
+            NativeCompositionQuery(("r2", "r1"), ()),
+        )
+        results = model.predict_many(graph, queries)
+        self.assertEqual(
+            [row["ordered_relation_ids"] for row in results],
+            [["r1", "r2"], ["r2", "r1"]],
+        )
+        self.assertEqual(results, [model.predict_query(graph, item) for item in queries])
+
+
+if __name__ == "__main__":
+    unittest.main()
