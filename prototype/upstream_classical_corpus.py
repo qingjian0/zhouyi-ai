@@ -4,8 +4,8 @@ This is an acquisition adapter, not a Gold-label generator. Gujilab CC0-declared
 records are staged as candidate text and optionally ingested into the existing
 M1 evidence store. Cinaclassics files are quarantined because that repository
 does not publish an explicit data license in its usage notice. Ten Wings are
-not extracted from the mixed Zhouyi records because their textual layers are
-not separated reliably upstream.
+obtained from a separately structured JSON source but quarantined under
+CC BY-NC-SA 4.0.
 """
 from __future__ import annotations
 
@@ -355,6 +355,10 @@ def build_candidate_manifest(
             works.append(stage_cinaclassics_work(
                 work_id, spec, output_dir, fetcher
             ))
+        elif spec["kind"] == "restricted_json":
+            works.append(stage_restricted_json_work(
+                work_id, spec, output_dir, fetcher
+            ))
         else:
             raise ValueError(f"unsupported source kind for {work_id}")
     return {
@@ -366,14 +370,16 @@ def build_candidate_manifest(
             "gold_admitted": False,
             "training_eligible": False,
             "m1_ingest_only_for_cc0_declared_candidate_text": True,
-            "cinaclassics_rights_pending_is_quarantined_and_not_m1_ingested": True,\n            "muyen_cc_by_nc_sa_is_quarantined_and_not_m1_ingested": True,
+            "cinaclassics_rights_pending_is_quarantined_and_not_m1_ingested": True,
+            "muyen_cc_by_nc_sa_is_quarantined_and_not_m1_ingested": True,
             "require_edition_textual_layer_and_rights_review": True,
             "require_existing_m1_m2_m19_m62_admission_path": True,
             "never_promote_without_independent_review_and_adjudication": True,
         },
         "upstream_revisions": {
             "gujilab_chinese_classical_corpus": GUJILAB_COMMIT,
-            "cinagroup_cinaclassics": CINACLASSICS_COMMIT,\n            "muyen_decoding_iching": MUYEN_COMMIT,
+            "cinagroup_cinaclassics": CINACLASSICS_COMMIT,
+            "muyen_decoding_iching": MUYEN_COMMIT,
         },
         "works": works,
     }
