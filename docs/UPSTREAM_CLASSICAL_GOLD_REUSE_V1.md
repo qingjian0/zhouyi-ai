@@ -57,4 +57,5 @@ Do not use the upstream proofreading state, source filename, CC0 declaration, or
 
 - [gujilab/chinese-classical-corpus](https://github.com/gujilab/chinese-classical-corpus)
 - [cinagroup/cinaclassics](https://github.com/cinagroup/cinaclassics)
+- [muyen/decoding-iching](https://github.com/muyen/decoding-iching) (Ten Wings candidate only; CC BY-NC-SA 4.0 quarantine)
 - Pinned revisions and exact per-work paths: `data/upstream_classical_gold_reuse_v1.json`
