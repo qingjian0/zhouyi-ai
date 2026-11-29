@@ -6,9 +6,7 @@ on:
     paths:
       - 'prototype/classiang_native_language.py'
       - 'prototype/classiang_native_language_train.py'
-      - 'prototype/classiang_native_language_train.py'
       - 'tests/test_classiang_native_language.py'
-      - 'tests/test_classiang_native_language_train.py'
       - 'tests/test_classiang_native_language_train.py'
       - 'pyproject.toml'
       - '.github/workflows/native-classiang-language.yml'
@@ -16,7 +14,9 @@ on:
     branches: [dev]
     paths:
       - 'prototype/classiang_native_language.py'
+      - 'prototype/classiang_native_language_train.py'
       - 'tests/test_classiang_native_language.py'
+      - 'tests/test_classiang_native_language_train.py'
       - 'pyproject.toml'
       - '.github/workflows/native-classiang-language.yml'
 
