@@ -249,6 +249,9 @@ def build_training_corpus(
     report = {
         "schema_version": 1,
         "manifest_sha256": admission["manifest_sha256"],
+        "rights_required_use": admission["rights_required_use"],
+        "rights_receipts_sha256": admission["rights_receipts"]["sha256"],
+        "rights_receipt_ids": admission["rights_receipts"]["receipt_ids"],
         "dataset_sha256": dataset_item["sha256"],
         "dataset_record_count": len(split_records),
         "manifest_record_counts": admission["records_by_split"],
