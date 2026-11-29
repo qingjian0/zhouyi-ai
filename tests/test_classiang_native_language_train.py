@@ -49,6 +49,30 @@ class NativeLanguageTrainingTests(unittest.TestCase):
                                 batch_size=2, seed=1, epoch=0))
         self.assertEqual(batches[0][0].tolist(), encode_utf8_bytes("乙"))
 
+    def test_multiple_spans_in_one_m1_chunk_resolve_the_chunk_once(self):
+        raw_text = "甲乙丙"
+        raw = raw_text.encode("utf-8")
+        reference = EvidenceRef(
+            document_id="doc-1", chunk_id="chunk-1",
+            content_sha256=hashlib.sha256(raw).hexdigest(),
+            byte_start=0, byte_end=len(raw), source_version="manifest-sha256:" + "a" * 64,
+        )
+        rows = [
+            AdmittedTextSpan(reference, 0, 3, hashlib.sha256("甲".encode("utf-8")).hexdigest()),
+            AdmittedTextSpan(reference, 3, 6, hashlib.sha256("乙".encode("utf-8")).hexdigest()),
+        ]
+        class Resolver:
+            calls = 0
+            def resolve(self, ref):
+                self.calls += 1
+                return SimpleNamespace(reference=ref, text=raw_text, ordinal=0)
+        resolver = Resolver()
+        batches = list(_batches(rows, resolver, max_seq_len=8,
+                                batch_size=4, seed=1, epoch=0))
+        self.assertEqual(resolver.calls, 1)
+        self.assertEqual(batches[0].tolist(),
+                         [encode_utf8_bytes("甲"), encode_utf8_bytes("乙")])
+
     def test_batch_rejects_a_changed_m2_span_digest(self):
         raw_text = "甲乙"
         raw = raw_text.encode("utf-8")
