@@ -40,8 +40,10 @@ jobs:
           assert len(works) == 16, len(works)
           assert sum(item.get("source_family") == "gujilab" for item in works) == 8
           assert sum(item.get("source_family") == "ect_krp" for item in works) == 7
+          assert sum(item.get("source_family") == "gujilab_ten_wings" for item in works) == 1
+          assert sum(bool(item.get("records")) for item in works) == 16
           assert sum(item["status"] == "quarantined_rights_pending" for item in works) == 0
-          assert sum(item["status"] == "quarantined_license_restricted" for item in works) == 1
+          assert sum(item["status"] == "quarantined_license_restricted" for item in works) == 0
           assert sum(item["status"] == "blocked_upstream_layer_separation" for item in works) == 0
           assert all(item.get("gold_admitted") is False for item in works)
           assert all(item.get("training_eligible") is False for item in works)
@@ -50,8 +52,9 @@ jobs:
               "works": len(works),
               "gujilab_m1_candidate_works": 8,
               "ect_krp_cc_by_sa_m1_candidate_works": 7,
+              "gujilab_derived_ten_wings_candidate_works": 1,
               "cinaclassics_quarantined_works": 0,
-              "ten_wings_license_restricted": 1,
+              "ten_wings_license_restricted": 0,
               "blocked_layer_separation": 0,
               "gold_admitted": 0,
               "training_eligible": 0
