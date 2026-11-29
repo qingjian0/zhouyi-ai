@@ -93,15 +93,15 @@
           "witness_id": "zhouyi_ncl_ming_print_ncl00007",
           "witness_status": "candidate_review_required",
           "witness_type": "printed_edition_and_digital_scan",
-          "title": "周易（明刊本；国家图书馆藏）",
+          "title": "周易（明赵府味经堂刊本）",
           "publication_period": "Ming dynasty (1368–1644)",
-          "bibliographic_description": "国家图书馆馆藏 NCL-00007；十卷，四册；版式著录为每半叶九行、行十八字；含王弼、韩康伯注释层。具体刊刻年代、刊刻地及完整卷册覆盖仍须以馆藏目录和逐册影像核对。",
+          "bibliographic_description": "国家图书馆藏明赵府味经堂刊本；王弼注、韩康伯注；十卷、线装四册；每半叶九行、行十八字。馆藏目录登记号/书号 NCL-00007。",
           "repository": "National Central Library (Taiwan)",
           "repository_record_id": "NCL-00007",
           "digital_witness_uri": "https://commons.wikimedia.org/wiki/File:NCL-00007_%E5%91%A8%E6%98%93.pdf",
           "metadata_evidence": [
-            "National Central Library catalog record NCL-00007",
-            "Wikimedia Commons file metadata and scan-rights statement"
+            "National Central Library rare-book catalog record: 明赵府味经堂刊本、十卷、四册、9行18字",
+            "Wikimedia Commons scan page: 191-page PDF and PD-scan / PDM metadata"
           ],
           "textual_layers_to_separate": [
             "周易经文层",
@@ -121,7 +121,20 @@
           },
           "gold_admission": false,
           "training_eligible": false,
-          "notes": "这是独立于《四部丛刊》影印链的明刊见证候选。当前仅登记书目与数字见证线索，不代表已经取得、转录、校勘或审定全文。"
+          "notes": "这是独立于《四部丛刊》影印链的明刊见证候选。当前仅登记书目与数字见证线索，不代表已经取得、转录、校勘或审定全文。",
+          "repository_record_url": "https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=fb335a5892b846ca8a245459810a995efDM5OTA00.2FhNCwUmwcdGTSQvT8kqNvWVakhKHBC8Q3Zge1o3P_8_&page=",
+          "digital_witness_metadata": {
+            "page_count": 191,
+            "dimensions_px": [
+              2127,
+              1531
+            ],
+            "file_size_mb": 50.3,
+            "commons_rights_markers": [
+              "PD-scan",
+              "Public Domain Mark 1.0"
+            ]
+          }
         },
         {
           "witness_id": "zhouyi_ndl_keicho1605_fushimi",
@@ -129,10 +142,10 @@
           "witness_type": "movable_type_printed_edition_and_digital_witness",
           "title": "周易（庆长十年伏见版）",
           "publication_date": "1605 (Keicho 10)",
-          "bibliographic_description": "日本国立国会图书馆藏庆长十年（1605）伏见版活字本；六卷；王弼注。目录所示后续分册/关联记录及全本覆盖范围仍须核对，不将单一记录默认视为完整六卷影像。",
+          "bibliographic_description": "日本国立国会图书馆藏庆长十年（1605）伏见版古活字本，王弼注《周易》六卷；数字记录分为 [1] 与 [2] 两个分部，分别对应 NDL 永续标识符 pid/2543692 与 pid/2543693。NDL 目录记载文本数据为 plain text；两部分的完整性、文本层次和相互连续性仍须核验。",
           "repository": "National Diet Library, Japan",
           "repository_persistent_id": "info:ndljp/pid/2543692",
-          "repository_record_url": "https://dl.ndl.go.jp/pid/2543692",
+          "repository_record_url": "https://ndlsearch.ndl.go.jp/books/R100000039-I2543692",
           "call_number": "WA7-1",
           "related_record_candidate": "NDL2543693",
           "digital_witness_rights_statement": "NDL record indicates PDM rights metadata; its record also exposes plain-text data. The exact text-data object, completeness, textual layer and applicable reuse terms must be reviewed independently.",
@@ -154,7 +167,32 @@
           },
           "gold_admission": false,
           "training_eligible": false,
-          "notes": "1605 年早期活字本候选，适合与明刊本及《四部丛刊》影印本做独立见证对读；NDL 提供 plain-text 的目录陈述不等于项目已核验其来源、完整性或训练许可。"
+          "notes": "1605 年早期活字本候选，适合与明刊本及《四部丛刊》影印本做独立见证对读；NDL 提供 plain-text 的目录陈述不等于项目已核验其来源、完整性或训练许可。",
+          "repository_record_part_2_url": "https://ndlsearch.ndl.go.jp/books/R100000039-I2543693",
+          "repository_persistent_ids": [
+            "info:ndljp/pid/2543692",
+            "info:ndljp/pid/2543693"
+          ],
+          "digital_witnesses": [
+            {
+              "part": "[1]",
+              "uri": "https://commons.wikimedia.org/wiki/File:NDL2543692_%E5%91%A8%E6%98%93_6%E5%8D%B7.%281%29.pdf",
+              "page_count": 81,
+              "sha1": "70c9cdd0f085a402cf895f9cd3ad99d3a256d350",
+              "doi": "10.11501/2543692"
+            },
+            {
+              "part": "[2]",
+              "uri": "https://commons.wikimedia.org/wiki/File:NDL2543693_%E5%91%A8%E6%98%93_6%E5%8D%B7.%282%29.pdf",
+              "page_count": 85,
+              "sha1": "41acc15e5433f42c53f6074e22ec2eb698778da5",
+              "doi": "10.11501/2543693"
+            }
+          ],
+          "metadata_evidence": [
+            "NDL Search records for pid/2543692 [1] and pid/2543693 [2]: 1605, Fushimi movable-type edition, Wang Bi commentary, plain-text data and PDM metadata",
+            "Wikimedia Commons digital witness metadata: part [1] 81 pages; part [2] 85 pages; both marked PD-scan / PDM"
+          ]
         }
       ]
     },
