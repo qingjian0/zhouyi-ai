@@ -29,7 +29,10 @@ from prototype.classiang_native_operator_model import (
 )
 from prototype.evidence_ref_resolver import SQLiteEvidenceRefResolver
 from prototype.observation_contract import EvidenceRef
-from prototype.training_rights_receipts import verify_training_rights_receipts
+from prototype.training_rights_receipts import (
+    verify_training_rights_for_admission_file,
+    run_training_rights_preflight,
+)
 
 
 @dataclass(frozen=True)
@@ -79,76 +82,27 @@ def _sha256_file(path: str | Path) -> str:
 def _verify_rights_for_admission_file(
     *, admission_path: str | Path, rights_receipts_path: str | Path, split: str,
 ) -> dict:
-    """Verify source rights using M2 metadata only, before any M1 text is resolved."""
-    if split not in {"train", "validation", "test"}:
-        raise ValueError("split must be train, validation, or test")
-    required_documents: dict[str, tuple[str, tuple[str, str, str]]] = {}
-    seen_examples = set()
-    for number, line in enumerate(Path(admission_path).read_text(encoding="utf-8").splitlines(), 1):
-        if not line.strip():
-            continue
-        bundle = json.loads(line)
-        if not isinstance(bundle, dict) or not isinstance(bundle.get("example_id"), str):
-            raise ValueError(f"invalid {split} admission bundle at line {number}")
-        example_id = bundle["example_id"]
-        if example_id in seen_examples:
-            raise ValueError(f"duplicate {split} admission example {example_id}")
-        seen_examples.add(example_id)
-        if not isinstance(bundle.get("m2"), dict):
-            raise ValueError(f"missing M2 record for {example_id}")
-        record = _m2_record_from_json(bundle["m2"])
-        if record.split.value != split or not record.gold_evidence_spans:
-            raise ValueError(f"M2 split or Gold spans are invalid for {example_id}")
-        lineage = tuple(record.source_lineage_ids)
-        if len(lineage) != 3:
-            raise ValueError(f"M2 source lineage must bind work/edition/witness: {example_id}")
-        for span in record.gold_evidence_spans:
-            reference = span.evidence_ref
-            expected = (reference.source_version, lineage)
-            previous = required_documents.setdefault(reference.document_id, expected)
-            if previous != expected:
-                raise ValueError(f"conflicting source identity for M1 document {reference.document_id}")
-    if not seen_examples or not required_documents:
-        raise ValueError(f"{split} admission contains no M2 Gold text spans")
-    receipts = verify_training_rights_receipts(
-        rights_receipts_path, required_documents=required_documents,
+    """Compatibility wrapper over the shared native Gold rights verifier."""
+    return verify_training_rights_for_admission_file(
+        admission_path=admission_path,
+        rights_receipts_path=rights_receipts_path,
+        split=split,
     )
-    return {
-        "split": split,
-        "receipt_ids": [receipt.receipt_id for receipt in receipts],
-        "rights_file_sha256": _sha256_file(rights_receipts_path),
-        "m1_document_count": len(required_documents),
-    }
 
 
 def _run_rights_preflight(
     *, train_admission_path, validation_admission_path, test_admission_path,
     train_rights_receipts_path, validation_rights_receipts_path, test_rights_receipts_path,
 ) -> dict:
-    """Isolate rights checks for all splits before the M1/M2 Gold preflight opens text."""
-    command = [
-        sys.executable, "-m", "prototype.classiang_native_language_train", "preflight-rights",
-        "--train-admission", str(train_admission_path),
-        "--validation-admission", str(validation_admission_path),
-        "--test-admission", str(test_admission_path),
-        "--train-rights-receipts", str(train_rights_receipts_path),
-        "--validation-rights-receipts", str(validation_rights_receipts_path),
-        "--test-rights-receipts", str(test_rights_receipts_path),
-    ]
-    result = subprocess.run(command, check=False, capture_output=True, text=True)
-    if result.returncode:
-        raise ValueError("source-rights preflight rejected a split: " +
-                         (result.stderr.strip() or result.stdout.strip()))
-    try:
-        report = json.loads(result.stdout)
-    except json.JSONDecodeError as exc:
-        raise RuntimeError("source-rights preflight returned invalid JSON") from exc
-    if report.get("schema_version") != 1 or set(report.get("splits", {})) != {
-        "train", "validation", "test"
-    }:
-        raise ValueError("source-rights preflight did not attest all three splits")
-    return report
-
+    """Use the shared isolated rights gate before M1/M2 text preflight."""
+    return run_training_rights_preflight(
+        train_admission_path=train_admission_path,
+        validation_admission_path=validation_admission_path,
+        test_admission_path=test_admission_path,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+    )
 
 def _load_admitted_text_spans(
     *, graph_path: str | Path, labels_path: str | Path,
