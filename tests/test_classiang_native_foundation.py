@@ -5,7 +5,7 @@ from pathlib import Path
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
 from prototype.classiang_native_foundation import (
-    MODEL_TYPE, NativeClassiangFoundationModel,
+    MODEL_TYPE, NativeClassiangFoundationModel, ReviewedTaskAnnotation,
 )
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
@@ -67,6 +67,15 @@ def _example(example_id, label, context):
         scope="native-foundation-smoke",
     )
     return AdmittedCompositionExample(composition, receipt, order, context)
+
+
+def _task(example, task, label, *, reviewer="task-reviewer", adjudicator="task-adjudicator"):
+    return ReviewedTaskAnnotation(
+        example_id=example.label.example_id, task=task, label=label,
+        source_family=example.label.source_family, group_id=example.label.group_id,
+        evidence_ids=tuple(example.order.evidence_ids), reviewer_id=reviewer,
+        adjudication_id=adjudicator, scope=f"independent-review:{task}",
+    )
 
 
 def _validation_graph():
@@ -147,8 +156,14 @@ class NativeClassiangFoundationTests(unittest.TestCase):
             graph,
             examples,
             {
-                "aspect_selection": {"ex-1": "function", "ex-2": "shape"},
-                "transfer_validity": {"ex-1": "valid", "ex-2": "invalid"},
+                "aspect_selection": {
+                    "ex-1": _task(examples[0], "aspect_selection", "function"),
+                    "ex-2": _task(examples[1], "aspect_selection", "shape"),
+                },
+                "transfer_validity": {
+                    "ex-1": _task(examples[0], "transfer_validity", "valid"),
+                    "ex-2": _task(examples[1], "transfer_validity", "invalid"),
+                },
             },
             epochs=3,
             seed=31,
@@ -162,7 +177,7 @@ class NativeClassiangFoundationTests(unittest.TestCase):
         self.assertEqual(prediction["model_type"], MODEL_TYPE)
         self.assertEqual(prediction["model_version"], 2)
         self.assertEqual(set(prediction["task_predictions"]), {"aspect_selection", "transfer_validity"})
-        self.assertIn(prediction["task_predictions"]["aspect_selection"]["label"], ("function", "shape"))
+        self.assertIn(prediction["task_predictions"]["aspect_selection"]["predicted_label"], ("function", "shape"))
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "foundation.json"
@@ -191,7 +206,10 @@ class NativeClassiangFoundationTests(unittest.TestCase):
         model.fit_foundation(
             graph,
             examples,
-            {"aspect_selection": {"ex-1": "function", "ex-2": "shape"}},
+            {"aspect_selection": {
+                "ex-1": _task(examples[0], "aspect_selection", "function"),
+                "ex-2": _task(examples[1], "aspect_selection", "shape"),
+            }},
             epochs=2,
             seed=37,
         )
@@ -199,7 +217,10 @@ class NativeClassiangFoundationTests(unittest.TestCase):
         report = model.update_task_heads(
             graph,
             examples,
-            {"aspect_selection": {"ex-1": "shape", "ex-2": "function"}},
+            {"aspect_selection": {
+                "ex-1": _task(examples[0], "aspect_selection", "shape"),
+                "ex-2": _task(examples[1], "aspect_selection", "function"),
+            }},
             epochs=2,
             seed=41,
         )
@@ -242,7 +263,10 @@ class NativeClassiangFoundationTests(unittest.TestCase):
         report = model.calibrate_task_heads(
             validation_graph,
             validation,
-            {"aspect_selection": {"val-1": "function", "val-2": "shape"}},
+            {"aspect_selection": {
+                "val-1": _task(validation[0], "aspect_selection", "function"),
+                "val-2": _task(validation[1], "aspect_selection", "shape"),
+            }},
             target_coverage=0.5,
         )
         self.assertEqual(report["aspect_selection"]["calibration_split"], "validation")
@@ -274,7 +298,7 @@ class NativeClassiangFoundationTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "train-split"):
             model.update_task_heads(
-                graph, (example,), {"aspect": {"ex-1": "a"}}, epochs=1,
+                graph, (example,), {"aspect": {"ex-1": _task(example, "aspect", "a")}}, epochs=1,
             )
 
 
