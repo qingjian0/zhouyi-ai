@@ -18,7 +18,8 @@
 
 第一批 16 部古籍的上游文件映射见 `upstream_classical_gold_reuse_v1.json`，自动暂存与 M1 候选导入见 `../prototype/upstream_classical_corpus.py`。
 
-- Gujilab 已有结构化 JSON 的 8 部作品（含《中庸》）可进入候选文本暂存；周易内容仍需分离经文与注释层。
-- Cinaclassics 的 7 部作品仅下载至 rights-pending 隔离区，许可未核验前不进入 M1 或训练。
+- Gujilab 已有结构化 JSON 的 8 部作品（含《中庸》）进入 M1 候选文本暂存；周易内容仍需分离经文与注释层。
+- Early Chinese Texts / Kanseki Repository（ECT-KRP）提供另外 7 部作品：《荀子》《道德经》通行本、《庄子》《墨子》《韩非子》《管子》《吕氏春秋》。固定版本与逐书 JSONL 映射见来源清单；其 CC BY-SA 4.0 要求保留来源署名，改编再发布时遵守相同许可。
+- Cinaclassics 的 7 部 Markdown 仅作为 rights-pending 交叉核对来源，不再作为这批作品的默认采集源，也不进入 M1。
 - 《周易十翼》已有独立十篇 JSON 候选（muyen/decoding-iching），但其 CC BY-NC-SA 4.0 许可限制较强，只进入 rights-pending 隔离区，不进入 M1 或训练；禁止从混合周易内容中自动拆分。
-- 上游文本、候选目录、M1 证据和正式 Gold 是不同状态；任何上游文件都不会自动成为 Gold。
+- 当前 16 部中，15 部（8 部 Gujilab + 7 部 ECT-KRP）可进入 M1 候选文本暂存；《周易十翼》因 CC BY-NC-SA 4.0 仍隔离。上游文本、候选目录、M1 证据和正式 Gold 是不同状态；任何上游文件都不会自动成为 Gold。
