@@ -1,0 +1,115 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from prototype.training_rights_receipts import (
+    TrainingRightsError, verify_training_rights_receipts,
+)
+
+
+def _receipt(**overrides):
+    payload = {
+        "schema_version": 1,
+        "receipt_id": "rights-001",
+        "document_id": "m1-doc-001",
+        "source_version": "manifest-sha256:" + "a" * 64,
+        "source_lineage": ["zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017"],
+        "object_kind": "project_transcription",
+        "object_id": "project-text-object-001",
+        "textual_layer": "received-base-text-only",
+        "license_id": "CC0-1.0",
+        "decision": "approved",
+        "allowed_uses": ["native_language_model_training"],
+        "rights_basis": "Source-specific rights review and project-owned transcription declaration",
+        "evidence_uris": ["https://example.org/rights-review/001"],
+        "reviewer_ids": ["rights-reviewer-a", "rights-reviewer-b"],
+        "adjudicator_id": "rights-adjudicator",
+        "reviewed_at": "2026-11-29T00:00:00Z",
+        "expires_at": None,
+        "revoked_at": None,
+        "noncommercial_only": False,
+    }
+    payload.update(overrides)
+    return payload
+
+
+class TrainingRightsReceiptTests(unittest.TestCase):
+    def _verify(self, payload, required=None):
+        required = required or {
+            "m1-doc-001": (
+                "manifest-sha256:" + "a" * 64,
+                ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017"),
+            )
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "rights.jsonl"
+            path.write_text(json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8")
+            return verify_training_rights_receipts(path, required_documents=required)
+
+    def test_exact_source_specific_training_permission_passes(self):
+        receipts = self._verify(_receipt())
+        self.assertEqual([item.receipt_id for item in receipts], ["rights-001"])
+
+    def test_missing_document_receipt_fails_closed(self):
+        with self.assertRaisesRegex(TrainingRightsError, "coverage mismatch"):
+            self._verify(_receipt(), required={
+                "another-doc": ("manifest-sha256:" + "a" * 64,
+                                ("zhouyi-jing", "edition", "witness"))
+            })
+
+    def test_m1_manifest_mismatch_is_rejected(self):
+        with self.assertRaisesRegex(TrainingRightsError, "manifest mismatch"):
+            self._verify(_receipt(), required={
+                "m1-doc-001": ("manifest-sha256:" + "b" * 64,
+                               ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017"))
+            })
+
+    def test_work_edition_or_witness_mismatch_is_rejected(self):
+        with self.assertRaisesRegex(TrainingRightsError, "lineage mismatch"):
+            self._verify(_receipt(), required={
+                "m1-doc-001": ("manifest-sha256:" + "a" * 64,
+                               ("zhouyi-jing", "different-edition", "commons-djvu-2017"))
+            })
+
+    def test_pending_and_denied_decisions_are_rejected(self):
+        for decision in ("pending", "denied"):
+            with self.subTest(decision=decision):
+                with self.assertRaisesRegex(TrainingRightsError, "not approved"):
+                    self._verify(_receipt(decision=decision))
+
+    def test_revoked_receipt_is_rejected(self):
+        with self.assertRaisesRegex(TrainingRightsError, "revoked"):
+            self._verify(_receipt(revoked_at="2026-11-28T00:00:00Z"))
+
+    def test_expired_receipt_is_rejected(self):
+        with self.assertRaisesRegex(TrainingRightsError, "expired"):
+            self._verify(_receipt(expires_at="2020-01-01T00:00:00Z"))
+
+    def test_cc_by_nc_sa_is_rejected_for_unrestricted_training(self):
+        with self.assertRaisesRegex(TrainingRightsError, "non-commercial-only"):
+            self._verify(_receipt(license_id="CC BY-NC-SA 4.0"))
+
+    def test_noncommercial_only_flag_is_rejected(self):
+        with self.assertRaisesRegex(TrainingRightsError, "non-commercial-only"):
+            self._verify(_receipt(noncommercial_only=True))
+
+    def test_scan_is_not_accepted_as_a_training_text_object(self):
+        with self.assertRaisesRegex(TrainingRightsError, "scans/facsimiles"):
+            self._verify(_receipt(object_kind="facsimile_scan"))
+
+    def test_missing_training_scope_is_rejected(self):
+        with self.assertRaisesRegex(TrainingRightsError, "does not explicitly permit"):
+            self._verify(_receipt(allowed_uses=["human_verification"]))
+
+    def test_reviewers_and_adjudicator_must_be_independent(self):
+        with self.assertRaisesRegex(TrainingRightsError, "independent"):
+            self._verify(_receipt(adjudicator_id="rights-reviewer-a"))
+
+    def test_rights_evidence_must_be_absolute_http_uri(self):
+        with self.assertRaisesRegex(TrainingRightsError, "absolute HTTP"):
+            self._verify(_receipt(evidence_uris=["relative/path"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
