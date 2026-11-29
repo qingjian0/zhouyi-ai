@@ -52,12 +52,10 @@ class ContextInterventionPair:
             raise ValueError("intervention must hold the adjudicated relation order fixed")
         if self.base.order.evidence_ids != self.intervened.order.evidence_ids:
             raise ValueError("paired examples must hold composition-order evidence fixed")
-        if (
-            self.base.order.reviewer_id != self.intervened.order.reviewer_id
-            or self.base.order.adjudicator_id != self.intervened.order.adjudicator_id
-            or self.base.order.scope != self.intervened.order.scope
-        ):
-            raise ValueError("paired examples must share the same order adjudication and scope")
+        # Check the pair-level human-review identity before the narrower
+        # order-adjudication identity. Each member has already been validated
+        # against its own M19 receipt above, so this reports the actual paired
+        # review mismatch rather than masking it as an order-only mismatch.
         if (
             self.base.label.reviewer_id != self.intervened.label.reviewer_id
             or self.base.label.adjudication_id != self.intervened.label.adjudication_id
@@ -65,6 +63,12 @@ class ContextInterventionPair:
             or self.base.label.source_family != self.intervened.label.source_family
         ):
             raise ValueError("paired examples must share the same independent review, adjudication, scope, and source family")
+        if (
+            self.base.order.reviewer_id != self.intervened.order.reviewer_id
+            or self.base.order.adjudicator_id != self.intervened.order.adjudicator_id
+            or self.base.order.scope != self.intervened.order.scope
+        ):
+            raise ValueError("paired examples must share the same order adjudication and scope")
         if (
             not isinstance(self.base.context, tuple)
             or not isinstance(self.intervened.context, tuple)
