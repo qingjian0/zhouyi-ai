@@ -5,7 +5,7 @@ This entrypoint trains the native UTF-8 byte model from M1 source chunks only af
 ## Reused trust boundary
 
 - Reuses the existing native operator admission pipeline; caller-supplied receipt strings are never trusted.
-- Derives source text only from M1 EvidenceRef chunks named by admitted M2 records.
+- Derives training text only from exact M2 Gold byte spans after resolving their M1 EvidenceRef chunks and rechecking each span digest.
 - Train, validation and locked-test use separate admission files and the existing isolated native Gold preflight. The learner loads train/validation only.
 - The checkpoint is SHA-256 sealed before a separate evaluator process opens locked-test labels/admissions and resolves locked-test M1 text.
 - Source-family disjointness is enforced by preflight and checked again for train/validation.
@@ -27,7 +27,7 @@ python -m prototype.classiang_native_language_train train \
   --report artifacts/classiang-native-language-report.json
 ```
 
-The trainer resolves M1 chunks one at a time and uses overlapping byte windows. Window overlap preserves every adjacent next-byte target. Batch memory is bounded by batch_size multiplied by max_seq_len.
+The trainer resolves M1 chunks one at a time, slices only the exact M2 byte spans, rechecks their SHA-256 digests, and uses overlapping byte windows. Window overlap preserves every adjacent next-byte target. Batch memory is bounded by batch_size multiplied by max_seq_len.
 
 ## Scope
 
