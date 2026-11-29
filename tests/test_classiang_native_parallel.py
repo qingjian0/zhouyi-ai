@@ -7,6 +7,7 @@ from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample, NativeCompositionQuery, OrderAdjudication,
+    _summarize_test_predictions,
 )
 from prototype.classiang_native_parallel import (
     MODEL_TYPE, ParallelSparseHyperedgeModel,
@@ -149,6 +150,10 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
         )
         self.assertEqual(len(losses), 3)
         self.assertNotEqual(before, model.factors)
+        prediction = model.predict(graph, example)
+        shared_metrics = _summarize_test_predictions((example,), (prediction,))
+        self.assertIn("test_decision_coverage", shared_metrics)
+        self.assertEqual(prediction["order_basis"], "M19_adjudicated_training_or_validation_example")
         validation_label = CompositionLabel(
             example_id="parallel-validation-1", group_id="group-2",
             source_family="family1", relation_ids=("r1", "r2"),
