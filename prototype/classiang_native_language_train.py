@@ -251,7 +251,7 @@ def train_native_language_from_verified_gold(
         graph_path=graph_path, labels_path=train_labels_path,
         admission_path=train_admission_path, m1_database=m1_database, split="train",
     )
-    dev_spans, dev_families, dev_count = _load_admitted_text_references(
+    dev_spans, dev_families, dev_count = _load_admitted_text_spans(
         graph_path=graph_path, labels_path=validation_labels_path,
         admission_path=validation_admission_path, m1_database=m1_database, split="validation",
     )
