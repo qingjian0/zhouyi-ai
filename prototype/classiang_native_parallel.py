@@ -402,6 +402,19 @@ class ParallelSparseHyperedgeModel:
             "interpretation_ceiling": "candidate_compatibility_under_explicit_order_hypothesis",
         }
 
+    def predict(self, graph: SymbolGraph, example: AdmittedCompositionExample) -> dict:
+        """Predict an admitted example using the shared native evaluator contract."""
+        example.validate(graph)
+        result = self.predict_query(
+            graph, NativeCompositionQuery(example.order.relation_ids, example.context),
+        )
+        result["order_basis"] = "M19_adjudicated_training_or_validation_example"
+        result["evidence_ids"] = sorted(
+            set(result["evidence_ids"]) | set(example.order.evidence_ids)
+        )
+        result["admission_verification_sha256"] = example.receipt.m2_verification_sha256
+        return result
+
     def predict_many(
         self, graph: SymbolGraph, queries: Sequence[NativeCompositionQuery],
     ) -> list[dict]:
