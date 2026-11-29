@@ -12,7 +12,8 @@
     "require_two_independent_reviews_and_adjudication": true,
     "require_source_family_and_document_disjoint_splits": true,
     "commentaries_must_not_be_mixed_into_base_text": true,
-    "scans_are_optional_human_witnesses_not_model_inputs": true
+    "scans_are_optional_human_witnesses_not_model_inputs": true,
+    "muyen_cc_by_nc_sa_is_quarantined_and_not_m1_ingested": true
   },
   "upstreams": [
     {
@@ -59,6 +60,21 @@
         "guan_zi": "子藏/法家/管子.md",
         "lvshi_chunqiu": "子藏/诸子/吕氏春秋.md"
       }
+    },
+    {
+      "id": "muyen_decoding_iching",
+      "repository": "https://github.com/muyen/decoding-iching",
+      "role": "standalone_ten_wings_structured_reference_quarantined",
+      "pinned_commit": "8ff4ffc8802ee9afd075da875cc3d39e8706be82",
+      "declared_data_license": "CC BY-NC-SA 4.0",
+      "selective_files": {
+        "zhouyi_shiyi": "data/yizhuan/yizhuan_complete.json"
+      },
+      "notes": [
+        "README inventory identifies data/yizhuan/yizhuan_complete.json as the complete 8,676-character Ten Wings collection with separately keyed wings.",
+        "The JSON declares gushiwen.cn as its source; the precise underlying edition and transcription witness still require review.",
+        "Repository license is CC BY-NC-SA 4.0. The file is quarantined only; do not put it in M1 or training without a compatible rights decision."
+      ]
     }
   ],
   "works": [
@@ -80,13 +96,13 @@
       "work_id": "zhouyi_shiyi",
       "title": "周易十翼",
       "priority": "P0",
-      "preferred_upstream": "gujilab_chinese_classical_corpus",
-      "fallback_upstream": "cinagroup_cinaclassics",
-      "textual_layer": "ten-wing texts as a separately identified layer; do not assume a single pre-Qin date",
+      "preferred_upstream": "muyen_decoding_iching",
+      "fallback_upstream": "gujilab_chinese_classical_corpus (mixed-layer source; not eligible for extraction)",
+      "textual_layer": "Ten Wings in ten separately keyed JSON entries; verify each textual witness and attribution",
       "catalog_work_id": "zhouyi_shiyi",
       "catalog_presence": "present_in_existing_source_catalog",
-      "upstream_file": "gujilab:output/wujing/zhouyi.json",
-      "acquisition_status": "blocked_not_separately_available",
+      "upstream_file": "muyen:data/yizhuan/yizhuan_complete.json",
+      "acquisition_status": "available_but_license_restricted_quarantine",
       "training_eligible": false,
       "gold_admitted": false
     },
