@@ -134,6 +134,12 @@ class NativeClassiangLanguageModel(nn.Module):
             raise ValueError("sequence length is outside the configured range")
         if torch.any(input_ids < 0) or torch.any(input_ids >= self.config.vocab_size):
             raise ValueError("input token is outside the configured vocabulary")
+        pad_mask = input_ids.eq(PAD_ID)
+        if torch.any(pad_mask.cumsum(dim=1).gt(0) & input_ids.ne(PAD_ID)):
+            raise ValueError("PAD tokens must be right-padded")
+        valid_mask = input_ids.ne(PAD_ID)
+        if torch.any(valid_mask.sum(dim=1).eq(0)):
+            raise ValueError("each sequence must contain at least one non-padding token")
         positions = torch.arange(time, device=input_ids.device).unsqueeze(0)
         hidden = self.token_embedding(input_ids) + self.position_embedding(positions)
         relations = []
@@ -141,10 +147,12 @@ class NativeClassiangLanguageModel(nn.Module):
             hidden, relation = block(hidden)
             relations.append(relation)
         hidden = self.final_norm(hidden)
+        pool_mask = valid_mask.unsqueeze(-1).to(hidden.dtype)
+        pooled_text = (hidden * pool_mask).sum(dim=1) / pool_mask.sum(dim=1).clamp_min(1.0)
         return {
             "logits": F.linear(hidden, self.token_embedding.weight),
             "hidden_states": hidden,
-            "pooled_text": hidden.mean(dim=1),
+            "pooled_text": pooled_text,
             "relation_logits": torch.stack(relations, dim=0),
         }
 
