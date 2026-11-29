@@ -100,8 +100,9 @@ python -m prototype.e01_sparse_composition
 python -m prototype.e01_learned_ranker --json
 # 训练已标注的 SROK 结构关系数据集
 python -m prototype.classiang_training DATASET.json --checkpoint artifacts/classiang-srok.json --report artifacts/classiang-training-report.json
-# 从原始文本及审阅跨度标注训练文本特征提议器（格式见 docs/CLASSIANG_LEARNING_LOOP_V1.md）
-python -m prototype.classiang_learning TEXT_DATASET.json --checkpoint artifacts/classiang-text.json --report artifacts/classiang-text-report.json
+# 仅对 synthetic: 来源命名空间中的合成夹具运行通用研究学习器
+python -m prototype.classiang_learning TEXT_DATASET.json --input-profile synthetic_fixture --checkpoint artifacts/classiang-text.json --report artifacts/classiang-text-report.json
+# 历史/来源文本必须通过 schema-v3 来源权利清单和独立 Gold trainer，不可绕过授权门控
 # 为未审阅跨度生成有来源的人工审阅队列（不自动写入 Gold 标签）
 python -m prototype.classiang_review_queue TEXT_DATASET.json --checkpoint artifacts/classiang-text.json --output artifacts/classiang-review-queue.json
 ```
