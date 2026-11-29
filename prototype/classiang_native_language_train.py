@@ -241,9 +241,6 @@ def train_native_language_from_verified_gold(
         test_admission_path=test_admission_path, m1_database=m1_database,
     )
     hashes = preflight["artifact_sha256"]
-    graph = graph_from_json(graph_path)
-    train_labels = labels_from_jsonl(train_labels_path)
-    validation_labels = labels_from_jsonl(validation_labels_path)
     for name, path in (
         ("graph", graph_path), ("train_labels", train_labels_path),
         ("validation_labels", validation_labels_path),
@@ -332,10 +329,14 @@ def train_native_language_from_verified_gold(
                    "max_seq_len_bytes": max_seq_len, "batch_size": batch_size,
                    "epochs": epochs, "learning_rate": learning_rate,
                    "weight_decay": weight_decay},
+        "manifest_sha256": preflight["manifest_sha256"],
         "artifact_sha256": hashes, "train_examples": train_count,
+        "parameter_count": model.parameter_count(),
         "validation_examples": dev_count, "train_source_families": list(train_families),
         "validation_source_families": list(dev_families),
         "train_m2_spans": len(train_spans), "validation_m2_spans": len(dev_spans),
+        "train_m1_chunks": len({row.reference for row in train_spans}),
+        "validation_m1_chunks": len({row.reference for row in dev_spans}),
         "epoch_metrics": epoch_metrics, "validation_metrics": dev_metrics,
         "checkpoint_sha256": checkpoint_digest, "locked_test_evaluator": test_report,
         "trainer_loaded_splits": ["train", "validation"],
