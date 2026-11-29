@@ -96,7 +96,19 @@ class NativeCpgInteropTests(unittest.TestCase):
             ("relation_evaluations", 2), ("token_lookups", 14),
         ))
         self.assertEqual(exchange.commit.split, EvidenceSplit.SUPPORT)
-        self.assertEqual(exchange.commit.model_version, "fake-native-model-v1")
+        self.assertTrue(exchange.commit.model_version.startswith("fake-native-model-v1@sha256:"))
+        self.assertEqual(
+            exchange.commit.model_version.rsplit("@sha256:", 1)[1],
+            __import__("hashlib").sha256(
+                __import__("json").dumps(
+                    FakeNativeModel().to_dict(),
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                    allow_nan=False,
+                ).encode("utf-8")
+            ).hexdigest(),
+        )
 
     def test_reversed_order_creates_a_different_immutable_candidate_identity(self):
         forward = _exchange()
