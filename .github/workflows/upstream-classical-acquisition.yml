@@ -37,8 +37,8 @@ jobs:
           root = Path(".cache/upstream-classical-gold")
           manifest = json.loads((root / "candidate_manifest.json").read_text(encoding="utf-8"))
           works = manifest["works"]
-          assert len(works) == 15, len(works)
-          assert sum(bool(item.get("records")) for item in works) == 7
+          assert len(works) == 16, len(works)
+          assert sum(bool(item.get("records")) for item in works) == 8
           assert sum(item["status"] == "quarantined_rights_pending" for item in works) == 7
           assert sum(item["status"] == "quarantined_license_restricted" for item in works) == 1
           assert sum(item["status"] == "blocked_upstream_layer_separation" for item in works) == 0
@@ -47,7 +47,7 @@ jobs:
           assert (root / "m1-evidence.sqlite3").is_file()
           print(json.dumps({
               "works": len(works),
-              "gujilab_m1_candidate_works": 7,
+              "gujilab_m1_candidate_works": 8,
               "cinaclassics_quarantined_works": 7,
               "ten_wings_license_restricted": 1,
               "blocked_layer_separation": 0,
