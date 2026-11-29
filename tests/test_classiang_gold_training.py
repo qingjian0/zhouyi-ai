@@ -236,6 +236,7 @@ class ClassiangGoldTrainingTests(unittest.TestCase):
                 train_gold_from_manifest(
                     manifest_path, checkpoint_path=checkpoint,
                     report_path=root / "report.json",
+                    allow_synthetic_fixture=True,
                 )
             self.assertFalse(checkpoint.exists())
 
