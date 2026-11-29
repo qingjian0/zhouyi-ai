@@ -281,14 +281,66 @@
     },
     {
       "work_id": "laozi",
-      "title": "老子",
+      "title": "老子（道德经）",
       "period_tier": "pre_qin_han_excavated",
       "priority": "P0",
       "focus": "道、自然、无为、反者道之动、柔弱等概念及其类象关系；区分帛书与传世文本层次",
-      "target_sections": "马王堆帛书乙本逐章；与传世本、河上公本、王弼本分层对读",
+      "target_sections": "传世本、马王堆帛书乙本及郭店楚简等异本分别建档；经文与河上公注、王弼注分层，不得合并。",
       "ingestion_status": "candidate_not_ingested",
       "edition": null,
-      "locator_policy": "上游候选文件《马王堆帛书之老子乙本》尚未完成底本、释文版本、图版定位及权利核验；不得据文件标题直接认定为马王堆原始释文或 Gold。具体主张入库前须登记考古/图版见证、整理本、释文层次、精确篇章与字节跨度。"
+      "locator_policy": "canonical_work_id=laozi；道德经、老子道德经为标题别名。ECT-KRP KR5c0057仅为CC BY-SA 4.0传世本候选，须保留署名/相同方式共享并补核具体底本；马王堆乙本仍为权利待核候选；郭店楚简当前仅为未采集研究目标。各见证独立保留文本字节、版本定位和M1/M2证据，不得合成为统一规范文本。河上公注、王弼注作为独立注释层。",
+      "title_aliases": [
+        "老子",
+        "道德经",
+        "老子道德经"
+      ],
+      "canonical_work_id": "laozi",
+      "textual_witnesses": [
+        {
+          "witness_id": "received_ect_krp_kr5c0057",
+          "label": "传世本候选文本",
+          "textual_layer": "received_base_text",
+          "status": "m1_candidate_not_edition_verified",
+          "repository": "direct-phonology/ect-krp",
+          "path": "jsonl/KR5c0057.jsonl",
+          "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+          "license": "CC BY-SA 4.0",
+          "attribution_required": true,
+          "share_alike_required": true,
+          "processing_note": "上游预处理移除旁注、标点、空白及非汉字；不是外交式转录，须另行核验底本与文字层。"
+        },
+        {
+          "witness_id": "mawangdui_b",
+          "label": "马王堆帛书乙本候选",
+          "textual_layer": "excavated_witness",
+          "status": "rights_pending_and_transcription_unverified",
+          "source_reference": "cinaclassics:道藏/藏外/马王堆帛书之老子乙本.md",
+          "training_eligible": false,
+          "notes": "仅作独立异本候选；不得与传世本合并。底本、整理释文、图版定位及数字文本权利尚未核实。"
+        },
+        {
+          "witness_id": "guodian_chu_slips",
+          "label": "郭店楚简候选见证",
+          "textual_layer": "excavated_witness",
+          "status": "discovery_only_not_yet_acquired",
+          "training_eligible": false,
+          "notes": "保留为独立异本研究目标；当前本批来源清单未提供可核验的项目文本或权利回执，不作为已采集见证。"
+        }
+      ],
+      "commentary_layers": [
+        {
+          "layer_id": "heshanggong_commentary",
+          "title": "河上公注",
+          "status": "not_ingested",
+          "rule": "与经文分离，独立记录来源、版本和权利。"
+        },
+        {
+          "layer_id": "wangbi_commentary",
+          "title": "王弼注",
+          "status": "not_ingested",
+          "rule": "与经文分离，独立记录来源、版本和权利。"
+        }
+      ]
     },
     {
       "work_id": "zhuangzi",
@@ -1204,17 +1256,6 @@
       "locator_policy": "具体主张入库前必须填写可复核底本、版本与篇章定位；汇编引文须回溯原始出处"
     },
     {
-      "work_id": "daodejing",
-      "title": "老子道德经",
-      "period_tier": "pre_qin_textual_layers",
-      "priority": "P0",
-      "focus": "道、德、有无、反者道之动、譬喻与概念关系",
-      "target_sections": "经文、河上公注、王弼注分别索引",
-      "ingestion_status": "candidate_not_ingested",
-      "edition": null,
-      "locator_policy": "具体主张入库前必须填写可复核底本、版本与篇章定位；辑佚和汇编引文须回溯原始出处并记录转引链"
-    },
-    {
       "work_id": "liezi",
       "title": "列子",
       "period_tier": "pre_qin_han_textual_layers",
@@ -1840,6 +1881,337 @@
       "ingestion_status": "candidate_not_ingested",
       "edition": null,
       "locator_policy": "候选来源；具体文本主张入库前必须登记可复核底本、版本见证和精确篇章定位。"
+    },
+    {
+      "work_id": "zhongyong",
+      "title": "中庸",
+      "period_tier": "pre_qin_textual_layers",
+      "priority": "P0",
+      "focus": "诚、性、道、中和及其与类象认知相关的概念关系",
+      "target_sections": "上游仅提供单条聚合记录；不得假定已有逐章切分。后续逐章索引须依据独立核验的底本建立，并保留原始记录边界。",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "当前 pinned 上游文件仅含 zhongyong#1 一条聚合记录，chapter 字段为“中庸”、section=1，正文包含全篇；不具备可靠逐章定位。先保留原始 UTF-8 文本和记录 ID。具体版本、底本、来源链及逐章定位待补核；不得仅凭仓库 CC0 声明升级为 Gold 或训练可用。"
+    },
+    {
+      "work_id": "daxue",
+      "title": "大学",
+      "period_tier": "pre_qin_textual_layers",
+      "priority": "P0",
+      "focus": "格物、致知、诚意、正心、修身、齐家、治国、平天下及其类象关系",
+      "target_sections": "全篇保留上游记录边界；与《礼记》相关篇章作为同一来源家族处理",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "上游仅提供聚合记录，保留原始记录 ID；与《礼记》相关文本按同一来源家族分组，具体版本与篇章定位待补核。"
+    },
+    {
+      "work_id": "gongyangzhuan",
+      "title": "春秋公羊传",
+      "period_tier": "pre_qin_han_textual_layers",
+      "priority": "P0",
+      "focus": "春秋经传解释、名分、时政、灾异及叙事类象",
+      "target_sections": "十二公逐条索引；保留原始章节与记录 ID",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "上游提供按公章节分的结构化记录；与左传、穀梁传共享春秋三传来源家族，底本与传本文字层仍待核验。"
+    },
+    {
+      "work_id": "guliangzhuan",
+      "title": "春秋穀梁传",
+      "period_tier": "pre_qin_han_textual_layers",
+      "priority": "P0",
+      "focus": "春秋经传解释、礼义、名分、时政及叙事类象",
+      "target_sections": "十二公逐条索引；保留原始章节与记录 ID",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 将该文本来源追溯至 Wikisource；保留 CC BY-SA 来源链，未完成署名/相同方式共享审查前不得进入 CC0-only 文本种子或宣称训练可用。"
+    },
+    {
+      "work_id": "sanguozhi",
+      "title": "三国志",
+      "period_tier": "wei_jin",
+      "priority": "P1",
+      "focus": "人物、制度、地理、军事、名物与历史因果叙事",
+      "target_sections": "按魏、蜀、吴志卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "上游记录保留卷次等字段；数字文本来源链和底本版本待补核。"
+    },
+    {
+      "work_id": "jinshu",
+      "title": "晋书",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "人物、制度、地理、天文、律历与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "songshu",
+      "title": "宋书",
+      "period_tier": "liu_song",
+      "priority": "P1",
+      "focus": "人物、制度、天文、礼乐、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "nanqishu",
+      "title": "南齐书",
+      "period_tier": "liu_song",
+      "priority": "P1",
+      "focus": "人物、制度、地理、礼乐与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "liangshu",
+      "title": "梁书",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "人物、制度、地理、外交与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "chenshu",
+      "title": "陈书",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "人物、制度、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "weishu",
+      "title": "魏书",
+      "period_tier": "qi_compilation",
+      "priority": "P1",
+      "focus": "人物、制度、民族、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "beiqishu",
+      "title": "北齐书",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "人物、制度、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "zhoushu",
+      "title": "周书",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "人物、制度、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引；与《逸周书》严格区分",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "此处为正史《周书》，不是《逸周书》；保留卷次及上游记录 ID，底本版本待补核。"
+    },
+    {
+      "work_id": "nanshi",
+      "title": "南史",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "南朝人物、制度、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 说明卷 2、7、68、74 曾以 Wikisource 补全；应保留补入卷的单独来源与许可链。"
+    },
+    {
+      "work_id": "beishi",
+      "title": "北史",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "北朝人物、制度、民族、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "suishu",
+      "title": "隋书",
+      "period_tier": "tang_compilation",
+      "priority": "P1",
+      "focus": "制度、天文、律历、地理与历史叙事",
+      "target_sections": "按卷次及原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "Gujilab README 标注来源含清洁版繁体文本及简化处理；保留加工链信息，底本与转换细节待补核。"
+    },
+    {
+      "work_id": "zizhi_tongjian",
+      "title": "资治通鉴",
+      "period_tier": "song",
+      "priority": "P0",
+      "focus": "跨朝代政治、制度、人物、时序、地理与因果叙事",
+      "target_sections": "294 卷按卷次、年代与原始记录 ID 索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "上游报告卷 258 有一个已知字形错误（寀/宋）；先保留源文并以质量警示记录，不静默改写。"
+    },
+    {
+      "work_id": "zhushu_jinian",
+      "title": "竹书纪年",
+      "period_tier": "pre_qin_han_textual_layers",
+      "priority": "P1",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR2b0001 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR2b0001 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "hanji",
+      "title": "汉记",
+      "period_tier": "han",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR2b0003 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR2b0003 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "han_shi_waizhuan",
+      "title": "韩诗外传",
+      "period_tier": "han",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR1c0066 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR1c0066 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "heguanzi",
+      "title": "鹖冠子",
+      "period_tier": "pre_qin_han_textual_layers",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR3j0006 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR3j0006 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "xinlun",
+      "title": "新论",
+      "period_tier": "han",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR3j0192 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR3j0192 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "kongzi_jiayu",
+      "title": "孔子家语",
+      "period_tier": "han_textual_layers",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR3a0001 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR3a0001 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "mutianzizhuan",
+      "title": "穆天子传",
+      "period_tier": "pre_qin_han_textual_layers",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR3l0092 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR3l0092 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "shangjunshu",
+      "title": "商君书",
+      "period_tier": "pre_qin",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR3c0004 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR3c0004 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "duduan",
+      "title": "独断",
+      "period_tier": "han",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR3j0024 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR3j0024 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "dongguan_hanji",
+      "title": "东观汉记",
+      "period_tier": "han",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR2d0002 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR2d0002 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "wuyue_chunqiu",
+      "title": "吴越春秋",
+      "period_tier": "han_textual_layers",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR2i0001 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR2i0001 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "yuejueshu",
+      "title": "越绝书",
+      "period_tier": "han_textual_layers",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR2i0002 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR2i0002 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
     }
-  ]
+  ],
+  "work_aliases": {
+    "daodejing": {
+      "canonical_work_id": "laozi",
+      "alias_titles": [
+        "道德经",
+        "老子道德经"
+      ],
+      "relationship": "same_work_title_alias",
+      "independent_work": false,
+      "compatibility_note": "保留旧 machine ID 作为兼容别名；不得创建第二份作品、来源家族或训练样本。"
+    }
+  }
 }
