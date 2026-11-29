@@ -94,7 +94,7 @@ class NativeContextInterventionTests(unittest.TestCase):
         pair.validate(graph)
         model = ParallelSparseHyperedgeModel.initialize(
             graph, dimension=8, max_order=2, seed=7,
-            context_values=intervened_context,
+            context_values=tuple(sorted(set(base_context) | set(intervened_context))),
         )
         result = evaluate_context_interventions(model, graph, (pair,))
         self.assertEqual(result["pair_count"], 1)
