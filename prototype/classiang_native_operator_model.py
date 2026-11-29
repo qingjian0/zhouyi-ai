@@ -1198,6 +1198,7 @@ def train_verified_native_model(
         "calibrated_confidence_threshold": calibrated_threshold,
         "target_calibration_coverage": target_coverage,
         "calibration_report": calibration_report,
+        "task_evaluation": test_report.get("task_evaluation", {}),
         "evaluation_split": "M2_test",
         "test_evaluator_process": "prototype.classiang_native_gold_eval evaluate",
         "locked_test_loaded_by_training_process": False,
