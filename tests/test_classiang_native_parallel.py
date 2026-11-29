@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -310,6 +311,41 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             [["r1", "r2"], ["r2", "r1"]],
         )
         self.assertEqual(results, [model.predict_query(graph, item) for item in queries])
+
+
+    def test_checkpoint_rejects_nonfinite_classifier_and_factor_parameters(self):
+        graph = graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8, seed=31)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "invalid-parallel.json"
+            payload = model.to_dict()
+            payload["factors"][0][0] = float("nan")
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "non-finite or non-numeric"):
+                ParallelSparseHyperedgeModel.load(path)
+
+            payload = model.to_dict()
+            payload["output_weights"][1][0] = float("inf")
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "non-finite or non-numeric"):
+                ParallelSparseHyperedgeModel.load(path)
+
+    def test_checkpoint_rejects_invalid_vocabulary_and_architecture_dimensions(self):
+        graph = graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8, seed=37)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "invalid-parallel.json"
+            payload = model.to_dict()
+            payload["vocabulary"].append(payload["vocabulary"][0])
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "vocabulary/embedding keys"):
+                ParallelSparseHyperedgeModel.load(path)
+
+            payload = model.to_dict()
+            payload["max_order"] = 1
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "max_order"):
+                ParallelSparseHyperedgeModel.load(path)
 
 
 if __name__ == "__main__":
