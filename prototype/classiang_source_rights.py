@@ -118,7 +118,7 @@ def validate_source_receipts(
             source_text = source_bytes.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise ValueError(f"source {source_id} object must be UTF-8 transcription text") from exc
-        if not source_text.strip() or "\\x00" in source_text:
+        if not source_text.strip() or "\x00" in source_text:
             raise ValueError(f"source {source_id} object must contain non-empty UTF-8 text")
         _http_uri(source["source_uri"], f"source {source_id}.source_uri")
         if source["textual_layer"] not in _ALLOWED_TEXTUAL_LAYERS:
