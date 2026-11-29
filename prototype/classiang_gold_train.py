@@ -126,6 +126,10 @@ def train_gold_from_manifest(
     dev_metrics = evaluate(model, dev_records, threshold=threshold)
     if dev_metrics["evaluated_records"] == 0:
         raise ValueError("dev split contains no evaluable reviewed records")
+    if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != manifest_digest:
+        raise ValueError("manifest changed during Gold training")
+    if rights_path is not None and hashlib.sha256(rights_path.read_bytes()).hexdigest() != rights_digest:
+        raise ValueError("rights receipts changed during Gold training")
 
     checkpoint_file.parent.mkdir(parents=True, exist_ok=True)
     model.save(checkpoint_file)
@@ -159,7 +163,8 @@ def train_gold_from_manifest(
     if (locked_report.get("training_tier") != expected_tier
             or locked_report.get("manifest_sha256") != manifest_digest
             or locked_report.get("rights_receipt_sha256") != rights_digest
-            or locked_report.get("rights_required_use") != admission["rights_required_use"]):
+            or locked_report.get("rights_required_use") != admission["rights_required_use"]
+            or locked_report.get("rights_receipt_ids") != admission["rights_receipt_ids"]):
         raise RuntimeError("locked evaluator did not attest the exact manifest-v3 rights snapshot")
 
     report = {
