@@ -62,6 +62,21 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertIsNotNone(self.model.structure_projection.weight.grad)
         self.assertIsNotNone(structure.grad)
 
+    def test_pooled_text_is_invariant_to_right_padding(self):
+        short = torch.tensor([[1, 20, 21, 2]], dtype=torch.long)
+        padded = torch.tensor([[1, 20, 21, 2, 0, 0]], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            a = self.model(short)["pooled_text"]
+            b = self.model(padded)["pooled_text"]
+        self.assertTrue(torch.allclose(a, b, atol=1e-6, rtol=1e-6))
+
+    def test_padding_must_be_right_aligned_and_non_empty(self):
+        with self.assertRaisesRegex(ValueError, "right-padded"):
+            self.model(torch.tensor([[1, 0, 20]], dtype=torch.long))
+        with self.assertRaisesRegex(ValueError, "at least one"):
+            self.model(torch.tensor([[0, 0, 0]], dtype=torch.long))
+
     def test_generation_is_bounded_and_preserves_input(self):
         prefix = torch.tensor([[1, 20, 21]], dtype=torch.long)
         generated = self.model.generate(prefix, max_new_tokens=4)
