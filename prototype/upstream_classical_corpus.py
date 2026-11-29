@@ -325,6 +325,13 @@ def stage_gujilab_work(
             "chapter": record.get("chapter"),
             "subchapter": record.get("subchapter"),
             "section": record.get("section"),
+            # Preserve upstream metadata for later provenance review without
+            # promoting upstream assertions to verified edition/authorship facts.
+            "upstream_metadata": {
+                key: value
+                for key, value in record.items()
+                if key not in {"id", "source", "content"}
+            },
             "text_path": str(text_path),
             "text_sha256": text_digest,
             "utf8_bytes": len(text_bytes),
