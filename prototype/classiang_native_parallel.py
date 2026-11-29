@@ -673,6 +673,38 @@ class ParallelSparseHyperedgeModel:
         payload = json.loads(Path(path).read_text(encoding="utf-8"))
         if payload.get("model_type") != MODEL_TYPE or payload.get("schema_version") != 1:
             raise ValueError("unsupported parallel sparse hyperedge checkpoint")
+        dimension = payload.get("dimension")
+        max_order = payload.get("max_order")
+        if isinstance(dimension, bool) or not isinstance(dimension, int) or not 4 <= dimension <= 128:
+            raise ValueError("checkpoint dimension must be between 4 and 128")
+        if isinstance(max_order, bool) or not isinstance(max_order, int) or not 2 <= max_order <= 32:
+            raise ValueError("checkpoint max_order must be between 2 and 32")
+        vocabulary = payload.get("vocabulary")
+        embeddings = payload.get("embeddings")
+        if (
+            not isinstance(vocabulary, list)
+            or any(not isinstance(token, str) or not token for token in vocabulary)
+            or len(set(vocabulary)) != len(vocabulary)
+            or not isinstance(embeddings, dict)
+            or set(embeddings) != set(vocabulary)
+        ):
+            raise ValueError("checkpoint vocabulary/embedding keys are invalid")
+        for name in (
+            "confidence_threshold", "minimum_vocabulary_coverage",
+            "target_decision_coverage",
+        ):
+            value = payload.get(name, {
+                "confidence_threshold": 0.55,
+                "minimum_vocabulary_coverage": 0.8,
+                "target_decision_coverage": 0.8,
+            }[name])
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError(f"checkpoint {name} must be finite")
+            if not 0.0 <= value <= 1.0 or (name == "target_decision_coverage" and value == 0.0):
+                raise ValueError(f"checkpoint {name} is outside its valid range")
+        revision_history = payload.get("revision_history", [])
+        if not isinstance(revision_history, list) or any(not isinstance(row, dict) for row in revision_history):
+            raise ValueError("checkpoint revision history must be a list of records")
         model = cls(
             dimension=payload["dimension"], max_order=payload["max_order"],
             vocabulary=tuple(payload["vocabulary"]), embeddings=payload["embeddings"],
@@ -706,8 +738,16 @@ class ParallelSparseHyperedgeModel:
             len(row) != model.dimension for row in model.position_bias
         ):
             raise ValueError("checkpoint position-bias shape mismatch")
-        if any(not math.isfinite(value) for row in model.embeddings.values() for value in row):
-            raise ValueError("checkpoint contains non-finite embeddings")
+        parameter_vectors = list(model.embeddings.values()) + [model.output_bias]
+        parameter_matrices = (model.factors, model.position_bias, model.output_weights)
+        if any(
+            isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+            for vector in parameter_vectors for value in vector
+        ) or any(
+            isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
+            for matrix in parameter_matrices for row in matrix for value in row
+        ):
+            raise ValueError("checkpoint contains non-finite or non-numeric model parameters")
         return model
 
 
