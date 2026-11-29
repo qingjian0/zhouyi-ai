@@ -356,7 +356,7 @@ def verify_graph_source_rights(
         raise SourceRightsError("graph and label inputs must be non-empty matched lists")
     graph_inputs: list[dict[str, str]] = []
     source_objects: dict[str, dict[str, str]] = {}
-    graph_evidence_by_input: list[set[str]] = []
+    immutable_object_owners: dict[tuple[str, str, str, str], str] = {}
 
     for index, (graph_path, labels_path) in enumerate(zip(graph_paths, labels_paths)):
         graph_file = Path(graph_path).resolve()
@@ -401,6 +401,15 @@ def verify_graph_source_rights(
                 "license_id": _nonempty(row["license_id"], "license_id"),
             }
             _sha256_text(identity["source_version"], "source_version", prefix="sha256:")
+            immutable_identity = (
+                identity["source_object_id"], identity["source_version"],
+                identity["textual_layer"], identity["edition_witness_id"],
+            )
+            owner = immutable_object_owners.setdefault(immutable_identity, source_id)
+            if owner != source_id:
+                raise SourceRightsError(
+                    f"one immutable graph source object is aliased by multiple source IDs: {owner}, {source_id}"
+                )
             previous = source_objects.setdefault(source_id, identity)
             if previous != identity:
                 raise SourceRightsError(f"graph source_id {source_id} maps to conflicting source objects")
@@ -425,7 +434,6 @@ def verify_graph_source_rights(
             "labels_path": str(labels_file),
             "labels_sha256": hashlib.sha256(labels_raw).hexdigest(),
         })
-        graph_evidence_by_input.append(evidence_ids)
 
     rights_file = Path(rights_receipts_path).resolve()
     try:
