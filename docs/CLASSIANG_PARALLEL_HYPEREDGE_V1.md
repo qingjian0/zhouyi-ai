@@ -67,7 +67,8 @@ general-purpose language model, or proof of Yi-Xiang semantic validity.
 ## Tests
 
 `tests/test_classiang_native_parallel.py` covers order sensitivity,
-independent slot projections, non-adjacent high-order composition, Gold-free
+independent slot projections, non-adjacent high-order composition and isolated
+full-order-channel gradient updates, Gold-free
 inference, admitted training, parameter updates, checkpoint round-trip and
 order-preserving query scoring.
 
