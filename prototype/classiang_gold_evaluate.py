@@ -11,24 +11,34 @@ import json
 from pathlib import Path
 
 from prototype.classiang_learning import TrainableTextEncoder, evaluate, load_records
+from prototype.classiang_dataset_manifest import verify_locked_test_rights
 
 
 def evaluate_locked_test(
-    *, dataset_path: str | Path, checkpoint_path: str | Path,
+    *, dataset_path: str | Path, manifest_path: str | Path,
+    checkpoint_path: str | Path, expected_manifest_sha256: str,
     expected_dataset_sha256: str, expected_checkpoint_sha256: str,
+    expected_rights_receipt_sha256: str | None = None,
     threshold: float = 0.55,
 ) -> dict:
     dataset_file = Path(dataset_path).resolve()
+    manifest_file = Path(manifest_path).resolve()
     checkpoint_file = Path(checkpoint_path).resolve()
-    dataset_digest = hashlib.sha256(dataset_file.read_bytes()).hexdigest()
     checkpoint_digest = hashlib.sha256(checkpoint_file.read_bytes()).hexdigest()
-    if dataset_digest != expected_dataset_sha256:
-        raise ValueError("locked-test dataset changed after manifest admission")
     if checkpoint_digest != expected_checkpoint_sha256:
         raise ValueError("checkpoint changed after training seal")
+    rights_report = verify_locked_test_rights(
+        manifest_path=manifest_file,
+        locked_test_path=dataset_file,
+        expected_manifest_sha256=expected_manifest_sha256,
+        expected_dataset_sha256=expected_dataset_sha256,
+        expected_rights_receipt_sha256=expected_rights_receipt_sha256,
+    )
     records = load_records(dataset_file)
     if hashlib.sha256(dataset_file.read_bytes()).hexdigest() != expected_dataset_sha256:
         raise ValueError("locked-test dataset changed while it was being loaded")
+    if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != expected_manifest_sha256:
+        raise ValueError("manifest changed while locked-test records were being loaded")
     if hashlib.sha256(checkpoint_file.read_bytes()).hexdigest() != expected_checkpoint_sha256:
         raise ValueError("checkpoint changed while it was being loaded")
     if not any(row.annotations or row.negative_annotations for row in records):
@@ -41,7 +51,17 @@ def evaluate_locked_test(
         "format": "zhouyi-ai.classiang-locked-test-report",
         "schema_version": 1,
         "split": "locked_test",
-        "dataset_sha256": dataset_digest,
+        "dataset_sha256": expected_dataset_sha256,
+        "manifest_sha256": rights_report["manifest_sha256"],
+        "corpus_class": rights_report["corpus_class"],
+        "training_tier": (
+            "gold" if rights_report["corpus_class"] == "historical_gold"
+            else "synthetic_smoke"
+        ),
+        "rights_required_use": rights_report["required_use"],
+        "rights_receipt_sha256": rights_report["rights_receipt_sha256"],
+        "rights_receipt_ids": rights_report["rights_receipt_ids"],
+        "source_text_sha256": rights_report["source_text_sha256"],
         "checkpoint_sha256": checkpoint_digest,
         "checkpoint_sealed_before_test_load": True,
         "model_parameters_updated": False,
@@ -56,16 +76,22 @@ def evaluate_locked_test(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", required=True)
+    parser.add_argument("--manifest", required=True)
     parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--expected-manifest-sha256", required=True)
     parser.add_argument("--expected-dataset-sha256", required=True)
     parser.add_argument("--expected-checkpoint-sha256", required=True)
+    parser.add_argument("--expected-rights-receipt-sha256")
     parser.add_argument("--threshold", type=float, default=0.55)
     parser.add_argument("--report", required=True)
     args = parser.parse_args()
     report = evaluate_locked_test(
-        dataset_path=args.dataset, checkpoint_path=args.checkpoint,
+        dataset_path=args.dataset, manifest_path=args.manifest,
+        checkpoint_path=args.checkpoint,
+        expected_manifest_sha256=args.expected_manifest_sha256,
         expected_dataset_sha256=args.expected_dataset_sha256,
         expected_checkpoint_sha256=args.expected_checkpoint_sha256,
+        expected_rights_receipt_sha256=args.expected_rights_receipt_sha256,
         threshold=args.threshold,
     )
     target = Path(args.report)
