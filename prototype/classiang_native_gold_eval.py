@@ -210,14 +210,19 @@ def evaluate_locked_test(
     expected_test_task_annotations_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Read test labels only in this post-seal, read-only evaluator process."""
-    for path, expected, name in (
+    sealed_inputs = [
         (test_graph_path, expected_test_graph_sha256, "test graph"),
         (test_labels_path, expected_test_labels_sha256, "test labels"),
         (test_admission_path, expected_test_admission_sha256, "test admission"),
         (checkpoint_path, expected_checkpoint_sha256, "checkpoint"),
-        *((test_task_annotations_path, expected_test_task_annotations_sha256, "locked-test task annotations"),)
-        if test_task_annotations_path is not None else (),
-    ):
+    ]
+    if test_task_annotations_path is not None:
+        sealed_inputs.append((
+            test_task_annotations_path,
+            expected_test_task_annotations_sha256,
+            "locked-test task annotations",
+        ))
+    for path, expected, name in sealed_inputs:
         _require_digest(path, expected, name)
 
     test_graph_metadata = read_graph_artifact_metadata(
