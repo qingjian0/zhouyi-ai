@@ -281,14 +281,66 @@
     },
     {
       "work_id": "laozi",
-      "title": "老子",
+      "title": "老子（道德经）",
       "period_tier": "pre_qin_han_excavated",
       "priority": "P0",
       "focus": "道、自然、无为、反者道之动、柔弱等概念及其类象关系；区分帛书与传世文本层次",
-      "target_sections": "马王堆帛书乙本逐章；与传世本、河上公本、王弼本分层对读",
+      "target_sections": "传世本、马王堆帛书乙本及郭店楚简等异本分别建档；经文与河上公注、王弼注分层，不得合并。",
       "ingestion_status": "candidate_not_ingested",
       "edition": null,
-      "locator_policy": "上游候选文件《马王堆帛书之老子乙本》尚未完成底本、释文版本、图版定位及权利核验；不得据文件标题直接认定为马王堆原始释文或 Gold。具体主张入库前须登记考古/图版见证、整理本、释文层次、精确篇章与字节跨度。"
+      "locator_policy": "canonical_work_id=laozi；道德经、老子道德经为标题别名。ECT-KRP KR5c0057仅为CC BY-SA 4.0传世本候选，须保留署名/相同方式共享并补核具体底本；马王堆乙本仍为权利待核候选；郭店楚简当前仅为未采集研究目标。各见证独立保留文本字节、版本定位和M1/M2证据，不得合成为统一规范文本。河上公注、王弼注作为独立注释层。",
+      "title_aliases": [
+        "老子",
+        "道德经",
+        "老子道德经"
+      ],
+      "canonical_work_id": "laozi",
+      "textual_witnesses": [
+        {
+          "witness_id": "received_ect_krp_kr5c0057",
+          "label": "传世本候选文本",
+          "textual_layer": "received_base_text",
+          "status": "m1_candidate_not_edition_verified",
+          "repository": "direct-phonology/ect-krp",
+          "path": "jsonl/KR5c0057.jsonl",
+          "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+          "license": "CC BY-SA 4.0",
+          "attribution_required": true,
+          "share_alike_required": true,
+          "processing_note": "上游预处理移除旁注、标点、空白及非汉字；不是外交式转录，须另行核验底本与文字层。"
+        },
+        {
+          "witness_id": "mawangdui_b",
+          "label": "马王堆帛书乙本候选",
+          "textual_layer": "excavated_witness",
+          "status": "rights_pending_and_transcription_unverified",
+          "source_reference": "cinaclassics:道藏/藏外/马王堆帛书之老子乙本.md",
+          "training_eligible": false,
+          "notes": "仅作独立异本候选；不得与传世本合并。底本、整理释文、图版定位及数字文本权利尚未核实。"
+        },
+        {
+          "witness_id": "guodian_chu_slips",
+          "label": "郭店楚简候选见证",
+          "textual_layer": "excavated_witness",
+          "status": "discovery_only_not_yet_acquired",
+          "training_eligible": false,
+          "notes": "保留为独立异本研究目标；当前本批来源清单未提供可核验的项目文本或权利回执，不作为已采集见证。"
+        }
+      ],
+      "commentary_layers": [
+        {
+          "layer_id": "heshanggong_commentary",
+          "title": "河上公注",
+          "status": "not_ingested",
+          "rule": "与经文分离，独立记录来源、版本和权利。"
+        },
+        {
+          "layer_id": "wangbi_commentary",
+          "title": "王弼注",
+          "status": "not_ingested",
+          "rule": "与经文分离，独立记录来源、版本和权利。"
+        }
+      ]
     },
     {
       "work_id": "zhuangzi",
@@ -1202,17 +1254,6 @@
       "ingestion_status": "candidate_not_ingested",
       "edition": null,
       "locator_policy": "具体主张入库前必须填写可复核底本、版本与篇章定位；汇编引文须回溯原始出处"
-    },
-    {
-      "work_id": "daodejing",
-      "title": "老子道德经",
-      "period_tier": "pre_qin_textual_layers",
-      "priority": "P0",
-      "focus": "道、德、有无、反者道之动、譬喻与概念关系",
-      "target_sections": "经文、河上公注、王弼注分别索引",
-      "ingestion_status": "candidate_not_ingested",
-      "edition": null,
-      "locator_policy": "具体主张入库前必须填写可复核底本、版本与篇章定位；辑佚和汇编引文须回溯原始出处并记录转引链"
     },
     {
       "work_id": "liezi",
@@ -2160,5 +2201,17 @@
       "edition": null,
       "locator_policy": "ECT-KRP KR2i0002 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
     }
-  ]
+  ],
+  "work_aliases": {
+    "daodejing": {
+      "canonical_work_id": "laozi",
+      "alias_titles": [
+        "道德经",
+        "老子道德经"
+      ],
+      "relationship": "same_work_title_alias",
+      "independent_work": false,
+      "compatibility_note": "保留旧 machine ID 作为兼容别名；不得创建第二份作品、来源家族或训练样本。"
+    }
+  }
 }
