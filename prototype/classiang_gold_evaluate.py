@@ -84,8 +84,17 @@ def evaluate_locked_test(
         source = source_rows.get(source_id)
         if source is None:
             raise ValueError(f"locked-test example {index} references an unknown source object")
-        source_path = (manifest_file.parent / source["source_object_path"]).resolve()
-        source_bytes = source_bytes_by_id.setdefault(source_id, source_path.read_bytes())
+        source_relative = Path(source["source_object_path"])
+        if source_relative.is_absolute() or ".." in source_relative.parts:
+            raise ValueError(f"locked-test source {source_id} object path is unsafe")
+        source_path = (manifest_file.parent / source_relative).resolve()
+        if manifest_file.parent not in source_path.parents:
+            raise ValueError(f"locked-test source {source_id} object path escapes the manifest directory")
+        if source_id not in source_bytes_by_id:
+            source_bytes_by_id[source_id] = source_path.read_bytes()
+            if hashlib.sha256(source_bytes_by_id[source_id]).hexdigest() != source["source_content_sha256"]:
+                raise ValueError(f"locked-test source {source_id} object digest changed")
+        source_bytes = source_bytes_by_id[source_id]
         start_byte, end_byte = row.get("source_start_byte"), row.get("source_end_byte")
         text_value = row.get("text")
         if (isinstance(start_byte, bool) or not isinstance(start_byte, int)
