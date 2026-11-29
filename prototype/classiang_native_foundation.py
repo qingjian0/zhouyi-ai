@@ -87,6 +87,8 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
         for task, raw_labels in sorted(task_label_spaces.items()):
             if not isinstance(task, str) or not task.strip() or task == "composition":
                 raise ValueError("task names must be non-empty and cannot shadow composition")
+            if isinstance(raw_labels, (str, bytes)):
+                raise ValueError(f"task {task!r} label space must be a sequence of labels, not text")
             labels = tuple(raw_labels)
             if (
                 len(labels) < 2
@@ -165,6 +167,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
         rng = random.Random(seed)
         example_by_id = {row.label.example_id: row for row in examples}
         reports: dict[str, dict] = {}
+        calibrations: dict[str, tuple[float, float]] = {}
         for task, targets in task_targets.items():
             head = self.task_heads[task]
             labels = head["labels"]
@@ -258,6 +261,16 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 "model_version": self.model_version,
                 "architecture": ARCHITECTURE,
                 "composition_training_examples": len(examples),
+                "training_source_families": sorted({
+                    row.label.source_family for row in examples
+                }),
+                "training_evidence_ids": sorted({
+                    evidence_id for row in examples
+                    for evidence_id in (*row.label.evidence_ids, *row.order.evidence_ids)
+                }),
+                "m2_verification_sha256": sorted({
+                    row.receipt.m2_verification_sha256 for row in examples
+                }),
                 "composition_initial_loss": composition_losses[0],
                 "composition_final_loss": composition_losses[-1],
                 "task_reports": task_reports,
@@ -301,6 +314,11 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
         for task, targets in task_targets.items():
             if task not in self.task_heads or not isinstance(targets, Mapping) or not targets:
                 raise ValueError(f"invalid validation targets for task {task!r}")
+            if (
+                len(targets) < 2
+                or len(set(targets.values())) < 2
+            ):
+                raise ValueError(f"task {task!r} requires at least two validation examples and labels")
             labels = self.task_heads[task]["labels"]
             label_index = {label: index for index, label in enumerate(labels)}
             rows = []
@@ -344,8 +362,7 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 correct for (_confidence, _coverage, correct), keep in zip(rows, accepted)
                 if keep
             )
-            self.task_heads[task]["confidence_threshold"] = threshold
-            self.task_heads[task]["target_coverage"] = target_coverage
+            calibrations[task] = (threshold, target_coverage)
             reports[task] = {
                 "validation_examples": len(rows),
                 "target_coverage": target_coverage,
@@ -354,6 +371,9 @@ class NativeClassiangFoundationModel(ParallelSparseHyperedgeModel):
                 "selective_accuracy": correct_count / accepted_count if accepted_count else None,
                 "calibration_split": "validation",
             }
+        for task, (threshold, coverage) in calibrations.items():
+            self.task_heads[task]["confidence_threshold"] = threshold
+            self.task_heads[task]["target_coverage"] = coverage
         return reports
 
     def update_task_heads(
