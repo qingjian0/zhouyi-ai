@@ -4,15 +4,15 @@ This workflow reuses existing repositories and the project's existing M1/M2/M19/
 
 ## Current coverage
 
-The first tranche contains 15 work IDs:
+The first tranche contains 16 work IDs (8 Gujilab candidates, 7 Cinaclassics rights-pending candidates, and 1 Ten Wings restricted candidate):
 
-- **Gujilab structured JSON, CC0-declared:** 周易, 尚书, 诗经, 论语, 孟子, 礼记, 左传.
+- **Gujilab structured JSON, CC0-declared:** 周易, 尚书, 诗经, 论语, 孟子, 礼记, 左传, 中庸.
 - **Cinaclassics Markdown, rights pending:** 荀子, 马王堆帛书之老子乙本, 庄子, 墨子, 韩非子, 管子, 吕氏春秋.
 - **License-restricted quarantine:** 周易十翼. muyen/decoding-iching supplies a standalone ten-key JSON file, but its repository license is CC BY-NC-SA 4.0 and its declared text source is gushiwen.cn. It is staged only in rights_pending; no M1 ingest or training use.
 
 The Ten Wings JSON has ten separately keyed wings and declares gushiwen.cn as its source. Its README inventory says 8,676 characters while the JSON metadata says 23,239; this count discrepancy and the exact edition/witness must be resolved before admission.
 
-The existing authoritative source catalog had 148 entries. The first-tranche reconciliation adds the missing `laozi` candidate, bringing it to 149 entries. The new record remains `candidate_not_ingested`.
+The authoritative source catalog includes the `laozi` candidate and now adds `zhongyong` as the sixteenth work. The `中庸` record remains `candidate_not_ingested`.
 
 ## Run
 
@@ -34,7 +34,7 @@ To stage without writing M1:
 python -m prototype.upstream_classical_corpus --skip-m1
 ```
 
-Pull requests that modify this adapter or its source map also run `.github/workflows/upstream-classical-acquisition.yml`. That job downloads the pinned sources, performs the M1 candidate ingest, checks the 7/7/1 tranche boundaries, and uploads only the candidate manifest plus M1 database as a short-lived artifact. It deliberately does not upload the Cinaclassics rights-pending text files.
+Pull requests that modify this adapter or its source map also run `.github/workflows/upstream-classical-acquisition.yml`. That job downloads the pinned sources, performs the M1 candidate ingest, checks the 8/7/1 tranche boundaries, and uploads only the candidate manifest plus M1 database as a short-lived artifact. It deliberately does not upload the Cinaclassics rights-pending text files.
 
 To stage a subset:
 
