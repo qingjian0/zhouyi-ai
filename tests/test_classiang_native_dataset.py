@@ -66,9 +66,7 @@ def _write_manifest(root):
             "source_id": source_id,
             "source_family_id": family_id,
             "source_uri": f"https://example.test/{source_id}",
-            "license_id": "CC-BY-4.0",
-            "license_verified": True,
-            "training_use_allowed": True,
+            "license_id": "CC0-1.0",
         }
         groups.append({
             "group_id": f"group:{name}",
@@ -76,6 +74,26 @@ def _write_manifest(root):
             "split": split,
             "annotation_status": "human_reviewed",
         })
+
+    rows_by_source = {}
+    for rows in rows_by_split.values():
+        for row in rows:
+            rows_by_source.setdefault(row["source_id"], []).append(row)
+    source_objects = {}
+    for source_id, rows in rows_by_source.items():
+        pieces = []
+        offset = 0
+        for index, row in enumerate(rows):
+            if index:
+                pieces.append(b"\\n")
+                offset += 1
+            text_bytes = row["text"].encode("utf-8")
+            row["source_start_byte"] = offset
+            row["source_end_byte"] = offset + len(text_bytes)
+            pieces.append(text_bytes)
+            offset += len(text_bytes)
+        source_objects[source_id] = b"".join(pieces)
+
     datasets = {}
     for split, examples in rows_by_split.items():
         dataset = {"schema_version": 1, "examples": examples}
@@ -86,11 +104,50 @@ def _write_manifest(root):
             "path": filename,
             "sha256": hashlib.sha256(raw).hexdigest(),
         }
+
+    receipts = []
+    for source_id, source in sources_by_id.items():
+        object_path = f"source-objects/{source_id}.txt"
+        object_bytes = source_objects[source_id]
+        object_file = root / object_path
+        object_file.parent.mkdir(parents=True, exist_ok=True)
+        object_file.write_bytes(object_bytes)
+        source.update({
+            "source_object_path": object_path,
+            "source_object_id": f"transcription-{source_id}",
+            "source_content_sha256": hashlib.sha256(object_bytes).hexdigest(),
+            "textual_layer": "received-base-text-only",
+            "edition_or_witness_id": f"edition-{source_id}",
+        })
+        receipts.append({
+            "schema_version": 1,
+            "receipt_id": f"rights-{source_id}",
+            **source,
+            "decision": "approved",
+            "allowed_uses": ["classiang_text_span_training"],
+            "rights_basis": "Test-only explicit source-object permission",
+            "evidence_uris": [f"https://example.test/rights/{source_id}"],
+            "reviewer_ids": ["reviewer-a", "reviewer-b"],
+            "adjudicator_id": "adjudicator-c",
+            "reviewed_at": "2026-11-28T00:00:00Z",
+            "expires_at": None,
+            "revoked_at": None,
+            "noncommercial_only": False,
+        })
+    rights_raw = "".join(
+        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\\n"
+        for item in receipts
+    ).encode("utf-8")
+    (root / "rights.jsonl").write_bytes(rights_raw)
     manifest = {
-        "schema_version": 2,
+        "schema_version": 3,
         "datasets": datasets,
         "split_policy": "source_family_disjoint_v2",
         "sources": list(sources_by_id.values()),
+        "rights_receipts": {
+            "path": "rights.jsonl",
+            "sha256": hashlib.sha256(rights_raw).hexdigest(),
+        },
         "groups": groups,
     }
     manifest_path = root / "manifest.json"
