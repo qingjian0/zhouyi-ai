@@ -196,7 +196,7 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
             rights_path = root / "rights.jsonl"
             rows = [json.loads(line) for line in rights_path.read_text().splitlines()]
             rows[0]["split_scope"] = "dev"
-            raw = "".join(json.dumps(row, sort_keys=True) + "\\n" for row in rows).encode()
+            raw = "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows).encode()
             rights_path.write_bytes(raw)
             manifest["rights_receipts"]["sha256"] = hashlib.sha256(raw).hexdigest()
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
