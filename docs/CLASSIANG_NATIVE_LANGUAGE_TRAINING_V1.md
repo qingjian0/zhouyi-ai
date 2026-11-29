@@ -27,7 +27,7 @@ python -m prototype.classiang_native_language_train train \
   --report artifacts/classiang-native-language-report.json
 ```
 
-The trainer resolves M1 chunks one at a time, slices only the exact M2 byte spans, rechecks their SHA-256 digests, and uses overlapping byte windows. Window overlap preserves every adjacent next-byte target. Batch memory is bounded by batch_size multiplied by max_seq_len.
+The trainer resolves each distinct M1 chunk once per epoch, slices only the exact M2 byte spans, rechecks their SHA-256 digests, and uses overlapping byte windows. Window overlap preserves every adjacent next-byte target. Batch memory is bounded by batch_size multiplied by max_seq_len.
 
 ## Scope
 
