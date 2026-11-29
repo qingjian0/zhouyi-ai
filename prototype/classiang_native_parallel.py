@@ -196,11 +196,15 @@ class ParallelSparseHyperedgeModel:
         if isinstance(l2, bool) or not math.isfinite(l2) or l2 < 0:
             raise ValueError("l2 must be finite and non-negative")
         for example in examples:
+            if not isinstance(example, AdmittedCompositionExample):
+                raise ValueError("training accepts typed M19/M1/M2 admitted examples only")
             example.validate(graph)
             if example.receipt.split != "train":
                 raise ValueError("parallel model fitting accepts train split only")
             if len(example.order.relation_ids) > self.max_order:
                 raise ValueError("training example exceeds configured max_order")
+        if len({example.label.label for example in examples}) < 2:
+            raise ValueError("training requires at least two target classes")
 
         rng = random.Random(seed)
         losses: list[float] = []
@@ -305,6 +309,8 @@ class ParallelSparseHyperedgeModel:
         confidences: list[float] = []
         correct: list[bool] = []
         for example in validation:
+            if not isinstance(example, AdmittedCompositionExample):
+                raise ValueError("calibration accepts typed M19/M1/M2 admitted examples only")
             example.validate(graph)
             if example.receipt.split != "validation":
                 raise ValueError("calibration accepts validation split only")
