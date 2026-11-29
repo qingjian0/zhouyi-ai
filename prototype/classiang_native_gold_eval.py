@@ -91,23 +91,27 @@ def preflight_native_gold(
     train_rights_receipts_path: str | Path,
     validation_rights_receipts_path: str | Path,
     test_rights_receipts_path: str | Path,
+    required_use: str = "native_structural_model_training",
     test_task_annotations_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Verify rights first, then all Gold partitions in a non-training process."""
+    """Verify purpose-specific rights first, then all Gold partitions in a non-training process."""
     # Rights are checked from M2 lineage metadata before this process resolves
     # any M1 source bytes through the existing Gold admission path.
     rights_summaries = {
         "train": verify_training_rights_for_admission_file(
             admission_path=train_admission_path,
             rights_receipts_path=train_rights_receipts_path, split="train",
+            required_use=required_use,
         ),
         "validation": verify_training_rights_for_admission_file(
             admission_path=validation_admission_path,
             rights_receipts_path=validation_rights_receipts_path, split="validation",
+            required_use=required_use,
         ),
         "test": verify_training_rights_for_admission_file(
             admission_path=test_admission_path,
             rights_receipts_path=test_rights_receipts_path, split="test",
+            required_use=required_use,
         ),
     }
     graph_file = Path(graph_path).resolve()
@@ -245,6 +249,7 @@ def evaluate_locked_test(
     expected_checkpoint_sha256: str, expected_manifest_sha256: str,
     test_rights_receipts_path: str | Path,
     expected_test_rights_receipts_sha256: str,
+    required_use: str = "native_structural_model_training",
     test_task_annotations_path: str | Path | None = None,
     expected_test_task_annotations_sha256: str | None = None,
 ) -> dict[str, Any]:
@@ -268,6 +273,7 @@ def evaluate_locked_test(
     rights_summary = verify_training_rights_for_admission_file(
         admission_path=test_admission_path,
         rights_receipts_path=test_rights_receipts_path, split="test",
+        required_use=required_use,
     )
     if rights_summary["rights_file_sha256"] != expected_test_rights_receipts_sha256:
         raise ValueError("test rights receipt file changed after locked evaluation sealing")
@@ -395,13 +401,18 @@ def main(argv: list[str] | None = None) -> int:
         "graph", "test-graph", "train-labels", "validation-labels", "test-labels",
         "train-admission", "validation-admission", "test-admission",
         "train-rights-receipts", "validation-rights-receipts", "test-rights-receipts",
-        "expected-test-rights-receipts-sha256",
+        "expected-test-rights-receipts-sha256", "required-use",
         "m1-database", "checkpoint", "expected-test-graph-sha256",
         "expected-test-labels-sha256", "expected-test-admission-sha256",
         "expected-checkpoint-sha256", "expected-manifest-sha256",
         "test-task-annotations", "expected-test-task-annotations-sha256",
     ):
         parser.add_argument("--" + name, required=False)
+    parser.add_argument(
+        "--required-use", required=False,
+        choices=("native_language_model_training", "native_structural_model_training"),
+        default="native_structural_model_training",
+    )
     args = parser.parse_args(argv)
 
     if args.phase == "preflight":
@@ -427,6 +438,7 @@ def main(argv: list[str] | None = None) -> int:
             train_rights_receipts_path=args.train_rights_receipts,
             validation_rights_receipts_path=args.validation_rights_receipts,
             test_rights_receipts_path=args.test_rights_receipts,
+            required_use=args.required_use,
             test_task_annotations_path=args.test_task_annotations,
         )
     else:
@@ -451,6 +463,7 @@ def main(argv: list[str] | None = None) -> int:
             expected_test_admission_sha256=args.expected_test_admission_sha256,
             test_rights_receipts_path=args.test_rights_receipts,
             expected_test_rights_receipts_sha256=args.expected_test_rights_receipts_sha256,
+            required_use=args.required_use,
             expected_checkpoint_sha256=args.expected_checkpoint_sha256,
             expected_manifest_sha256=args.expected_manifest_sha256,
             test_task_annotations_path=args.test_task_annotations,
