@@ -431,7 +431,7 @@ class NativeJointGradientTests(unittest.TestCase):
             native_preflight_sha256="e" * 64,
             rights_preflight_sha256="f" * 64,
         )
-        with self.assertRaisesRegex(ValueError, "train split"):
+        with self.assertRaisesRegex(ValueError, "train, validation, or test"):
             VerifiedJointTextBatch(
                 **common, split="dev", required_uses=(LANGUAGE_USE, STRUCTURE_USE),
             ).validate(examples)
