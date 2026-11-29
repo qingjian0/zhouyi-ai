@@ -58,3 +58,13 @@ Pure in-memory algorithm functions remain available for synthetic engineering te
 ## Trust boundary
 
 These are auditable human-reviewed attestations, not cryptographic proof of reviewer identity, ownership, or legal interpretation. A successful gate proves that the supplied records are internally consistent with the declared source objects, evidence, purpose, and review process; it does not independently establish legal title or semantic truth. No source is automatically promoted to Gold by code.
+
+
+## Generic research text learner boundary
+
+The generic file-based research/feedback entrypoints are deliberately not alternate Gold admission paths:
+
+- `python -m prototype.classiang_learning` requires `--input-profile synthetic_fixture` and every record's `source_id` must use the `synthetic:` namespace.
+- `train_deploy_workflow(..., input_profile="synthetic_fixture")` applies the same check to both the base dataset and reviewed-feedback records. Its report states `historical_gold_claim: false`.
+- Source-derived or historical text is rejected by these file-based research entrypoints. It must enter through `classiang_dataset_manifest.py` schema v3 and `classiang_gold_train.py`, with exact source-object bytes, byte spans, rights receipts and split scopes.
+- Pure in-memory algorithm primitives remain available for controlled synthetic engineering tests; using them does not confer source provenance, rights admission or Gold status.
