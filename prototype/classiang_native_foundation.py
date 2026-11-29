@@ -86,7 +86,12 @@ class ReviewedTaskAnnotation:
         ):
             raise ValueError("task annotation evidence must be non-empty, unique and admitted for its example")
         if (
-            not self.reviewed
+            not all(isinstance(value, str) for value in (
+                self.example_id, self.task, self.label, self.source_family,
+                self.group_id, self.reviewer_id, self.adjudication_id,
+                self.scope, self.label_basis,
+            ))
+            or not self.reviewed
             or self.label_basis != "human_reviewed_task"
             or not self.reviewer_id.strip()
             or not self.adjudication_id.strip()
