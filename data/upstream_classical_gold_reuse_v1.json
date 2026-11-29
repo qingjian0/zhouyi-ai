@@ -13,7 +13,10 @@
     "require_source_family_and_document_disjoint_splits": true,
     "commentaries_must_not_be_mixed_into_base_text": true,
     "scans_are_optional_human_witnesses_not_model_inputs": true,
-    "muyen_cc_by_nc_sa_is_quarantined_and_not_m1_ingested": true
+    "muyen_cc_by_nc_sa_is_quarantined_and_not_m1_ingested": true,
+    "m1_ingest_only_for_cc0_declared_candidate_text": false,
+    "m1_ingest_for_cc0_or_cc_by_sa_declared_candidate_text": true,
+    "ect_krp_cc_by_sa_requires_attribution_and_share_alike": true
   },
   "upstreams": [
     {
@@ -76,6 +79,28 @@
         "The JSON declares gushiwen.cn as its source; the precise underlying edition and transcription witness still require review.",
         "Repository license is CC BY-NC-SA 4.0. The file is quarantined only; do not put it in M1 or training without a compatible rights decision.",
         "The README inventory states 8,676 characters while the pinned JSON metadata declares total_characters=23,239; treat this as an unresolved count-definition/source discrepancy and verify before any admission."
+      ]
+    },
+    {
+      "id": "early_chinese_texts_kanseki_ect_krp",
+      "repository": "https://github.com/direct-phonology/ect-krp",
+      "role": "cleaned_text_candidate_source_for_seven_pre_qin_works",
+      "declared_data_license": "CC BY-SA 4.0",
+      "pinned_commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "dataset_files": [
+        "jsonl/KR3a0002.jsonl",
+        "jsonl/KR5c0057.jsonl",
+        "jsonl/KR5c0126.jsonl",
+        "jsonl/KR3j0002.jsonl",
+        "jsonl/KR3c0005.jsonl",
+        "jsonl/KR3c0001.jsonl",
+        "jsonl/KR3j0009.jsonl"
+      ],
+      "notes": [
+        "README states the corpus aggregates 64 early Chinese texts from Kanseki Repository and removes paratext, punctuation, whitespace and non-Chinese characters for computational use.",
+        "README and LICENSE declare CC BY-SA 4.0; preserve attribution and share-alike obligations for redistributed adaptations.",
+        "The corpus contains all seven target works, including the received Laozi Daodejing (KR5c0057), distinct from the Mawangdui B witness.",
+        "Upstream preprocessing is not a guarantee that all inline notes or textual-layer issues are absent; records remain M1 candidates pending project review."
       ]
     }
   ],
@@ -190,41 +215,44 @@
       "work_id": "xunzi",
       "title": "荀子",
       "priority": "P0",
-      "preferred_upstream": "cinagroup_cinaclassics",
-      "fallback_upstream": "gujilab_chinese_classical_corpus",
-      "textual_layer": "received text; chapter-level provenance",
+      "preferred_upstream": "early_chinese_texts_kanseki_ect_krp",
+      "fallback_upstream": "cinagroup_cinaclassics (rights-pending cross-check only)",
+      "textual_layer": "received Xunzi text; upstream preprocessing reported; inline Yang Liang annotation traces require review",
       "catalog_work_id": "xunzi",
       "catalog_presence": "present_in_existing_source_catalog",
-      "upstream_file": "cinaclassics:子藏/诸子/荀子.md",
-      "acquisition_status": "quarantine_rights_pending",
+      "upstream_file": "ect_krp:jsonl/KR3a0002.jsonl",
+      "acquisition_status": "candidate_available_cc_by_sa_declared_text_layer_review_required",
       "training_eligible": false,
       "gold_admitted": false
     },
     {
       "work_id": "laozi",
-      "title": "老子",
+      "title": "老子（道德经）",
       "priority": "P0",
-      "preferred_upstream": "cinagroup_cinaclassics",
-      "fallback_upstream": "gujilab_chinese_classical_corpus",
-      "textual_layer": "received text; distinguish excavated witnesses from received editions",
+      "preferred_upstream": "early_chinese_texts_kanseki_ect_krp",
+      "fallback_upstream": "cinagroup_cinaclassics (rights-pending cross-check only)",
+      "textual_layer": "received Dao De Jing text; kept distinct from Mawangdui B witness",
       "catalog_work_id": "laozi",
       "catalog_presence": "present_in_existing_source_catalog",
-      "upstream_file": "cinaclassics:道藏/藏外/马王堆帛书之老子乙本.md",
-      "acquisition_status": "quarantine_rights_pending",
+      "upstream_file": "ect_krp:jsonl/KR5c0057.jsonl",
+      "acquisition_status": "candidate_available_cc_by_sa_declared_text_layer_review_required",
       "training_eligible": false,
-      "gold_admitted": false
+      "gold_admitted": false,
+      "notes": [
+        "通行本《道德经》使用 ECT-KRP/KR5c0057；马王堆帛书乙本仅作为独立异本参照，不得混合。"
+      ]
     },
     {
       "work_id": "zhuangzi",
       "title": "庄子",
       "priority": "P0",
-      "preferred_upstream": "cinagroup_cinaclassics",
-      "fallback_upstream": "gujilab_chinese_classical_corpus",
-      "textual_layer": "inner/outer/miscellaneous chapters kept distinct",
+      "preferred_upstream": "early_chinese_texts_kanseki_ect_krp",
+      "fallback_upstream": "cinagroup_cinaclassics (rights-pending cross-check only)",
+      "textual_layer": "received Zhuangzi text; preserve upstream chapter/juan records",
       "catalog_work_id": "zhuangzi",
       "catalog_presence": "present_in_existing_source_catalog",
-      "upstream_file": "cinaclassics:道藏/藏外/庄子.md",
-      "acquisition_status": "quarantine_rights_pending",
+      "upstream_file": "ect_krp:jsonl/KR5c0126.jsonl",
+      "acquisition_status": "candidate_available_cc_by_sa_declared_text_layer_review_required",
       "training_eligible": false,
       "gold_admitted": false
     },
@@ -232,13 +260,13 @@
       "work_id": "mozi",
       "title": "墨子",
       "priority": "P0",
-      "preferred_upstream": "cinagroup_cinaclassics",
-      "fallback_upstream": "gujilab_chinese_classical_corpus",
-      "textual_layer": "经、经说、小取、大取 and other chapters kept distinct",
+      "preferred_upstream": "early_chinese_texts_kanseki_ect_krp",
+      "fallback_upstream": "cinagroup_cinaclassics (rights-pending cross-check only)",
+      "textual_layer": "received Mozi text; preserve upstream chapter/juan records",
       "catalog_work_id": "mozi",
       "catalog_presence": "present_in_existing_source_catalog",
-      "upstream_file": "cinaclassics:子藏/诸子/墨子.md",
-      "acquisition_status": "quarantine_rights_pending",
+      "upstream_file": "ect_krp:jsonl/KR3j0002.jsonl",
+      "acquisition_status": "candidate_available_cc_by_sa_declared_text_layer_review_required",
       "training_eligible": false,
       "gold_admitted": false
     },
@@ -246,13 +274,13 @@
       "work_id": "hanfeizi",
       "title": "韩非子",
       "priority": "P0",
-      "preferred_upstream": "cinagroup_cinaclassics",
-      "fallback_upstream": "gujilab_chinese_classical_corpus",
-      "textual_layer": "received text; preserve chapter boundaries",
+      "preferred_upstream": "early_chinese_texts_kanseki_ect_krp",
+      "fallback_upstream": "cinagroup_cinaclassics (rights-pending cross-check only)",
+      "textual_layer": "received Han Feizi text; preserve upstream chapter/juan records",
       "catalog_work_id": "hanfeizi",
       "catalog_presence": "present_in_existing_source_catalog",
-      "upstream_file": "cinaclassics:子藏/法家/韩非子.md",
-      "acquisition_status": "quarantine_rights_pending",
+      "upstream_file": "ect_krp:jsonl/KR3c0005.jsonl",
+      "acquisition_status": "candidate_available_cc_by_sa_declared_text_layer_review_required",
       "training_eligible": false,
       "gold_admitted": false
     },
@@ -260,13 +288,13 @@
       "work_id": "guan_zi",
       "title": "管子",
       "priority": "P0",
-      "preferred_upstream": "cinagroup_cinaclassics",
-      "fallback_upstream": "gujilab_chinese_classical_corpus",
-      "textual_layer": "chapter-level text; preserve layered dating/attribution uncertainty",
+      "preferred_upstream": "early_chinese_texts_kanseki_ect_krp",
+      "fallback_upstream": "cinagroup_cinaclassics (rights-pending cross-check only)",
+      "textual_layer": "received Guanzi text; preserve upstream chapter/juan records",
       "catalog_work_id": "guan_zi",
       "catalog_presence": "present_in_existing_source_catalog",
-      "upstream_file": "cinaclassics:子藏/法家/管子.md",
-      "acquisition_status": "quarantine_rights_pending",
+      "upstream_file": "ect_krp:jsonl/KR3c0001.jsonl",
+      "acquisition_status": "candidate_available_cc_by_sa_declared_text_layer_review_required",
       "training_eligible": false,
       "gold_admitted": false
     },
@@ -274,13 +302,13 @@
       "work_id": "lvshi_chunqiu",
       "title": "吕氏春秋",
       "priority": "P0",
-      "preferred_upstream": "cinagroup_cinaclassics",
-      "fallback_upstream": "gujilab_chinese_classical_corpus",
-      "textual_layer": "twelve ji and other chapters distinctly indexed",
+      "preferred_upstream": "early_chinese_texts_kanseki_ect_krp",
+      "fallback_upstream": "cinagroup_cinaclassics (rights-pending cross-check only)",
+      "textual_layer": "received Lüshi Chunqiu text; preserve upstream chapter/juan records",
       "catalog_work_id": "lvshi_chunqiu",
       "catalog_presence": "present_in_existing_source_catalog",
-      "upstream_file": "cinaclassics:子藏/诸子/吕氏春秋.md",
-      "acquisition_status": "quarantine_rights_pending",
+      "upstream_file": "ect_krp:jsonl/KR3j0009.jsonl",
+      "acquisition_status": "candidate_available_cc_by_sa_declared_text_layer_review_required",
       "training_eligible": false,
       "gold_admitted": false
     },
@@ -335,9 +363,10 @@
     "default_output": ".cache/upstream-classical-gold",
     "m1_database": ".cache/upstream-classical-gold/m1-evidence.sqlite3",
     "behavior": [
-      "Downloads Gujilab per-work JSON and stages each exact content string as a candidate text artifact; optionally ingests it into the existing M1 SQLite evidence store.",
-      "Downloads Cinaclassics selected Markdown files into rights_pending quarantine only; does not M1-ingest them or mark them training eligible.",
-      "Records upstream commits and SHA-256 digests; does not create Gold annotations or alter the authoritative source catalog."
+      "Downloads Gujilab per-work JSON and stages exact UTF-8 content strings as M1 candidates.",
+      "Downloads ECT-KRP per-work JSONL, preserves exact text records, and ingests CC BY-SA 4.0 candidates into M1 with attribution/share-alike metadata.",
+      "Downloads Cinaclassics selective Markdown only as rights-pending quarantine; does not M1-ingest it.",
+      "Records pinned upstream commits and SHA-256 digests; no source is automatically Gold or training eligible."
     ]
   },
   "catalog_reconciliation": {
@@ -345,6 +374,9 @@
     "previous_catalog_work_count": 148,
     "current_catalog_work_count": 150,
     "added_work_id": "laozi",
-    "note": "The authoritative catalog contains the 16 first-tranche work IDs, including laozi and zhongyong; upstream candidate status remains separate from Gold admission."
+    "note": "The authoritative catalog contains all 16 first-tranche work IDs. Laozi now has a distinct received Dao De Jing candidate and remains separate from the Mawangdui B witness."
+  },
+  "upstream_revisions": {
+    "ect_krp": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f"
   }
 }
