@@ -106,7 +106,7 @@ class GraphSourceRightsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             graph, labels, rights, source = self._write_inputs(Path(directory))
             rights.write_text(json.dumps(_receipt(source, purpose="classiang_text_span_training")) + "\n", encoding="utf-8")
-            with self.assertRaisesRegex(SourceRightsError, "does not authorize"):
+            with self.assertRaisesRegex(SourceRightsError, "must authorize only"):
                 verify_graph_source_rights([graph], [labels], rights_receipts_path=rights)
 
     def test_rejects_multi_purpose_receipt(self):

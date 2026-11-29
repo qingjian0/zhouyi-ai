@@ -226,7 +226,7 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
             rights_path.write_bytes(raw)
             manifest["rights_receipts"]["sha256"] = hashlib.sha256(raw).hexdigest()
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "does not authorize"):
+            with self.assertRaisesRegex(ValueError, "must authorize only"):
                 validate_manifest(manifest_path)
 
     def test_rejects_multi_purpose_text_receipt(self):

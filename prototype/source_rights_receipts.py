@@ -102,7 +102,7 @@ def _safe_child(root: Path, relative: Any, where: str) -> tuple[str, Path]:
     return raw, resolved
 
 
-def _parse_jsonl(raw: bytes, source: str) -> list[dict[str, Any]]:
+def _parse_jsonl(raw: bytes, source: str, *, allow_empty: bool = False) -> list[dict[str, Any]]:
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -182,7 +182,7 @@ def _parse_jsonl(raw: bytes, source: str) -> list[dict[str, Any]]:
             _timestamp(row["revoked_at"], "revoked_at")
             raise SourceRightsError("source-rights receipt has been revoked")
         rows.append(row)
-    if not rows:
+    if not rows and not allow_empty:
         raise SourceRightsError("source-rights receipt JSONL is empty")
     return rows
 
@@ -440,7 +440,7 @@ def verify_graph_source_rights(
         rights_raw = rights_file.read_bytes()
     except OSError as exc:
         raise SourceRightsError("graph source-rights receipt file cannot be read") from exc
-    receipts = _parse_jsonl(rights_raw, str(rights_file))
+    receipts = _parse_jsonl(rights_raw, str(rights_file), allow_empty=True)
     required_sources = set(source_objects)
     supplied_sources = {
         row["source_id"] for row in receipts if row["split_scope"] == "graph_input"

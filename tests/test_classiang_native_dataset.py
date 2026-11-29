@@ -66,9 +66,11 @@ def _write_manifest(root):
             "source_id": source_id,
             "source_family_id": family_id,
             "source_uri": f"https://example.test/{source_id}",
+            "source_object_id": f"object-{source_id}",
+            "source_version": "sha256:" + hashlib.sha256(f"immutable-{source_id}".encode()).hexdigest(),
+            "textual_layer": "received-base-text",
+            "edition_witness_id": f"witness-{source_id}",
             "license_id": "CC-BY-4.0",
-            "license_verified": True,
-            "training_use_allowed": True,
         }
         groups.append({
             "group_id": f"group:{name}",
@@ -86,12 +88,40 @@ def _write_manifest(root):
             "path": filename,
             "sha256": hashlib.sha256(raw).hexdigest(),
         }
+    receipt_rows = []
+    for group in groups:
+        source = sources_by_id[group["source_id"]]
+        receipt_rows.append({
+            "schema_version": 1,
+            "receipt_id": f"receipt-{source['source_id']}-{group['split']}",
+            **source,
+            "decision": "approved",
+            "allowed_uses": ["classiang_text_span_training"],
+            "split_scope": group["split"],
+            "rights_basis": "Test fixture permission for source-specific text training",
+            "evidence_uris": [f"https://example.test/rights/{source['source_id']}"],
+            "reviewer_ids": ["reviewer-a", "reviewer-b"],
+            "adjudicator_id": "independent-adjudicator",
+            "reviewed_at": "2026-11-29T09:00:00Z",
+            "expires_at": None,
+            "revoked_at": None,
+            "noncommercial_only": False,
+        })
+    # A source can cover multiple records in one split; retain one receipt per
+    # unique source/split pair rather than duplicating receipt coverage.
+    unique_receipts = {(row["source_id"], row["split_scope"]): row for row in receipt_rows}
+    rights_raw = "".join(json.dumps(row, sort_keys=True) + "\\n" for row in unique_receipts.values()).encode()
+    (root / "rights.jsonl").write_bytes(rights_raw)
     manifest = {
         "schema_version": 2,
         "datasets": datasets,
         "split_policy": "source_family_disjoint_v2",
         "sources": list(sources_by_id.values()),
         "groups": groups,
+        "rights_receipts": {
+            "path": "rights.jsonl",
+            "sha256": hashlib.sha256(rights_raw).hexdigest(),
+        },
     }
     manifest_path = root / "manifest.json"
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")

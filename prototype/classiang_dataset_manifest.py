@@ -67,17 +67,18 @@ def validate_manifest(manifest_path: str | Path) -> dict[str, Any]:
         manifest = json.loads(manifest_raw.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("manifest must be readable UTF-8 JSON") from exc
+    # Run rights preflight before strict top-level shape validation so missing
+    # receipts fail closed with the actionable source-rights diagnostic.
+    rights_report = verify_manifest_source_rights(manifest_file)
+    if rights_report["manifest_sha256"] != hashlib.sha256(manifest_raw).hexdigest():
+        raise ValueError("manifest changed between admission parsing and source-rights preflight")
     _object(manifest, _TOP_KEYS, "manifest")
     if manifest["schema_version"] != 2 or isinstance(manifest["schema_version"], bool):
         raise ValueError("unsupported manifest schema_version; expected 2")
     if manifest["split_policy"] != "source_family_disjoint_v2":
         raise ValueError("split_policy must be source_family_disjoint_v2")
 
-    # Metadata-only rights preflight must pass before any split text is opened.
-    rights_report = verify_manifest_source_rights(manifest_file)
-    if rights_report["manifest_sha256"] != hashlib.sha256(manifest_raw).hexdigest():
-        raise ValueError("manifest changed between admission parsing and source-rights preflight")
-
+    # Metadata-only rights preflight above passes before any split text is opened.
     datasets_raw = _object(manifest["datasets"], set(_SPLITS), "datasets")
     datasets: dict[str, tuple[str, Path, str]] = {}
     payloads: dict[str, dict[str, Any]] = {}
