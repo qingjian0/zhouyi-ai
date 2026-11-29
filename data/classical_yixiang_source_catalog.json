@@ -87,7 +87,76 @@
           "transcription_rights_status": "not_yet_reviewed"
         },
         "accessed_at": "2026-11-29"
-      }
+      },
+      "additional_witness_candidates": [
+        {
+          "witness_id": "zhouyi_ncl_ming_print_ncl00007",
+          "witness_status": "candidate_review_required",
+          "witness_type": "printed_edition_and_digital_scan",
+          "title": "周易（明刊本；国家图书馆藏）",
+          "publication_period": "Ming dynasty (1368–1644)",
+          "bibliographic_description": "国家图书馆馆藏 NCL-00007；十卷，四册；版式著录为每半叶九行、行十八字；含王弼、韩康伯注释层。具体刊刻年代、刊刻地及完整卷册覆盖仍须以馆藏目录和逐册影像核对。",
+          "repository": "National Central Library (Taiwan)",
+          "repository_record_id": "NCL-00007",
+          "digital_witness_uri": "https://commons.wikimedia.org/wiki/File:NCL-00007_%E5%91%A8%E6%98%93.pdf",
+          "metadata_evidence": [
+            "National Central Library catalog record NCL-00007",
+            "Wikimedia Commons file metadata and scan-rights statement"
+          ],
+          "textual_layers_to_separate": [
+            "周易经文层",
+            "王弼注",
+            "韩康伯注"
+          ],
+          "locator_status": "not_page_sampled",
+          "locator_policy": "入库前逐卷确认影像覆盖，记录 PDF 页索引、原书卷次/叶码、文本层次和逐字跨度；不得以 PDF 页码替代原书叶码。",
+          "rights_review": {
+            "scan_license_statement": "Wikimedia Commons file page marks the scan PD-scan / Public Domain Mark 1.0; verify the exact file-page statement and applicable jurisdiction before reuse.",
+            "scan_use_allowed_for_human_verification": true,
+            "scan_use_allowed_as_model_input": false,
+            "source_transcription_imported": false,
+            "transcription_rights_status": "not_yet_reviewed",
+            "training_use_status": "not_reviewed",
+            "independent_transcription_required": true
+          },
+          "gold_admission": false,
+          "training_eligible": false,
+          "notes": "这是独立于《四部丛刊》影印链的明刊见证候选。当前仅登记书目与数字见证线索，不代表已经取得、转录、校勘或审定全文。"
+        },
+        {
+          "witness_id": "zhouyi_ndl_keicho1605_fushimi",
+          "witness_status": "candidate_review_required",
+          "witness_type": "movable_type_printed_edition_and_digital_witness",
+          "title": "周易（庆长十年伏见版）",
+          "publication_date": "1605 (Keicho 10)",
+          "bibliographic_description": "日本国立国会图书馆藏庆长十年（1605）伏见版活字本；六卷；王弼注。目录所示后续分册/关联记录及全本覆盖范围仍须核对，不将单一记录默认视为完整六卷影像。",
+          "repository": "National Diet Library, Japan",
+          "repository_persistent_id": "info:ndljp/pid/2543692",
+          "repository_record_url": "https://dl.ndl.go.jp/pid/2543692",
+          "call_number": "WA7-1",
+          "related_record_candidate": "NDL2543693",
+          "digital_witness_rights_statement": "NDL record indicates PDM rights metadata; its record also exposes plain-text data. The exact text-data object, completeness, textual layer and applicable reuse terms must be reviewed independently.",
+          "textual_layers_to_separate": [
+            "周易经文层",
+            "王弼注"
+          ],
+          "locator_status": "not_page_sampled",
+          "locator_policy": "逐卷核对原始影像与文本数据，记录 NDL 页/图像 ID、原书叶码、经文/注文层次和精确跨度；先验证相关记录是否构成同一完整版本。",
+          "rights_review": {
+            "scan_rights_status": "catalog_marked_pdm_review_required",
+            "text_data_rights_status": "review_required",
+            "scan_use_allowed_for_human_verification": true,
+            "scan_use_allowed_as_model_input": false,
+            "source_transcription_imported": false,
+            "transcription_rights_status": "not_yet_reviewed",
+            "training_use_status": "not_reviewed",
+            "independent_transcription_required": true
+          },
+          "gold_admission": false,
+          "training_eligible": false,
+          "notes": "1605 年早期活字本候选，适合与明刊本及《四部丛刊》影印本做独立见证对读；NDL 提供 plain-text 的目录陈述不等于项目已核验其来源、完整性或训练许可。"
+        }
+      ]
     },
     {
       "work_id": "zhouyi_shiyi",
