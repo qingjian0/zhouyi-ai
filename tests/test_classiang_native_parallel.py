@@ -60,6 +60,29 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
         self.assertFalse(hasattr(model, "recurrent"))
         self.assertEqual(len(forward), (4 + 6 + 1) * 8)
 
+    def test_numpy_backend_vectorizes_slots_pairs_and_hyperedge_with_scalar_parity(self):
+        graph = graph_fixture(disconnected=True)
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=23,
+        )
+        relation_ids = ("r1", "r2", "r3")
+        scalar = model._forward_features(graph, relation_ids, ())
+        vectorized = model._forward_features_numpy(graph, relation_ids, ())
+        self.assertEqual(scalar[3], vectorized[3])
+        self.assertEqual(scalar[4], vectorized[4])
+        for expected, actual in zip(scalar[0], vectorized[0]):
+            self.assertAlmostEqual(expected, actual, places=12)
+        query = NativeCompositionQuery(relation_ids, ())
+        scalar_prediction = model.predict_query(graph, query)
+        numpy_prediction = model.predict_query(graph, query, backend="numpy")
+        self.assertEqual(scalar_prediction["decision"], numpy_prediction["decision"])
+        for label in ("0", "1", "2"):
+            self.assertAlmostEqual(
+                scalar_prediction["probabilities"][label],
+                numpy_prediction["probabilities"][label],
+                places=12,
+            )
+
     def test_nonadjacent_relations_form_a_direct_high_order_hyperedge(self):
         graph = graph_fixture(disconnected=True)
         model = ParallelSparseHyperedgeModel.initialize(
