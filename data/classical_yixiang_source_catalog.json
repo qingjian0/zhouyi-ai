@@ -16,7 +16,19 @@
     ],
     "default_ingestion_status": "candidate_not_ingested",
     "textual_claims_require_exact_edition_and_locator": true,
-    "do_not_back_project_later_interpretations": true
+    "do_not_back_project_later_interpretations": true,
+    "model_training_carrier": "project_verified_utf8_source_text",
+    "scan_image_role": "optional_human_provenance_verification_only",
+    "scan_images_are_model_inputs": false,
+    "gold_admission_requires": [
+      "exact_work_edition_and_textual_layer",
+      "immutable_utf8_source_text_and_content_digest",
+      "byte_exact_evidence_spans_verified_against_m1",
+      "independent_annotation_and_adjudication",
+      "rights_review_for_each_textual_or_digital_object",
+      "source_lineage_and_document_level_leakage_safe_splits"
+    ],
+    "text_normalization": "preserve_diplomatic_source; normalized derivatives require separate version and reversible source mapping"
   },
   "status_legend": {
     "candidate_not_ingested": "候选书目，尚未完成版本核验和全文入库",
@@ -66,10 +78,13 @@
         },
         "rights_review": {
           "scan_license": "Commons marks the scan PD-scan and Public Domain Mark 1.0; the Commons file page states it is a mechanical scan of a public-domain original.",
-          "training_use_allowed_for_scan": true,
           "transcription_source_reused": false,
           "wikisource_transcription_license": "Wikisource page text is offered under CC BY-SA; its transcription is not imported into the project's training corpus.",
-          "caveat": "The training-eligible object is the public-domain scan, not an unreviewed third-party transcription. Produce and review an independent transcription from the scan; preserve jurisdiction-specific copyright caveats and source attribution."
+          "caveat": "The scan is an optional human-verification witness, not a model training input. The training payload is a project-owned, independently transcribed UTF-8 text object whose own rights, accuracy, textual-layer attribution and exact source spans must be reviewed. The existing Wikisource transcription is not imported; preserve jurisdiction-specific copyright caveats and source attribution.",
+          "scan_use_allowed_for_human_verification": true,
+          "scan_use_allowed_as_model_input": false,
+          "independent_transcription_required": true,
+          "transcription_rights_status": "not_yet_reviewed"
         },
         "accessed_at": "2026-11-29"
       }
