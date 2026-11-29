@@ -8,7 +8,8 @@ from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample, NativeCompositionQuery, NativeRelationalCompositionModel,
-    OrderAdjudication, _summarize_test_predictions, _tokens, project_graph_for_examples,
+    OrderAdjudication, _load_reviewed_task_annotations, _summarize_test_predictions,
+    _tokens, project_graph_for_examples,
 )
 
 
@@ -101,6 +102,52 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         self.assertLessEqual(threshold, 1.0)
 
 
+
+    def test_reviewed_task_annotation_loader_preserves_task_and_example_identity(self):
+        payload = {
+            "example_id": "train-positive",
+            "task": "aspect_selection",
+            "label": "function",
+            "source_family": "family",
+            "group_id": "case",
+            "evidence_ids": ["e1", "e2"],
+            "reviewer_id": "task-reviewer",
+            "adjudication_id": "task-adjudicator",
+            "scope": "independent-task-review",
+            "label_basis": "human_reviewed_task",
+            "reviewed": True,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "task-annotations.jsonl"
+            path.write_text(json.dumps(payload) + "\\n", encoding="utf-8")
+            loaded = _load_reviewed_task_annotations(path)
+        annotation = loaded["aspect_selection"]["train-positive"]
+        self.assertEqual(annotation.label, "function")
+        self.assertEqual(annotation.evidence_ids, ["e1", "e2"])
+        self.assertEqual(annotation.adjudication_id, "task-adjudicator")
+
+    def test_reviewed_task_annotation_loader_rejects_duplicate_task_example(self):
+        payload = {
+            "example_id": "train-positive",
+            "task": "aspect_selection",
+            "label": "function",
+            "source_family": "family",
+            "group_id": "case",
+            "evidence_ids": ["e1"],
+            "reviewer_id": "task-reviewer",
+            "adjudication_id": "task-adjudicator",
+            "scope": "independent-task-review",
+            "label_basis": "human_reviewed_task",
+            "reviewed": True,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "task-annotations.jsonl"
+            path.write_text(
+                json.dumps(payload) + "\\n" + json.dumps(payload) + "\\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "duplicate reviewed task annotation"):
+                _load_reviewed_task_annotations(path)
 
     def test_training_projection_excludes_validation_only_graph_assets(self):
         graph = fixture()
