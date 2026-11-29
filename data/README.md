@@ -1,6 +1,6 @@
 # 古籍类象来源目录
 
-- `classical_yixiang_source_catalog.json`：Zhouyi-AI 第一版传统古籍候选来源目录，共 150 个候选作品条目（跨领域候选来源持续扩充）。
+- `classical_yixiang_source_catalog.json`：Zhouyi-AI 第一版传统古籍候选来源目录，共 166 个候选作品条目（跨领域候选来源持续扩充）。
 - 清代以前材料为研究主体；清代及清以后条目仅用于辑佚、校勘、目录补漏和现代学术审查。
 - 所有条目初始状态均为 `candidate_not_ingested`。这表示已纳入候选书目，不表示原文已经下载、校勘、逐篇索引或完成语义标注。
 - 入库时必须补齐可靠底本、版本信息、篇章定位、原文转录状态、异文和许可信息。关键主张需定位到具体段落。
@@ -16,10 +16,10 @@
 
 ## 上游古籍复用
 
-第一批 16 部古籍的上游文件映射见 `upstream_classical_gold_reuse_v1.json`，自动暂存与 M1 候选导入见 `../prototype/upstream_classical_corpus.py`。
+第一批 38 部古籍的上游文件映射见 `upstream_classical_gold_reuse_v1.json`，自动暂存与 M1 候选导入见 `../prototype/upstream_classical_corpus.py`。
 
-- Gujilab 已有结构化 JSON 的 8 部作品（含《中庸》）进入 M1 候选文本暂存；周易内容仍需分离经文与注释层。
+- Gujilab 已有结构化 JSON 的 30 部作品（含《中庸》及新增经史子文本）进入 M1 候选文本暂存；周易内容仍需分离经文与注释层。
 - Early Chinese Texts / Kanseki Repository（ECT-KRP）提供另外 7 部作品：《荀子》《道德经》通行本、《庄子》《墨子》《韩非子》《管子》《吕氏春秋》。固定版本与逐书 JSONL 映射见来源清单；其 CC BY-SA 4.0 要求保留来源署名，改编再发布时遵守相同许可。
 - Cinaclassics 的 7 部 Markdown 仅作为 rights-pending 交叉核对来源，不再作为这批作品的默认采集源，也不进入 M1。
 - 《周易十翼》复用 Gujilab《周易》69 条来源记录，按标记提取为十个独立 M1 候选层（彖传上下、象传上下、系辞上下、文言、说卦、序卦、杂卦）；保留原始记录 ID 与父记录映射。该拆分是候选层整理，不等于独立校勘或 Gold。Muyen 的 CC BY-NC-SA 4.0 版本仅保留为隔离备选，不进入默认采集。
-- 当前 16 部均可进入 M1 候选文本暂存：8 部 Gujilab + 1 部由 Gujilab 周易来源拆分的十翼 + 7 部 ECT-KRP。所有内容仍是候选，不自动成为 Gold 或训练数据；十翼来源的层次拆分和底本仍需复核。
+- 当前 38 个来源工作项进入 M1 候选暂存：30 部 Gujilab 结构化文本 + 1 个由《周易》来源拆分的十翼层集合 + 7 部 ECT-KRP。新增 Gujilab 范围包括大学、公羊传、穀梁传、孝经、尔雅、说文解字、二十四史前十五史及资治通鉴。穀梁传来源包含 Wikisource CC BY-SA 链路，周易经注仍混合，二者均从 CC0-only 种子中排除；说文 □ 占位记录和资治通鉴卷258已知字误分别标记，不静默修订。。所有内容仍是候选，不自动成为 Gold 或训练数据；十翼来源的层次拆分和底本仍需复核。
