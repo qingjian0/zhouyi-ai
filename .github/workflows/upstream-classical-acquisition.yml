@@ -40,7 +40,8 @@ jobs:
           assert len(works) == 15, len(works)
           assert sum(bool(item.get("records")) for item in works) == 7
           assert sum(item["status"] == "quarantined_rights_pending" for item in works) == 7
-          assert sum(item["status"] == "blocked_upstream_layer_separation" for item in works) == 1
+          assert sum(item["status"] == "quarantined_license_restricted" for item in works) == 1
+          assert sum(item["status"] == "blocked_upstream_layer_separation" for item in works) == 0
           assert all(item.get("gold_admitted") is False for item in works)
           assert all(item.get("training_eligible") is False for item in works)
           assert (root / "m1-evidence.sqlite3").is_file()
@@ -48,7 +49,8 @@ jobs:
               "works": len(works),
               "gujilab_m1_candidate_works": 7,
               "cinaclassics_quarantined_works": 7,
-              "blocked_layer_separation": 1,
+              "ten_wings_license_restricted": 1,
+              "blocked_layer_separation": 0,
               "gold_admitted": 0,
               "training_eligible": 0
           }, ensure_ascii=False, indent=2))
