@@ -275,7 +275,9 @@ def evaluate_locked_test(
         "test_graph_sha256": expected_test_graph_sha256,
         "test_labels_sha256": expected_test_labels_sha256,
         "test_admission_sha256": expected_test_admission_sha256,
+        "test_rights_required_use": "native_language_model_training",
         "test_rights_receipts_sha256": expected_test_rights_sha256,
+        "test_rights_admission_sha256": expected_test_admission_sha256,
         "test_rights_receipt_ids": list(rights_ids),
         "checkpoint_sealed_before_test_load": True,
         "model_parameters_updated": False, "metrics": metrics,
@@ -448,6 +450,10 @@ def train_native_language_from_verified_gold(
         raise RuntimeError("isolated locked-test evaluator failed: " +
                            (result.stderr.strip() or result.stdout.strip()))
     test_report = json.loads(result.stdout)
+    if (test_report.get("test_rights_required_use") != "native_language_model_training"
+            or test_report.get("test_rights_receipts_sha256") != rights_hashes["test_rights_receipts"]
+            or test_report.get("test_rights_admission_sha256") != rights_admission_hashes["test_admission"]):
+        raise RuntimeError("locked-test evaluator did not attest the sealed language rights snapshots")
     report = {
         "format": "zhouyi-ai.native-classiang-language-training-report",
         "schema_version": 1, "model_type": model.model_type,
@@ -549,6 +555,11 @@ def main(argv=None):
             "train": report["splits"]["train"]["rights_file_sha256"],
             "validation": report["splits"]["validation"]["rights_file_sha256"],
             "test": report["splits"]["test"]["rights_file_sha256"],
+        }
+        report["admission_file_sha256"] = {
+            "train": report["splits"]["train"]["admission_file_sha256"],
+            "validation": report["splits"]["validation"]["admission_file_sha256"],
+            "test": report["splits"]["test"]["admission_file_sha256"],
         }
     elif args.command == "evaluate":
         report = evaluate_locked_test(
