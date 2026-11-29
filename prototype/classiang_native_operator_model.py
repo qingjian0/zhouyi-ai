@@ -860,6 +860,7 @@ def _run_native_gold_preflight(
     train_rights_receipts_path: str | Path,
     validation_rights_receipts_path: str | Path,
     test_rights_receipts_path: str | Path,
+    required_use: str = "native_structural_model_training",
     test_task_annotations_path: str | Path | None = None,
 ) -> dict:
     import subprocess
@@ -878,7 +879,7 @@ def _run_native_gold_preflight(
         "--train-rights-receipts", str(train_rights_receipts_path),
         "--validation-rights-receipts", str(validation_rights_receipts_path),
         "--test-rights-receipts", str(test_rights_receipts_path),
-        "--required-use", "native_structural_model_training",
+        "--required-use", required_use,
         "--m1-database", str(m1_database),
     ]
     if test_task_annotations_path is not None:
