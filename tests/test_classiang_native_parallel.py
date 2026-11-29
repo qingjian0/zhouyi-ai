@@ -16,8 +16,8 @@ from prototype.classiang_native_parallel import (
 def graph_fixture(disconnected=False):
     evidence = (
         EvidenceRef("e1", "src1", "family1", "p.1", "CC-BY-4.0", True),
-        EvidenceRef("e2", "src2", "family2", "p.2", "CC-BY-4.0", True),
-        EvidenceRef("e3", "src3", "family3", "p.3", "CC-BY-4.0", True),
+        EvidenceRef("e2", "src2", "family1", "p.2", "CC-BY-4.0", True),
+        EvidenceRef("e3", "src3", "family1", "p.3", "CC-BY-4.0", True),
     )
     symbols = (
         Symbol("a", "natural", "agent", (("kind", "active"),), ("e1",)),
