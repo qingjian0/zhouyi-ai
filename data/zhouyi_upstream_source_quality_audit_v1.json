@@ -66,7 +66,7 @@
   },
   "required_repairs": [
     "Resolve the merged 坤/屯 record boundary without discarding the original bytes.",
-    "Resolve the duplicate 屯 record by comparison with an independent edition witness.",
+    "Resolve the repeated 屯 heading/fragment across zhouyi#2 and zhouyi#68 by comparison with an independent edition witness; do not assume the payloads are identical.",
     "Separate the five embedded Ten-Wing layers only with source-backed boundaries and a review trail.",
     "Identify the exact edition, witness, source URL and page/leaf locators.",
     "Perform independent transcription review and adjudication before any Gold promotion."
@@ -77,5 +77,58 @@
     "historical_accuracy_established": false,
     "rights_cleared_for_model_training": false,
     "note": "This audit measures record structure and metadata completeness only; it does not establish textual correctness or rights."
+  },
+  "duplicate_semantics": "Repeated hexagram-title occurrences across records; this does not prove the full text payloads are byte-identical. The #2 occurrence is embedded in a merged record; #68 is a separate record.",
+  "independent_witness_candidates": [
+    {
+      "repository": "kanripo/KR1a0007",
+      "catalog_repository": "kanripo/KR-Catalog",
+      "catalog_path": "KR/KR1a.txt",
+      "catalog_id": "ZB1a0006",
+      "title": "周易註疏-魏-王弼",
+      "edition": "四庫全書 文淵閣版, V7.6, p283",
+      "extent": "13卷",
+      "version": "WYG",
+      "contributors": [
+        "王弼（魏，注）",
+        "韓康伯（晉，注）",
+        "陸德明（唐，音義）",
+        "孔穎達（唐，疏）"
+      ],
+      "repository_text_files": 45,
+      "evidence_locators": "<pb:KR1a0007_...>",
+      "text_layers": [
+        "經",
+        "注",
+        "音義",
+        "疏",
+        "附錄"
+      ],
+      "role": "independent page-anchored collation witness; not a clean base-text-only corpus",
+      "rights_status": "rights_pending_item_level_confirmation",
+      "training_eligible": false
+    },
+    {
+      "repository": "kanripo/KR1a0001",
+      "catalog_repository": "kanripo/KR-Catalog",
+      "catalog_path": "KR/KR1a.txt",
+      "catalog_id": "H15-23-0084",
+      "title": "周易（正文）",
+      "edition": "BASEEDITION tls; bibliographic source not resolved in catalog",
+      "repository_text_files": 69,
+      "evidence_locators": "<pb:KR1a0001_...>",
+      "text_layers": [
+        "经文",
+        "彖/象/文言混合层"
+      ],
+      "role": "secondary page-anchored witness; edition identification incomplete",
+      "rights_status": "rights_pending_item_level_confirmation",
+      "training_eligible": false
+    }
+  ],
+  "license_policy_evidence": {
+    "repository": "open-guji/book-text",
+    "url": "https://github.com/open-guji/book-text",
+    "note": "Its per-text licensing guidance lists Kanripo non-CBETA material as CC BY-SA 4.0 and CBETA-derived material as CC BY-NC-SA 4.0. This is third-party source-policy evidence, not a substitute for item-level permission confirmation."
   }
 }
