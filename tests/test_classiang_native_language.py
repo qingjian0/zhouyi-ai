@@ -1,0 +1,101 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+try:
+    import torch
+except ImportError:
+    torch = None
+
+if torch is not None:
+    from prototype.classiang_native_language import (
+        NativeClassiangLanguageModel, NativeLanguageConfig, causal_language_loss,
+        decode_utf8_bytes, encode_utf8_bytes, load_native_language_checkpoint,
+        save_native_language_checkpoint,
+    )
+
+
+@unittest.skipIf(torch is None, "install the optional model extra to run native language tests")
+class NativeClassiangLanguageTests(unittest.TestCase):
+    def setUp(self):
+        torch.manual_seed(7)
+        self.model = NativeClassiangLanguageModel(
+            NativeLanguageConfig(d_model=16, n_layers=1, num_classiang_slots=4,
+                                 max_seq_len=16, dropout=0.0)
+        )
+
+    def test_utf8_byte_round_trip_preserves_chinese_text(self):
+        text = "先天为本，后天为用。"
+        self.assertEqual(decode_utf8_bytes(encode_utf8_bytes(text)), text)
+
+    def test_forward_shapes_and_parameter_ownership(self):
+        ids = torch.tensor([encode_utf8_bytes("类象认知")[:8]], dtype=torch.long)
+        output = self.model(ids)
+        self.assertEqual(tuple(output["logits"].shape), (1, 8, 259))
+        self.assertGreater(self.model.parameter_count(), 0)
+        self.assertEqual(self.model.architecture,
+                         "utf8-byte-embedding+causal-gru+classiang-slot-workspace")
+
+    def test_future_tokens_do_not_change_prior_logits(self):
+        left = torch.tensor([[1, 20, 21, 22, 23]], dtype=torch.long)
+        right = torch.tensor([[1, 20, 21, 90, 91]], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            a = self.model(left)["logits"]
+            b = self.model(right)["logits"]
+        self.assertTrue(torch.allclose(a[:, :3], b[:, :3], atol=1e-6, rtol=1e-6))
+
+    def test_language_and_alignment_objectives_backpropagate(self):
+        ids = torch.tensor([
+            encode_utf8_bytes("阴阳变化"),
+            encode_utf8_bytes("象数义理"),
+        ], dtype=torch.long)
+        output = self.model(ids)
+        lm_loss = causal_language_loss(output["logits"], ids)
+        structure = torch.randn(2, 16, requires_grad=True)
+        align_loss = self.model.structure_alignment_loss(output["pooled_text"], structure)
+        (lm_loss + 0.1 * align_loss).backward()
+        self.assertTrue(torch.isfinite(lm_loss))
+        self.assertTrue(torch.isfinite(align_loss))
+        self.assertIsNotNone(self.model.blocks[0].recurrent.weight_ih_l0.grad)
+        self.assertIsNotNone(self.model.blocks[0].workspace.slots.grad)
+        self.assertIsNotNone(self.model.structure_projection.weight.grad)
+        self.assertIsNotNone(structure.grad)
+
+    def test_pooled_text_is_invariant_to_right_padding(self):
+        short = torch.tensor([[1, 20, 21, 2]], dtype=torch.long)
+        padded = torch.tensor([[1, 20, 21, 2, 0, 0]], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            a = self.model(short)["pooled_text"]
+            b = self.model(padded)["pooled_text"]
+        self.assertTrue(torch.allclose(a, b, atol=1e-6, rtol=1e-6))
+
+    def test_padding_must_be_right_aligned_and_non_empty(self):
+        with self.assertRaisesRegex(ValueError, "right-padded"):
+            self.model(torch.tensor([[1, 0, 20]], dtype=torch.long))
+        with self.assertRaisesRegex(ValueError, "at least one"):
+            self.model(torch.tensor([[0, 0, 0]], dtype=torch.long))
+
+    def test_generation_rejects_padded_prompts(self):
+        padded = torch.tensor([[1, 20, 0]], dtype=torch.long)
+        with self.assertRaisesRegex(ValueError, "must not contain padding"):
+            self.model.generate(padded, max_new_tokens=1)
+
+    def test_generation_is_bounded_and_preserves_input(self):
+        prefix = torch.tensor([[1, 20, 21]], dtype=torch.long)
+        generated = self.model.generate(prefix, max_new_tokens=4)
+        self.assertEqual(tuple(generated.shape), (1, 7))
+        self.assertTrue(torch.equal(generated[:, :3], prefix))
+
+    def test_checkpoint_round_trip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "native-language.pt"
+            save_native_language_checkpoint(self.model, path)
+            restored = load_native_language_checkpoint(path)
+            self.assertEqual(restored.config, self.model.config)
+            self.assertEqual(restored.parameter_count(), self.model.parameter_count())
+
+
+if __name__ == "__main__":
+    unittest.main()
