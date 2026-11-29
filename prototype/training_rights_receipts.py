@@ -126,13 +126,14 @@ def _receipt_from_json(payload: dict) -> TrainingRightsReceipt:
         raise TrainingRightsError(f"invalid rights receipt: {exc}") from exc
 
 
-def load_training_rights_receipts(path: str | Path) -> dict[str, TrainingRightsReceipt]:
-    source = Path(path)
-    if not source.is_file():
-        raise TrainingRightsError(f"rights receipt JSONL does not exist: {source}")
+def _parse_training_rights_receipts(raw: bytes, source: str) -> dict[str, TrainingRightsReceipt]:
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise TrainingRightsError(f"rights receipt JSONL must be UTF-8: {source}") from exc
     receipts: dict[str, TrainingRightsReceipt] = {}
     receipt_ids: set[str] = set()
-    for line_number, line in enumerate(source.read_text(encoding="utf-8").splitlines(), 1):
+    for line_number, line in enumerate(text.splitlines(), 1):
         if not line.strip():
             continue
         try:
@@ -150,18 +151,36 @@ def load_training_rights_receipts(path: str | Path) -> dict[str, TrainingRightsR
     return receipts
 
 
-def verify_training_rights_receipts(
+def load_training_rights_receipts(path: str | Path) -> dict[str, TrainingRightsReceipt]:
+    source = Path(path)
+    if not source.is_file():
+        raise TrainingRightsError(f"rights receipt JSONL does not exist: {source}")
+    try:
+        raw = source.read_bytes()
+    except OSError as exc:
+        raise TrainingRightsError(f"rights receipt JSONL cannot be read: {source}") from exc
+    return _parse_training_rights_receipts(raw, str(source))
+
+
+
+
+def _verify_training_rights_receipts_snapshot(
     path: str | Path,
     *,
     required_documents: Mapping[str, tuple[str, tuple[str, str, str]]],
-    required_use: str = "native_language_model_training",
-) -> tuple[TrainingRightsReceipt, ...]:
-    """Require one approved receipt with exact purpose and M1 document/version/lineage."""
+    required_use: str,
+) -> tuple[tuple[TrainingRightsReceipt, ...], str]:
+    """Verify one immutable receipt-file snapshot and return its exact digest."""
     if not isinstance(required_use, str) or not required_use.strip():
         raise TrainingRightsError("required_use must be a non-empty permission name")
     if not required_documents:
         raise TrainingRightsError("no M1 documents were supplied for rights verification")
-    receipts = load_training_rights_receipts(path)
+    source = Path(path)
+    try:
+        raw = source.read_bytes()
+    except OSError as exc:
+        raise TrainingRightsError(f"rights receipt JSONL cannot be read: {source}") from exc
+    receipts = _parse_training_rights_receipts(raw, str(source))
     required_ids = set(required_documents)
     supplied_ids = set(receipts)
     if supplied_ids != required_ids:
@@ -184,7 +203,21 @@ def verify_training_rights_receipts(
                 f"rights receipt does not explicitly permit {required_use}: {document_id}"
             )
         verified.append(receipt)
-    return tuple(verified)
+    return tuple(verified), hashlib.sha256(raw).hexdigest()
+
+
+def verify_training_rights_receipts(
+    path: str | Path,
+    *,
+    required_documents: Mapping[str, tuple[str, tuple[str, str, str]]],
+    required_use: str = "native_language_model_training",
+) -> tuple[TrainingRightsReceipt, ...]:
+    """Require exact purpose and source identity for one receipt per M1 document."""
+    verified, _ = _verify_training_rights_receipts_snapshot(
+        path, required_documents=required_documents, required_use=required_use,
+    )
+    return verified
+
 
 
 def _sha256_file(path: str | Path) -> str:
