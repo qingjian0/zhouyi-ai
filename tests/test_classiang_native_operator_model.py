@@ -156,7 +156,7 @@ class NativeRelationalCompositionTests(unittest.TestCase):
             }
 
         def stop_before_m1(**kwargs):
-            events.append("m1_gold_preflight")
+            events.append(("m1_gold_preflight", kwargs.get("required_use")))
             raise RuntimeError("stopped after rights preflight")
 
         arguments = dict(
@@ -186,7 +186,10 @@ class NativeRelationalCompositionTests(unittest.TestCase):
                 train_verified_native_model(**arguments)
         self.assertEqual(
             events,
-            [("rights_preflight", "native_structural_model_training"), "m1_gold_preflight"],
+            [
+                ("rights_preflight", "native_structural_model_training"),
+                ("m1_gold_preflight", "native_structural_model_training"),
+            ],
         )
 
 
