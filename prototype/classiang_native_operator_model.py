@@ -949,6 +949,11 @@ def _load_reviewed_task_annotations(path: str | Path):
                 payload = json.loads(line)
                 if not isinstance(payload, dict):
                     raise ValueError("annotation record must be an object")
+                payload = dict(payload)
+                evidence_ids = payload.get("evidence_ids")
+                if not isinstance(evidence_ids, list):
+                    raise ValueError("evidence_ids must be a JSON array")
+                payload["evidence_ids"] = tuple(evidence_ids)
                 annotation = ReviewedTaskAnnotation(**payload)
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise ValueError(
