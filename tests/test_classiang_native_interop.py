@@ -5,6 +5,7 @@ import unittest
 from prototype.cpg_interop import EvidenceSplit, InferenceStatus, validate_reveal_binding
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_operator_model import NativeCompositionQuery
+from prototype.classiang_native_parallel import MODEL_TYPE as PARALLEL_MODEL_TYPE, ParallelSparseHyperedgeModel
 from prototype.classiang_native_interop import (
     bind_native_evidence_reveal,
     build_native_interop_exchange,
@@ -111,6 +112,14 @@ class NativeCpgInteropTests(unittest.TestCase):
                 ).encode("utf-8")
             ).hexdigest(),
         )
+
+    def test_parallel_hyperedge_model_uses_its_own_grammar_identity(self):
+        graph = _graph()
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=4, seed=31)
+        exchange = _exchange(model=model)
+        self.assertEqual(exchange.candidate.grammar_version, PARALLEL_MODEL_TYPE)
+        self.assertTrue(exchange.commit.model_version.startswith(PARALLEL_MODEL_TYPE + "@sha256:"))
+        self.assertEqual(exchange.prediction["model_type"], PARALLEL_MODEL_TYPE)
 
     def test_reversed_order_creates_a_different_immutable_candidate_identity(self):
         forward = _exchange()

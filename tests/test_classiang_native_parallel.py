@@ -1,0 +1,463 @@
+import json
+import tempfile
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+
+from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
+from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
+from prototype.classiang_native_learning import CompositionLabel
+from prototype.classiang_native_operator_model import (
+    AdmittedCompositionExample, NativeCompositionQuery, OrderAdjudication,
+    _summarize_test_predictions,
+)
+from prototype.classiang_native_parallel import (
+    MODEL_TYPE, ParallelSparseHyperedgeModel,
+)
+from prototype.classiang_native_intervention_eval import (
+    ContextInterventionPair, evaluate_context_interventions,
+)
+
+
+def graph_fixture(disconnected=False):
+    evidence = (
+        EvidenceRef("e1", "src1", "family1", "p.1", "CC-BY-4.0", True),
+        EvidenceRef("e2", "src2", "family1", "p.2", "CC-BY-4.0", True),
+        EvidenceRef("e3", "src3", "family1", "p.3", "CC-BY-4.0", True),
+    )
+    symbols = (
+        Symbol("a", "natural", "agent", (("kind", "active"),), ("e1",)),
+        Symbol("b", "natural", "object", (("kind", "passive"),), ("e1",)),
+        Symbol("c", "natural", "agent", (("kind", "active"),), ("e2",)),
+        Symbol("d", "natural", "state", (("kind", "changed"),), ("e2",)),
+        Symbol("e", "natural", "process", (("kind", "ongoing"),), ("e3",)),
+        Symbol("f", "natural", "state", (("kind", "stable"),), ("e3",)),
+    )
+    if disconnected:
+        relations = (
+            Relation("r1", "initiates", (("agent", "a"), ("patient", "b")), ("e1",)),
+            Relation("r2", "transforms", (("agent", "c"), ("result", "d")), ("e2",)),
+            Relation("r3", "stabilizes", (("process", "e"), ("result", "f")), ("e3",)),
+        )
+    else:
+        relations = (
+            Relation("r1", "initiates", (("agent", "a"), ("patient", "b")), ("e1",)),
+            Relation("r2", "transforms", (("source", "b"), ("target", "c")), ("e2",)),
+            Relation("r3", "stabilizes", (("subject", "c"), ("object", "d")), ("e3",)),
+        )
+    return SymbolGraph(evidence, symbols, relations)
+
+
+class ParallelSparseHyperedgeTests(unittest.TestCase):
+    def test_ordered_slots_are_encoded_without_recurrent_state(self):
+        graph = graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=7,
+            context_values=("season:spring",),
+        )
+        forward, *_ = model._forward_features(
+            graph, ("r1", "r2", "r3"), ("season:spring",),
+        )
+        reverse, *_ = model._forward_features(
+            graph, ("r3", "r2", "r1"), ("season:spring",),
+        )
+        self.assertNotEqual(forward, reverse)
+        self.assertFalse(hasattr(model, "recurrent"))
+        self.assertEqual(len(forward), (4 + 6 + 1) * 8)
+
+    def test_numpy_backend_vectorizes_slots_pairs_and_hyperedge_with_scalar_parity(self):
+        graph = graph_fixture(disconnected=True)
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=23,
+        )
+        relation_ids = ("r1", "r2", "r3")
+        scalar = model._forward_features(graph, relation_ids, ())
+        vectorized = model._forward_features_numpy(graph, relation_ids, ())
+        self.assertEqual(scalar[3], vectorized[3])
+        self.assertEqual(scalar[4], vectorized[4])
+        for expected, actual in zip(scalar[0], vectorized[0]):
+            self.assertAlmostEqual(expected, actual, places=12)
+        query = NativeCompositionQuery(relation_ids, ())
+        scalar_prediction = model.predict_query(graph, query)
+        numpy_prediction = model.predict_query(graph, query, backend="numpy")
+        self.assertEqual(scalar_prediction["decision"], numpy_prediction["decision"])
+        for label in ("0", "1", "2"):
+            self.assertAlmostEqual(
+                scalar_prediction["probabilities"][label],
+                numpy_prediction["probabilities"][label],
+                places=12,
+            )
+
+    def test_nonadjacent_relations_form_a_direct_high_order_hyperedge(self):
+        graph = graph_fixture(disconnected=True)
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=11,
+        )
+        features, projected, *_ = model._forward_features(
+            graph, ("r1", "r2", "r3"), (),
+        )
+        self.assertEqual(len(projected), 3)
+        # All three pair slots are populated despite no shared-symbol path.
+        pair_offset = model.max_order * model.dimension
+        pair_count = 3
+        pair_values = features[pair_offset:pair_offset + pair_count * model.dimension]
+        self.assertTrue(any(value != 0.0 for value in pair_values))
+        high_offset = pair_offset + (
+            model.max_order * (model.max_order - 1) // 2
+        ) * model.dimension
+        self.assertTrue(any(value != 0.0 for value in features[high_offset:]))
+
+    def test_query_scores_unconnected_relation_slots_without_gold_or_path_gate(self):
+        graph = graph_fixture(disconnected=True)
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8, seed=3)
+        result = model.predict_query(
+            graph, NativeCompositionQuery(("r1", "r2", "r3"), ()),
+        )
+        self.assertEqual(result["model_type"], MODEL_TYPE)
+        self.assertEqual(result["interaction"], "all_pairs_plus_full_order_hyperedge")
+        self.assertEqual(result["gold_status"], "not_gold")
+        self.assertEqual(result["ordered_relation_ids"], ["r1", "r2", "r3"])
+
+    def test_training_updates_factorized_parameters_and_checkpoint_roundtrips(self):
+        graph = graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=5,
+            context_values=("season:spring",),
+        )
+        before = [row[:] for row in model.factors]
+        label = CompositionLabel(
+            example_id="parallel-train-1", group_id="group-1",
+            source_family="family1", relation_ids=("r1", "r2"),
+            evidence_ids=("e1", "e2"), label=1, reviewed=True,
+            label_basis="human_reviewed_pair", reviewer_id="reviewer-1",
+            adjudication_id="adjudicator-1", scope="ordered-mechanism",
+            conditions=("unconditional",), annotation_schema_version=2,
+            composition_order=("r1", "r2"),
+            composition_order_evidence_ids=("e1", "e2"),
+        )
+        receipt = NativeGoldAdmissionReceipt(
+            example_id="parallel-train-1", case_id="group-1", split="train",
+            source_lineage=("work-1", "edition-1", "witness-1"),
+            native_evidence_ids=("e1", "e2"), m1_reference_count=2,
+            verified_span_count=2, m2_record_sha256="a" * 64,
+            m2_verification_sha256="b" * 64,
+        )
+        order = OrderAdjudication(
+            relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
+            reviewer_id="reviewer-1", adjudicator_id="adjudicator-1",
+            scope="ordered-mechanism",
+        )
+        example = AdmittedCompositionExample(label, receipt, order, ("season:spring",))
+        negative_label = CompositionLabel(
+            example_id="parallel-train-2", group_id="group-negative",
+            source_family="family1", relation_ids=("r1", "r2"),
+            evidence_ids=("e1", "e2"), label=0, reviewed=True,
+            label_basis="human_reviewed_pair", reviewer_id="reviewer-3",
+            adjudication_id="adjudicator-3", scope="ordered-mechanism",
+            conditions=("unconditional",), annotation_schema_version=2,
+            composition_order=("r1", "r2"),
+            composition_order_evidence_ids=("e1", "e2"),
+        )
+        negative_receipt = NativeGoldAdmissionReceipt(
+            example_id="parallel-train-2", case_id="group-negative", split="train",
+            source_lineage=("work-3", "edition-3", "witness-3"),
+            native_evidence_ids=("e1", "e2"), m1_reference_count=2,
+            verified_span_count=2, m2_record_sha256="e" * 64,
+            m2_verification_sha256="f" * 64,
+        )
+        negative_order = OrderAdjudication(
+            relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
+            reviewer_id="reviewer-3", adjudicator_id="adjudicator-3",
+            scope="ordered-mechanism",
+        )
+        negative_example = AdmittedCompositionExample(
+            negative_label, negative_receipt, negative_order, ("season:spring",)
+        )
+        losses = model.fit(
+            graph, (example, negative_example), epochs=3, learning_rate=0.01, seed=2
+        )
+        self.assertEqual(len(losses), 3)
+        self.assertNotEqual(before, model.factors)
+        prediction = model.predict(graph, example)
+        shared_metrics = _summarize_test_predictions((example,), (prediction,))
+        self.assertIn("test_decision_coverage", shared_metrics)
+        self.assertEqual(prediction["order_basis"], "M19_adjudicated_Gold_order")
+        for row in model.output_weights:
+            for column in range(len(row)):
+                row[column] = 0.0
+        model.output_weights[0][model.dimension] = -0.5
+        model.output_weights[1][model.dimension] = 0.5
+        model.output_bias = [2.0, -2.0, 0.0]
+        before_position = model.position_bias[1][:]
+        revision = model.revise_from_counterexample(
+            graph, example, responsible_relation_id="r2", epochs=1,
+            learning_rate=0.005,
+        )
+        self.assertEqual(revision.responsible_relation_id, "r2")
+        self.assertEqual(revision.hop_index, 1)
+        self.assertGreater(revision.before_probabilities[0], revision.before_probabilities[1])
+        self.assertNotEqual(before_position, model.position_bias[1])
+        self.assertEqual(
+            model.revision_history[-1]["m2_verification_sha256"],
+            receipt.m2_verification_sha256,
+        )
+        validation_label = CompositionLabel(
+            example_id="parallel-validation-1", group_id="group-2",
+            source_family="family1", relation_ids=("r1", "r2"),
+            evidence_ids=("e1", "e2"), label=1, reviewed=True,
+            label_basis="human_reviewed_pair", reviewer_id="reviewer-2",
+            adjudication_id="adjudicator-2", scope="ordered-mechanism",
+            conditions=("unconditional",), annotation_schema_version=2,
+            composition_order=("r1", "r2"),
+            composition_order_evidence_ids=("e1", "e2"),
+        )
+        validation_receipt = NativeGoldAdmissionReceipt(
+            example_id="parallel-validation-1", case_id="group-2", split="validation",
+            source_lineage=("work-2", "edition-2", "witness-2"),
+            native_evidence_ids=("e1", "e2"), m1_reference_count=2,
+            verified_span_count=2, m2_record_sha256="c" * 64,
+            m2_verification_sha256="d" * 64,
+        )
+        validation_order = OrderAdjudication(
+            relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
+            reviewer_id="reviewer-2", adjudicator_id="adjudicator-2",
+            scope="ordered-mechanism",
+        )
+        validation_example = AdmittedCompositionExample(
+            validation_label, validation_receipt, validation_order, ("season:spring",)
+        )
+        with self.assertRaisesRegex(ValueError, "train split only"):
+            model.fit(graph, (validation_example,), epochs=1)
+        calibration = model.calibrate(graph, (validation_example,), target_coverage=0.8)
+        self.assertEqual(calibration["calibration_split"], "validation")
+        self.assertEqual(calibration["validation_examples"], 1)
+        self.assertEqual(model.minimum_vocabulary_coverage, 0.8)
+        self.assertEqual(model.target_decision_coverage, 0.8)
+        self.assertEqual(calibration["achieved_coverage"], 1.0)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "parallel.json"
+            digest = model.save(path)
+            restored = ParallelSparseHyperedgeModel.load(path)
+            self.assertEqual(restored.to_dict(), model.to_dict())
+            self.assertEqual(len(digest), 64)
+            query = NativeCompositionQuery(("r1", "r2"), ("season:spring",))
+            self.assertEqual(
+                restored.predict_query(graph, query),
+                model.predict_query(graph, query),
+            )
+
+    def test_fit_updates_parameters_on_three_way_disconnected_composition(self):
+        graph = graph_fixture(disconnected=True)
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=19,
+        )
+        high_offset = (
+            model.max_order + model.max_order * (model.max_order - 1) // 2
+        ) * model.dimension
+        for row in model.output_weights:
+            for column in range(len(row)):
+                row[column] = 0.0
+        for coordinate in range(model.dimension):
+            model.output_weights[0][high_offset + coordinate] = -0.5
+            model.output_weights[1][high_offset + coordinate] = 0.5
+        before = [row[:] for row in model.factors]
+        examples = []
+        for index, label_value in enumerate((0, 1)):
+            example_id = f"three-way-{index}"
+            group_id = f"three-way-group-{index}"
+            evidence_ids = ("e1", "e2", "e3")
+            label = CompositionLabel(
+                example_id=example_id, group_id=group_id,
+                source_family="family1", relation_ids=("r1", "r2", "r3"),
+                evidence_ids=evidence_ids, label=label_value, reviewed=True,
+                label_basis="human_reviewed_pair", reviewer_id=f"reviewer-{index}",
+                adjudication_id=f"adjudicator-{index}", scope="three-way-mechanism",
+                conditions=("unconditional",), annotation_schema_version=2,
+                composition_order=("r1", "r2", "r3"),
+                composition_order_evidence_ids=evidence_ids,
+            )
+            receipt = NativeGoldAdmissionReceipt(
+                example_id=example_id, case_id=group_id, split="train",
+                source_lineage=(f"work-{index}", f"edition-{index}", f"witness-{index}"),
+                native_evidence_ids=evidence_ids, m1_reference_count=3,
+                verified_span_count=3,
+                m2_record_sha256=str(index + 1) * 64,
+                m2_verification_sha256=str(index + 3) * 64,
+            )
+            order = OrderAdjudication(
+                relation_ids=("r1", "r2", "r3"), evidence_ids=evidence_ids,
+                reviewer_id=f"reviewer-{index}", adjudicator_id=f"adjudicator-{index}",
+                scope="three-way-mechanism",
+            )
+            examples.append(AdmittedCompositionExample(label, receipt, order))
+        losses = model.fit(graph, tuple(examples), epochs=4, learning_rate=0.01, seed=3)
+        self.assertEqual(len(losses), 4)
+        self.assertNotEqual(before, model.factors)
+        features, projected, *_ = model._forward_features(
+            graph, ("r1", "r2", "r3"), (),
+        )
+        self.assertEqual(len(projected), 3)
+        high_offset = (
+            model.max_order + model.max_order * (model.max_order - 1) // 2
+        ) * model.dimension
+        self.assertTrue(any(value != 0.0 for value in features[high_offset:]))
+
+    def test_predict_many_is_independent_and_order_preserving(self):
+        graph = graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8, seed=9)
+        queries = (
+            NativeCompositionQuery(("r1", "r2"), ()),
+            NativeCompositionQuery(("r2", "r1"), ()),
+        )
+        results = model.predict_many(graph, queries)
+        self.assertEqual(
+            [row["ordered_relation_ids"] for row in results],
+            [["r1", "r2"], ["r2", "r1"]],
+        )
+        self.assertEqual(results, [model.predict_query(graph, item) for item in queries])
+
+
+    def test_checkpoint_rejects_nonfinite_classifier_and_factor_parameters(self):
+        graph = graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8, seed=31)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "invalid-parallel.json"
+            payload = model.to_dict()
+            payload["factors"][0][0] = float("nan")
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "non-finite or non-numeric"):
+                ParallelSparseHyperedgeModel.load(path)
+
+            payload = model.to_dict()
+            payload["output_weights"][1][0] = float("inf")
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "non-finite or non-numeric"):
+                ParallelSparseHyperedgeModel.load(path)
+
+    def test_checkpoint_rejects_invalid_vocabulary_and_architecture_dimensions(self):
+        graph = graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8, seed=37)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "invalid-parallel.json"
+            payload = model.to_dict()
+            payload["vocabulary"].append(payload["vocabulary"][0])
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "vocabulary/embedding keys"):
+                ParallelSparseHyperedgeModel.load(path)
+
+            payload = model.to_dict()
+            payload["max_order"] = 1
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "max_order"):
+                ParallelSparseHyperedgeModel.load(path)
+
+
+class ContextInterventionEvaluationTests(unittest.TestCase):
+    def _example(self, example_id, context, label):
+        composition = CompositionLabel(
+            example_id=example_id, group_id="paired-group",
+            source_family="family1", relation_ids=("r1", "r2"),
+            evidence_ids=("e1", "e2"), label=label, reviewed=True,
+            label_basis="human_reviewed_pair", reviewer_id="reviewer-1",
+            adjudication_id="adjudicator-1", scope="context-intervention",
+            conditions=("matched-relation-order",), annotation_schema_version=2,
+            composition_order=("r1", "r2"),
+            composition_order_evidence_ids=("e1", "e2"),
+        )
+        receipt = NativeGoldAdmissionReceipt(
+            example_id=example_id, case_id="paired-group", split="test",
+            source_lineage=("work-1", "edition-1", "witness-1"),
+            native_evidence_ids=("e1", "e2"), m1_reference_count=2,
+            verified_span_count=2, m2_record_sha256="a" * 64,
+            m2_verification_sha256="b" * 64,
+        )
+        order = OrderAdjudication(
+            relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
+            reviewer_id="reviewer-1", adjudicator_id="adjudicator-1",
+            scope="context-intervention",
+        )
+        return AdmittedCompositionExample(composition, receipt, order, context)
+
+    def test_heldout_context_intervention_holds_order_and_lineage_fixed(self):
+        graph = graph_fixture()
+        base = self._example("base-1", ("season:spring",), 1)
+        changed = self._example("intervened-1", ("season:winter",), 1)
+        pair = ContextInterventionPair(
+            "pair-1", base, changed, "replace spring with winter",
+            ("season:spring", "season:winter"),
+        )
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=9,
+            context_values=("season:spring", "season:winter"),
+        )
+        report = evaluate_context_interventions(model, graph, (pair,))
+        self.assertEqual(report["pair_count"], 1)
+        self.assertFalse(report["causal_identification_claim"])
+        self.assertFalse(report["gold_generation"])
+        self.assertIn("prediction_change_rate", report)
+        self.assertIn("mean_probability_l1_delta", report)
+
+    def test_context_intervention_rejects_paired_source_family_mismatch_after_member_admission(self):
+        graph = graph_fixture()
+        base = self._example("base-review", ("season:spring",), 1)
+        changed = self._example("changed-review", ("season:winter",), 1)
+        changed_label = CompositionLabel(
+            example_id="changed-review", group_id="paired-group",
+            source_family="family2", relation_ids=("r1", "r2"),
+            evidence_ids=("e1", "e2"), label=1, reviewed=True,
+            label_basis="human_reviewed_pair", reviewer_id="reviewer-1",
+            adjudication_id="adjudicator-1", scope="context-intervention",
+            conditions=("matched-relation-order",), annotation_schema_version=2,
+            composition_order=("r1", "r2"),
+            composition_order_evidence_ids=("e1", "e2"),
+        )
+        changed = AdmittedCompositionExample(
+            changed_label, changed.receipt, base.order, changed.context,
+        )
+        pair = ContextInterventionPair(
+            "pair-review", base, changed, "replace spring with winter",
+            ("season:spring", "season:winter"),
+        )
+        # Each admitted example normally validates its evidence-family binding first.
+        # Stub that member-level gate here to isolate the pair-level invariant: two
+        # otherwise admitted records must not be paired across source families.
+        with patch.object(AdmittedCompositionExample, "validate", return_value=None):
+            with self.assertRaisesRegex(ValueError, "same independent review"):
+                pair.validate(graph)
+
+    def test_context_intervention_reports_label_controlled_sensitivity(self):
+        graph = graph_fixture()
+        base = self._example("base-metrics", ("season:spring",), 1)
+        changed = self._example("intervened-metrics", ("season:winter",), 1)
+        pair = ContextInterventionPair(
+            "pair-metrics", base, changed, "replace spring with winter",
+            ("season:spring", "season:winter"),
+        )
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=12,
+            context_values=("season:spring", "season:winter"),
+        )
+        report = evaluate_context_interventions(model, graph, (pair,))
+        self.assertEqual(report["gold_label_change_rate"], 0.0)
+        self.assertEqual(report["unchanged_gold_pair_count"], 1)
+        self.assertIsNotNone(report["prediction_change_rate_when_gold_unchanged"])
+        self.assertEqual(sum(report["prediction_transition_counts"].values()), 1)
+
+    def test_context_intervention_rejects_incomplete_or_wrong_delta(self):
+        graph = graph_fixture()
+        base = self._example("base-2", ("season:spring",), 1)
+        changed = self._example("intervened-2", ("season:winter",), 1)
+        pair = ContextInterventionPair(
+            "pair-2", base, changed, "replace spring with winter",
+            ("season:winter",),
+        )
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=10,
+            context_values=("season:spring", "season:winter"),
+        )
+        with self.assertRaisesRegex(ValueError, "exact context symmetric difference"):
+            evaluate_context_interventions(model, graph, (pair,))
+
+
+if __name__ == "__main__":
+    unittest.main()

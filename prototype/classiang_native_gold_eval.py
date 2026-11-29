@@ -13,13 +13,29 @@ from pathlib import Path
 from typing import Any
 
 from prototype.classiang_native_operator_model import (
+    MODEL_TYPE as RECURRENT_MODEL_TYPE,
     NativeRelationalCompositionModel,
     _summarize_test_predictions,
     build_examples_from_verified_admission,
 )
+from prototype.classiang_native_parallel import (
+    MODEL_TYPE as PARALLEL_MODEL_TYPE,
+    ParallelSparseHyperedgeModel,
+)
 from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
 from prototype.classiang_native_admission import assert_native_gold_split_disjoint
 from prototype.classiang_native_graph_artifact import read_graph_artifact_metadata
+
+
+def _load_native_model_checkpoint(path: str | Path):
+    """Dispatch only to a known native checkpoint architecture."""
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    model_type = payload.get("model_type")
+    if model_type == RECURRENT_MODEL_TYPE:
+        return NativeRelationalCompositionModel.load(path)
+    if model_type == PARALLEL_MODEL_TYPE:
+        return ParallelSparseHyperedgeModel.load(path)
+    raise ValueError(f"unsupported native Classiang checkpoint model_type: {model_type!r}")
 
 
 def _sha256(path: str | Path) -> str:
@@ -201,7 +217,7 @@ def evaluate_locked_test(
     if not test_examples:
         raise ValueError("locked test Gold partition must be non-empty")
 
-    model = NativeRelationalCompositionModel.load(checkpoint_path)
+    model = _load_native_model_checkpoint(checkpoint_path)
     # Close the TOCTOU window between hashing and parsing/loading the artifacts.
     for path, expected, name in (
         (test_graph_path, expected_test_graph_sha256, "test graph"),

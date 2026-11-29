@@ -110,7 +110,7 @@ def build_native_interop_exchange(
     budget_used: Mapping[str, int] | Sequence[tuple[str, int]] = (),
     candidate_ref: str | None = None,
     track_id: str = "classiang-native-operator",
-    grammar_version: str = MODEL_TYPE,
+    grammar_version: str | None = None,
     model_version: str | None = None,
     estimated_cost: float = 0.0,
     complexity: int | None = None,
@@ -129,7 +129,6 @@ def build_native_interop_exchange(
         ("episode_id", episode_id),
         ("learner_track", learner_track),
         ("track_id", track_id),
-        ("grammar_version", grammar_version),
     ):
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{name} must be non-empty text")
@@ -145,6 +144,9 @@ def build_native_interop_exchange(
     if not isinstance(model_payload, dict):
         raise ValueError("model.to_dict() must return a dictionary")
     model_type = model_payload.get("model_type")
+    resolved_grammar_version = grammar_version or model_type
+    if not isinstance(resolved_grammar_version, str) or not resolved_grammar_version.strip():
+        raise ValueError("grammar version must be declared by the model or caller")
     declared_model_version = model_version or model_type
     if not isinstance(declared_model_version, str) or not declared_model_version.strip():
         raise ValueError("model version must be declared by the model or caller")
@@ -159,7 +161,7 @@ def build_native_interop_exchange(
     definition_digest = digest_json({
         "model_version": resolved_model_version,
         "model_digest": model_digest,
-        "grammar_version": grammar_version,
+        "grammar_version": resolved_grammar_version,
         "scope": scope,
         "graph_slice": graph_slice,
     })
@@ -169,7 +171,7 @@ def build_native_interop_exchange(
         candidate_ref=resolved_candidate_ref,
         track_id=track_id,
         scope=scope,
-        grammar_version=grammar_version,
+        grammar_version=resolved_grammar_version,
         definition_digest=definition_digest,
         evidence_refs=evidence_refs,
         estimated_cost=estimated_cost,

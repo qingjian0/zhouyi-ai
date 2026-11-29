@@ -936,9 +936,12 @@ def train_verified_native_model(
     checkpoint_path: str | Path, report_path: str | Path,
     dimension: int = 24, epochs: int = 80, learning_rate: float = 0.025,
     seed: int = 17, target_coverage: float = 0.9,
+    model_backend: str = "recurrent", max_order: int = 8,
 ) -> dict:
     """Preflight in isolation, train on train/dev only, then evaluate sealed test separately."""
     from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
+    if model_backend not in {"recurrent", "parallel_sparse_hyperedge"}:
+        raise ValueError("model_backend must be recurrent or parallel_sparse_hyperedge")
 
     preflight = _run_native_gold_preflight(
         graph_path=graph_path, test_graph_path=test_graph_path,
@@ -1003,17 +1006,37 @@ def train_verified_native_model(
     # the vocabulary or parameters. Validation is used only for calibration.
     training_graph = project_graph_for_examples(graph, train_examples)
     train_context_values = sorted({value for row in train_examples for value in row.context})
-    model = NativeRelationalCompositionModel.initialize(
-        training_graph, dimension=dimension, seed=seed,
-        context_values=train_context_values,
-    )
-    losses = model.fit(
-        training_graph, train_examples, epochs=epochs,
-        learning_rate=learning_rate, seed=seed,
-    )
-    calibrated_threshold = model.calibrate(
-        graph, validation_examples, target_coverage=target_coverage,
-    )
+    if model_backend == "recurrent":
+        model = NativeRelationalCompositionModel.initialize(
+            training_graph, dimension=dimension, seed=seed,
+            context_values=train_context_values,
+        )
+        losses = model.fit(
+            training_graph, train_examples, epochs=epochs,
+            learning_rate=learning_rate, seed=seed,
+        )
+        calibrated_threshold = model.calibrate(
+            graph, validation_examples, target_coverage=target_coverage,
+        )
+        calibration_report = {
+            "confidence_threshold": calibrated_threshold,
+            "target_coverage": target_coverage,
+            "calibration_backend": "recurrent_native_operator",
+        }
+    else:
+        from prototype.classiang_native_parallel import ParallelSparseHyperedgeModel
+        model = ParallelSparseHyperedgeModel.initialize(
+            training_graph, dimension=dimension, max_order=max_order, seed=seed,
+            context_values=train_context_values,
+        )
+        losses = model.fit(
+            training_graph, train_examples, epochs=epochs,
+            learning_rate=learning_rate, seed=seed,
+        )
+        calibration_report = model.calibrate(
+            graph, validation_examples, target_coverage=target_coverage,
+        )
+        calibrated_threshold = model.confidence_threshold
 
     # Seal the checkpoint before the evaluator process is allowed to load the
     # locked-test labels and M2 admission receipts.
@@ -1027,7 +1050,9 @@ def train_verified_native_model(
 
     report = {
         "schema_version": 2,
-        "model_type": MODEL_TYPE,
+        "model_type": model.to_dict()["model_type"],
+        "model_backend": model_backend,
+        "max_order": max_order if model_backend == "parallel_sparse_hyperedge" else None,
         "seed": seed,
         "dimension": dimension,
         "epochs": epochs,
@@ -1054,6 +1079,7 @@ def train_verified_native_model(
         "final_train_loss": losses[-1],
         "calibrated_confidence_threshold": calibrated_threshold,
         "target_calibration_coverage": target_coverage,
+        "calibration_report": calibration_report,
         "evaluation_split": "M2_test",
         "test_evaluator_process": "prototype.classiang_native_gold_eval evaluate",
         "locked_test_loaded_by_training_process": False,
@@ -1124,6 +1150,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--learning-rate", type=float, default=0.025)
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--target-coverage", type=float, default=0.9)
+    parser.add_argument("--model-backend", choices=("recurrent", "parallel_sparse_hyperedge"), default="recurrent")
+    parser.add_argument("--max-order", type=int, default=8)
     args = parser.parse_args(argv)
     report = train_verified_native_model(
         graph_path=args.graph, test_graph_path=args.test_graph,
@@ -1135,7 +1163,8 @@ def main(argv: list[str] | None = None) -> int:
         m1_database=args.m1_database, checkpoint_path=args.checkpoint,
         report_path=args.report, dimension=args.dimension, epochs=args.epochs,
         learning_rate=args.learning_rate, seed=args.seed,
-        target_coverage=args.target_coverage,
+        target_coverage=args.target_coverage, model_backend=args.model_backend,
+        max_order=args.max_order,
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
