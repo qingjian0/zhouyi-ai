@@ -2,6 +2,7 @@ import unittest
 
 from prototype.classiang_native_context import (
     dynamic_transition_context,
+    context_revision_context,
     yixiang_state_context,
     yixiang_transition_context,
 )
@@ -9,6 +10,9 @@ from prototype.dynamic_analogy import (
     ContextAtom, RelationAtom, StateSnapshot, StateTransition, TransitionSystem,
 )
 from prototype.yixiang_encoding import encode_hexagram, transition_hexagram
+from prototype.yixiang_context_revision_m22 import (
+    ContextRevision, ContextSnapshot, RevisionKind,
+)
 
 
 class NativeClassiangContextTests(unittest.TestCase):
@@ -79,6 +83,76 @@ class NativeClassiangContextTests(unittest.TestCase):
             dynamic_transition_context(
                 system, StateTransition("s1", "s0", "reverse"),
             )
+
+
+    def _context_revision(self, **overrides):
+        before = ContextSnapshot(
+            "ctx-1", 4, "ecology", "identify", ("shape",),
+            ("mechanism",), ("same_scale",),
+        )
+        after = ContextSnapshot(
+            "ctx-1", 5, "ecology", "predict", ("shape", "function"),
+            ("mechanism",), ("same_scale", "same_actor"),
+        )
+        values = dict(
+            revision_id="rev-1", before=before, after=after,
+            kind=RevisionKind.REVISE,
+            trigger_evidence_refs=("evidence-private-123",),
+            rationale="The task changed from identification to prediction.",
+            affected_claim_ids=("claim-private-456", "claim-2"),
+            revalidated_claim_ids=("claim-2",),
+            added_dimensions=("function",), retired_dimensions=(),
+            added_excluded_dimensions=(), retired_excluded_dimensions=(),
+            added_assumptions=("same_actor",), retired_assumptions=(),
+            changed_axes=("goal",), reviewed=True,
+        )
+        values.update(overrides)
+        return ContextRevision(**values)
+
+    def test_context_revision_tokens_reuse_m22_and_expose_stale_claim_state(self):
+        revision = self._context_revision()
+        tokens = context_revision_context(revision, claim_id="claim-private-456")
+        self.assertIn("context:v1:status:stale_claims", tokens)
+        self.assertIn("context:v1:kind:revise", tokens)
+        self.assertIn("context:v1:changed_axis:goal", tokens)
+        self.assertIn("context:v1:added_dimension:function", tokens)
+        self.assertIn("context:v1:added_assumption:same_actor", tokens)
+        self.assertIn("context:v1:claim_status:stale", tokens)
+        self.assertIn("context:v1:stale_claim_count:1", tokens)
+        self.assertNotIn("claim-private-456", " ".join(tokens))
+        self.assertNotIn("evidence-private-123", " ".join(tokens))
+        self.assertEqual(tokens, tuple(sorted(set(tokens))))
+
+    def test_context_revision_tokens_are_deterministic_and_claim_specific(self):
+        revision = self._context_revision()
+        stale = context_revision_context(revision, claim_id="claim-private-456")
+        revalidated = context_revision_context(revision, claim_id="claim-2")
+        unaffected = context_revision_context(revision, claim_id="claim-3")
+        self.assertEqual(stale, context_revision_context(revision, claim_id="claim-private-456"))
+        self.assertIn("context:v1:claim_status:stale", stale)
+        self.assertIn("context:v1:claim_status:revalidated", revalidated)
+        self.assertIn("context:v1:claim_status:unaffected", unaffected)
+        self.assertNotEqual(stale, revalidated)
+
+    def test_unreviewed_context_revision_is_explicit_not_silently_trusted(self):
+        tokens = context_revision_context(
+            self._context_revision(reviewed=False),
+            claim_id="claim-private-456",
+        )
+        self.assertIn("context:v1:status:unreviewed", tokens)
+        self.assertIn("context:v1:reviewed:false", tokens)
+        self.assertIn("context:v1:claim_status:stale", tokens)
+        self.assertIn("context:v1:semantic_validity_established:false", tokens)
+
+    def test_invalid_m22_revision_is_rejected_by_native_adapter(self):
+        with self.assertRaisesRegex(ValueError, "must be tuple"):
+            context_revision_context(
+                self._context_revision(trigger_evidence_refs=["not-a-tuple"])
+            )
+
+    def test_claim_selector_must_be_non_empty_text(self):
+        with self.assertRaisesRegex(ValueError, "claim_id"):
+            context_revision_context(self._context_revision(), claim_id=" ")
 
     def test_context_adapters_reject_forged_yixiang_values(self):
         state = encode_hexagram((1, 0, 1, 0, 1, 0))
