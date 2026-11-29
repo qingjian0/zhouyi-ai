@@ -232,6 +232,22 @@ def build_training_corpus(
         relations=tuple(relations),
     )
     graph.validate()
+    final_gate = subprocess.run(
+        [
+            sys.executable, "-m", "prototype.classiang_dataset_manifest",
+            str(manifest_file), "--required-use", NATIVE_GRAPH_CANDIDATE_EXPORT, "--json",
+        ],
+        check=False, capture_output=True, text=True,
+    )
+    if final_gate.returncode != 0:
+        detail = final_gate.stderr.strip() or final_gate.stdout.strip()
+        raise ValueError(f"native candidate-export final rights gate failed: {detail}")
+    try:
+        final_admission = json.loads(final_gate.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("native candidate-export final rights gate returned invalid JSON") from exc
+    if final_admission != admission:
+        raise ValueError("source rights, transcription objects or split snapshots changed during graph export")
     if graph_only:
         if not graph.relations or not graph.evidence:
             raise ValueError("locked_test graph-only split must contain reviewed evidence and relations")
