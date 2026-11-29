@@ -2027,6 +2027,138 @@
       "ingestion_status": "candidate_not_ingested",
       "edition": null,
       "locator_policy": "上游报告卷 258 有一个已知字形错误（寀/宋）；先保留源文并以质量警示记录，不静默改写。"
+    },
+    {
+      "work_id": "zhushu_jinian",
+      "title": "竹书纪年",
+      "period_tier": "pre_qin_han_textual_layers",
+      "priority": "P1",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR2b0001 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR2b0001 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "hanji",
+      "title": "汉记",
+      "period_tier": "han",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR2b0003 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR2b0003 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "han_shi_waizhuan",
+      "title": "韩诗外传",
+      "period_tier": "han",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR1c0066 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR1c0066 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "heguanzi",
+      "title": "鹖冠子",
+      "period_tier": "pre_qin_han_textual_layers",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR3j0006 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR3j0006 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "xinlun",
+      "title": "新论",
+      "period_tier": "han",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR3j0192 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR3j0192 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "kongzi_jiayu",
+      "title": "孔子家语",
+      "period_tier": "han_textual_layers",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR3a0001 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR3a0001 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "mutianzizhuan",
+      "title": "穆天子传",
+      "period_tier": "pre_qin_han_textual_layers",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR3l0092 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR3l0092 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "shangjunshu",
+      "title": "商君书",
+      "period_tier": "pre_qin",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR3c0004 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR3c0004 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "duduan",
+      "title": "独断",
+      "period_tier": "han",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR3j0024 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR3j0024 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "dongguan_hanji",
+      "title": "东观汉记",
+      "period_tier": "han",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR2d0002 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR2d0002 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "wuyue_chunqiu",
+      "title": "吴越春秋",
+      "period_tier": "han_textual_layers",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR2i0001 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR2i0001 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
+    },
+    {
+      "work_id": "yuejueshu",
+      "title": "越绝书",
+      "period_tier": "han_textual_layers",
+      "priority": "P2",
+      "focus": "早期典籍原文、名物、制度、叙事及类象知识；保留版本层次与源记录",
+      "target_sections": "按 ECT-KRP series KR2i0002 原始记录 ID 与章节定位索引",
+      "ingestion_status": "candidate_not_ingested",
+      "edition": null,
+      "locator_policy": "ECT-KRP KR2i0002 固定版本 CC BY-SA 4.0 候选文本；保留 Kanseki 来源、上游记录 ID、系列 ID 与预处理说明。不可将预处理文本误认为外交式转录；与其他版本异文分开。"
     }
   ]
 }
