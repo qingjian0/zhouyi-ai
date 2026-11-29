@@ -251,7 +251,10 @@ class NativeClassiangFoundationTests(unittest.TestCase):
         model.fit_foundation(
             graph,
             examples,
-            {"aspect_selection": {"ex-1": "function", "ex-2": "shape"}},
+            {"aspect_selection": {
+                "ex-1": _task(examples[0], "aspect_selection", "function"),
+                "ex-2": _task(examples[1], "aspect_selection", "shape"),
+            }},
             epochs=2,
             seed=43,
         )
