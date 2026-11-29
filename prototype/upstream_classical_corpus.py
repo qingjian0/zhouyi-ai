@@ -4,8 +4,8 @@ This is an acquisition adapter, not a Gold-label generator. Gujilab CC0-declared
 records are staged as candidate text and optionally ingested into the existing
 M1 evidence store. Cinaclassics files are quarantined because that repository
 does not publish an explicit data license in its usage notice. Ten Wings are
-obtained from a separately structured JSON source but quarantined under
-CC BY-NC-SA 4.0.
+derived into ten separate candidate layers from the pinned Gujilab Zhouyi
+source; the Muyen CC BY-NC-SA 4.0 alternative is not used by default.
 """
 from __future__ import annotations
 
