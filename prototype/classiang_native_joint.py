@@ -30,6 +30,7 @@ from prototype.classiang_native_language import (
 from prototype.classiang_native_operator_model import AdmittedCompositionExample, _tokens
 from prototype.classiang_native_language_train import collate_token_windows
 from prototype.classiang_native_admission import _m2_record_from_json
+from prototype.m2_gold_evidence_verifier import verify_gold_evidence_spans
 from prototype.training_rights_receipts import verify_training_rights_for_admission_file
 
 
@@ -346,6 +347,13 @@ def load_verified_joint_text_batch(
         record = _m2_record_from_json(bundle["m2"])
         if record.split.value != "train" or not record.gold_evidence_spans:
             raise ValueError(f"M2 train record lacks exact Gold spans: {example.label.example_id}")
+        verification = verify_gold_evidence_spans(record, m1_resolver)
+        if (
+            verification.record_sha256 != example.receipt.m2_record_sha256
+            or verification.verification_sha256 != example.receipt.m2_verification_sha256
+            or verification.verified_span_count != example.receipt.verified_span_count
+        ):
+            raise ValueError("M2/M1 verification differs from the native admission receipt")
         candidates = []
         for span in record.gold_evidence_spans:
             reference = span.evidence_ref
