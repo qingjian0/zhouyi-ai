@@ -422,7 +422,7 @@ class ContextInterventionEvaluationTests(unittest.TestCase):
         # Stub that member-level gate here to isolate the pair-level invariant: two
         # otherwise admitted records must not be paired across source families.
         with patch.object(AdmittedCompositionExample, "validate", return_value=None):
-            with self.assertRaisesRegex(ValueError, "same independent review"):
+            with self.assertRaisesRegex(ValueError, "label evidence must belong to exactly its declared source_family"):
                 pair.validate(graph)
 
     def test_context_intervention_reports_label_controlled_sensitivity(self):
