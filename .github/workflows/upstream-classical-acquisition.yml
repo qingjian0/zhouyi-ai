@@ -1,0 +1,64 @@
+name: upstream-classical-candidate-acquisition
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'prototype/upstream_classical_corpus.py'
+      - 'data/upstream_classical_gold_reuse_v1.json'
+      - '.github/workflows/upstream-classical-acquisition.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-classical-acquisition-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  acquire-candidates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download selected upstream texts and ingest CC0-declared candidates into M1
+        run: python -m prototype.upstream_classical_corpus
+      - name: Verify tranche boundaries and Gold admission guards
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path(".cache/upstream-classical-gold")
+          manifest = json.loads((root / "candidate_manifest.json").read_text(encoding="utf-8"))
+          works = manifest["works"]
+          assert len(works) == 15, len(works)
+          assert sum(bool(item.get("records")) for item in works) == 7
+          assert sum(item["status"] == "quarantined_rights_pending" for item in works) == 7
+          assert sum(item["status"] == "blocked_upstream_layer_separation" for item in works) == 1
+          assert all(item.get("gold_admitted") is False for item in works)
+          assert all(item.get("training_eligible") is False for item in works)
+          assert (root / "m1-evidence.sqlite3").is_file()
+          print(json.dumps({
+              "works": len(works),
+              "gujilab_m1_candidate_works": 7,
+              "cinaclassics_quarantined_works": 7,
+              "blocked_layer_separation": 1,
+              "gold_admitted": 0,
+              "training_eligible": 0
+          }, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload only M1 candidate evidence and metadata manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-classical-candidates-m1
+          path: |
+            .cache/upstream-classical-gold/candidate_manifest.json
+            .cache/upstream-classical-gold/m1-evidence.sqlite3
+          if-no-files-found: error
+          retention-days: 14
