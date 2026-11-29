@@ -1,10 +1,11 @@
 # Native Classiang language training from verified Gold
 
-This entrypoint trains the native UTF-8 byte model from M1 source chunks only after the existing M19/M2/M1 native admission path has verified every composition example and its evidence mapping.
+This document specifies the shared source-rights contract used by both the native UTF-8 byte language model and the native structural Classiang operator. Both consume M1 text or source-derived Gold labels through the same M19/M2/M1 admission boundary.
 
 ## Reused trust boundary
 
 - Reuses the existing native operator admission pipeline; caller-supplied M19/M2/M1 receipt strings are never trusted.
+- The same typed rights verifier is mandatory for `train_verified_native_model` structural backends (recurrent, parallel sparse hyperedge, and foundation) as well as the UTF-8 byte-LM trainer. No native model training backend may rely on M19/M1/M2 alone.
 - Requires separate source-specific rights receipts for every M1 document actually referenced by the exact M2 Gold text spans. A dedicated subprocess checks all three split receipts against M2 metadata before the M1/M2 byte-verification preflight opens any source text. Each receipt binds the M1 manifest version and M2 work/edition/witness lineage, exact text object/layer, license basis, explicit model-training permission, evidence URIs, two reviewers and an independent adjudicator.
 - Missing, pending, denied, revoked, expired, scope-mismatched, scan/facsimile, or CC BY-NC-SA/non-commercial-only rights receipts fail closed. A public-domain scan does not clear a separately created transcription; an upstream dataset's license declaration does not automatically clear every aggregated source.
 - Rights receipts are auditable human-reviewed attestations, not cryptographic proof of reviewer identity. Their exact file digests and receipt IDs are preserved in the training report.
@@ -49,6 +50,6 @@ Each JSONL row is a schema-v1 `TrainingRightsReceipt` with:
 - `license_id`, `decision: approved`, `allowed_uses` including `native_language_model_training`, and a documented `rights_basis`;
 - authoritative `evidence_uris`, at least two distinct `reviewer_ids`, an independent `adjudicator_id`, timezone-aware `reviewed_at`, optional `expires_at` / `revoked_at`, and `noncommercial_only`.
 
-The train, validation, and locked-test receipt files are separate. Locked-test receipts are opened only by the post-checkpoint evaluator, which checks the expected receipt-file digest before and after evaluation. Receipt coverage must exactly match the M1 documents backing the split's Gold spans.
+The train, validation, and locked-test receipt files are separate. An isolated shared rights-preflight process checks all three before the native M1/M2 evidence preflight resolves source text. The native structural preflight independently repeats the check, and the locked-test evaluator opens only the test receipt after checkpoint sealing and checks its digest before and after evaluation. Receipt coverage must exactly match the M1 documents backing the split's Gold spans.
 
 The gate is deliberately conservative: it rejects non-commercial-only licenses for unrestricted training. It does not infer permission from a scan's public-domain status, an upstream repository's broad declaration, or an M19 adjudication. A human rights reviewer must make the source-object-specific decision and retain supporting evidence. This schema does not authenticate reviewer identity cryptographically; it records an auditable review decision.
