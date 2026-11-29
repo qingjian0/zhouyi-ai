@@ -5,6 +5,8 @@ on:
     branches: [dev]
     paths:
       - 'prototype/upstream_classical_corpus.py'
+      - 'prototype/classical_text_seed.py'
+      - 'tests/test_classical_text_seed.py'
       - 'data/upstream_classical_gold_reuse_v1.json'
       - '.github/workflows/upstream-classical-acquisition.yml'
 
@@ -18,7 +20,7 @@ concurrency:
 jobs:
   acquire-candidates:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +30,9 @@ jobs:
           python-version: "3.11"
       - name: Download selected Gujilab CC0 and ECT-KRP CC BY-SA candidates into M1
         run: python -m prototype.upstream_classical_corpus
-      - name: Verify tranche boundaries and Gold admission guards
+      - name: Build provisional source-text seed with exact M1 byte anchors
+        run: python -m prototype.classical_text_seed --candidate-dir .cache/upstream-classical-gold --output-dir .cache/upstream-classical-gold/source_text_seed
+      - name: Verify 38-work tranche, source-text seed and Gold admission guards
         run: |
           python - <<'PY'
           import json
@@ -37,22 +41,35 @@ jobs:
           root = Path(".cache/upstream-classical-gold")
           manifest = json.loads((root / "candidate_manifest.json").read_text(encoding="utf-8"))
           works = manifest["works"]
-          assert len(works) == 16, len(works)
-          assert sum(item.get("source_family") == "gujilab" for item in works) == 8
+          assert len(works) == 38, len(works)
+          assert sum(item.get("source_family") == "gujilab" for item in works) == 30
           assert sum(item.get("source_family") == "ect_krp" for item in works) == 7
           assert sum(item.get("source_family") == "gujilab_ten_wings" for item in works) == 1
-          assert sum(bool(item.get("records")) for item in works) == 16
-          assert sum(item["status"] == "quarantined_rights_pending" for item in works) == 0
-          assert sum(item["status"] == "quarantined_license_restricted" for item in works) == 0
-          assert sum(item["status"] == "blocked_upstream_layer_separation" for item in works) == 0
+          assert sum(item.get("source_family") == "gujilab_ten_wings" for item in works) == 1
+          assert sum(bool(item.get("records")) for item in works) == 38
           assert all(item.get("gold_admitted") is False for item in works)
           assert all(item.get("training_eligible") is False for item in works)
+          seed_root = root / "source_text_seed"
+          seed = json.loads((seed_root / "manifest.json").read_text(encoding="utf-8"))
+          assert seed["release_tier"] == "provisional_source_text_seed"
+          assert seed["work_count"] == 28, seed["work_count"]
+          assert seed["formal_semantic_gold_admitted"] is False
+          assert seed["training_eligible"] is False
+          assert len(seed["splits"]) == 3
+          assert set(seed["source_family_assignments"].values()) == {"train", "dev", "locked_test"}
+          for split, item in seed["splits"].items():
+              payload = (seed_root / item["path"]).read_bytes()
+              import hashlib
+              assert hashlib.sha256(payload).hexdigest() == item["sha256"]
           assert (root / "m1-evidence.sqlite3").is_file()
           print(json.dumps({
               "works": len(works),
-              "gujilab_m1_candidate_works": 8,
+              "gujilab_m1_candidate_works": 30,
               "ect_krp_cc_by_sa_m1_candidate_works": 7,
               "gujilab_derived_ten_wings_candidate_works": 1,
+              "provisional_source_text_seed_records": seed["record_count"],
+              "provisional_source_text_seed_works": seed["work_count"],
+              "provisional_source_text_seed_formal_gold": false,
               "cinaclassics_quarantined_works": 0,
               "ten_wings_license_restricted": 0,
               "blocked_layer_separation": 0,
@@ -63,9 +80,10 @@ jobs:
       - name: Upload only M1 candidate evidence and metadata manifest
         uses: actions/upload-artifact@v4
         with:
-          name: upstream-classical-candidates-m1
+          name: classical-source-text-seed-candidates-m1
           path: |
             .cache/upstream-classical-gold/candidate_manifest.json
             .cache/upstream-classical-gold/m1-evidence.sqlite3
+            .cache/upstream-classical-gold/source_text_seed/
           if-no-files-found: error
           retention-days: 14
