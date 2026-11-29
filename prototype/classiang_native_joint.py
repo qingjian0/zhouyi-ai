@@ -630,6 +630,8 @@ def evaluate_joint_model(
     batch.validate(examples)
     if any(example.receipt.split != split for example in examples):
         raise ValueError("joint evaluation received an example from another split")
+    if len({row.label.group_id for row in examples}) != len(examples):
+        raise ValueError("joint contrastive evaluation must not contain duplicate adjudicated groups")
     if _sha256_file(admission_path) != batch.admission_sha256:
         raise ValueError("evaluation admission file changed after preflight")
     if _sha256_file(rights_receipts_path) != batch.rights_sha256:
@@ -775,6 +777,8 @@ def train_joint_epochs(
         batch.validate(examples)
         if any(row.receipt.split != split for row in examples):
             raise ValueError(f"{split} examples contain a mismatched admission split")
+        if len({row.label.group_id for row in examples}) != len(examples):
+            raise ValueError(f"{split} examples contain duplicate adjudicated groups")
 
     preflight_hashes = {
         (batch.native_preflight_sha256, batch.rights_preflight_sha256)
