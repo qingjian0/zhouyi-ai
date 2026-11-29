@@ -47,9 +47,11 @@ def _write_fixture(
             "shared-family" if leak_family and index in (0, 1)
             else f"family-{index}"
         )
-        payload = {"schema_version": 1, "examples": [
-            _record(index, source_id, group_id),
-        ]}
+        record = _record(index, source_id, group_id)
+        source_object_bytes = record["text"].encode("utf-8")
+        record["source_start_byte"] = 0
+        record["source_end_byte"] = len(source_object_bytes)
+        payload = {"schema_version": 1, "examples": [record]}
         raw = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
         filename = f"{split}.json"
         (root / filename).write_bytes(raw)
@@ -58,7 +60,6 @@ def _write_fixture(
             "sha256": hashlib.sha256(raw).hexdigest(),
         }
         source_object_path = f"source-objects/{source_id}.txt"
-        source_object_bytes = f"source-object:{source_id}".encode()
         source_object_file = root / source_object_path
         source_object_file.parent.mkdir(parents=True, exist_ok=True)
         source_object_file.write_bytes(source_object_bytes)
