@@ -185,8 +185,10 @@ def run_native_training(
     ):
         if hashlib.sha256(Path(path).read_bytes()).hexdigest() != rights_file_digests[split]:
             raise ValueError(f"{split} source-rights receipts changed during M1/M2 admission")
+    train_metadata["rights_required_use"] = "native_structural_model_training"
     train_metadata["rights_receipts_sha256"] = rights_file_digests["train"]
     train_metadata["rights_receipt_ids"] = train_rights["receipt_ids"]
+    dev_metadata["rights_required_use"] = "native_structural_model_training"
     dev_metadata["rights_receipts_sha256"] = rights_file_digests["validation"]
     dev_metadata["rights_receipt_ids"] = dev_rights["receipt_ids"]
     shared_source_families = sorted(set(train_metadata["source_families"]) & set(dev_metadata["source_families"]))
