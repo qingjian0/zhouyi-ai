@@ -291,7 +291,12 @@ def search_native_nonpath_mappings(
             "roles": list(source_symbol_ids),
             "role_types": pattern_payload["nodes"],
             "binary_relations": pattern_payload["binary_relations"],
-            "hyperedges": pattern_payload["hyperedges"],
+            # M58 deliberately uses role IDs on the pattern side and
+            # mapped node IDs on the target side.
+            "hyperedges": [
+                {"predicate": edge["predicate"], "roles": edge["nodes"]}
+                for edge in pattern_payload["hyperedges"]
+            ],
             "forbidden_relations": [],
             "all_different": [list(source_symbol_ids)],
             "global_counts": [],

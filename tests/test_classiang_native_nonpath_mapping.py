@@ -114,6 +114,32 @@ class NativeNonpathMappingTests(unittest.TestCase):
         self.assertTrue(result.evidence_reviewed)
         self.assertEqual(result.gold_status, "not_gold")
 
+    def test_m58_pattern_and_target_hyperedge_schemas_are_distinct(self):
+        from unittest.mock import patch
+
+        captured = {}
+        def fake_search(case, *, mode, max_states, max_solutions):
+            captured["case"] = case
+            return {
+                "status": "unique",
+                "solutions": [{"s1": "t1", "s2": "t2", "s3": "t3", "s4": "t4"}],
+                "states": 7,
+                "mode": mode,
+            }
+
+        with patch(
+            "prototype.classiang_native_nonpath_mapping.enumerate_mappings",
+            side_effect=fake_search,
+        ):
+            search_native_nonpath_mappings(_pattern_graph(), _target_graph())
+
+        pattern_edge = captured["case"]["pattern"]["hyperedges"][0]
+        target_edge = captured["case"]["target_graph"]["hyperedges"][0]
+        self.assertEqual(pattern_edge["roles"], ["s1", "s3", "s4"])
+        self.assertNotIn("nodes", pattern_edge)
+        self.assertEqual(target_edge["nodes"], ["t1", "t3", "t4"])
+        self.assertNotIn("roles", target_edge)
+
     def test_nary_hyperedge_breaks_binary_path_ambiguity(self):
         result = search_native_nonpath_mappings(
             _pattern_graph(), _target_graph(include_hyperedge=False),
