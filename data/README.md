@@ -1,6 +1,6 @@
 # 古籍类象来源目录
 
-- `classical_yixiang_source_catalog.json`：Zhouyi-AI 第一版传统古籍候选来源目录，共 149 个候选作品条目（跨领域候选来源持续扩充）。
+- `classical_yixiang_source_catalog.json`：Zhouyi-AI 第一版传统古籍候选来源目录，共 150 个候选作品条目（跨领域候选来源持续扩充）。
 - 清代以前材料为研究主体；清代及清以后条目仅用于辑佚、校勘、目录补漏和现代学术审查。
 - 所有条目初始状态均为 `candidate_not_ingested`。这表示已纳入候选书目，不表示原文已经下载、校勘、逐篇索引或完成语义标注。
 - 入库时必须补齐可靠底本、版本信息、篇章定位、原文转录状态、异文和许可信息。关键主张需定位到具体段落。
@@ -16,9 +16,9 @@
 
 ## 上游古籍复用
 
-第一批 15 部古籍的上游文件映射见 `upstream_classical_gold_reuse_v1.json`，自动暂存与 M1 候选导入见 `../prototype/upstream_classical_corpus.py`。
+第一批 16 部古籍的上游文件映射见 `upstream_classical_gold_reuse_v1.json`，自动暂存与 M1 候选导入见 `../prototype/upstream_classical_corpus.py`。
 
-- Gujilab 已有结构化 JSON 的 7 部作品可进入候选文本暂存；周易内容仍需分离经文与注释层。
+- Gujilab 已有结构化 JSON 的 8 部作品（含《中庸》）可进入候选文本暂存；周易内容仍需分离经文与注释层。
 - Cinaclassics 的 7 部作品仅下载至 rights-pending 隔离区，许可未核验前不进入 M1 或训练。
 - 《周易十翼》已有独立十篇 JSON 候选（muyen/decoding-iching），但其 CC BY-NC-SA 4.0 许可限制较强，只进入 rights-pending 隔离区，不进入 M1 或训练；禁止从混合周易内容中自动拆分。
 - 上游文本、候选目录、M1 证据和正式 Gold 是不同状态；任何上游文件都不会自动成为 Gold。
