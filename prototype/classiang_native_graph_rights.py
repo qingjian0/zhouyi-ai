@@ -287,21 +287,80 @@ def validate_graph_rights_manifest(
     }
 
 
+def validate_synthetic_fixture_inputs(
+    *, graph_path: str | Path, labels_path: str | Path,
+    validation_graph_path: str | Path | None = None,
+    validation_labels_path: str | Path | None = None,
+) -> dict:
+    """Preflight explicit synthetic-only inputs in a process separate from training."""
+    graph_file = Path(graph_path).resolve()
+    labels_file = Path(labels_path).resolve()
+    graph_raw, labels_raw = graph_file.read_bytes(), labels_file.read_bytes()
+    graph_sources = _collect_graph_sources(graph_raw, "synthetic train graph")
+    if any(not source_id.startswith("synthetic:") for source_id in graph_sources):
+        raise ValueError("synthetic fixture graph contains a non-synthetic source_id")
+    for index, label in enumerate(_read_labels(labels_raw, "synthetic train labels")):
+        if not isinstance(label.get("source_family"), str) or not label["source_family"].startswith("synthetic:"):
+            raise ValueError(f"synthetic train label {index} has a non-synthetic source_family")
+    validation_graph_digest = validation_labels_digest = None
+    if (validation_graph_path is None) != (validation_labels_path is None):
+        raise ValueError("validation graph and labels must be supplied together")
+    if validation_graph_path is not None:
+        validation_graph_file = Path(validation_graph_path).resolve()
+        validation_labels_file = Path(validation_labels_path).resolve()
+        validation_graph_raw = validation_graph_file.read_bytes()
+        validation_labels_raw = validation_labels_file.read_bytes()
+        validation_sources = _collect_graph_sources(validation_graph_raw, "synthetic validation graph")
+        if any(not source_id.startswith("synthetic:") for source_id in validation_sources):
+            raise ValueError("synthetic validation graph contains a non-synthetic source_id")
+        for index, label in enumerate(_read_labels(validation_labels_raw, "synthetic validation labels")):
+            if not isinstance(label.get("source_family"), str) or not label["source_family"].startswith("synthetic:"):
+                raise ValueError(f"synthetic validation label {index} has a non-synthetic source_family")
+        if set(graph_sources) & set(validation_sources):
+            raise ValueError("synthetic source IDs must be disjoint across train/validation")
+        train_families = {item["source_family_id"] for item in graph_sources.values()}
+        validation_families = {item["source_family_id"] for item in validation_sources.values()}
+        if train_families & validation_families:
+            raise ValueError("synthetic source families must be disjoint across train/validation")
+        validation_graph_digest = hashlib.sha256(validation_graph_raw).hexdigest()
+        validation_labels_digest = hashlib.sha256(validation_labels_raw).hexdigest()
+    return {
+        "profile": "synthetic_fixture",
+        "graph_sha256": hashlib.sha256(graph_raw).hexdigest(),
+        "labels_sha256": hashlib.sha256(labels_raw).hexdigest(),
+        "validation_graph_sha256": validation_graph_digest,
+        "validation_labels_sha256": validation_labels_digest,
+        "historical_gold_claim": False,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("rights_manifest")
+    parser.add_argument("rights_manifest", nargs="?")
     parser.add_argument("--graph", required=True)
     parser.add_argument("--labels", required=True)
     parser.add_argument("--validation-graph")
     parser.add_argument("--validation-labels")
+    parser.add_argument("--synthetic-fixture", action="store_true")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
-    report = validate_graph_rights_manifest(
-        rights_manifest_path=args.rights_manifest,
-        graph_path=args.graph, labels_path=args.labels,
-        validation_graph_path=args.validation_graph,
-        validation_labels_path=args.validation_labels,
-    )
+    if args.synthetic_fixture:
+        if args.rights_manifest:
+            parser.error("--synthetic-fixture forbids a rights manifest")
+        report = validate_synthetic_fixture_inputs(
+            graph_path=args.graph, labels_path=args.labels,
+            validation_graph_path=args.validation_graph,
+            validation_labels_path=args.validation_labels,
+        )
+    else:
+        if not args.rights_manifest:
+            parser.error("source-rights-admitted profile requires a rights manifest")
+        report = validate_graph_rights_manifest(
+            rights_manifest_path=args.rights_manifest,
+            graph_path=args.graph, labels_path=args.labels,
+            validation_graph_path=args.validation_graph,
+            validation_labels_path=args.validation_labels,
+        )
     print(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True))
     return 0
 
