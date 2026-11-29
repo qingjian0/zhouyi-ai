@@ -117,7 +117,7 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
     def test_valid_manifest_reports_physically_disjoint_reviewed_splits(self):
         with tempfile.TemporaryDirectory() as directory:
             report = validate_manifest(_write_fixture(Path(directory)))
-        self.assertEqual(report["schema_version"], 2)
+        self.assertEqual(report["schema_version"], 3)
         self.assertEqual(report["records_by_split"], {
             "train": 1, "dev": 1, "locked_test": 1,
         })
