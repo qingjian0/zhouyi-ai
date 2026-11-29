@@ -1075,6 +1075,11 @@ def train_verified_native_model(
         from prototype.classiang_native_foundation import NativeClassiangFoundationModel
         train_task_targets = _load_reviewed_task_annotations(train_task_annotations_path)
         validation_task_targets = _load_reviewed_task_annotations(validation_task_annotations_path)
+        expected_tasks = set(task_label_spaces)
+        if set(train_task_targets) != expected_tasks or set(validation_task_targets) != expected_tasks:
+            raise ValueError(
+                "train and validation task annotation heads must exactly match declared task label spaces"
+            )
         if (
             _sha256_file(train_task_annotations_path) != task_annotation_hashes["train_task_annotations"]
             or _sha256_file(validation_task_annotations_path) != task_annotation_hashes["validation_task_annotations"]
