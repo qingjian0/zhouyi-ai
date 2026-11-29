@@ -927,6 +927,35 @@ def _run_native_locked_test_evaluator(
     return report
 
 
+def _load_reviewed_task_annotations(path: str | Path):
+    """Load explicit task annotations without deriving labels from composition labels."""
+    from prototype.classiang_native_foundation import ReviewedTaskAnnotation
+    grouped: dict[str, dict[str, ReviewedTaskAnnotation]] = {}
+    with Path(path).open("r", encoding="utf-8") as stream:
+        for line_number, line in enumerate(stream, 1):
+            if not line.strip():
+                continue
+            try:
+                payload = json.loads(line)
+                if not isinstance(payload, dict):
+                    raise ValueError("annotation record must be an object")
+                annotation = ReviewedTaskAnnotation(**payload)
+            except (TypeError, ValueError, json.JSONDecodeError) as exc:
+                raise ValueError(
+                    f"invalid reviewed task annotation at {path}:{line_number}: {exc}"
+                ) from exc
+            task_rows = grouped.setdefault(annotation.task, {})
+            if annotation.example_id in task_rows:
+                raise ValueError(
+                    f"duplicate reviewed task annotation for {annotation.task}/"
+                    f"{annotation.example_id}"
+                )
+            task_rows[annotation.example_id] = annotation
+    if not grouped:
+        raise ValueError(f"reviewed task annotation file is empty: {path}")
+    return grouped
+
+
 def train_verified_native_model(
     *, graph_path: str | Path, test_graph_path: str | Path,
     train_labels_path: str | Path, validation_labels_path: str | Path,
@@ -937,11 +966,27 @@ def train_verified_native_model(
     dimension: int = 24, epochs: int = 80, learning_rate: float = 0.025,
     seed: int = 17, target_coverage: float = 0.9,
     model_backend: str = "recurrent", max_order: int = 8,
+    task_label_spaces: dict[str, list[str]] | None = None,
+    train_task_annotations_path: str | Path | None = None,
+    validation_task_annotations_path: str | Path | None = None,
 ) -> dict:
     """Preflight in isolation, train on train/dev only, then evaluate sealed test separately."""
     from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
-    if model_backend not in {"recurrent", "parallel_sparse_hyperedge"}:
-        raise ValueError("model_backend must be recurrent or parallel_sparse_hyperedge")
+    if model_backend not in {"recurrent", "parallel_sparse_hyperedge", "foundation"}:
+        raise ValueError("model_backend must be recurrent, parallel_sparse_hyperedge, or foundation")
+    task_inputs = (
+        task_label_spaces, train_task_annotations_path,
+        validation_task_annotations_path,
+    )
+    if model_backend == "foundation":
+        if any(value is None for value in task_inputs):
+            raise ValueError(
+                "foundation backend requires task label spaces and independent train/validation task annotation files"
+            )
+        if not isinstance(task_label_spaces, dict) or not task_label_spaces:
+            raise ValueError("foundation backend requires explicit task label spaces")
+    elif any(value is not None for value in task_inputs):
+        raise ValueError("task annotation inputs are supported only by the foundation backend")
 
     preflight = _run_native_gold_preflight(
         graph_path=graph_path, test_graph_path=test_graph_path,
@@ -952,6 +997,12 @@ def train_verified_native_model(
         test_admission_path=test_admission_path, m1_database=m1_database,
     )
     hashes = preflight["artifact_sha256"]
+    task_annotation_hashes = {}
+    if model_backend == "foundation":
+        task_annotation_hashes = {
+            "train_task_annotations": _sha256_file(train_task_annotations_path),
+            "validation_task_annotations": _sha256_file(validation_task_annotations_path),
+        }
 
     # The trainer process deliberately opens only the graph, train labels,
     # validation labels, and the corresponding train/validation admissions.
@@ -1006,7 +1057,43 @@ def train_verified_native_model(
     # the vocabulary or parameters. Validation is used only for calibration.
     training_graph = project_graph_for_examples(graph, train_examples)
     train_context_values = sorted({value for row in train_examples for value in row.context})
-    if model_backend == "recurrent":
+    foundation_training_report = None
+    task_calibration_report = None
+    if model_backend == "foundation":
+        from prototype.classiang_native_foundation import NativeClassiangFoundationModel
+        train_task_targets = _load_reviewed_task_annotations(train_task_annotations_path)
+        validation_task_targets = _load_reviewed_task_annotations(validation_task_annotations_path)
+        if (
+            _sha256_file(train_task_annotations_path) != task_annotation_hashes["train_task_annotations"]
+            or _sha256_file(validation_task_annotations_path) != task_annotation_hashes["validation_task_annotations"]
+        ):
+            raise ValueError("task annotation files changed while being read")
+        model = NativeClassiangFoundationModel.initialize(
+            training_graph,
+            task_label_spaces=task_label_spaces,
+            dimension=dimension,
+            max_order=max_order,
+            seed=seed,
+            context_values=train_context_values,
+        )
+        foundation_training_report = model.fit_foundation(
+            training_graph, train_examples, train_task_targets,
+            epochs=epochs, learning_rate=learning_rate, seed=seed,
+        )
+        task_calibration_report = model.calibrate_task_heads(
+            graph, validation_examples, validation_task_targets,
+            target_coverage=target_coverage,
+        )
+        losses = [
+            foundation_training_report["composition_initial_loss"],
+            foundation_training_report["composition_final_loss"],
+        ]
+        calibrated_threshold = None
+        calibration_report = {
+            "calibration_backend": "foundation_task_heads",
+            "task_calibration": task_calibration_report,
+        }
+    elif model_backend == "recurrent":
         model = NativeRelationalCompositionModel.initialize(
             training_graph, dimension=dimension, seed=seed,
             context_values=train_context_values,
@@ -1040,6 +1127,11 @@ def train_verified_native_model(
 
     # Seal the checkpoint before the evaluator process is allowed to load the
     # locked-test labels and M2 admission receipts.
+    if model_backend == "foundation" and (
+        _sha256_file(train_task_annotations_path) != task_annotation_hashes["train_task_annotations"]
+        or _sha256_file(validation_task_annotations_path) != task_annotation_hashes["validation_task_annotations"]
+    ):
+        raise ValueError("task annotation files changed during foundation training")
     checkpoint_sha256 = model.save(checkpoint_path)
     test_report = _run_native_locked_test_evaluator(
         test_graph_path=test_graph_path, test_labels_path=test_labels_path,
@@ -1052,7 +1144,10 @@ def train_verified_native_model(
         "schema_version": 2,
         "model_type": model.to_dict()["model_type"],
         "model_backend": model_backend,
-        "max_order": max_order if model_backend == "parallel_sparse_hyperedge" else None,
+        "max_order": max_order if model_backend in {"parallel_sparse_hyperedge", "foundation"} else None,
+        "foundation_training_report": foundation_training_report,
+        "task_calibration_report": task_calibration_report,
+        "task_annotation_sha256": task_annotation_hashes,
         "seed": seed,
         "dimension": dimension,
         "epochs": epochs,
@@ -1150,8 +1245,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--learning-rate", type=float, default=0.025)
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--target-coverage", type=float, default=0.9)
-    parser.add_argument("--model-backend", choices=("recurrent", "parallel_sparse_hyperedge"), default="recurrent")
+    parser.add_argument("--model-backend", choices=("recurrent", "parallel_sparse_hyperedge", "foundation"), default="recurrent")
     parser.add_argument("--max-order", type=int, default=8)
+    parser.add_argument("--task-label-spaces-json", help="JSON object mapping task names to label arrays")
+    parser.add_argument("--train-task-annotations", type=Path)
+    parser.add_argument("--validation-task-annotations", type=Path)
     args = parser.parse_args(argv)
     report = train_verified_native_model(
         graph_path=args.graph, test_graph_path=args.test_graph,
@@ -1165,6 +1263,12 @@ def main(argv: list[str] | None = None) -> int:
         learning_rate=args.learning_rate, seed=args.seed,
         target_coverage=args.target_coverage, model_backend=args.model_backend,
         max_order=args.max_order,
+        task_label_spaces=(
+            json.loads(args.task_label_spaces_json)
+            if args.task_label_spaces_json else None
+        ),
+        train_task_annotations_path=args.train_task_annotations,
+        validation_task_annotations_path=args.validation_task_annotations,
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
