@@ -29,7 +29,7 @@ The machine-readable snapshot is `data/zhouyi_upstream_source_quality_audit_v1.j
 - Catalog: [KR/KR1a.txt](https://github.com/kanripo/KR-Catalog/blob/master/KR/KR1a.txt)
 - Catalog entry: `周易註疏-魏-王弼`, `四庫全書 文淵閣版, V7.6, p283`, 13 volumes, WYG.
 - Contributors/layers: Wang Bi 注, Han Kangbo 注, Lu Deming 音義, Kong Yingda 疏; the text contains explicit `經` sections and page anchors such as `<pb:KR1a0007_...>`.
-- The repository contains 45 text files. This is a much better collation witness than an unversioned text dump, but it is a commentary edition, not a clean base-text-only corpus.
+- The repository contains 45 text files. This is a much better collation witness than an unversioned text dump, but it is a commentary edition, not a clean base-text-only corpus. Under the project's pre-Qing-first research rule, this Qing-era Wenyuange print is supplementary gap-filling evidence only, not the primary witness.
 - The Kanripo repository has no item-level LICENSE file. The [open-guji/book-text licensing guidance](https://github.com/open-guji/book-text) lists Kanripo non-CBETA material as CC BY-SA 4.0, but item-level permission and attribution still require confirmation. Do not ingest for model training yet.
 
 ### 2. Kanripo KR1a0001 — secondary witness
