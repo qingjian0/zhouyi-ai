@@ -340,7 +340,35 @@
       "gold_admitted": false,
       "notes": [
         "通行本《道德经》使用 ECT-KRP/KR5c0057；马王堆帛书乙本仅作为独立异本参照，不得混合。"
-      ]
+      ],
+      "canonical_aliases": [
+        "daodejing",
+        "道德经",
+        "老子道德经"
+      ],
+      "textual_witness_policy": {
+        "received_text": {
+          "source": "ECT-KRP/KR5c0057",
+          "status": "candidate_only_not_edition_verified",
+          "license": "CC BY-SA 4.0",
+          "keep_separate_from_excavated_witnesses": true
+        },
+        "mawangdui_b": {
+          "status": "rights_pending_and_transcription_unverified",
+          "keep_separate": true
+        },
+        "guodian_chu_slips": {
+          "status": "discovery_only_not_yet_acquired",
+          "keep_separate": true
+        },
+        "commentaries": {
+          "separate_layers": [
+            "河上公注",
+            "王弼注"
+          ],
+          "currently_ingested": false
+        }
+      }
     },
     {
       "work_id": "zhuangzi",
