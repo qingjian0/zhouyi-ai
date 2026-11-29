@@ -105,6 +105,7 @@ class ClassicalTextSeedTests(unittest.TestCase):
             ("zhuangzi", "庄子", "北冥有鱼。"),
         ):
             record = self._record(work_id, f"{work_id}#1", text)
+            record["upstream_series_id"] = f"KR-series-{work_id}"
             ect_works.append(self._work(
                 work_id, title, source_family="ect_krp", records=[record]
             ))
