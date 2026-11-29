@@ -609,6 +609,7 @@ def verify_locked_test_rights(
 
     receipt_ids: list[str] = []
     receipt_digest: str | None = None
+    receipt_relative: str | None = None
     required_use: str | None = None
     if corpus_class == "historical_gold":
         receipt_entry = _object(
@@ -662,6 +663,7 @@ def verify_locked_test_rights(
         "manifest_sha256": manifest_digest,
         "dataset_sha256": dataset_digest,
         "rights_receipt_sha256": receipt_digest,
+        "rights_receipts_path": receipt_relative,
         "rights_receipt_ids": receipt_ids,
         "source_text_sha256": observed_source_digests,
     }
