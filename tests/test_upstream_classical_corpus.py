@@ -32,10 +32,10 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def test_first_tranche_has_sixteen_candidates_and_ten_wings_are_separated(self):
-        self.assertEqual(len(WORK_SOURCES), 16)
+    def test_first_batch_has_thirty_eight_candidates_and_ten_wings_are_separated(self):
+        self.assertEqual(len(WORK_SOURCES), 38)
         self.assertEqual(WORK_SOURCES["zhouyi_shiyi"]["kind"], "derived_ten_wings")
-        self.assertEqual(sum(spec["kind"] == "gujilab_json" for spec in WORK_SOURCES.values()), 8)
+        self.assertEqual(sum(spec["kind"] == "gujilab_json" for spec in WORK_SOURCES.values()), 30)
         self.assertEqual(sum(spec["kind"] == "ect_krp_jsonl" for spec in WORK_SOURCES.values()), 7)
         self.assertEqual(sum(spec["kind"] == "derived_ten_wings" for spec in WORK_SOURCES.values()), 1)
         self.assertIn("ten separate candidate layers", WORK_SOURCES["zhouyi_shiyi"]["layer_status"])
@@ -139,6 +139,26 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         )
         self.assertFalse(result["training_eligible"])
 
+    def test_gujilab_batches_records_into_one_m1_document_with_exact_byte_spans(self):
+        texts = ["甲文。", "乙文。\n丙文。"]
+        raw = json.dumps([
+            {"id": "sample#1", "source": "样例", "chapter": "甲", "section": 1, "content": texts[0]},
+            {"id": "sample#2", "source": "样例", "chapter": "乙", "section": 2, "content": texts[1]},
+        ], ensure_ascii=False).encode("utf-8")
+        ingestor = RecordingIngestor()
+        result = stage_gujilab_work(
+            "lunyu", WORK_SOURCES["lunyu"], self.root, ingestor,
+            fetcher=lambda url: raw,
+        )
+        self.assertEqual(len(ingestor.calls), 1)
+        self.assertEqual(len(result["records"]), 2)
+        m1 = ingestor.calls[0][2]
+        for item, expected in zip(result["records"], texts):
+            actual = m1[item["m1_byte_start"]:item["m1_byte_end"]]
+            self.assertEqual(actual, expected.encode("utf-8"))
+            self.assertEqual(item["m1_span_sha256"], item["text_sha256"])
+        self.assertEqual(result["records"][0]["m1_document_id"], result["records"][1]["m1_document_id"])
+
     def test_ect_krp_jsonl_preserves_exact_text_and_ingests_cc_by_sa_candidate_to_m1(self):
         raw = (
             '{"id":"KR5c0057_001","series":"KR5c0057","text":"道可道非恒道"}\n'
@@ -152,7 +172,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
         self.assertEqual(result["source_family"], "ect_krp")
         self.assertEqual(result["upstream_license_declaration"], "CC BY-SA 4.0 (ECT-KRP README and LICENSE)")
         self.assertEqual(len(result["records"]), 2)
-        self.assertEqual(ingestor.calls[0][2], "道可道非恒道".encode("utf-8"))
+        self.assertEqual(ingestor.calls[0][2][result["records"][0]["m1_byte_start"]:result["records"][0]["m1_byte_end"]], "道可道非恒道".encode("utf-8"))
         self.assertEqual(Path(result["records"][0]["text_path"]).read_bytes(), "道可道非恒道".encode("utf-8"))
         self.assertFalse(result["gold_admitted"])
         self.assertFalse(result["training_eligible"])
@@ -293,7 +313,7 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             audit["witness_hierarchy"]["rule"],
         )
 
-    def test_all_sixteen_work_ids_are_in_authoritative_source_catalog(self):
+    def test_all_thirty_eight_work_ids_are_in_authoritative_source_catalog(self):
         repo_root = Path(__file__).resolve().parents[1]
         catalog = json.loads(
             (repo_root / "data" / "classical_yixiang_source_catalog.json").read_text(
