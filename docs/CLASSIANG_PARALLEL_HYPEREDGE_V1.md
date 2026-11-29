@@ -22,7 +22,7 @@ For an ordered sparse relation tuple of length n (2 ≤ n ≤ max_order):
    - one full-order n-way interaction formed by multiplying the projected
      slots in each latent factor.
 4. A three-class softmax predicts explicit-negative, positive, or adjudicated
-   unknown. Low vocabulary coverage abstains; it is not converted into class 2.
+   unknown. Low vocabulary coverage and low predictive confidence are separate abstention causes; neither is converted into class 2. Confidence calibration targets decision coverage only among examples that pass the vocabulary-coverage gate.
 
 The factorized representation avoids materializing a dense n-way tensor.
 For latent rank r, its interaction cost and classifier parameter count are both O(n²r),
