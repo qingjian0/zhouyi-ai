@@ -124,26 +124,27 @@ def run_native_training(
     )
     if any(value is None for value in supplied) and any(value is not None for value in supplied):
         raise ValueError("train/dev Gold labels, M1 evidence DB, and train/dev admission JSONL must be supplied together")
-    # The retained role-binding baseline is still a source-derived native
-    # training path. Apply the same structural-use rights gate before its
-    # existing M19/M1/M2 verifier resolves any M1 source bytes.
-    train_rights = verify_training_rights_for_admission_file(
-        admission_path=train_gold_admission,
-        rights_receipts_path=train_rights_receipts,
-        split="train",
-        required_use="native_structural_model_training",
-    )
-    dev_rights = verify_training_rights_for_admission_file(
-        admission_path=dev_gold_admission,
-        rights_receipts_path=dev_rights_receipts,
-        split="validation",
-        required_use="native_structural_model_training",
-    )
-    rights_file_digests = {
-        "train": train_rights["rights_file_sha256"],
-        "validation": dev_rights["rights_file_sha256"],
-    }
-
+    if train_gold_labels is not None:
+        # The retained role-binding baseline is still a source-derived native
+        # training path. Apply the same structural-use rights gate before its
+        # existing M19/M1/M2 verifier resolves any M1 source bytes.
+        train_rights = verify_training_rights_for_admission_file(
+            admission_path=train_gold_admission,
+            rights_receipts_path=train_rights_receipts,
+            split="train",
+            required_use="native_structural_model_training",
+        )
+        dev_rights = verify_training_rights_for_admission_file(
+            admission_path=dev_gold_admission,
+            rights_receipts_path=dev_rights_receipts,
+            split="validation",
+            required_use="native_structural_model_training",
+        )
+        rights_file_digests = {
+            "train": train_rights["rights_file_sha256"],
+            "validation": dev_rights["rights_file_sha256"],
+        }
+    
     python = sys.executable
     preparation = [
         python, "-m", "prototype.classiang_native_dataset", str(manifest),
