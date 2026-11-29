@@ -1,0 +1,392 @@
+"""Non-autoregressive sparse high-order composition head for native Classiang.
+
+All relation slots are encoded independently, then combined by a factorized
+hyperedge interaction. There is no recurrent state and no requirement that
+adjacent relation slots share a symbol. Pair interactions cover every i < j,
+including non-adjacent slots; a full-order interaction captures the complete
+composition. This is a research model, not a claim of hardware-parallel speedup.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+import hashlib
+import json
+import math
+from pathlib import Path
+import random
+from typing import Sequence
+
+from prototype.classiang_native import SymbolGraph
+from prototype.classiang_native_learning import CompositionLabel
+from prototype.classiang_native_operator_model import (
+    AdmittedCompositionExample,
+    CLASSES,
+    NativeCompositionQuery,
+    _tokens,
+)
+
+MODEL_TYPE = "zhouyi-classiang-parallel-sparse-hyperedge-v1"
+
+
+def _softmax(values: Sequence[float]) -> list[float]:
+    peak = max(values)
+    exps = [math.exp(max(-60.0, min(0.0, value - peak))) for value in values]
+    total = sum(exps)
+    return [value / total for value in exps]
+
+
+def _sigmoid_tanh(value: float) -> float:
+    return math.tanh(max(-30.0, min(30.0, value)))
+
+
+@dataclass
+class ParallelSparseHyperedgeModel:
+    """Trainable CP-factorized, order-sensitive high-order composition model.
+
+    The model has O(n*r) slot projections and O(n^2*r) pair interactions for
+    n relation slots and rank r. A full n-way interaction adds O(n*r), avoiding
+    a dense tensor whose parameter count grows exponentially with n. Relation
+    slots are projected independently; all pair and full-order interactions
+    are computed from that same slot tensor without recurrent dependencies.
+    """
+
+    dimension: int
+    max_order: int
+    vocabulary: tuple[str, ...]
+    embeddings: dict[str, list[float]]
+    factors: list[list[float]]
+    position_bias: list[list[float]]
+    output_weights: list[list[float]]
+    output_bias: list[float]
+    trained_examples: int = 0
+    epochs: int = 0
+    revision_history: list[dict] = field(default_factory=list)
+
+    @classmethod
+    def initialize(
+        cls, graph: SymbolGraph, *, dimension: int = 16,
+        max_order: int = 8, seed: int = 17,
+    ) -> "ParallelSparseHyperedgeModel":
+        graph.validate()
+        if isinstance(dimension, bool) or not isinstance(dimension, int) or not 4 <= dimension <= 128:
+            raise ValueError("dimension must be between 4 and 128")
+        if isinstance(max_order, bool) or not isinstance(max_order, int) or not 2 <= max_order <= 32:
+            raise ValueError("max_order must be between 2 and 32")
+        token_map = _tokens(graph)
+        vocabulary = tuple(sorted({token for values in token_map.values() for token in values}))
+        if not vocabulary:
+            raise ValueError("graph must provide a non-empty relation vocabulary")
+        rng = random.Random(seed)
+        scale = 0.08 / math.sqrt(dimension)
+        embeddings = {
+            token: [rng.uniform(-scale, scale) for _ in range(dimension)]
+            for token in vocabulary
+        }
+        factors = [
+            [rng.uniform(-0.12, 0.12) for _ in range(dimension)]
+            for _ in range(dimension)
+        ]
+        position_bias = [
+            [rng.uniform(-0.04, 0.04) for _ in range(dimension)]
+            for _ in range(max_order)
+        ]
+        pair_count = max_order * (max_order - 1) // 2
+        feature_count = (max_order + pair_count + 1) * dimension
+        output_weights = [
+            [rng.uniform(-0.08, 0.08) for _ in range(feature_count)]
+            for _ in range(3)
+        ]
+        return cls(
+            dimension, max_order, vocabulary, embeddings, factors,
+            position_bias, output_weights, [0.0, 0.0, 0.0],
+        )
+
+    def _slot_tokens(
+        self, relation_id: str, token_map: dict[str, tuple[str, ...]],
+        context: tuple[str, ...],
+    ) -> tuple[str, ...]:
+        if relation_id not in token_map:
+            raise ValueError(f"unknown relation ID: {relation_id}")
+        return token_map[relation_id] + tuple(
+            f"composition-context:{item}" for item in context
+        )
+
+    def _forward_features(
+        self, graph: SymbolGraph, relation_ids: tuple[str, ...],
+        context: tuple[str, ...],
+    ) -> tuple[list[float], list[list[float]], list[float], float, list[tuple[str, ...]]]:
+        if not isinstance(relation_ids, tuple) or not 2 <= len(relation_ids) <= self.max_order:
+            raise ValueError(f"relation sequence length must be between 2 and {self.max_order}")
+        if len(set(relation_ids)) != len(relation_ids):
+            raise ValueError("relation sequence must not repeat relation IDs")
+        token_map = _tokens(graph)
+        slot_tokens = [self._slot_tokens(item, token_map, context) for item in relation_ids]
+        slot_vectors: list[list[float]] = []
+        coverages: list[float] = []
+        for tokens in slot_tokens:
+            known = [token for token in tokens if token in self.embeddings]
+            coverages.append(len(known) / max(1, len(tokens)))
+            if known:
+                slot_vectors.append([
+                    sum(self.embeddings[token][j] for token in known) / len(known)
+                    for j in range(self.dimension)
+                ])
+            else:
+                slot_vectors.append([0.0] * self.dimension)
+
+        # Independent slot projections: no slot consumes a previous slot state.
+        projected: list[list[float]] = []
+        for position, vector in enumerate(slot_vectors):
+            projected.append([
+                _sigmoid_tanh(
+                    sum(vector[j] * self.factors[k][j] for j in range(self.dimension))
+                    + self.position_bias[position][k]
+                )
+                for k in range(self.dimension)
+            ])
+
+        features = [0.0] * ((self.max_order + self.max_order * (self.max_order - 1) // 2 + 1) * self.dimension)
+        rank = self.dimension
+        for position, vector in enumerate(projected):
+            offset = position * rank
+            features[offset:offset + rank] = vector
+
+        pair_offset = self.max_order * rank
+        pair_index = 0
+        for left in range(len(projected)):
+            for right in range(left + 1, len(projected)):
+                offset = pair_offset + pair_index * rank
+                features[offset:offset + rank] = [
+                    projected[left][k] * projected[right][k] for k in range(rank)
+                ]
+                pair_index += 1
+
+        # A single factorized n-way hyperedge term, not a chain/path product.
+        high_offset = pair_offset + (self.max_order * (self.max_order - 1) // 2) * rank
+        features[high_offset:high_offset + rank] = [
+            math.prod(slot[k] for slot in projected) for k in range(rank)
+        ]
+        coverage = sum(coverages) / len(coverages) if coverages else 0.0
+        return features, projected, slot_vectors, coverage, slot_tokens
+
+    def _probabilities(self, features: Sequence[float]) -> list[float]:
+        logits = [
+            self.output_bias[c] + sum(w * x for w, x in zip(self.output_weights[c], features))
+            for c in range(3)
+        ]
+        return _softmax(logits)
+
+    def fit(
+        self, graph: SymbolGraph, examples: Sequence[AdmittedCompositionExample],
+        *, epochs: int = 80, learning_rate: float = 0.02,
+        l2: float = 1e-5, seed: int = 17,
+    ) -> list[float]:
+        graph.validate()
+        if not examples:
+            raise ValueError("training examples must not be empty")
+        if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
+            raise ValueError("epochs must be a positive integer")
+        if not math.isfinite(learning_rate) or learning_rate <= 0:
+            raise ValueError("learning_rate must be finite and positive")
+        if not math.isfinite(l2) or l2 < 0:
+            raise ValueError("l2 must be finite and non-negative")
+        for example in examples:
+            example.validate(graph)
+            if len(example.order.relation_ids) > self.max_order:
+                raise ValueError("training example exceeds configured max_order")
+
+        rng = random.Random(seed)
+        losses: list[float] = []
+        self.trained_examples = len(examples)
+        for _epoch in range(epochs):
+            indices = list(range(len(examples)))
+            rng.shuffle(indices)
+            total_loss = 0.0
+            for index in indices:
+                example = examples[index]
+                relation_ids = example.order.relation_ids
+                features, projected, slot_vectors, _coverage, slot_tokens = self._forward_features(
+                    graph, relation_ids, example.context,
+                )
+                probabilities = self._probabilities(features)
+                target = example.label.label
+                total_loss -= math.log(max(1e-12, probabilities[target]))
+                delta = probabilities[:]
+                delta[target] -= 1.0
+
+                feature_gradient = [0.0] * len(features)
+                for c in range(3):
+                    for j, feature in enumerate(features):
+                        feature_gradient[j] += delta[c] * self.output_weights[c][j]
+                        self.output_weights[c][j] -= learning_rate * (
+                            delta[c] * feature + l2 * self.output_weights[c][j]
+                        )
+                    self.output_bias[c] -= learning_rate * delta[c]
+
+                rank = self.dimension
+                projected_gradient = [[0.0] * rank for _ in projected]
+                for position in range(len(projected)):
+                    offset = position * rank
+                    for k in range(rank):
+                        projected_gradient[position][k] += feature_gradient[offset + k]
+
+                pair_offset = self.max_order * rank
+                pair_index = 0
+                for left in range(len(projected)):
+                    for right in range(left + 1, len(projected)):
+                        offset = pair_offset + pair_index * rank
+                        for k in range(rank):
+                            grad = feature_gradient[offset + k]
+                            projected_gradient[left][k] += grad * projected[right][k]
+                            projected_gradient[right][k] += grad * projected[left][k]
+                        pair_index += 1
+
+                high_offset = pair_offset + (self.max_order * (self.max_order - 1) // 2) * rank
+                for k in range(rank):
+                    grad = feature_gradient[high_offset + k]
+                    for position in range(len(projected)):
+                        other_product = math.prod(
+                            projected[other][k]
+                            for other in range(len(projected)) if other != position
+                        )
+                        projected_gradient[position][k] += grad * other_product
+
+                factor_gradient = [[0.0] * self.dimension for _ in range(rank)]
+                position_gradient = [[0.0] * rank for _ in range(self.max_order)]
+                embedding_gradient: dict[str, list[float]] = {}
+                for position, vector in enumerate(slot_vectors):
+                    tokens = slot_tokens[position]
+                    known = [token for token in tokens if token in self.embeddings]
+                    if not known:
+                        continue
+                    for k in range(rank):
+                        u = projected[position][k]
+                        pre_gradient = projected_gradient[position][k] * (1.0 - u * u)
+                        position_gradient[position][k] += pre_gradient
+                        for j in range(self.dimension):
+                            factor_gradient[k][j] += pre_gradient * vector[j]
+                        for token in known:
+                            grad = embedding_gradient.setdefault(token, [0.0] * self.dimension)
+                            for j in range(self.dimension):
+                                grad[j] += pre_gradient * self.factors[k][j] / len(known)
+
+                for k in range(rank):
+                    for j in range(self.dimension):
+                        self.factors[k][j] -= learning_rate * (
+                            factor_gradient[k][j] + l2 * self.factors[k][j]
+                        )
+                for position in range(self.max_order):
+                    for k in range(rank):
+                        self.position_bias[position][k] -= learning_rate * position_gradient[position][k]
+                for token, gradient in embedding_gradient.items():
+                    for j in range(self.dimension):
+                        self.embeddings[token][j] -= learning_rate * (
+                            gradient[j] + l2 * self.embeddings[token][j]
+                        )
+            losses.append(total_loss / len(examples))
+        self.epochs += epochs
+        return losses
+
+    def predict_query(self, graph: SymbolGraph, query: NativeCompositionQuery) -> dict:
+        query.validate(graph)
+        _features, _projected, _vectors, coverage, _tokens_by_slot = self._forward_features(
+            graph, query.ordered_relation_ids, query.context,
+        )
+        probabilities = self._probabilities(_features)
+        best = max(range(3), key=lambda index: probabilities[index])
+        evidence_ids: set[str] = set()
+        relation_map = {item.relation_id: item for item in graph.relations}
+        symbol_map = {item.symbol_id: item for item in graph.symbols}
+        evidence_map = {item.evidence_id: item for item in graph.evidence}
+        for relation_id in query.ordered_relation_ids:
+            relation = relation_map[relation_id]
+            evidence_ids.update(relation.evidence_ids)
+            for _role, symbol_id in relation.roles:
+                evidence_ids.update(symbol_map[symbol_id].evidence_ids)
+        ordered_evidence = sorted(evidence_ids)
+        unreviewed = [item for item in ordered_evidence if not evidence_map[item].reviewed]
+        return {
+            "decision": None if coverage < 0.8 else CLASSES[best],
+            "decision_status": "abstained" if coverage < 0.8 else "classified",
+            "predicted_class": CLASSES[best],
+            "probabilities": {str(CLASSES[i]): probabilities[i] for i in range(3)},
+            "coverage": coverage,
+            "abstention_reason": "LOW_TYPED_VOCABULARY_COVERAGE" if coverage < 0.8 else None,
+            "ordered_relation_ids": list(query.ordered_relation_ids),
+            "order_basis": "explicit_inference_hypothesis",
+            "evidence_ids": ordered_evidence,
+            "evidence_reviewed": not unreviewed,
+            "unreviewed_evidence_ids": unreviewed,
+            "gold_status": "not_gold",
+            "model_type": MODEL_TYPE,
+            "interaction": "all_pairs_plus_full_order_hyperedge",
+            "interpretation_ceiling": "candidate_compatibility_under_explicit_order_hypothesis",
+        }
+
+    def predict_many(
+        self, graph: SymbolGraph, queries: Sequence[NativeCompositionQuery],
+    ) -> list[dict]:
+        """Score independent sparse hyperedges without autoregressive feedback."""
+        return [self.predict_query(graph, query) for query in queries]
+
+    def to_dict(self) -> dict:
+        return {
+            "model_type": MODEL_TYPE,
+            "schema_version": 1,
+            "dimension": self.dimension,
+            "max_order": self.max_order,
+            "vocabulary": list(self.vocabulary),
+            "embeddings": self.embeddings,
+            "factors": self.factors,
+            "position_bias": self.position_bias,
+            "output_weights": self.output_weights,
+            "output_bias": self.output_bias,
+            "trained_examples": self.trained_examples,
+            "epochs": self.epochs,
+            "revision_history": self.revision_history,
+        }
+
+    def save(self, path: str | Path) -> str:
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        encoded = json.dumps(self.to_dict(), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        target.write_text(encoded + "\n", encoding="utf-8")
+        return hashlib.sha256(target.read_bytes()).hexdigest()
+
+    @classmethod
+    def load(cls, path: str | Path) -> "ParallelSparseHyperedgeModel":
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        if payload.get("model_type") != MODEL_TYPE or payload.get("schema_version") != 1:
+            raise ValueError("unsupported parallel sparse hyperedge checkpoint")
+        model = cls(
+            dimension=payload["dimension"], max_order=payload["max_order"],
+            vocabulary=tuple(payload["vocabulary"]), embeddings=payload["embeddings"],
+            factors=payload["factors"], position_bias=payload["position_bias"],
+            output_weights=payload["output_weights"], output_bias=payload["output_bias"],
+            trained_examples=payload.get("trained_examples", 0),
+            epochs=payload.get("epochs", 0),
+            revision_history=payload.get("revision_history", []),
+        )
+        if len(model.output_weights) != 3 or len(model.output_bias) != 3:
+            raise ValueError("invalid classifier dimensions")
+        if any(len(row) != len(model.output_weights[0]) for row in model.output_weights):
+            raise ValueError("inconsistent classifier feature dimensions")
+        if len(model.embeddings) != len(model.vocabulary):
+            raise ValueError("checkpoint vocabulary/embedding mismatch")
+        if any(not math.isfinite(value) for row in model.embeddings.values() for value in row):
+            raise ValueError("checkpoint contains non-finite embeddings")
+        return model
+
+
+def train_parallel_sparse_hyperedge_model(
+    graph: SymbolGraph, examples: Sequence[AdmittedCompositionExample], *,
+    dimension: int = 16, max_order: int = 8, epochs: int = 80,
+    learning_rate: float = 0.02, seed: int = 17,
+) -> tuple[ParallelSparseHyperedgeModel, list[float]]:
+    model = ParallelSparseHyperedgeModel.initialize(
+        graph, dimension=dimension, max_order=max_order, seed=seed,
+    )
+    losses = model.fit(
+        graph, examples, epochs=epochs, learning_rate=learning_rate, seed=seed,
+    )
+    return model, losses
