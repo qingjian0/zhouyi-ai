@@ -49,8 +49,15 @@ backend="numpy")` or `predict_many(..., backend="numpy")`. Exact feature and
 prediction parity against the scalar path is tested to 1e-12. NumPy is already
 installed by the repository's test workflow but remains an optional runtime
 dependency. This establishes vectorized CPU execution, not GPU/multi-core
-parallelism or a measured speedup; paired performance and resource benchmarks
-remain required.
+parallelism. A paired synthetic-graph CPU microbenchmark was subsequently run
+on the GitHub-hosted Linux x86_64 runner (Python 3.11.18, NumPy available;
+10 warmups and 100 timed queries per backend/configuration). NumPy had lower
+median latency in 5 of 6 configurations; Python/NumPy median speed ratios were
+0.979x, 1.776x, 1.721x, 1.245x, 1.765x and 2.591x for (dimension, relation
+count) = (16,2), (16,4), (16,8), (32,2), (32,4), and (32,8), respectively.
+The smallest case was about 2.1% slower with NumPy. These are runner-specific
+synthetic inference measurements, not target-device, training-throughput,
+GPU, multi-core or semantic-accuracy results.
 
 ## Training and evidence boundary
 
@@ -95,8 +102,34 @@ for both backends, reports median/p95 end-to-end query latency and the
 NumPy-over-Python median speed ratio, and records the runtime environment.
 NumPy import/warm-up is excluded from timed samples. The benchmark is a CPU
 inference microbenchmark only: it does not measure training throughput,
-semantic accuracy, GPU execution, or multi-core parallelism. Results must be
-reported from the actual target machine; no speedup is assumed in advance.
+semantic accuracy, GPU execution, or multi-core parallelism. The first measured GitHub-runner results (milliseconds, median / p95) are:
+
+| Dimension | Relations | Python scalar | NumPy | Python / NumPy median ratio |
+|---:|---:|---:|---:|---:|
+| 16 | 2 | 0.2218 / 0.2298 | 0.2265 / 0.2370 | 0.979x |
+| 16 | 4 | 0.3008 / 0.3102 | 0.1694 / 0.1805 | 1.776x |
+| 16 | 8 | 0.3319 / 0.3394 | 0.1928 / 0.2179 | 1.721x |
+| 32 | 2 | 0.2737 / 0.2801 | 0.2198 / 0.2291 | 1.245x |
+| 32 | 4 | 0.4141 / 0.4206 | 0.2346 / 0.2450 | 1.765x |
+| 32 | 8 | 0.6899 / 1.1577 | 0.2663 / 0.3737 | 2.591x |
+
+These results are from a deterministic synthetic graph on a GitHub-hosted
+Linux runner. They are not measurements from the Acer laptop or OPPO Android
+target and must not be generalized to those devices.
+
+## Held-out context intervention sensitivity
+
+`prototype/classiang_native_intervention_eval.py` reuses the admitted
+composition-example DTO and parallel hyperedge model to compare paired held-out
+examples. A valid pair must keep group identity, source lineage and ordered
+relation IDs fixed, while changing a non-empty context; the declared changed-
+token set must exactly equal the symmetric difference between contexts. Only
+`test` and `ood_test` pairs are accepted. The evaluator reports base and
+intervened top-1 accuracy, abstention rates, prediction-change rate and mean
+probability L1 delta. It explicitly sets `causal_identification_claim=false`
+and `gold_generation=false`: this is a context-sensitivity measurement, not
+causal identification or automatic Gold creation. Exact-head unit tests for
+this evaluator passed in workflow #46225612531.
 
 ## Remaining evaluation
 
@@ -105,8 +138,11 @@ reported from the actual target machine; no speedup is assumed in advance.
 - Include order reversal, disconnected/non-adjacent relation tuples, 3–8 way
   combinations, composition OOD and counterfactual negatives.
 - Match parameter count, training data, seeds, wall time and memory budget.
-- Add a vectorized execution backend only after scalar reference equivalence
-  tests exist; report actual CPU/GPU utilization and throughput.
+- Benchmark the target Acer laptop and OPPO Android device before making
+  device-specific performance claims; report CPU utilization, memory, thermal
+  behavior and throughput where measurable.
+- Add compute-matched training and inference comparisons with the recurrent
+  operator and M58; report parameter count, seeds, wall time and memory.
 - Do not claim broad cognition or a native foundation model from synthetic
   fixtures or CI success.
 
