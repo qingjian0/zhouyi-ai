@@ -20,6 +20,7 @@ if torch is not None:
         VerifiedJointTextBatch,
         joint_train_step,
         load_verified_joint_text_batch,
+        load_joint_split_from_verified_admission,
         evaluate_joint_model,
         train_joint_epochs,
         load_joint_checkpoint,
@@ -163,6 +164,66 @@ class NativeJointGradientTests(unittest.TestCase):
             self.assertGreater(checkpoint.stat().st_size, 0)
 
 
+
+
+    def test_joint_split_adapter_reuses_canonical_admission_builder(self):
+        graph = make_graph()
+        example = make_example("adapter-1", "adapter-case", 1, ("season:spring",))
+        batch = object()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            admissions = {
+                split: root / f"{split}.jsonl"
+                for split in ("train", "validation", "test")
+            }
+            rights = {
+                split: root / f"{split}-rights.json"
+                for split in ("train", "validation", "test")
+            }
+            for path in (*admissions.values(), *rights.values()):
+                path.write_text("snapshot", encoding="utf-8")
+            m1_database = root / "m1.sqlite3"
+            m1_database.write_bytes(b"m1")
+            resolver = object()
+            native_report = {"schema_version": 1}
+            with (
+                patch(
+                    "prototype.classiang_native_joint.build_examples_from_verified_admission",
+                    return_value=(example,),
+                ) as builder,
+                patch(
+                    "prototype.classiang_native_joint.load_verified_joint_text_batch",
+                    return_value=batch,
+                ) as loader,
+            ):
+                result_examples, result_batch = load_joint_split_from_verified_admission(
+                    graph=graph,
+                    labels=(example.label,),
+                    admission_path=admissions["train"],
+                    m1_database=m1_database,
+                    train_admission_path=admissions["train"],
+                    validation_admission_path=admissions["validation"],
+                    test_admission_path=admissions["test"],
+                    train_rights_receipts_path=rights["train"],
+                    validation_rights_receipts_path=rights["validation"],
+                    test_rights_receipts_path=rights["test"],
+                    m1_resolver=resolver,
+                    native_preflight_report=native_report,
+                    max_seq_len=24,
+                    split="train",
+                )
+            builder.assert_called_once_with(
+                graph=graph,
+                labels=(example.label,),
+                admission_path=admissions["train"],
+                m1_database=m1_database,
+                split="train",
+            )
+            loader.assert_called_once()
+            self.assertEqual(loader.call_args.kwargs["examples"], (example,))
+            self.assertEqual(loader.call_args.kwargs["split"], "train")
+            self.assertEqual(result_examples, (example,))
+            self.assertIs(result_batch, batch)
 
     def test_joint_loader_binds_both_rights_purposes_and_exact_m2_m1_span(self):
         graph = make_graph()
