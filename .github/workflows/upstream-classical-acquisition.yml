@@ -6,7 +6,10 @@ on:
     paths:
       - 'prototype/upstream_classical_corpus.py'
       - 'prototype/classical_text_seed.py'
+      - 'prototype/classical_gold_review_queue.py'
       - 'tests/test_classical_text_seed.py'
+      - 'tests/test_classical_gold_review_queue.py'
+      - 'docs/CLASSICAL_16_M19_REVIEW_QUEUE_V1.md'
       - 'data/upstream_classical_gold_reuse_v1.json'
       - '.github/workflows/upstream-classical-acquisition.yml'
 
@@ -32,6 +35,52 @@ jobs:
         run: python -m prototype.upstream_classical_corpus
       - name: Build provisional source-text seed with exact M1 byte anchors
         run: python -m prototype.classical_text_seed --candidate-dir .cache/upstream-classical-gold --output-dir .cache/upstream-classical-gold/source_text_seed
+      - name: Build 16-book M19 review queue from exact M1 evidence spans
+        run: |
+          python -m prototype.classical_gold_review_queue \
+            --candidate-manifest .cache/upstream-classical-gold/candidate_manifest.json \
+            --m1-database .cache/upstream-classical-gold/m1-evidence.sqlite3 \
+            --output-dir .cache/upstream-classical-gold/m19_review_queue
+      - name: Verify all 16 works and 756 M1-bound review packets remain non-Gold
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          expected = {
+              "zhouyi_jing": 69, "zhouyi_shiyi": 10, "shangshu": 57, "shijing": 305,
+              "lunyu": 20, "mengzi": 14, "zhongyong": 1, "liji": 47, "zuozhuan": 12,
+              "xunzi": 22, "laozi": 81, "zhuangzi": 33, "mozi": 15, "hanfeizi": 20,
+              "guan_zi": 24, "lvshi_chunqiu": 26,
+          }
+          root = Path(".cache/upstream-classical-gold/m19_review_queue")
+          report = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          assert report["work_count"] == 16, report["work_count"]
+          assert report["record_count"] == 756, report["record_count"]
+          assert report["m1_verified_record_count"] == 756
+          assert report["m19_pending_packet_count"] == 756
+          assert report["per_work_record_counts"] == expected
+          assert report["m19_status_counts"] == {"source_unverified": 756}
+          assert report["gold_admitted"] == 0
+          assert report["training_eligible"] == 0
+          assert report["independent_reviews_completed"] == 0
+          for filename, metadata in report["files"].items():
+              payload = (root / filename).read_bytes()
+              import hashlib
+              assert hashlib.sha256(payload).hexdigest() == metadata["sha256"]
+              rows = [json.loads(line) for line in payload.splitlines() if line]
+              assert len(rows) == metadata["record_count"]
+              assert all(row["gold_admitted"] is False for row in rows)
+              assert all(row["m19_assessment"]["status"] == "source_unverified" for row in rows)
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload 16-book M19 pending review queue
+        uses: actions/upload-artifact@v4
+        with:
+          name: classical-16-m19-review-queue
+          path: .cache/upstream-classical-gold/m19_review_queue/
+          if-no-files-found: error
+          retention-days: 90
       - name: Verify 95-item tranche, dual-license source-text seed and Gold admission guards
         run: |
           python - <<'PY'
