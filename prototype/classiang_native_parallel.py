@@ -8,7 +8,7 @@ composition. This is a research model, not a claim of hardware-parallel speedup.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 import hashlib
 import json
 import math
@@ -20,6 +20,7 @@ from prototype.classiang_native import SymbolGraph
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample,
     CLASSES,
+    CounterexampleRevision,
     NativeCompositionQuery,
     _tokens,
 )
@@ -420,6 +421,162 @@ class ParallelSparseHyperedgeModel:
             ),
             "calibration_split": "validation",
         }
+
+    def revise_from_counterexample(
+        self, graph: SymbolGraph, example: AdmittedCompositionExample, *,
+        responsible_relation_id: str, epochs: int = 5,
+        learning_rate: float = 0.01, l2: float = 1e-5,
+    ) -> CounterexampleRevision:
+        """Apply an admitted counterexample update to one explicitly selected slot.
+
+        The selected slot receives gradients from its unary, every incident
+        pair, and the all-slot hyperedge channel. Other slot embeddings and
+        position biases are left untouched; shared factors and the classifier
+        remain shared model parameters.
+        """
+        example.validate(graph)
+        if example.receipt.split != "train":
+            raise ValueError("counterexample revision requires a train-split M19/M1/M2 admission")
+        if example.label.label not in (0, 1):
+            raise ValueError("counterexample revision requires explicit positive or negative Gold")
+        if responsible_relation_id not in example.order.relation_ids:
+            raise ValueError("responsible relation must identify a slot in the adjudicated composition")
+        if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
+            raise ValueError("revision epochs must be positive")
+        if (
+            isinstance(learning_rate, bool)
+            or not isinstance(learning_rate, (int, float))
+            or not math.isfinite(learning_rate) or learning_rate <= 0
+            or isinstance(l2, bool)
+            or not isinstance(l2, (int, float))
+            or not math.isfinite(l2) or l2 < 0
+        ):
+            raise ValueError("invalid counterexample optimizer configuration")
+
+        target_position = example.order.relation_ids.index(responsible_relation_id)
+        before_features, *_ = self._forward_features(
+            graph, example.order.relation_ids, example.context,
+        )
+        before = self._probabilities(before_features)
+        if max(range(3), key=lambda index: before[index]) == example.label.label:
+            raise ValueError("the supplied Gold example does not contradict the model's current top prediction")
+
+        for _epoch in range(epochs):
+            features, projected, slot_vectors, _coverage, slot_tokens = self._forward_features(
+                graph, example.order.relation_ids, example.context,
+            )
+            probabilities = self._probabilities(features)
+            delta = probabilities[:]
+            delta[example.label.label] -= 1.0
+            feature_gradient = [
+                sum(delta[class_index] * self.output_weights[class_index][feature_index]
+                    for class_index in range(3))
+                for feature_index in range(len(features))
+            ]
+
+            rank = self.dimension
+            position_offset = target_position * rank
+            projected_gradient = feature_gradient[position_offset:position_offset + rank]
+            pair_offset = self.max_order * rank
+            pair_index = 0
+            for left in range(len(projected)):
+                for right in range(left + 1, len(projected)):
+                    offset = pair_offset + pair_index * rank
+                    if left == target_position:
+                        for coordinate in range(rank):
+                            projected_gradient[coordinate] += (
+                                feature_gradient[offset + coordinate] * projected[right][coordinate]
+                            )
+                    elif right == target_position:
+                        for coordinate in range(rank):
+                            projected_gradient[coordinate] += (
+                                feature_gradient[offset + coordinate] * projected[left][coordinate]
+                            )
+                    pair_index += 1
+
+            high_offset = pair_offset + (
+                self.max_order * (self.max_order - 1) // 2
+            ) * rank
+            for coordinate in range(rank):
+                other_product = math.prod(
+                    1.0 + projected[position][coordinate]
+                    for position in range(len(projected)) if position != target_position
+                )
+                projected_gradient[coordinate] += (
+                    feature_gradient[high_offset + coordinate] * other_product
+                )
+
+            pre_gradient = [
+                projected_gradient[coordinate]
+                * (1.0 - projected[target_position][coordinate] ** 2)
+                for coordinate in range(rank)
+            ]
+            known_tokens = [
+                token for token in slot_tokens[target_position]
+                if token in self.embeddings
+            ]
+            embedding_gradient = {
+                token: [
+                    sum(pre_gradient[k] * self.factors[k][j] for k in range(rank))
+                    / max(1, len(known_tokens))
+                    for j in range(self.dimension)
+                ]
+                for token in known_tokens
+            }
+
+            for class_index in range(3):
+                for feature_index, feature in enumerate(features):
+                    self.output_weights[class_index][feature_index] -= learning_rate * (
+                        delta[class_index] * feature
+                        + l2 * self.output_weights[class_index][feature_index]
+                    )
+                self.output_bias[class_index] -= learning_rate * delta[class_index]
+
+            for coordinate in range(rank):
+                self.position_bias[target_position][coordinate] -= (
+                    learning_rate * pre_gradient[coordinate]
+                )
+                for feature_index in range(self.dimension):
+                    self.factors[coordinate][feature_index] -= learning_rate * (
+                        pre_gradient[coordinate] * slot_vectors[target_position][feature_index]
+                        + l2 * self.factors[coordinate][feature_index]
+                    )
+            for token, gradient in embedding_gradient.items():
+                for feature_index in range(self.dimension):
+                    self.embeddings[token][feature_index] -= learning_rate * (
+                        gradient[feature_index]
+                        + l2 * self.embeddings[token][feature_index]
+                    )
+            self._assert_finite_parameters()
+
+        self.epochs += epochs
+        after_features, *_ = self._forward_features(
+            graph, example.order.relation_ids, example.context,
+        )
+        after = self._probabilities(after_features)
+        record = CounterexampleRevision(
+            revision_id=f"{example.label.example_id}:revision:{len(self.revision_history) + 1}",
+            example_id=example.label.example_id,
+            responsible_relation_id=responsible_relation_id,
+            hop_index=target_position,
+            target_label=example.label.label,
+            before_probabilities=tuple(before),
+            after_probabilities=tuple(after),
+            evidence_ids=tuple(sorted(set(example.label.evidence_ids) | set(example.order.evidence_ids))),
+            source_lineage=example.receipt.source_lineage,
+            m2_verification_sha256=example.receipt.m2_verification_sha256,
+            update_steps=epochs,
+        )
+        self.revision_history.append(asdict(record))
+        return record
+
+    def _assert_finite_parameters(self) -> None:
+        vectors = list(self.embeddings.values()) + [self.output_bias]
+        matrices = (self.factors, self.position_bias, self.output_weights)
+        if any(not math.isfinite(value) for vector in vectors for value in vector):
+            raise ValueError("model update produced a non-finite parameter")
+        if any(not math.isfinite(value) for matrix in matrices for row in matrix for value in row):
+            raise ValueError("model update produced a non-finite matrix parameter")
 
     def predict_query(
         self, graph: SymbolGraph, query: NativeCompositionQuery, *, backend: str = "python",
