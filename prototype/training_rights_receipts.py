@@ -66,7 +66,8 @@ class TrainingRightsReceipt:
             raise TrainingRightsError("rights decision is not approved")
         if "native_language_model_training" not in self.allowed_uses:
             raise TrainingRightsError("receipt does not explicitly permit native language model training")
-        if self.noncommercial_only:
+        normalized_license = self.license_id.upper().replace(" ", "-")
+        if self.noncommercial_only or "NONCOMMERCIAL" in normalized_license or "-NC-" in normalized_license:
             raise TrainingRightsError("non-commercial-only rights are not eligible for unrestricted training")
         if self.revoked_at is not None:
             raise TrainingRightsError("rights receipt has been revoked")
