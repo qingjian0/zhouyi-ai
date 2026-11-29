@@ -152,7 +152,10 @@ class NativeClassiangFoundationTests(unittest.TestCase):
         self.assertTrue(report["update"]["shared_encoder_frozen"])
         self.assertEqual(before, model.factors)
         self.assertEqual(len(model.update_history), 1)
-        self.assertEqual(model.update_history[0]["m2_verification_sha256"], ["b" * 64, "c" * 64])
+        self.assertEqual(
+            [row["m2_verification_sha256"] for row in model.update_history[0]["evidence_records"]],
+            ["c" * 64, "b" * 64],
+        )
 
     def test_task_update_rejects_non_train_receipt(self):
         graph = _graph()
