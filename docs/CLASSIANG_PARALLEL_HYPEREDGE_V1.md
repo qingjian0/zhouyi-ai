@@ -25,10 +25,11 @@ For an ordered sparse relation tuple of length n (2 ≤ n ≤ max_order):
    unknown. Low vocabulary coverage and low predictive confidence are separate abstention causes; neither is converted into class 2. Confidence calibration targets decision coverage only among examples that pass the vocabulary-coverage gate.
 
 The factorized representation avoids materializing a dense n-way tensor.
-For latent rank r, its interaction cost and classifier parameter count are both O(n²r),
-plus O(r² + nr) for the shared factors and position projections. Candidate relation tuples are
-sparse inputs; this scorer does not enumerate the power set of all graph
-relations.
+For k selected relation slots and latent width d, pair/full-order interaction
+construction costs O(k²d); slot projection costs O(kd²). The classifier has
+O(K²d) weights for configured maximum order K, in addition to O(Vd + d² + Kd)
+embedding, factor and position parameters. Candidate relation tuples are sparse
+inputs; this scorer does not enumerate the power set of all graph relations.
 
 ## Why this is non-autoregressive
 
@@ -107,3 +108,29 @@ python -m prototype.classiang_native_operator_model \
 This command is an interface integration, not a claim that a qualifying real
 Gold corpus is currently present. It will fail closed if the existing admission
 inputs are absent, unreviewed, invalid, or split-leaking.
+
+
+## Reusing YiXiang and dynamic-state representations
+
+`prototype/classiang_native_context.py` is a thin adapter over the existing
+`yixiang_encoding.py` and `dynamic_analogy.py` types. It does not implement a
+second state machine or analogy engine.
+
+- `yixiang_state_context` preserves the bottom-to-top six-line convention,
+  binary state ID and lower/upper trigram identities.
+- `yixiang_transition_context` preserves before/after states, exact moving
+  line indices and the XOR change mask.
+- `dynamic_transition_context` encodes explicit source/target relation-kind
+  and context deltas while deliberately excluding opaque entity IDs.
+
+The returned strings are context features accepted by the existing native
+learner's `CompositionLabel.conditions` / `NativeCompositionQuery.context`
+path. They are not annotations and do not establish a Yi-Xiang correspondence.
+A training example may use these tokens only when the corresponding state
+facts are part of the reviewed, evidence-admitted source record. The existing
+train-only vocabulary initialization ensures validation/test-only context
+values remain out of the learned vocabulary.
+
+Tests: `tests/test_classiang_native_context.py` checks encoding convention,
+transition deltas, canonical validation and rejection of unregistered dynamic
+transitions.
