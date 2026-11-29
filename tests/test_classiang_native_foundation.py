@@ -172,6 +172,7 @@ class NativeClassiangFoundationTests(unittest.TestCase):
             seed=31,
         )
         self.assertEqual(report["model_type"], MODEL_TYPE)
+        self.assertTrue(report["joint_shared_encoder_optimization"])
         self.assertNotEqual(model.to_dict()["model_type"], ParallelSparseHyperedgeModel.initialize(graph, dimension=8, max_order=4, seed=31, context_values=("season:spring", "season:winter")).to_dict()["model_type"])
         self.assertNotEqual(initial_embeddings, model.embeddings)
         self.assertEqual(set(report["task_reports"]), {"aspect_selection", "transfer_validity"})
@@ -193,6 +194,41 @@ class NativeClassiangFoundationTests(unittest.TestCase):
                 graph, NativeCompositionQuery(("r1", "r2"), ("season:spring",))
             )["task_predictions"], prediction["task_predictions"])
             self.assertEqual(len(digest), 64)
+
+    def test_task_targets_jointly_change_shared_encoder_parameters(self):
+        graph = _graph()
+        examples = (
+            _example("joint-1", 1, ("season:spring",)),
+            _example("joint-2", 0, ("season:winter",)),
+        )
+        first = NativeClassiangFoundationModel.initialize(
+            graph, task_label_spaces={"aspect": ("function", "shape")},
+            dimension=8, max_order=4, seed=73,
+            context_values=("season:spring", "season:winter"),
+        )
+        second = NativeClassiangFoundationModel.initialize(
+            graph, task_label_spaces={"aspect": ("function", "shape")},
+            dimension=8, max_order=4, seed=73,
+            context_values=("season:spring", "season:winter"),
+        )
+        first.fit_foundation(
+            graph, examples,
+            {"aspect": {
+                "joint-1": _task(examples[0], "aspect", "function"),
+                "joint-2": _task(examples[1], "aspect", "shape"),
+            }},
+            epochs=2, seed=73,
+        )
+        second.fit_foundation(
+            graph, examples,
+            {"aspect": {
+                "joint-1": _task(examples[0], "aspect", "shape"),
+                "joint-2": _task(examples[1], "aspect", "function"),
+            }},
+            epochs=2, seed=73,
+        )
+        self.assertNotEqual(first.embeddings, second.embeddings)
+        self.assertNotEqual(first.slot_projection, second.slot_projection)
 
     def test_evidence_bound_task_update_freezes_shared_encoder_and_versions_model(self):
         graph = _graph()
