@@ -193,7 +193,7 @@ _PLAIN_HEXAGRAM = re.compile(
     r"^\s*(乾|坤|屯|蒙|需|讼|师|比|小畜|履|泰|否|同人|大有|谦|豫|随|蛊|临|观|"
     r"噬嗑|贲|剥|复|无妄|大畜|颐|大过|坎|离|咸|恒|遁|大壮|晋|明夷|家人|睽|"
     r"蹇|解|损|益|夬|姤|萃|升|困|井|革|鼎|震|艮|渐|归妹|丰|旅|巽|兑|涣|"
-    r"节|中孚|小过|既济|未济)\s*[：:]"
+    r"节|中孚|小过|既济|未济|遯)\s*[：:]"
 )
 _CHAPTER_TITLE = re.compile(r"^\s*\d+[.．、]\s*([^\s（(]+)")
 
@@ -215,7 +215,7 @@ def audit_zhouyi_source_records(records: list[dict]) -> dict:
         content = record.get("content", "")
         chapter = str(record.get("chapter", ""))
         chapter_match = _CHAPTER_TITLE.match(chapter)
-        metadata_title = chapter_match.group(1) if chapter_match else None
+        metadata_title = chapter_match.group(1) if chapter_match else chapter.strip() or None
         if metadata_title in TEN_WING_TITLES:
             explicit_wings.add(metadata_title)
         titles = []
@@ -225,12 +225,15 @@ def audit_zhouyi_source_records(records: list[dict]) -> dict:
                 title = match.group(1)
                 if title == "习坎":
                     title = "坎"
+                elif title == "遯":
+                    title = "遁"
                 if title in HEXAGRAM_NAMES:
                     titles.append(title)
                 continue
             match = _PLAIN_HEXAGRAM.match(line)
             if match:
-                titles.append(match.group(1))
+                title = match.group(1)
+                titles.append("遁" if title == "遯" else title)
         occurrences.extend((title, record_id) for title in titles)
         if len(titles) > 1:
             merged_records.append({
