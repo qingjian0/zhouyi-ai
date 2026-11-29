@@ -25,6 +25,9 @@ python -m prototype.classiang_native_language_train train \
   --train-admission artifacts/train-admission.jsonl \
   --validation-admission artifacts/dev-admission.jsonl \
   --test-admission artifacts/test-admission.jsonl \
+  --train-rights-receipts artifacts/train-rights.jsonl \
+  --validation-rights-receipts artifacts/dev-rights.jsonl \
+  --test-rights-receipts artifacts/test-rights.jsonl \
   --m1-database artifacts/m1-evidence.sqlite3 \
   --checkpoint artifacts/classiang-native-language.pt \
   --report artifacts/classiang-native-language-report.json
