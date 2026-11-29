@@ -167,10 +167,12 @@ class ParallelSparseHyperedgeModel:
                 ]
                 pair_index += 1
 
-        # A single factorized n-way hyperedge term, not a chain/path product.
+        # A stable factorized all-slot hyperedge product. Expanding
+        # product(1 + u_i) exposes every subset interaction, including the
+        # full n-way term, while retaining non-vanishing gradients near zero.
         high_offset = pair_offset + (self.max_order * (self.max_order - 1) // 2) * rank
         features[high_offset:high_offset + rank] = [
-            math.prod(slot[k] for slot in projected) for k in range(rank)
+            math.prod(1.0 + slot[k] for slot in projected) for k in range(rank)
         ]
         coverage = sum(coverages) / len(coverages) if coverages else 0.0
         return features, projected, slot_vectors, coverage, slot_tokens
@@ -258,7 +260,7 @@ class ParallelSparseHyperedgeModel:
                     grad = feature_gradient[high_offset + k]
                     for position in range(len(projected)):
                         other_product = math.prod(
-                            projected[other][k]
+                            1.0 + projected[other][k]
                             for other in range(len(projected)) if other != position
                         )
                         projected_gradient[position][k] += grad * other_product
