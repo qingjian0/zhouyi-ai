@@ -6,8 +6,10 @@ on:
     paths:
       - 'prototype/classiang_native_language.py'
       - 'prototype/classiang_native_language_train.py'
+      - 'prototype/training_rights_receipts.py'
       - 'tests/test_classiang_native_language.py'
       - 'tests/test_classiang_native_language_train.py'
+      - 'tests/test_training_rights_receipts.py'
       - 'pyproject.toml'
       - '.github/workflows/native-classiang-language.yml'
   push:
@@ -38,4 +40,4 @@ jobs:
       - name: Install model extra
         run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
       - name: Run native language model tests
-        run: python -m unittest tests.test_classiang_native_language tests.test_classiang_native_language_train -v
+        run: python -m unittest tests.test_classiang_native_language tests.test_classiang_native_language_train tests.test_training_rights_receipts -v
