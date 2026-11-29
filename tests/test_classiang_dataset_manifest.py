@@ -57,13 +57,19 @@ def _write_fixture(
             "path": filename,
             "sha256": hashlib.sha256(raw).hexdigest(),
         }
+        source_object_path = f"source-objects/{source_id}.txt"
+        source_object_bytes = f"source-object:{source_id}".encode()
+        source_object_file = root / source_object_path
+        source_object_file.parent.mkdir(parents=True, exist_ok=True)
+        source_object_file.write_bytes(source_object_bytes)
         source = {
             "source_id": source_id,
             "source_family_id": family_id,
             "source_uri": f"https://example.test/source/{index}",
             "license_id": "CC0-1.0",
+            "source_object_path": source_object_path,
             "source_object_id": f"transcription-{source_id}",
-            "source_content_sha256": hashlib.sha256(f"source-object:{source_id}".encode()).hexdigest(),
+            "source_content_sha256": hashlib.sha256(source_object_bytes).hexdigest(),
             "textual_layer": "received-base-text-only",
             "edition_or_witness_id": f"edition-{source_id}",
         }
