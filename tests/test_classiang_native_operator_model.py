@@ -136,7 +136,7 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "task-annotations.jsonl"
-            path.write_text(json.dumps(payload) + "\\n", encoding="utf-8")
+            path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
             loaded = _load_reviewed_task_annotations(path)
         annotation = loaded["aspect_selection"]["train-positive"]
         self.assertEqual(annotation.label, "function")
@@ -160,7 +160,7 @@ class NativeRelationalCompositionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "task-annotations.jsonl"
             path.write_text(
-                json.dumps(payload) + "\\n" + json.dumps(payload) + "\\n",
+                json.dumps(payload) + "\n" + json.dumps(payload) + "\n",
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ValueError, "duplicate reviewed task annotation"):
