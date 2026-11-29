@@ -1056,6 +1056,8 @@ def train_verified_native_model(
     hashes = preflight["artifact_sha256"]
     if rights_preflight["rights_file_sha256"] != preflight["rights_receipt_sha256"]:
         raise ValueError("rights receipt files changed between isolated rights preflight and native Gold preflight")
+    if rights_preflight["admission_file_sha256"] != preflight["rights_admission_sha256"]:
+        raise ValueError("M2 admission files changed between isolated rights preflight and native Gold preflight")
     task_annotation_hashes = {}
     if model_backend == "foundation":
         task_annotation_hashes = {
