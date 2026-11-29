@@ -131,6 +131,7 @@ def evaluate_locked_test(
         receipts_path=rights_file,
         expected_sha256=expected_rights_receipts_sha256,
         required_use=TEXT_SPAN_TRAINING,
+        base_dir=manifest_file.parent,
     )
     if metrics["evaluated_records"] == 0:
         raise ValueError("locked_test has no evaluable reviewed records")
