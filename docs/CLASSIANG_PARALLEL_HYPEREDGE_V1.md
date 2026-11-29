@@ -25,8 +25,8 @@ For an ordered sparse relation tuple of length n (2 ≤ n ≤ max_order):
    unknown. Low vocabulary coverage abstains; it is not converted into class 2.
 
 The factorized representation avoids materializing a dense n-way tensor.
-For latent rank r, its interaction cost is O(n²r) and its parameter count is
-O(nr + r²) for the configured maximum order. Candidate relation tuples are
+For latent rank r, its interaction cost and classifier parameter count are both O(n²r),
+plus O(r² + nr) for the shared factors and position projections. Candidate relation tuples are
 sparse inputs; this scorer does not enumerate the power set of all graph
 relations.
 
