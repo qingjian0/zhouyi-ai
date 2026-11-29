@@ -51,6 +51,21 @@ class ClassicalYixiangCatalogTests(unittest.TestCase):
             if work["edition"] is None:
                 self.assertEqual(work["ingestion_status"], "candidate_not_ingested")
 
+    def test_zhouyi_scan_metadata_separates_scan_rights_from_transcription(self):
+        catalog = json.loads(
+            (ROOT / "data" / "classical_yixiang_source_catalog.json").read_text(encoding="utf-8")
+        )
+        work = next(item for item in catalog["works"] if item["work_id"] == "zhouyi_jing")
+        self.assertEqual(work["ingestion_status"], "metadata_reviewed")
+        self.assertIsNotNone(work["edition"])
+        rights = work["edition_metadata"]["rights_review"]
+        self.assertTrue(rights["training_use_allowed_for_scan"])
+        self.assertFalse(rights["transcription_source_reused"])
+        self.assertIn("PD-scan", rights["scan_license"])
+        self.assertIn("CC BY-SA", rights["wikisource_transcription_license"])
+        self.assertEqual(work["edition_metadata"]["digital_witness"]["page_count"], 146)
+        self.assertEqual(work["edition_metadata"]["digital_witness"]["inspected_page_indices"], [9, 10])
+
     def test_readme_reports_catalog_count(self):
         catalog = json.loads(
             (ROOT / "data" / "classical_yixiang_source_catalog.json").read_text(encoding="utf-8")
