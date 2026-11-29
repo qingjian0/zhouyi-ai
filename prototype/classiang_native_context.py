@@ -188,3 +188,20 @@ def context_revision_context(
 
     return tuple(sorted(tokens))
 
+def validate_context_revision_pair_context(
+    base_context: tuple[str, ...],
+    intervened_context: tuple[str, ...],
+    revision: ContextRevision,
+    *,
+    claim_id: str,
+) -> tuple[str, ...]:
+    """Require M22 revision tokens to appear only on the revised pair member."""
+    if not isinstance(base_context, tuple) or not isinstance(intervened_context, tuple):
+        raise ValueError("paired contexts must be tuples")
+    tokens = context_revision_context(revision, claim_id=claim_id)
+    if not set(tokens) <= set(intervened_context):
+        raise ValueError("intervened context must include every M22 revision token")
+    if set(tokens) & set(base_context):
+        raise ValueError("base context must not contain tokens from the later M22 revision")
+    return tokens
+
