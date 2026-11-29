@@ -33,6 +33,7 @@ Each source row has exactly these fields:
 Eligible text layers are `received-base-text-only`, `diplomatic-transcription`, `critical-edition-text`, and `normalized-text`. Scans/facsimiles are not text-training objects. Non-commercial-only licenses and receipts are rejected.
 
 Each JSONL receipt repeats the exact source identity and object digest, and adds:
+- an explicit `split_scope` bound to exactly one of `train`, `dev`, or `locked_test` for text data (native graph training uses `graph_input`); a source receipt cannot be carried into another split without re-review.
 - `decision: approved`;
 - `allowed_uses` containing the exact purpose `classiang_text_span_training`;
 - a rights basis and one or more HTTP(S) evidence URIs;
