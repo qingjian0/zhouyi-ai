@@ -63,3 +63,23 @@ class LaoziTlsSourceAuditTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_cross_corpus_comparison_retains_the_single_tls_editorial_difference(self):
+        comparison = self.audit["cross_corpus_text_comparison"]
+        self.assertEqual(comparison["counts"]["ect_records"], 81)
+        self.assertEqual(comparison["counts"]["tls_chapter_divisions"], 81)
+        self.assertEqual(comparison["counts"]["identical_chapters"], 80)
+        self.assertEqual(comparison["counts"]["different_chapters"], 1)
+        difference = comparison["only_difference"]
+        self.assertEqual(difference["chapter"], 39)
+        self.assertEqual(difference["ect_krp_text_fragment"], "其致之也")
+        self.assertEqual(difference["kanripo_text_fragment"], "其致之也")
+        self.assertEqual(difference["tls_tei_text_fragment"], "其致之（一）也")
+        self.assertEqual(difference["tls_tei_segment_attributes"]["resp"], "#CH")
+        self.assertEqual(
+            difference["tls_tei_segment_attributes"]["modified"],
+            "2024-01-04T21:57:55.606+09:00",
+        )
+        self.assertIn("editorial intervention", difference["interpretation"])
+        self.assertIn("Preserve the ECT-KRP/Kanripo source text unchanged", difference["action"])
