@@ -13,6 +13,12 @@ The first bounded tranche is digital DJVU pages 9 and 10 of:
 
 The source page-number suffixes are digital page identifiers, not original printed folio numbers. Original leaf/juan locators and exact column boundaries remain to be mapped against the image.
 
+## Remote page-image access check (2026-11-30)
+
+The 1920px Wikimedia page-image derivatives for DJVU pages 9 and 10 were opened through their Wikisource page-image links and visually inspected at a preliminary layout level. Both image URLs are reachable and render the corresponding page images.
+
+This check does **not** mean the image files were downloaded into the repository or hashed. No original printed folio number, zero-based DJVU page-index mapping, column-region polygon, or character-by-character diplomatic transcription was completed. The manifest records remote visual access while keeping image digest, folio mapping, column mapping, transcription, M1/M2 evidence and Gold fields unset.
+
 ## Separate layer tasks
 
 The machine-readable manifest `data/m67/zhouyi_sibu_congkan_page_tasks_v1.json` contains four tasks:
