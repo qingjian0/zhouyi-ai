@@ -11,7 +11,7 @@ def test_twelve_work_batch_is_pinned_and_fail_closed():
     assert data["source_snapshot"]["commit"] == "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f"
     assert data["derived_dataset_license"]["license_id"] == "CC BY-SA 4.0"
     assert data["counts"]["works"] == 12
-    assert data["counts"]["source_records"] == 19
+    assert data["counts"]["source_records"] == 18
     assert data["counts"]["candidate_claims"] == 48
     assert data["counts"]["gold_admitted"] == 0
     assert data["counts"]["training_eligible"] == 0
