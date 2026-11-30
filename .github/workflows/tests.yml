@@ -97,6 +97,23 @@ jobs:
           retention-days: 30
       - name: Run orchestrator CLI plan
         run: python -m orchestrator.cli orchestrator/examples/quickstart.json --plan
+      - name: Acquire M67 scan pages from Commons (PR #658 only)
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.number == 658 }}
+        timeout-minutes: 3
+        run: |
+          python -m prototype.m67_scan_acquisition \
+            --output-dir artifacts/m67-scan-pages \
+            --manifest artifacts/m67-scan-page-acquisition.json
+      - name: Upload M67 page images and SHA-256 manifest (PR #658 only)
+        if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.number == 658 }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: m67-scan-pages
+          path: |
+            artifacts/m67-scan-pages/
+            artifacts/m67-scan-page-acquisition.json
+          if-no-files-found: error
+          retention-days: 30
 
   e12a6-rss-benchmark:
     name: E12-A6 OS RSS scaling benchmark
