@@ -338,6 +338,8 @@ def validate_manifest(
         expected_sha256=rights_digest,
         required_use=required_use,
         base_dir=manifest_file.parent,
+        required_scopes=source_scopes,
+        review_tier_by_source=review_tier_by_source,
     )
     if hashlib.sha256(manifest_file.read_bytes()).hexdigest() != hashlib.sha256(manifest_raw).hexdigest():
         raise ValueError("manifest changed during source-rights admission")
