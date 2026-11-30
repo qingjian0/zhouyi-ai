@@ -165,6 +165,7 @@ The fixed machine-readable source chain is now `data/m67/zhouyi_sibu_congkan_edi
 
 调查优先级调整：四部丛刊页9仍作为当前已直接目视的目标句定位页；1605 伏见版升为第一批独立对读对象（馆方记录与 IIIF 可用，但目标页待定位）；柏克莱元刊十行本继续作为王注/孔疏层次研究的高价值候选，不能与单注本混作同一版本系统。
 
+
 ## 2026-11-30 增量：NDL Lab OCR / Page API 可执行定位方案（官方接口契约已核验）
 
 本轮重新核对 NDL Lab 官方 API 文档，确认 1605 年伏见版两个 PID 对应的接口路径和调用方式。此前“尚未成功调用具体 payload”的限制仍然成立；本节只把官方 API 契约和下一步可执行检索式记录下来，不声称已经取得 OCR 数据。
@@ -213,6 +214,7 @@ The fixed machine-readable source chain is now `data/m67/zhouyi_sibu_congkan_edi
 - NDL 2025-12-02 文本模式说明：https://lab.ndl.go.jp/news/2025/2025-12-02/
 - NDL Search [1] PID 2543692：https://ndlsearch.ndl.go.jp/books/R100000039-I2543692
 - NDL Search [2] PID 2543693：https://ndlsearch.ndl.go.jp/books/R100000039-I2543693
+
 
 ## 2026-11-30 增量：NDL PID 可用性边界与 IIIF 页图映射
 
