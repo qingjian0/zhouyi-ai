@@ -80,7 +80,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_002"
     },
     {
       "candidate_id": "laozi-ch08-functional-analogy-ai-v1",
@@ -121,7 +122,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_008"
     },
     {
       "candidate_id": "laozi-ch11-function-from-absence-ai-v1",
@@ -162,7 +164,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_011"
     },
     {
       "candidate_id": "laozi-ch14-representation-boundary-ai-v1",
@@ -203,7 +206,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_014"
     },
     {
       "candidate_id": "laozi-ch21-layered-representation-ai-v1",
@@ -244,7 +248,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_021"
     },
     {
       "candidate_id": "laozi-ch28-paired-aspect-retention-ai-v1",
@@ -285,7 +290,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_028"
     },
     {
       "candidate_id": "laozi-ch40-dynamic-reversal-ai-v1",
@@ -326,7 +332,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_040"
     },
     {
       "candidate_id": "laozi-ch42-generative-sequence-and-polarity-ai-v1",
@@ -367,7 +374,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_042"
     },
     {
       "candidate_id": "laozi-ch51-multi-factor-formation-ai-v1",
@@ -408,7 +416,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_051"
     },
     {
       "candidate_id": "laozi-ch54-nested-scale-observation-ai-v1",
@@ -449,7 +458,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_054"
     },
     {
       "candidate_id": "laozi-ch58-reciprocal-contingency-ai-v1",
@@ -490,7 +500,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_058"
     },
     {
       "candidate_id": "laozi-ch63-scale-and-staged-intervention-ai-v1",
@@ -531,7 +542,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_063"
     },
     {
       "candidate_id": "laozi-ch64-cumulative-formation-ai-v1",
@@ -572,7 +584,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_064"
     },
     {
       "candidate_id": "laozi-ch77-compensatory-regulation-ai-v1",
@@ -613,7 +626,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_077"
     },
     {
       "candidate_id": "laozi-ch78-nonlinear-relation-candidate-ai-v1",
@@ -654,7 +668,8 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_078"
     }
   ]
 }
