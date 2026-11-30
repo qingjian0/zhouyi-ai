@@ -105,6 +105,16 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
         self.assertIn("道德经", laozi[0]["title_aliases"])
         self.assertEqual(aliases["canonical_work_id"], "laozi")
         self.assertFalse(aliases["independent_work"])
+        self.assertEqual(laozi[0]["ingestion_status"], "metadata_reviewed")
+        candidate_ingestion = laozi[0]["candidate_ingestion"]
+        self.assertEqual(candidate_ingestion["status"], "m1_candidate_ingested")
+        self.assertEqual(candidate_ingestion["m1_candidate_records"], 81)
+        self.assertTrue(candidate_ingestion["m1_utf8_chunk_integrity_verified"])
+        self.assertEqual(candidate_ingestion["m19_status"], "source_unverified")
+        self.assertEqual(candidate_ingestion["independent_annotations"], 0)
+        self.assertEqual(candidate_ingestion["m2_gold_evidence_spans"], 0)
+        self.assertFalse(candidate_ingestion["gold_admitted"])
+        self.assertFalse(candidate_ingestion["training_eligible"])
         self.assertEqual(len(reuse), 1)
         self.assertEqual(
             reuse[0]["upstream_file"], "ect_krp:jsonl/KR5c0057.jsonl"

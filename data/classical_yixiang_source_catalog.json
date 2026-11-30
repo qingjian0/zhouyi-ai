@@ -286,9 +286,9 @@
       "priority": "P0",
       "focus": "道、自然、无为、反者道之动、柔弱等概念及其类象关系；区分帛书与传世文本层次",
       "target_sections": "传世本、马王堆帛书乙本及郭店楚简等异本分别建档；经文与河上公注、王弼注分层，不得合并。",
-      "ingestion_status": "candidate_not_ingested",
-      "edition": null,
-      "locator_policy": "canonical_work_id=laozi；道德经、老子道德经为标题别名。ECT-KRP KR5c0057仅为CC BY-SA 4.0传世本候选，须保留署名/相同方式共享并补核具体底本；马王堆乙本仍为权利待核候选；郭店楚简当前仅为未采集研究目标。各见证独立保留文本字节、版本定位和M1/M2证据，不得合成为统一规范文本。河上公注、王弼注作为独立注释层。",
+      "ingestion_status": "metadata_reviewed",
+      "edition": "Kanripo KR5c0057 主文本候选；样本文档 BASEEDITION=tls、总目录 BASEEDITION=ZHW，具体版本与 TLS 来源名称仍未解析。ECT-KRP 清洗文本与 KR5 同源加工文本 81/81 章汉字序列一致。",
+      "locator_policy": "canonical_work_id=laozi；道德经、老子道德经为标题别名。传世本 ECT-KRP 81 条候选记录已由既有 M1/M19 管线摄取并完成 M1 UTF-8 字节完整性核对，但仍为 source_unverified；本次同源跨库比对不是独立版本见证。精确刊本、页/叶定位、外交式转录、独立审阅和仲裁未完成，M2 Gold 语义跨度为 0。马王堆帛书乙本仍为权利待核候选；郭店楚简仍为未采集研究目标。经文与河上公注、王弼注分层，不得合并。",
       "title_aliases": [
         "老子",
         "道德经",
@@ -340,7 +340,20 @@
           "status": "not_ingested",
           "rule": "与经文分离，独立记录来源、版本和权利。"
         }
-      ]
+      ],
+      "candidate_ingestion": {
+        "status": "m1_candidate_ingested",
+        "upstream_work_items": 1,
+        "m1_candidate_records": 81,
+        "m1_utf8_chunk_integrity_verified": true,
+        "m19_review_queue_records": 81,
+        "m19_status": "source_unverified",
+        "independent_annotations": 0,
+        "adjudicated_records": 0,
+        "m2_gold_evidence_spans": 0,
+        "gold_admitted": false,
+        "training_eligible": false
+      }
     },
     {
       "work_id": "zhuangzi",
