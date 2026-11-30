@@ -254,3 +254,16 @@ NDL Lab 官方 API 文档给出可直接复用的 IIIF Image API 规则：某 PI
 - NDL Lab API 文档（尤其 1.3–1.5、2.1–2.2、4）：https://lab.ndl.go.jp/service/tsugidigi/apiinfo/
 - NDL Lab 服务说明及机器文本限制：https://lab.ndl.go.jp/service/tsugidigi/
 - NDL Search PID 2543693：https://ndlsearch.ndl.go.jp/books/R100000039-I2543693
+
+## 2026-11-30 页图真实采集更新（CI artifact 复核）
+
+在原任务登记之后，PR #658 的独立 GitHub Actions job 已从 Commons 成功下载第 9、10 页的 1920px 派生 JPEG，并上传 workflow artifact。Artifact 已从 GitHub 取回；本地解压后检查文件签名、尺寸并重新计算 SHA-256，结果与生成清单一致。
+
+| Wikisource 数字页 | 项目文件名（artifact 内） | 大小 | SHA-256 |
+|---|---|---:|---|
+| 9 | `m67-sibu-congkan-djvu-page-9-1920px.jpg` | 1,054,342 bytes | `81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c` |
+| 10 | `m67-sibu-congkan-djvu-page-10-1920px.jpg` | 1,043,948 bytes | `69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b` |
+
+采集清单为 `data/m67/scan_page_acquisition_manifest_v1.json`；页面任务清单已回填上述摘要。Artifact run ID 为 `46525623239`，artifact ID 为 `15430260786`，压缩包 SHA-256 为 `8cc7b9c245dcbd76110317a214979adb445f0fd9f0392b478f9c433f84e79ac4`。页图目前保存在 Actions artifact（保留至 2026-12-30），并未把二进制图像加入 Git 历史；仓库记录的是可复核 URI、文件名、大小和摘要。
+
+**边界未变：** 原始 DJVU 文件未落盘；数字页 URL 后缀尚未证明等于 DJVU 零基索引或原书叶码；列界映射、项目自有外交式转录、逐字人工复核、M1/M2、M19 审核及 Gold admission 均未完成。页面图像仍只作可选人工见证，不作为模型输入。
