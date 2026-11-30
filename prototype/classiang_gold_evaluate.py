@@ -59,6 +59,42 @@ def evaluate_locked_test(
             raise ValueError(f"manifest group {index} lacks source_id")
         if split not in {"train", "dev", "locked_test"}:
             raise ValueError(f"manifest group {index} has an invalid split scope")
+        expected_group_keys = (
+            {"group_id", "source_id", "split", "annotation_status"}
+            if schema_version == 3 else {
+                "group_id", "source_id", "split", "annotation_status",
+                "admission_tier", "reviewer_ids", "adjudicator_id",
+                "context_reviewed", "witness_verified",
+            }
+        )
+        if set(group) != expected_group_keys:
+            raise ValueError(f"manifest group {index} has an invalid schema")
+        if group["annotation_status"] != "human_reviewed":
+            raise ValueError(f"manifest group {index} is not human_reviewed")
+        if schema_version == 4:
+            tier = group["admission_tier"]
+            reviewer_ids = group["reviewer_ids"]
+            adjudicator_id = group["adjudicator_id"]
+            if tier not in {"G1", "G2", "G3"}:
+                raise ValueError(f"manifest group {index} has an invalid admission tier")
+            if (not isinstance(reviewer_ids, list) or not reviewer_ids
+                    or any(not isinstance(value, str) or not value.strip() for value in reviewer_ids)
+                    or len(set(reviewer_ids)) != len(reviewer_ids)):
+                raise ValueError(f"manifest group {index} requires distinct reviewer_ids")
+            if not isinstance(group["context_reviewed"], bool) or not isinstance(group["witness_verified"], bool):
+                raise ValueError(f"manifest group {index} review flags must be boolean")
+            if tier == "G1":
+                if len(reviewer_ids) != 1 or adjudicator_id is not None:
+                    raise ValueError(f"manifest group {index} G1 requires one reviewer and no adjudicator")
+            else:
+                if len(reviewer_ids) != 2 or not isinstance(adjudicator_id, str) or not adjudicator_id.strip():
+                    raise ValueError(f"manifest group {index} {tier} requires two reviewers and an adjudicator")
+                if adjudicator_id in reviewer_ids:
+                    raise ValueError(f"manifest group {index} requires an independent adjudicator")
+                if not group["context_reviewed"]:
+                    raise ValueError(f"manifest group {index} {tier} requires full-context review")
+                if tier == "G3" and not group["witness_verified"]:
+                    raise ValueError(f"manifest group {index} G3 requires source-witness verification")
         previous = source_scopes.setdefault(source_id, split)
         if previous != split:
             raise ValueError(f"source {source_id} cannot move between split scopes")
