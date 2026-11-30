@@ -1267,6 +1267,26 @@ def evaluate_locked_test_from_files(
     if Path(evaluation_receipt_path).resolve() != expected_receipt.resolve():
         raise ValueError("locked-test receipt path must be the deterministic checkpoint-bound path")
 
+    # Claim this checkpoint/test pairing before invoking preflight, because
+    # native preflight itself resolves locked-test M1 spans. A repeat attempt
+    # must fail before it can reopen any locked-test content.
+    receipt = Path(evaluation_receipt_path)
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    started = {
+        "schema_version": 1,
+        "status": "started",
+        "checkpoint_sha256": checkpoint_sha,
+        "preflight_sha256": expected_preflight_sha256,
+        "test_evaluation_count": 1,
+        "claim_boundary": "A started receipt blocks repeat evaluation even if this process fails.",
+    }
+    try:
+        with receipt.open("x", encoding="utf-8") as stream:
+            json.dump(started, stream, ensure_ascii=False, sort_keys=True, indent=2)
+            stream.write("\n")
+    except FileExistsError as exc:
+        raise ValueError("this sealed checkpoint/test pairing already has an evaluation receipt") from exc
+
     preflight = _run_native_gold_preflight(
         graph_path=graph_path,
         test_graph_path=test_graph_path,
@@ -1284,25 +1304,6 @@ def evaluate_locked_test_from_files(
     )
     if _preflight_fingerprint(preflight) != expected_preflight_sha256:
         raise ValueError("Gold/rights/split inputs changed after the training preflight")
-
-    # The exclusive marker consumes this checkpoint/test pairing before any
-    # locked-test M1 bytes or labels are opened in this evaluator process.
-    receipt = Path(evaluation_receipt_path)
-    receipt.parent.mkdir(parents=True, exist_ok=True)
-    started = {
-        "schema_version": 1,
-        "status": "started",
-        "checkpoint_sha256": checkpoint_sha,
-        "preflight_sha256": expected_preflight_sha256,
-        "test_evaluation_count": 1,
-        "claim_boundary": "A started receipt blocks repeat evaluation even if this process fails.",
-    }
-    try:
-        with receipt.open("x", encoding="utf-8") as stream:
-            json.dump(started, stream, ensure_ascii=False, sort_keys=True, indent=2)
-            stream.write("\n")
-    except FileExistsError as exc:
-        raise ValueError("this sealed checkpoint/test pairing already has an evaluation receipt") from exc
 
     test_graph = graph_from_json(test_graph_path)
     test_labels = labels_from_jsonl(test_labels_path)
