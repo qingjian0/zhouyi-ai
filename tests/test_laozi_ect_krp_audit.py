@@ -69,7 +69,7 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
     def test_catalog_and_reuse_manifest_share_one_laozi_identity(self):
         works = self.catalog["works"]
         laozi = [work for work in works if work.get("work_id") == "laozi"]
-        aliases = self.reuse["work_aliases"]["daodejing"]
+        aliases = self.catalog["work_aliases"]["daodejing"]
         reuse = [work for work in self.reuse["works"] if work.get("work_id") == "laozi"]
         self.assertEqual(len(laozi), 1)
         self.assertEqual(laozi[0]["canonical_work_id"], "laozi")
