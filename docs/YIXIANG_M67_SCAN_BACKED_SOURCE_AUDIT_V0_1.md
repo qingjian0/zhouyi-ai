@@ -120,3 +120,21 @@ The fixed machine-readable source chain is now `data/m67/zhouyi_sibu_congkan_edi
 
 页面： https://zh.wikisource.org/wiki/Page:Sibu_Congkan0001-王弼-周易-2-1.djvu/9
 派生图： https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/page9-1920px-Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu.jpg
+
+## 2026-11-30 继续核验：页 9 与页 10 扫描图均已直接打开
+
+本轮通过 Wikisource 页面图像链接，分别打开并目视检查 DJVU 数字页 9、10 的 1920 px 派生扫描图（不是仅查看 OCR/转录）：
+
+- 页 9：目标段落“夫易者象也……以龙叙乾以马明坤随其事义而取象焉”在直排版面的小字注文栏内；相邻大字经文/《文言》文字与注文层级可区分。该页图像可在浏览器图像资源中直接查看：https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/page9-1920px-Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu.jpg
+- 页 10：已打开连续下一页扫描图，显示《文言》后续文本及相邻注文，可用于连续上下文核验；目标句本身仍定位在页 9，不应误标到页 10。图像：https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/page10-1920px-Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu.jpg
+- Wikisource 页 9、10 页面均标为“本页已校对”；这只表示该站页面转录的校对状态，不等于本项目独立双人校勘。
+- Commons 原始文件仍著录为 146 页、2591×4217、14.24 MB；Commons 公布的校验值是 SHA-1 fc08090cca7b480ca657a82c6697ce7cd1f055f0。项目侧原始文件尚未成功下载，故 SHA-256、文件落盘、页图像素文件与本地证据目录仍未完成。
+- 本轮可确认“浏览器可直接查看页 9/10 派生扫描图”，不能写成“原始 DJVU 已下载到项目”或“已生成可复用的原始像素证据包”。
+
+页面与图像来源：
+- 页 9：https://zh.wikisource.org/wiki/Page:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/9
+- 页 10：https://zh.wikisource.org/wiki/Page:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/10
+- 原始文件书目与许可：https://commons.wikimedia.org/wiki/File:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu
+
+---
+
