@@ -77,12 +77,23 @@ def _normalize_with_offsets(text: str, converter) -> tuple[str, list[int]]:
     original_indexes = []
     for index, original_char in enumerate(text):
         converted = converter.convert(original_char) if converter is not None else original_char
+        ascii_ellipsis_member = (
+            original_char == "."
+            and (
+                text[index:index + 3] == "..."
+                or (index >= 2 and text[index - 2:index + 1] == "...")
+            )
+        )
         for char in converted:
             if char.isspace():
                 continue
-            # Punctuation is ignored for alignment, but ellipses remain hard
-            # boundaries so an omitted passage cannot be silently bridged.
-            if unicodedata.category(char).startswith("P") and char not in {"…", "⋯"}:
+            # Ordinary punctuation is ignored, but Unicode and ASCII ellipses
+            # remain literal hard boundaries; matching must not bridge omitted text.
+            if (
+                unicodedata.category(char).startswith("P")
+                and char not in {"…", "⋯"}
+                and not ascii_ellipsis_member
+            ):
                 continue
             normalized.append(char)
             original_indexes.append(index)
@@ -290,11 +301,14 @@ def build_existing_claim_reuse(
             continue
         if len(matches) > 1:
             totals["ambiguous_record_count"] += 1
+            methods = sorted({method for _, _, _, method in matches})
+            ambiguity_kind = "exact" if methods == ["exact"] else "normalized"
             audit.append({
                 "source_record_id": record_id,
                 "work_title": work_title,
                 "work_id": work_id,
-                "status": "ambiguous_normalized_m1_match",
+                "status": f"ambiguous_{ambiguity_kind}_m1_match",
+                "match_methods": methods,
                 "claim_count": len(claims),
                 "matched_review_task_case_ids": sorted({row["case_id"] for row, _, _, _ in matches}),
             })
