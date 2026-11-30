@@ -304,3 +304,23 @@ The Four Books Congkan pages 9–10 remain discovery/review-pending. The modern 
 来源：
 - 国立中央图书馆馆藏记录（书号 NCL-00007）：https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=fb335a5892b846ca8a245459810a995efDM5OTA00.2FhNCwUmwcdGTSQvT8kqNvWVakhKHBC8Q3Zge1o3P_8_&page=
 - Commons 扫描文件及许可元数据：https://commons.wikimedia.org/wiki/File:NCL-00007_%E5%91%A8%E6%98%93.pdf
+
+
+## 10. 2026-11-30 增量核验：NCL-00007 页级扫描范围缩小
+
+本轮不再停留于文件级元数据，沿 Commons PDF 阅读器的逐页导航，实际打开并目视检查 NCL-00007 的 PDF 数字页 2–7 的 1920 px 页面图像：
+
+- PDF p.2：可见乾卦九四等内容。
+- PDF p.3–6：连续可见乾卦相关爻辞、注文及《文言》语境。
+- PDF p.7：已进入坤卦内容，可作为乾/坤卷页边界的负向参照。
+- 因此，目标王弼注文的候选搜索范围已从整份 191 页 PDF 缩小到 PDF p.2–6；**尚未逐栏精确定位“夫易者象也”所在列/叶，也未确认具体字符读法**。PDF 页号不是原书叶码。
+- 这些页面图像是 Commons 阅读器提供的页面派生图，已在本会话中直接打开；原始 50.3 MB PDF 仍未下载至项目/执行环境，未计算 SHA-256。不能把在线页面检查表述为项目保存了扫描证据。
+- 当前可确认 NCL-00007 确实含乾卦及其《文言》上下文，并提供了一个独立明刊本的可检查图像路径；但是否保留王弼“夫易者象也”这一段落、目标注文是否完整，仍须在 p.2–6 逐栏核验后才能判定。不得先将其登记为目标句直接见证或异文证据。
+
+页级入口：
+- PDF p.2：https://commons.wikimedia.org/w/index.php?page=2&title=File:NCL-00007_%E5%91%A8%E6%98%93.pdf
+- PDF p.3：https://commons.wikimedia.org/w/index.php?page=3&title=File:NCL-00007_%E5%91%A8%E6%98%93.pdf
+- PDF p.4：https://commons.wikimedia.org/w/index.php?page=4&title=File:NCL-00007_%E5%91%A8%E6%98%93.pdf
+- PDF p.5：https://commons.wikimedia.org/w/index.php?page=5&title=File:NCL-00007_%E5%91%A8%E6%98%93.pdf
+- PDF p.6：https://commons.wikimedia.org/w/index.php?page=6&title=File:NCL-00007_%E5%91%A8%E6%98%93.pdf
+- PDF p.7（坤卦边界参照）：https://commons.wikimedia.org/w/index.php?page=7&title=File:NCL-00007_%E5%91%A8%E6%98%93.pdf
