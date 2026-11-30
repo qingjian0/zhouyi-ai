@@ -383,3 +383,28 @@ The Four Books Congkan pages 9–10 remain discovery/review-pending. The modern 
 - Campbell, “Henry E. Huntington’s Chinese Book: A Bibliographical Note”（柏克莱藏本索书号 East Asian Rare: 229.1123.1/1300）：https://www.bsanz.org/wp-content/uploads/simple-file-list/Script-and-Print-2004_2020/Script-and-Print_40_2016/Volume-40_No-4/3_Campbell_HEH_Book_40-4.pdf
 
 下一步：继续以馆方索书号 229.1123.1/1300 追索 UC Library Search / 馆藏书志记录与《柏克莱加州大学东亚图书馆藏宋元珍本丛刊》影印卷；在扫描图可取得前，先完成四部丛刊页9的项目侧原图落盘和自有外交式转录，不让 M70 候选调查阻塞 M67 首批文本转录。
+
+
+## 14. 2026-11-30 增量：1926 年《周易註傳刷管》只能作为后出解释/转引材料
+
+本轮检索发现 Wikimedia Commons 的韩国国立图书馆数字资源备份目录收录：CNTS-00047979493《周易註傳刷管》，著者李晙，1926 年，在田堂書鋪。PDF 文本抽取在该书“周易卷一·上经·乾”现代页码 76 附近出现目标语句：
+
+“夫易者象也，象之所生生於義也。有斯義，然後明之以其物。故以龍敘乾，以馬明坤，隨其事義而取象焉。”
+
+同一 PDF 抽取文本在该段附近还出现“（注）”“（疏）”“（傳）”“（刷管）”等层级标记；该书目录含《周易正义序》、乾卦等内容。该数字文件可帮助观察 20 世纪朝鲜半岛《周易》注传类著作如何摘引、编排或解释王弼注文，但它是 1926 年后出著作，不是宋刊、元刊或明刊的独立早期见证。
+
+**不得将此条用于证明王弼原文的古代异文，也不得将其OCR/转录文本直接作为 Gold。** 其中 PDF 解析文本在同段出现重复语句“故初九、九二龙德皆应其义”及其他可能的OCR/编排异常，须回到该书页面图像核对；本轮PDF第76页截图请求因Commons缓存未命中而失败，所以只确认可检索的PDF文本抽取和目录元数据，不声称已目视扫描页。
+
+建议分类：
+- `period_tier`: post_qing_supplement
+- `source_role`: later_commentary / reception_history / textual-transmission-control
+- `primary_gold_eligible`: false
+- `can_support_claim_about_wang_bi_original_wording`: false（除非另有早期版本证据独立支持）
+- `can_support_claim_about_1926_reception_or_editorial_reuse`: candidate_only，仍需逐页影像与版本信息核验
+
+来源：
+- Commons 文件及PDF文本抽取：https://commons.wikimedia.org/wiki/File:CNTS-00047979493_%E5%91%A8%E6%98%93%E8%A8%BB%E5%82%B3%E5%88%B7%E7%AE%A1.pdf
+- Commons 韩国国立图书馆数字资源备份目录（著者、年份、出版者）：https://commons.wikimedia.org/wiki/Commons:Library_back_up_project/file_list/Books_in_the_Digital_Library_of_the_National_Library_of_Korea/books/34
+- 后出书目线索（书名、李晙[魏王弼注]、1926、铅活字本、6卷1册）：https://sabukim11.tistory.com/332
+
+本条只补足后出接受史/编辑传播线索，不改变 M67 Gold 计数，也不取代四部丛刊页9、1605伏见版、柏克莱元刊本等早期版本核验。
