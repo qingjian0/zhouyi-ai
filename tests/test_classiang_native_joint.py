@@ -27,6 +27,9 @@ if torch is not None:
         save_joint_checkpoint,
         project_graph_for_joint_split,
         run_joint_training_from_files,
+        evaluate_locked_test_from_files,
+        _preflight_fingerprint,
+        _locked_test_receipt_path,
     )
     from prototype.classiang_native_language import (
         NativeClassiangLanguageModel,
@@ -832,6 +835,120 @@ class NativeJointGradientTests(unittest.TestCase):
                 json.loads(report_path.read_text(encoding="utf-8"))["status"],
                 "completed",
             )
+
+    def test_locked_test_evaluator_claims_checkpoint_receipt_once(self):
+        test_graph = make_scoped_graph("family-test")
+        test_example = make_scoped_example(
+            "family-test", "test-1", "test-case-1", 1, split="test",
+        )
+        checkpoint = Path(tempfile.mkdtemp()) / "sealed.pt"
+        checkpoint.write_bytes(b"sealed-checkpoint")
+        checkpoint_sha = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = {
+                name: root / f"{name}.artifact"
+                for name in (
+                    "graph", "test_graph", "train_labels", "validation_labels", "test_labels",
+                    "train_admission", "validation_admission", "test_admission", "m1_database",
+                    "train_rights", "validation_rights", "test_rights",
+                )
+            }
+            for name, path in paths.items():
+                path.write_text(f"snapshot:{name}", encoding="utf-8")
+            preflight = {
+                "schema_version": 1,
+                "manifest_sha256": "e" * 64,
+                "artifact_sha256": {
+                    name: hashlib.sha256(path.read_bytes()).hexdigest()
+                    for name, path in paths.items()
+                },
+                "rights_receipt_sha256": {"train": "a" * 64, "validation": "b" * 64, "test": "c" * 64},
+                "rights_admission_sha256": {"train": "d" * 64, "validation": "e" * 64, "test": "f" * 64},
+                "example_count_by_split": {"train": 2, "validation": 2, "test": 2},
+                "source_family_count_by_split": {"train": 1, "validation": 1, "test": 1},
+                "group_count_by_split": {"train": 2, "validation": 2, "test": 2},
+                "graph_artifact_roles": {
+                    "train_validation": "train_validation",
+                    "locked_test": "locked_test",
+                },
+            }
+            preflight_sha = _preflight_fingerprint(preflight)
+            receipt = _locked_test_receipt_path(checkpoint, checkpoint_sha)
+            batch = object()
+            fake_language_model = SimpleNamespace(
+                config=SimpleNamespace(max_seq_len=24),
+            )
+            payload = {
+                "training_report": {
+                    "test_evaluation_count": 0,
+                    "locked_test_used_for_model_selection": False,
+                },
+            }
+            evaluation = {
+                "split": "test",
+                "locked_test_used": True,
+                "gold_generation": False,
+                "structure_accuracy": 0.5,
+            }
+            common = dict(
+                graph_path=paths["graph"],
+                test_graph_path=paths["test_graph"],
+                train_labels_path=paths["train_labels"],
+                validation_labels_path=paths["validation_labels"],
+                test_labels_path=paths["test_labels"],
+                train_admission_path=paths["train_admission"],
+                validation_admission_path=paths["validation_admission"],
+                test_admission_path=paths["test_admission"],
+                m1_database=paths["m1_database"],
+                train_rights_receipts_path=paths["train_rights"],
+                validation_rights_receipts_path=paths["validation_rights"],
+                test_rights_receipts_path=paths["test_rights"],
+                checkpoint_path=checkpoint,
+                expected_checkpoint_sha256=checkpoint_sha,
+                expected_preflight_sha256=preflight_sha,
+                evaluation_receipt_path=receipt,
+            )
+            with (
+                patch(
+                    "prototype.classiang_native_operator_model._run_native_gold_preflight",
+                    return_value=preflight,
+                ),
+                patch(
+                    "prototype.classiang_native_learning.graph_from_json",
+                    return_value=test_graph,
+                ),
+                patch(
+                    "prototype.classiang_native_learning.labels_from_jsonl",
+                    return_value=(test_example.label,),
+                ),
+                patch(
+                    "prototype.evidence_ref_resolver.SQLiteEvidenceRefResolver",
+                    return_value=object(),
+                ),
+                patch(
+                    "prototype.classiang_native_joint.load_joint_split_from_verified_admission",
+                    return_value=((test_example,), batch),
+                ),
+                patch(
+                    "prototype.classiang_native_joint.load_joint_checkpoint",
+                    return_value=(fake_language_model, object(), object(), payload),
+                ),
+                patch(
+                    "prototype.classiang_native_joint.evaluate_joint_model",
+                    return_value=evaluation,
+                ) as evaluator,
+            ):
+                result = evaluate_locked_test_from_files(**common)
+                self.assertEqual(result["test_evaluation_count"], 1)
+                self.assertEqual(result["status"], "completed")
+                self.assertEqual(evaluator.call_args.kwargs["split"], "test")
+                marker = json.loads(receipt.read_text(encoding="utf-8"))
+                self.assertEqual(marker["status"], "completed")
+                with self.assertRaisesRegex(ValueError, "already has an evaluation receipt"):
+                    evaluate_locked_test_from_files(**common)
+                self.assertEqual(evaluator.call_count, 1)
 
     def test_joint_graph_projection_is_bound_to_requested_split(self):
         graph = make_graph("family-validation")
