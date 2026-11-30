@@ -1,0 +1,88 @@
+import json
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class LaoziEctKrpSourceAuditTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.audit = json.loads(
+            (ROOT / "data" / "laozi_ect_krp_source_audit_v1.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        cls.catalog = json.loads(
+            (ROOT / "data" / "classical_yixiang_source_catalog.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        cls.reuse = json.loads(
+            (ROOT / "data" / "upstream_classical_gold_reuse_v1.json").read_text(
+                encoding="utf-8"
+            )
+        )
+
+    def test_audit_is_candidate_only_and_never_claims_gold(self):
+        self.assertEqual(
+            self.audit["status"], "upstream_candidate_audited_not_gold"
+        )
+        self.assertFalse(self.audit["decision"]["gold_admitted"])
+        self.assertFalse(self.audit["decision"]["training_eligible"])
+        self.assertIsNone(self.audit["current_project_mapping"]["m1_document_id"])
+        self.assertEqual(self.audit["current_project_mapping"]["m2_evidence_refs"], [])
+
+    def test_fixed_ect_krp_source_and_record_shape_are_pinned(self):
+        source = self.audit["upstream"]
+        records = self.audit["record_audit"]
+        self.assertEqual(source["corpus_repository"], "https://github.com/direct-phonology/ect-krp")
+        self.assertEqual(source["corpus_commit"], "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f")
+        self.assertEqual(source["file_path"], "jsonl/KR5c0057.jsonl")
+        self.assertEqual(source["git_blob_sha1"], "14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5")
+        self.assertEqual(records["record_count"], 81)
+        self.assertEqual(records["first_record_id"], "KR5c0057_001")
+        self.assertEqual(records["last_record_id"], "KR5c0057_081")
+        self.assertTrue(records["ids_contiguous"])
+        self.assertEqual(records["duplicate_record_ids"], 0)
+        self.assertEqual(records["missing_required_fields"], 0)
+        self.assertEqual(records["empty_text_records"], 0)
+        self.assertEqual(records["total_text_codepoints"], 5572)
+
+    def test_edition_identifier_is_explicitly_unresolved(self):
+        metadata = self.audit["upstream"]["sampled_source_metadata"]
+        self.assertEqual(metadata["baseedition"], "tls")
+        self.assertFalse(metadata["baseedition_resolved"])
+        self.assertIn(
+            "not resolved",
+            self.audit["unresolved"]["exact_printed_edition_or_witness"],
+        )
+
+    def test_b_outline_is_kept_separate(self):
+        structure = self.audit["source_structure"]
+        self.assertEqual(structure["main_outline_chapters"], 81)
+        self.assertEqual(structure["separate_b_outline_entries"], 81)
+        self.assertFalse(structure["b_outline_in_ect_jsonl"])
+        self.assertIn("do not merge", structure["b_outline_identity_and_relation_to_main_text"])
+
+    def test_catalog_and_reuse_manifest_share_one_laozi_identity(self):
+        works = self.catalog["works"]
+        laozi = [work for work in works if work.get("work_id") == "laozi"]
+        aliases = self.reuse["work_aliases"]["daodejing"]
+        reuse = [work for work in self.reuse["works"] if work.get("work_id") == "laozi"]
+        self.assertEqual(len(laozi), 1)
+        self.assertEqual(laozi[0]["canonical_work_id"], "laozi")
+        self.assertIn("道德经", laozi[0]["title_aliases"])
+        self.assertEqual(aliases["canonical_work_id"], "laozi")
+        self.assertFalse(aliases["independent_work"])
+        self.assertEqual(len(reuse), 1)
+        self.assertEqual(
+            reuse[0]["upstream_file"], "ect_krp:jsonl/KR5c0057.jsonl"
+        )
+        self.assertFalse(reuse[0]["gold_admitted"])
+        self.assertFalse(reuse[0]["training_eligible"])
+
+
+if __name__ == "__main__":
+    unittest.main()

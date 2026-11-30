@@ -1,0 +1,84 @@
+{
+  "schema_version": "laozi-upstream-source-audit-v1",
+  "audit_id": "zhouyi-ai.laozi.ect-krp-20261130.v1",
+  "work_id": "laozi",
+  "canonical_title": "老子",
+  "title_aliases": [
+    "道德经",
+    "老子道德经"
+  ],
+  "status": "upstream_candidate_audited_not_gold",
+  "upstream": {
+    "corpus_repository": "https://github.com/direct-phonology/ect-krp",
+    "corpus_commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+    "file_path": "jsonl/KR5c0057.jsonl",
+    "git_blob_sha1": "14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5",
+    "declared_license": "CC BY-SA 4.0",
+    "license_file": "LICENSE",
+    "processing_note": "ECT-KRP README states the output texts are preprocessed to remove paratext (including commentaries), punctuation, whitespace and non-Chinese characters; this is not a diplomatic transcription.",
+    "source_series_repository": "https://github.com/kanripo/KR5c0057",
+    "source_series_commit": "8f585085ff4ef2580eeb0f4376a763a62bcc7a95",
+    "source_series_id": "KR5c0057",
+    "source_series_readme": "Readme.org",
+    "sampled_source_file": "KR5c0057_001.txt",
+    "sampled_source_file_sha1": "not_pinned_in_this_audit",
+    "sampled_source_metadata": {
+      "baseedition": "tls",
+      "baseedition_resolved": false,
+      "juan": "0",
+      "first_page_anchor": "KR5c0057_tls_001-1a"
+    }
+  },
+  "record_audit": {
+    "record_count": 81,
+    "first_record_id": "KR5c0057_001",
+    "last_record_id": "KR5c0057_081",
+    "ids_contiguous": true,
+    "duplicate_record_ids": 0,
+    "missing_required_fields": 0,
+    "empty_text_records": 0,
+    "total_text_codepoints": 5572,
+    "min_record_codepoints": 25,
+    "max_record_codepoints": 143
+  },
+  "source_structure": {
+    "main_outline_chapters": 81,
+    "separate_b_outline_entries": 81,
+    "b_outline_id_range": [
+      "KR5c0057_082",
+      "KR5c0057_162"
+    ],
+    "b_outline_in_ect_jsonl": false,
+    "b_outline_identity_and_relation_to_main_text": "not established by this audit; preserve as a separate textual-organization candidate and do not merge"
+  },
+  "current_project_mapping": {
+    "reuse_manifest_work_id": "laozi",
+    "reuse_manifest_upstream_file": "ect_krp:jsonl/KR5c0057.jsonl",
+    "canonical_work_id": "laozi",
+    "legacy_alias_id": "daodejing",
+    "independent_work_for_alias": false,
+    "m1_document_id": null,
+    "m2_evidence_refs": [],
+    "gold_admitted": false,
+    "training_eligible": false
+  },
+  "unresolved": {
+    "exact_printed_edition_or_witness": "BASEEDITION tls is not resolved to a bibliographic edition in the sampled Kanripo source file",
+    "full_file_page_or_folio_locators": "the ECT-KRP JSONL has chapter IDs but no printed folio/page locators",
+    "textual_layer_verification": "the corpus-level processing note says paratext/commentaries are removed, but each source passage still needs edition-level checking",
+    "rights": "ECT-KRP declares CC BY-SA 4.0; the underlying Kanseki source-object lineage and permissions are not independently cleared by this audit",
+    "recension_comparison": "the separate B outline and excavated Guodian/Mawangdui witnesses require independent provenance and byte-preserving records"
+  },
+  "decision": {
+    "allowed_use": "source-discovery, candidate-text handling and non-Gold research after applicable license obligations are honored",
+    "prohibited_claims": [
+      "diplomatic transcription",
+      "edition-verified source",
+      "reviewed classical Gold",
+      "training-eligible historical Gold"
+    ],
+    "next_existing_pipeline": "project-owned verified UTF-8 text -> existing M1 immutable ingestion -> M2 byte-exact spans -> M19 independent annotation/adjudication -> M62 and source-specific purpose/rights gate",
+    "gold_admitted": false,
+    "training_eligible": false
+  }
+}
