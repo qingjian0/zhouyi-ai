@@ -32,7 +32,8 @@
     },
     "catalog_source": "https://ctext.org/library.pl?if=gb&remap=gb&res=77330",
     "index_uri": "https://zh.wikisource.org/wiki/Index:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu",
-    "original_leaf_locators_verified": false
+    "original_leaf_locators_verified": false,
+    "djvu_zero_based_page_indices_verified": false
   },
   "policy": {
     "text_first": true,
@@ -68,7 +69,13 @@
       "m2_gold_evidence_spans": [],
       "transcription_rights_status": "not_yet_reviewed",
       "gold_admitted": false,
-      "training_eligible": false
+      "training_eligible": false,
+      "facsimile_leaf_locator": null,
+      "djvu_zero_based_page_index": null,
+      "page_image_sha256": null,
+      "page_image_digest_status": "not_downloaded_or_hashed_for_this_task",
+      "page_image_access_status": "uri_registered_only",
+      "column_locator_status": "not_mapped"
     },
     {
       "task_id": "m67-p09-wang-bi-commentary",
@@ -92,7 +99,13 @@
       "m2_gold_evidence_spans": [],
       "transcription_rights_status": "not_yet_reviewed",
       "gold_admitted": false,
-      "training_eligible": false
+      "training_eligible": false,
+      "facsimile_leaf_locator": null,
+      "djvu_zero_based_page_index": null,
+      "page_image_sha256": null,
+      "page_image_digest_status": "not_downloaded_or_hashed_for_this_task",
+      "page_image_access_status": "uri_registered_only",
+      "column_locator_status": "not_mapped"
     },
     {
       "task_id": "m67-p10-received-text",
@@ -116,7 +129,13 @@
       "m2_gold_evidence_spans": [],
       "transcription_rights_status": "not_yet_reviewed",
       "gold_admitted": false,
-      "training_eligible": false
+      "training_eligible": false,
+      "facsimile_leaf_locator": null,
+      "djvu_zero_based_page_index": null,
+      "page_image_sha256": null,
+      "page_image_digest_status": "not_downloaded_or_hashed_for_this_task",
+      "page_image_access_status": "uri_registered_only",
+      "column_locator_status": "not_mapped"
     },
     {
       "task_id": "m67-p10-wang-bi-commentary",
@@ -140,7 +159,13 @@
       "m2_gold_evidence_spans": [],
       "transcription_rights_status": "not_yet_reviewed",
       "gold_admitted": false,
-      "training_eligible": false
+      "training_eligible": false,
+      "facsimile_leaf_locator": null,
+      "djvu_zero_based_page_index": null,
+      "page_image_sha256": null,
+      "page_image_digest_status": "not_downloaded_or_hashed_for_this_task",
+      "page_image_access_status": "uri_registered_only",
+      "column_locator_status": "not_mapped"
     }
   ],
   "completion_gate": {
