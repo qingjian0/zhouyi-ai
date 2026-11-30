@@ -61,3 +61,12 @@ def test_laozi_candidates_reuse_existing_m19_source_tasks():
         assert entry["existing_m19_source_task_case_id"] == (
             "classical16:laozi:" + entry["source_record_id"]
         )
+
+
+def test_laozi_candidate_sidecar_declares_attribution_and_share_alike():
+    dataset = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    license_data = dataset["derived_dataset_license"]
+    assert license_data["license_id"] == "CC BY-SA 4.0"
+    assert license_data["license_uri"] == "https://creativecommons.org/licenses/by-sa/4.0/"
+    assert "Early Chinese Texts / Kanseki Repository" in license_data["attribution"]
+    assert "CC BY-SA 4.0" in license_data["share_alike_note"]
