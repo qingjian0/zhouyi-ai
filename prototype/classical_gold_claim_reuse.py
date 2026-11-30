@@ -252,17 +252,21 @@ def build_existing_claim_reuse(
         record_id = str(source_record.get("record_id") or "")
         work = source_record.get("work")
         work_title = str(work.get("title") or "") if isinstance(work, dict) else ""
+        source_type = source_record.get("source_type")
         excerpt = source_record.get("text")
         claims = source_record.get("claims")
         if not isinstance(claims, list):
             raise ValueError(f"existing candidate record has no claims list: {record_id}")
         totals["corpus_claim_count"] += len(claims)
-        work_id = _target_work_id(work_title)
+        # Title similarity is insufficient: only source records already
+        # categorized as classical_text may be attached to the 16-book queue.
+        work_id = _target_work_id(work_title) if source_type == "classical_text" else None
         if work_id is None:
             totals["outside_16_book_scope_record_count"] += 1
             audit.append({
                 "source_record_id": record_id,
                 "work_title": work_title,
+                "source_type": source_type,
                 "status": "outside_16_book_scope",
                 "claim_count": len(claims),
                 "matched_review_task_case_ids": [],
