@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import copy
 import random
+import subprocess
 import hashlib
 import json
 import math
