@@ -28,3 +28,4 @@
 
 - `laozi_ai_candidate_claims_v1.json`：基于固定 ECT-KRP `KR5c0057.jsonl` 的 15 条《老子》AI 类象主张候选；派生文件明确标记 CC BY-SA 4.0，保留署名、原文记录、精确片段与偏移、解释边界。它们尚未提交 M19、未校验底本/独立见证、无 M2 Gold spans/权利回执，不得当作 Gold 或训练数据。详见 `../docs/LAOZI_AI_CANDIDATE_CLAIMS_V1.md`。
 - `laozi_tls_source_audit_v1.json`：已解析 `BASEEDITION=tls` 为 TLS（汉学文典）数字整理层，并记录 TLS 自身披露的 A/B/C 复合来源、TEI 编辑状态与不同范围的许可证声明。它不把复合数字文本冒充单一刊本，也不改变 Gold/训练准入状态。详见 `../docs/LAOZI_TLS_SOURCE_AUDIT_V1.md`。
+- `classical_six_work_ai_candidate_claims_v1.json`：复用 ECT-KRP 固定 CC BY-SA 4.0 来源，为荀子、庄子、墨子、韩非子、管子、吕氏春秋批量生成 30 条 AI 类象候选，引用 24 条去重来源记录，保留精确片段/字符与 UTF-8 偏移、源 blob、解释边界和既有 M19 定位键；全部非 Gold、非训练资格。详见 `../docs/CLASSICAL_SIX_WORK_AI_CANDIDATE_CLAIMS_V1.md`。
