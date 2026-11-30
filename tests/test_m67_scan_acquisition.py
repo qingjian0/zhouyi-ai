@@ -5,6 +5,7 @@ import unittest
 from email.message import Message
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from prototype.m67_scan_acquisition import (
     build_manifest,
@@ -25,8 +26,8 @@ class FakeResponse:
     def __exit__(self, *_args):
         return False
 
-    def read(self):
-        return self.payload
+    def read(self, size: int = -1):
+        return self.payload if size < 0 else self.payload[:size]
 
 
 class M67ScanAcquisitionTests(unittest.TestCase):
@@ -73,6 +74,15 @@ class M67ScanAcquisitionTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ValueError, "complete JPEG"):
                 download_page(10, Path(directory), opener=opener)
+
+    def test_download_page_rejects_oversized_response(self):
+        with patch("prototype.m67_scan_acquisition.MAX_PAGE_IMAGE_BYTES", 32):
+            def opener(_request, timeout):
+                return FakeResponse(b"x" * 33)
+
+            with TemporaryDirectory() as directory:
+                with self.assertRaisesRegex(ValueError, "exceeds 32 byte limit"):
+                    download_page(9, Path(directory), opener=opener)
 
     def test_manifest_keeps_images_out_of_model_input(self):
         manifest = build_manifest([])
