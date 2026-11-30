@@ -774,7 +774,7 @@ class NativeJointGradientTests(unittest.TestCase):
                 patch(
                     "prototype.classiang_native_operator_model._run_native_gold_preflight",
                     return_value=preflight,
-                ),
+                ) as preflight_runner,
                 patch(
                     "prototype.classiang_native_learning.graph_from_json",
                     return_value=combined_graph,
@@ -951,6 +951,10 @@ class NativeJointGradientTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "already has an evaluation receipt"):
                     evaluate_locked_test_from_files(**common)
                 self.assertEqual(evaluator.call_count, 1)
+                self.assertEqual(
+                    preflight_runner.call_count, 1,
+                    "duplicate attempt must fail before reopening locked-test preflight",
+                )
 
     def test_joint_graph_projection_is_bound_to_requested_split(self):
         graph = make_graph("family-validation")
