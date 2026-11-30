@@ -29,7 +29,7 @@ The source dataset remains unchanged. This sidecar does not rewrite original cla
 
 ## What this does and does not establish
 
-The screen only asks whether the supplied excerpt appears consistent with the draft claim. It does **not** authenticate the edition or witness, check the full chapter, establish the transcription, prove the interpretation, or establish rights to reuse the digital transcription/database.
+The screen only asks whether the supplied excerpt appears consistent with the draft claim. Each row also carries the exact witness identifier and locator, a UTF-8 SHA-256 of the unchanged quoted-text field, and a canonical-JSON SHA-256 of the original claim; the source dataset Git blob SHA-1 remains the immutable snapshot anchor. It does **not** authenticate the edition or witness, check the full chapter, establish the transcription, prove the interpretation, or establish rights to reuse the digital transcription/database.
 
 No reviewer identities were invented. No M19 independent reviews or adjudications were created. No M2 byte-exact Gold spans or rights receipts were fabricated. Every entry explicitly remains `gold_admitted=false` and `training_eligible=false`.
 
