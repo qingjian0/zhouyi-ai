@@ -213,6 +213,28 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
             audit = json.loads((queue / "existing_claim_alignment_audit.jsonl").read_text(encoding="utf-8"))
             self.assertEqual(audit["status"], "ambiguous_exact_m1_match")
 
+    def test_ascii_ellipsis_is_a_hard_boundary_and_cannot_be_bridged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            row = self._queue_row(text="前文...后文")
+            corpus = [{
+                "record_id": "xunzi-ellipsis",
+                "work": {"title": "荀子·正名"},
+                "text": "前文后文",
+                "claims": [{"claim_id": "c-ellipsis"}],
+            }]
+            queue, corpus_path = self._write_inputs(root, [row], corpus)
+            report = build_existing_claim_reuse(
+                review_queue_dir=queue,
+                existing_corpus_path=corpus_path,
+            )
+            self.assertEqual(report["unmatched_record_count"], 1)
+            self.assertEqual(report["suggestion_count"], 0)
+            audit = json.loads(
+                (queue / "existing_claim_alignment_audit.jsonl").read_text(encoding="utf-8")
+            )
+            self.assertEqual(audit["status"], "no_unique_normalized_m1_match")
+
     def test_queue_text_digest_is_rechecked_before_claim_alignment(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
