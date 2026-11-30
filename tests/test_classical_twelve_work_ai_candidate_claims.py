@@ -32,7 +32,8 @@ def test_all_quotes_and_utf8_offsets_bind_to_exact_upstream_record_text():
         assert source[start:end] == entry["quote_text"]
         assert len(source[:start].encode("utf-8")) == entry["quote_utf8_byte_start"]
         assert len(source[:end].encode("utf-8")) == entry["quote_utf8_byte_end"]
-        assert entry["m19_queue_membership"] == "not_verified_in_current_queue_snapshot"
+        assert entry["m19_queue_membership"]["status"] == "outside_current_16_work_m19_queue"
+        assert entry["m19_queue_membership"]["case_id"] is None
         assert entry["review_state"]["gold_admitted"] is False
         assert entry["review_state"]["training_eligible"] is False
         assert entry["review_state"]["m19_independent_reviews"] == 0
