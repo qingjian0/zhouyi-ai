@@ -142,7 +142,7 @@
           "witness_type": "movable_type_printed_edition_and_digital_witness",
           "title": "周易（庆长十年伏见版）",
           "publication_date": "1605 (Keicho 10)",
-          "bibliographic_description": "日本国立国会图书馆藏庆长十年（1605）伏见版古活字本，王弼注《周易》六卷；数字记录分为 [1] 与 [2] 两个分部，分别对应 NDL 永续标识符 pid/2543692 与 pid/2543693。NDL 目录记载文本数据为 plain text；两部分的完整性、文本层次和相互连续性仍须核验。",
+          "bibliographic_description": "日本国立国会图书馆藏庆长十年（1605）伏见版古活字本，王弼注《周易》六卷，分为 [1]/PID 2543692 与 [2]/PID 2543693 两个数字部分；馆方记录标示 plain-text 数字文本数据、PDM、互联网公开。",
           "repository": "National Diet Library, Japan",
           "repository_persistent_id": "info:ndljp/pid/2543692",
           "repository_record_url": "https://ndlsearch.ndl.go.jp/books/R100000039-I2543692",
@@ -167,7 +167,7 @@
           },
           "gold_admission": false,
           "training_eligible": false,
-          "notes": "1605 年早期活字本候选，适合与明刊本及《四部丛刊》影印本做独立见证对读；NDL 提供 plain-text 的目录陈述不等于项目已核验其来源、完整性或训练许可。",
+          "notes": "1605 年伏见版古活字本的馆方书目身份、plain-text数据字段、PDM与两部分IIIF manifest URI已确认。两份Commons扫描PDF元数据也已确认。具体OCR payload、目标句页码、原书叶码、版面层次和项目侧文件哈希仍未核验；不得作为目标句直接见证或Gold。",
           "repository_record_part_2_url": "https://ndlsearch.ndl.go.jp/books/R100000039-I2543693",
           "repository_persistent_ids": [
             "info:ndljp/pid/2543692",
@@ -179,23 +179,37 @@
               "uri": "https://commons.wikimedia.org/wiki/File:NDL2543692_%E5%91%A8%E6%98%93_6%E5%8D%B7.%281%29.pdf",
               "page_count": 81,
               "sha1": "70c9cdd0f085a402cf895f9cd3ad99d3a256d350",
-              "doi": "10.11501/2543692"
+              "doi": "10.11501/2543692",
+              "dimensions_px": [
+                11158,
+                9289
+              ],
+              "file_size_mb": 284.39
             },
             {
               "part": "[2]",
               "uri": "https://commons.wikimedia.org/wiki/File:NDL2543693_%E5%91%A8%E6%98%93_6%E5%8D%B7.%282%29.pdf",
               "page_count": 85,
               "sha1": "41acc15e5433f42c53f6074e22ec2eb698778da5",
-              "doi": "10.11501/2543693"
+              "doi": "10.11501/2543693",
+              "dimensions_px": [
+                11179,
+                9377
+              ],
+              "file_size_mb": 296.28
             }
           ],
           "metadata_evidence": [
             "NDL Search records for pid/2543692 [1] and pid/2543693 [2]: 1605, Fushimi movable-type edition, Wang Bi commentary, plain-text data and PDM metadata",
-            "Wikimedia Commons digital witness metadata: part [1] 81 pages; part [2] 85 pages; both marked PD-scan / PDM"
+            "Wikimedia Commons digital witness metadata: part [1] 81 pages; part [2] 85 pages; both marked PD-scan / PDM",
+            "NDL bibliographic record R100000002-I000007507247 describes the Keicho 10 (1605) Fushimi movable-type edition and identifies four broad transmission classes for Wang Bi's Zhouyi; the exact class/variant represented by this copy must still be checked.",
+            "NDL records PID 2543692 and 2543693 explicitly identify the material as plain-text digital data and PDM, with online public access.",
+            "NDL IIIF manifest endpoints are catalogued for both parts; actual manifest retrieval and target-page mapping remain unverified.",
+            "Commons PDF metadata for part [1]: 81 pages, 11,158×9,289 px, 284.39 MB; part [2]: 85 pages, 11,179×9,377 px, 296.28 MB."
           ],
           "candidate_text_extraction_path": {
             "provider": "National Diet Library Next Digital Library (NDL Lab)",
-            "availability_status": "not_verified_for_this_pid",
+            "availability_status": "service_and_record_metadata_confirmed; exact_PID_payload_not_yet_retrieved",
             "fulltext_json_api_template": "https://lab.ndl.go.jp/dl/api/book/fulltext-json/{pid}",
             "fulltext_zip_api_template": "https://lab.ndl.go.jp/dl/api/book/fulltext/{pid}",
             "candidate_pids": [
@@ -203,13 +217,31 @@
               "2543693"
             ],
             "expected_payload": "per-frame OCR text (contents) and text-to-page coordinate data; availability and payload completeness for these PIDs must be tested",
-            "quality_gate": "OCR is a discovery/transcription candidate only; it may contain recognition and reading-order errors. Compare every admitted span against the corresponding printed witness page and preserve page/frame provenance.",
+            "quality_gate": "NDL states OCR text is machine processed and may contain recognition/layout errors; confirm every admitted span against the page image, preserve page/frame coordinates and document the OCR editing process.",
             "terms_of_use_url": "https://lab.ndl.go.jp/service/tsugidigi/tsugidigi_en/",
             "api_documentation_url": "https://lab.ndl.go.jp/service/tsugidigi/apiinfo/",
             "api_use_note": "NDL states API use is generally free without application except commercial and continuous use; document processing/editing, preserve public-domain notices, and do not imply NDL authored edited text. Confirm exact current terms before operational use.",
             "gold_admission": false,
-            "training_eligible": false
-          }
+            "training_eligible": false,
+            "fulltext_json_api_uris": [
+              "https://lab.ndl.go.jp/dl/api/book/fulltext-json/2543692",
+              "https://lab.ndl.go.jp/dl/api/book/fulltext-json/2543693"
+            ],
+            "fulltext_zip_api_uris": [
+              "https://lab.ndl.go.jp/dl/api/book/fulltext/2543692",
+              "https://lab.ndl.go.jp/dl/api/book/fulltext/2543693"
+            ],
+            "iiif_image_access": "NDL IIIF Image API; derive page image identifiers from the manifest/page API, not guessed page numbers."
+          },
+          "publication_date_exact": "[慶長10 (1605)] 活字印",
+          "printing_method": "古活字版・伏見版",
+          "title_page_alias": "易經古註",
+          "binding": "綫裝",
+          "catalog_verified_at": "2026-11-30",
+          "ndl_iiif_manifests": [
+            "https://dl.ndl.go.jp/api/iiif/2543692/manifest.json",
+            "https://dl.ndl.go.jp/api/iiif/2543693/manifest.json"
+          ]
         }
       ]
     },
