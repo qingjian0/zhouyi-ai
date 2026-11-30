@@ -876,7 +876,9 @@ class NativeJointGradientTests(unittest.TestCase):
             }
             preflight_sha = _preflight_fingerprint(preflight)
             receipt = _locked_test_receipt_path(checkpoint, checkpoint_sha)
-            batch = object()
+            batch = SimpleNamespace(
+                input_ids=collate_token_windows([encode_utf8_bytes("師比")]),
+            )
             fake_language_model = SimpleNamespace(
                 config=SimpleNamespace(max_seq_len=24),
             )
