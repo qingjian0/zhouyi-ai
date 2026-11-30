@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0",
+  "source_audit_id": "zhouyi-ai.m67.sibu-congkan-zhouyi-edition-identity-v1",
+  "created_at": "2026-11-30",
+  "work_id": "zhouyi_jing",
+  "status": "facsimile_catalogued_underlying_song_exemplar_not_physically_verified",
+  "selected_source": {
+    "source_id": "sibu_congkan_chu_bian_zhouyi_volumes_1_2",
+    "catalog_title": "《四部丛刊初编》本《周易》",
+    "catalog_uri": "https://ctext.org/library.pl?if=gb&remap=gb&res=77330",
+    "catalog_description": "《四部丛刊初编》中第1～2册；景上海涵芬楼藏宋刊本；九卷附略例一卷。",
+    "attributed_textual_layers": [
+      "（魏）王弼注",
+      "（晋）韩康伯注",
+      "王弼撰《略例》",
+      "（唐）邢璹注"
+    ],
+    "cataloged_underlying_exemplar": "上海涵芬楼藏宋刊本（据目录著录；本项目未直接检查物理原本）",
+    "facsimile_edition": "《四部丛刊初编》第一编第1～2册",
+    "facsimile_collection_history": "《四部丛刊》初编一般书目记载该编始印于1919年、至1922年完成；此为丛书整体出版史，不替代本册具体牌记/印次核验。",
+    "selected_scan": {
+      "commons_file": "Sibu_Congkan0001-王弼-周易-2-1.djvu",
+      "uri": "https://commons.wikimedia.org/wiki/File:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu",
+      "sha1": "fc08090cca7b480ca657a82c6697ce7cd1f055f0",
+      "page_count": 146,
+      "dimensions_px": [
+        2591,
+        4217
+      ],
+      "size_bytes": 14929631,
+      "mime_type": "image/vnd.djvu",
+      "uploaded_at": "2017-05-07",
+      "marked_rights": "PD-scan / Public Domain Mark 1.0 for the mechanical scan object only."
+    },
+    "page_locator_scheme": {
+      "page9_url": "https://zh.wikisource.org/wiki/Page:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/9",
+      "page10_url": "https://zh.wikisource.org/wiki/Page:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/10",
+      "page_numbering": "Wikisource DJVU page URL suffix; not an original printed folio/leaf number.",
+      "original_leaf_locators_verified": false,
+      "djvu_zero_based_indices_verified": false,
+      "scan_pixel_payload_downloaded_for_project_in_this_audit": false,
+      "column_boundaries_mapped": false
+    }
+  },
+  "edition_distinctions": {
+    "zhouyi": "The CText catalog describes the selected Sibu Congkan 《周易》 as a facsimile of the Shanghai Hanfenlou-held Song printed text.",
+    "zhouli": "The same Sibu Congkan catalog separately describes 《周礼》 as a facsimile of a Ming reprint of the Song Yue family edition (明翻宋岳氏刊本). It is not the same source statement as the 《周易》 entry.",
+    "general_collection_history": "The 1919–1922 publication chronology belongs to the Sibu Congkan Chu Bian as a collection. It must not be used to imply that every work in the collection reproduces the same underlying edition or exemplar.",
+    "independent_edition_comparison": "Later catalogued/printed 《周易注疏》 editions, including the National Library of China related edition records, are separate bibliographic objects. They must not be merged with the selected Hanfenlou/Sibu Congkan scan absent explicit copy-level collation."
+  },
+  "rights_and_layer_policy": {
+    "scan_pd_status": "Wikimedia Commons labels the scan object PD-scan / Public Domain Mark 1.0.",
+    "scan_rights_scope": "This metadata concerns the mechanical scan image object; it does not automatically license a modern transcription, database, or scholarly editorial text.",
+    "wikisource_transcription": "Wikisource textual contributions are separately licensed CC BY-SA; no Wikisource transcription is imported into the project training corpus.",
+    "project_text": "Any project-owned diplomatic transcription requires its own object-level rights review and provenance record.",
+    "base_text_and_commentary": "Received Zhouyi base text, Wang Bi commentary, Han Kangbo commentary, Wang Bi Lueli, and Xing Shu commentary must remain distinct layers."
+  },
+  "current_project_state": {
+    "m67_page_task_manifest": "data/m67/zhouyi_sibu_congkan_page_tasks_v1.json",
+    "tasks": [
+      "m67-p09-received-text",
+      "m67-p09-wang-bi-commentary",
+      "m67-p10-received-text",
+      "m67-p10-wang-bi-commentary"
+    ],
+    "transcription_started": false,
+    "project_owned_utf8_transcription": false,
+    "reviewer_1": null,
+    "reviewer_2": null,
+    "adjudicator": null,
+    "m1_document_id": null,
+    "m2_gold_evidence_spans": 0,
+    "transcription_rights_status": "not_yet_reviewed",
+    "gold_admitted": false,
+    "training_eligible": false
+  },
+  "bibliography": {
+    "ctext_selected_work": "https://ctext.org/library.pl?if=gb&remap=gb&res=77330",
+    "ctext_four_books_catalog": "https://ctext.org/wiki.pl?chapter=543417&if=gb&remap=gb",
+    "commons_scan": "https://commons.wikimedia.org/wiki/File:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu",
+    "wikisource_index": "https://zh.wikisource.org/wiki/Index:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu"
+  }
+}
