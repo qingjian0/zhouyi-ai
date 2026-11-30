@@ -86,3 +86,15 @@ def test_laozi_candidates_link_the_tls_source_audit_without_promoting_it():
     assert source["role"] == "Digital provenance and comparison source only; not a single authenticated print witness."
     assert all(entry["review_state"]["gold_admitted"] is False for entry in dataset["entries"])
     assert all(entry["review_state"]["training_eligible"] is False for entry in dataset["entries"])
+
+
+def test_laozi_candidates_resolve_to_existing_m19_cases_without_becoming_gold():
+    dataset = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    for entry in dataset["entries"]:
+        membership = entry["m19_queue_membership"]
+        expected = f"classical16:laozi:{entry['source_record_id']}"
+        assert membership["status"] == "verified_in_existing_16_work_m19_queue_artifact"
+        assert membership["case_id"] == expected
+        assert entry["existing_m19_source_task_case_id"] == expected
+        assert entry["review_state"]["gold_admitted"] is False
+        assert entry["review_state"]["training_eligible"] is False
