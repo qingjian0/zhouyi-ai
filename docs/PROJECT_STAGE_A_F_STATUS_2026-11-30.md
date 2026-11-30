@@ -2,7 +2,7 @@
 
 ## 结论
 
-当前 `dev` 集成提交：`108c66071722b797470dfb88d12495568a1b9c9c`。
+当前 `dev` 集成提交：`9559f636f529606b533145f4c7af7e6ef57af979`。PR #646 已合并；合并后完整仓库 CI #4460 正在运行。
 
 A–E 的关键工程资产已进入同一条可追溯链路；F 的真实古籍科学验收尚未完成。**正式 Gold-admitted works = 0，training-eligible works = 0。** 本轮没有把来源候选、合成实验或自动抽取内容冒充真实 Gold。
 
@@ -14,9 +14,9 @@ A–E 的关键工程资产已进入同一条可追溯链路；F 的真实古籍
 |---|---|---|
 | A：证据与数据基础设施 | M1 原始文档/证据分块、M2 精确字节跨度、来源权利回执、M62 准入、M2 candidate-store RSS 基准 | 工程与字节完整性已验证；候选证据不等于语义 Gold |
 | B：古籍来源与候选语料 | 95 个来源工作项、双许可 cohort、10,688 条来源文本候选、177 个规范书目身份 | 来源采集/复用完成；底本权利、逐字校勘和 M19 审阅仍未完成 |
-| C：类象组合与非自回归认知 | 既有 CPG-EI 组合生成、原生关系槽/高阶组合、M58 非路径映射复用、既有研究评估矩阵 | 工程测试和合成实验通过；不能据此声称真实古籍泛化或因果有效 |
+| C：类象组合与非自回归认知 | 既有 CPG-EI 组合生成、原生关系槽/高阶组合、M58 非路径映射复用；新增 Stage C2，将既有 43 条来源记录/52 条未审阅主张与 16 本 M19 队列对齐 | 16 条唯一 M1 字节跨度建议已复用；12 条未匹配、1 条歧义未挂接、16 条范围外；原主张保持未审阅，未生成新标签或 Gold |
 | D：动态上下文与反例修正 | M22 context revision 接入原生上下文；声明失效/重新验证状态；M1/M2 证据绑定；并行稀疏超边、递归组合与 M58 结构控制对照 | 代码和专项测试通过；真实领域干预样本与分组留出尚未完成 |
-| E：原生基础模型与联合梯度 | UTF-8 byte 因果语言模型；可微 NativeStructureEncoder 镜像；语言/结构/对齐三重损失；双用途权利预检；M2→M1 精确跨度加载；联合 checkpoint | 联合梯度路径通过合成测试；尚无真实 Gold 训练、epoch 级完整训练/验证/locked-test 交付及 resume-safe optimizer checkpoint |
+| E：原生基础模型与联合梯度 | UTF-8 byte 因果语言模型；可微 NativeStructureEncoder 镜像；语言/结构/对齐三重损失；双用途三分区权利预检；canonical M19/M1/M2 admission builder；M2→M1 精确跨度加载；确定性 epoch runner、validation 选模、locked test 仅评估一次、模型/optimizer checkpoint 恢复 | 专项原生 CI #104 对核心联合路径 92 项测试通过；epoch runner/适配器新增测试亦纳入 PR #644 的完整测试集。均为合成软件验证；尚无真实 Gold 训练结果 |
 | F：真实数据与科学验收 | 已有评估框架、合成基准、M7/M50 等历史实验资产 | **未完成**：缺少 M19-adjudicated 真实 Gold、真实多源 holdout、多 seed、校准、消融及独立基线比较 |
 
 ## B 阶段来源资产
@@ -40,21 +40,34 @@ PR #640 已 squash 合并，提交：`f8aeb5e471e22087131060881fe5a9c52c90c2d6`�
 
 - 文件：`classical-source-text-seed-candidates-m1.zip`
 - 大小：63,974,944 bytes
-- SHA-256：`1b64b2e429785bada577dc77e9c7a4681ba54845db6773d5078ea6219a4a3263`
+- 最新重新生成的候选包 SHA-256：`a4d9ca18ffd28e8ffdf14ef35a192ddf26fe1108f5c6dd93742277f91dc90b95`
 - 采集/seed workflow：PR #640 对应 Actions run #4424 全部成功，包括 E01、E02-A/B、E02-D、E02-E/F、E02-G/H/I、E03-A 研究评估矩阵。
 
 ## A 阶段性能与完整性证据
 
-PR #643 对应完整仓库 CI run #4436：
+PR #646 精确提交头 `15751f3261a1b964419bde8e57ced75a0ed54257` 的完整仓库 CI run #4459 全部必需检查通过：
 
-- unit-tests：2,901 passed，24 skipped（可选 PyTorch/tokenizers 依赖未在普通整仓 job 安装）。
+- unit-tests：2,915 passed，27 skipped（可选依赖未在整仓 job 安装；专项 PyTorch 原生工作流单独执行）。
 - E12-A6 RSS benchmark：passed。
 - M2 candidate-store benchmark：passed。
-- 100,000 条 candidate-store 基准：peak RSS 约 38.3 MB；索引点查约 0.612 ms；首个 64 行页面约 16.8 ms；完整流式扫描约 22.1 s。
+- 100,000 条 candidate-store 合成基准：peak RSS 38,174,720 bytes（约 38.2 MB）；索引点查 0.785 ms；首个 64 行页面 22.9 ms；完整流式扫描 30.51 s。
+- 合并后 `dev` HEAD `9559f636f529606b533145f4c7af7e6ef57af979` 的 push CI #4460 已启动；本文件更新时仍在运行。
+
 
 这些是 GitHub Linux fresh-process 合成基准，不是生产环境或手机设备性能保证。
 
 原生 Classiang 专项 workflow #93 安装 PyTorch 后运行 90 项测试，全部通过，覆盖结构 logits parity、M2→M1 精确跨度加载、双用途/三 split rights preflight、联合梯度和 checkpoint、M22 上下文干预。
+
+## C2：16 本 M19 队列与既有主张复用（PR #646）
+
+PR #646 已 squash 合并至 `dev`，提交：`9559f636f529606b533145f4c7af7e6ef57af979`。
+
+- 固定 16 本、756 条 M19 review packets；所有记录复用既有 M1 不可变 UTF-8 字节证据，不创建第二套 M1/M19/Gold 管线。
+- 队列分许可 cohort：535 条 CC0 声明、221 条 CC BY-SA 4.0；所有 756 条状态均为 `source_unverified`，独立审阅 0、裁决 0、Gold 0、training eligible 0。
+- 从 `data/classical_xiang_corpus.v0.1.json` 复用 43 条候选来源记录、52 条未审阅主张：27 条来源记录/34 条主张落在 16 本范围；14 条来源记录唯一匹配 M1，生成 16 条未审阅建议；12 条未匹配；1 条歧义；16 条范围外。
+- 匹配严格要求唯一文本命中并且 `source_type=classical_text`；注疏、现代研究以及同名注疏均不进入经文队列。13 条 OpenCC 简繁规范化、3 条标点/空白规范化；不跨越 Unicode 或 ASCII 省略号。每条建议保留原始 claim、原始引文、M1 匹配文本、绝对 UTF-8 byte offsets、逐 chunk SHA-256。
+- 已将 Zhouyi 上游来源审计警示写入对应 M19 任务：`zhouyi#2` 合并坤/屯、`zhouyi#68` 重复屯、底本/页码/见证字段不足、十翼层嵌入；十翼派生行另标记需独立底本/层次核验。警示不自动修复源文本。
+- 最新采集 run #86 通过；队列 artifact `classical-16-m19-review-queue` 为 2,115,528 bytes，SHA-256 `5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c`。来源候选包 SHA-256 `a4d9ca18ffd28e8ffdf14ef35a192ddf26fe1108f5c6dd93742277f91dc90b95`。
 
 ## 权利与文本层边界
 
@@ -69,7 +82,7 @@ PR #643 对应完整仓库 CI run #4436：
 
 ## D/E 集成
 
-PR #643 已 squash 合并，提交：`108c66071722b797470dfb88d12495568a1b9c9c`。
+PR #643 已 squash 合并，提交：`108c66071722b797470dfb88d12495568a1b9c9c`；随后 PR #644 的 epoch runner 已合并，PR #646 的 M19/主张复用与来源警示现已合并。
 
 D 阶段：
 - M22 声明前后状态、维度、假设、review status 与 stale/revalidated 状态进入原生上下文。
@@ -83,7 +96,7 @@ E 阶段：
 - 联合 objective = byte causal LM loss + structural composition loss + text/structure alignment loss。
 - 同一个 optimizer 必须覆盖两条分支全部参数，并验证两侧非零梯度。
 - M2 span 必须重新绑定 admission receipt，解析到 M1 不可变字节并校验 offset/SHA-256；language/structure 两种 training rights 用途均需对 train/validation/locked-test 三个 split 通过。
-- 联合 checkpoint 保存模型参数与 preflight/provenance 摘要。
+- 联合 checkpoint 保存模型参数、optimizer 状态与 preflight/provenance 摘要；runner 在 run 完成后保存最佳 validation checkpoint，恢复模型与 optimizer 状态。未声称 mid-epoch crash recovery 或 scheduler-state restore。
 
 ## F 阶段真正阻塞
 
