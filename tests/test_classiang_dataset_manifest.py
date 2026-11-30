@@ -152,7 +152,7 @@ def _write_tiered_fixture(root: Path) -> Path:
         receipt["reviewer_ids"] = reviewers
         receipt["adjudicator_id"] = adjudicator
     rights_raw = "".join(
-        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\\n"
+        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
         for item in receipts
     ).encode("utf-8")
     rights_path.write_bytes(rights_raw)
