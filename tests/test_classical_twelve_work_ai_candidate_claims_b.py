@@ -35,7 +35,8 @@ def test_candidate_quotes_bind_exact_upstream_text_and_offsets():
         assert entry["task_id_by_existing_generator_convention"] == (
             "classical16:" + entry["work_id"] + ":" + entry["source_record_id"]
         )
-        assert entry["m19_queue_membership"] == "not_verified_in_current_queue_snapshot"
+        assert entry["m19_queue_membership"]["status"] == "outside_current_16_work_m19_queue"
+        assert entry["m19_queue_membership"]["case_id"] is None
         assert entry["review_state"]["gold_admitted"] is False
         assert entry["review_state"]["training_eligible"] is False
         assert entry["review_state"]["m19_independent_reviews"] == 0
