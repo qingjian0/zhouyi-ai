@@ -111,7 +111,7 @@
   },
   "unresolved": {
     "exact_printed_edition_or_witness": "A concrete digital scan candidate for the Heshanggong/Sibu Congkan component B has now been located: Commons file Sibu Congkan0532-河上公-老子道德經-1-1.djvu (93 pages; SHA-1 703814a09aaf6174a4eb4dc509bfe6de70d91c70), whose metadata describes a Song-printed copy held by the Changshu Qu family's Tiejin Tongjianlou collection. CText library metadata identifies it as 四部丛刊初编第532册. This makes TLS component B directly inspectable, but does not independently authenticate the original physical copy or prove a separate textual lineage from the TLS composite. The exact physical source for TLS component A (ZhengTong Daozang Wang Bi base) remains unresolved.",
-    "full_file_page_or_folio_locators": "The 93-page DJVU index and page-level pages are available; original printed leaf/folio mapping and image sampling/digests have not yet been completed. ECT-KRP chapter IDs still do not provide printed folio/page locators.",
+    "full_file_page_or_folio_locators": "The 93-page DJVU index and page-level pages are available. Digital page 16 has been visually inspected and shows the opening of 道经/河上公章句第一/体道第一; page 15 transcription provides an unverified colophon clue. Original printed leaf/folio mapping, page-image digests, and chapter-by-chapter collation remain incomplete.",
     "textual_layer_verification": "the corpus-level processing note says paratext/commentaries are removed, but each source passage still needs edition-level checking",
     "rights": "ECT-KRP declares CC BY-SA 4.0. The newly located Commons scan is marked PD-scan / Public Domain Mark 1.0 for the mechanical scan object; the separate Wikisource page transcription is CC BY-SA 4.0 and is not imported. A project-owned independent transcription and its exact training-use rights remain unreviewed.",
     "recension_comparison": "the separate B outline and excavated Guodian/Mawangdui witnesses require independent provenance and byte-preserving records",
@@ -164,14 +164,38 @@
           "PD-scan",
           "Public Domain Mark 1.0"
         ],
-        "page_image_sampling": "not_yet_performed",
+        "page_image_sampling": "one_page_opened_and_visually_inspected_preliminary",
         "original_folio_mapping": "not_verified",
-        "digital_page_numbering": "Wikisource DJVU page index; not an original printed folio number"
+        "digital_page_numbering": "Wikisource DJVU page index; not an original printed folio number",
+        "sampled_page_images": [
+          {
+            "digital_page_number": 16,
+            "page_url": "https://zh.wikisource.org/wiki/Page:Sibu_Congkan0532-%E6%B2%B3%E4%B8%8A%E5%85%AC-%E8%80%81%E5%AD%90%E9%81%93%E5%BE%B7%E7%B6%93-1-1.djvu/16",
+            "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Sibu_Congkan0532-%E6%B2%B3%E4%B8%8A%E5%85%AC-%E8%80%81%E5%AD%90%E9%81%93%E5%BE%B7%E7%B6%93-1-1.djvu/page16-1920px-Sibu_Congkan0532-%E6%B2%B3%E4%B8%8A%E5%85%AC-%E8%80%81%E5%AD%90%E9%81%93%E5%BE%B7%E7%B6%93-1-1.djvu.jpg",
+            "image_resolution_px": [
+              1920,
+              3307
+            ],
+            "visual_findings": "The rendered scan page visibly carries the headings 老子道經、河上公章句第一、體道第一. The opening received-text phrases 道可道、非常道、名可名、非常名 appear in larger type, with Heshanggong explanatory text in smaller type. This is a preliminary layout/identity check only, not a character-by-character diplomatic transcription or full chapter collation.",
+            "original_printed_folio_locator": "not_identified",
+            "page_image_sha256": null,
+            "downloaded_to_repository": false
+          }
+        ],
+        "colophon_clue": {
+          "digital_page_number": 15,
+          "page_url": "https://zh.wikisource.org/wiki/Page:Sibu_Congkan0532-%E6%B2%B3%E4%B8%8A%E5%85%AC-%E8%80%81%E5%AD%90%E9%81%93%E5%BE%B7%E7%B6%93-1-1.djvu/15",
+          "page_transcription_reports": "建安虞氏刊于家塾",
+          "status": "transcription_pointer_only_not_image_verified",
+          "interpretation": "Potential imprint/colophon lead; do not treat as verified until the page image is visually checked and the catalogue/edition history is reconciled."
+        },
+        "downloaded_or_hashed": false
       },
       "relation_to_tls_composite": {
         "tls_registry_component": "B",
         "tls_component_description": "Main text of the Heshanggong-annotated Laozi from a Song edition preserved in the Sibu Congkan facsimile of the Changshu Qu family Tiejin Tongjianlou collection.",
-        "interpretation": "This scan appears to make the already-described TLS composite component B directly inspectable. It is not a second independent witness to the TLS composite merely because a separate scan file has been located. Compare its exact text against component B and the ECT-KRP/KR5 master before assigning independence or importing text."
+        "interpretation": "This scan appears to make the already-described TLS composite component B directly inspectable. It is not a second independent witness to the TLS composite merely because a separate scan file has been located. Compare its exact text against component B and the ECT-KRP/KR5 master before assigning independence or importing text.",
+        "page16_spot_check": "The visible opening layout is consistent with the Heshanggong-commentary text layer described as TLS component B, but no complete chapter collation or independent-witness determination has been performed."
       },
       "rights_review": {
         "scan_file_status": "Commons metadata marks the mechanical scan PD-scan / Public Domain Mark 1.0",
