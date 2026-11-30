@@ -14,7 +14,7 @@ This sidecar reuses the already-pinned ECT-KRP received-text candidate for canon
 - Declared license: **CC BY-SA 4.0**
 - License: https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/LICENSE
 
-Attribution: Early Chinese Texts / Kanseki Repository (ECT-KRP), `jsonl/KR5c0057.jsonl`, pinned commit above, CC BY-SA 4.0. This derivative claim-candidate sidecar must retain attribution and the same share-alike license.
+Attribution: Early Chinese Texts / Kanseki Repository (ECT-KRP), `jsonl/KR5c0057.jsonl`, pinned commit above, CC BY-SA 4.0. This derivative claim-candidate sidecar is itself marked CC BY-SA 4.0 in its machine-readable metadata, with the ECT-KRP attribution retained and the same share-alike obligation.
 
 ## Candidate coverage
 
