@@ -25,3 +25,15 @@
 - Cinaclassics 的 7 部 Markdown 仅作为 rights-pending 交叉核对来源，不再作为这批作品的默认采集源，也不进入 M1。
 - 《周易十翼》复用 Gujilab《周易》69 条来源记录，按标记提取为十个独立 M1 候选层（彖传上下、象传上下、系辞上下、文言、说卦、序卦、杂卦）；保留原始记录 ID 与父记录映射。该拆分是候选层整理，不等于独立校勘或 Gold。Muyen 的 CC BY-NC-SA 4.0 版本仅保留为隔离备选，不进入默认采集。
 - 当前95个来源工作项进入M1候选暂存：30部Gujilab结构化文本 + 1个由《周易》来源拆分的十翼层集合 + ECT-KRP完整64部。新增Gujilab范围包括大学、公羊传、穀梁传、孝经、尔雅、说文解字、二十四史前十五史及资治通鉴。穀梁传来源包含Wikisource CC BY-SA链路，周易经注仍混合，二者均从CC0-only种子中排除。说文原始文本含□的记录保留在M1，但从清洁文本种子中排除；资治通鉴卷258已知字误只标记、不静默修订。当前种子交付9,983条CC0原文记录/28部作品，另有705条CC BY-SA原文记录/50部独有作品；两组各自按来源家族隔离切分，合计10,688条记录/78部作品。14部ECT-KRP异本只进M1候选库，不进入种子。所有内容仍是来源文本候选，不自动成为类象语义Gold或训练授权；十翼来源的层次拆分和底本仍需复核。
+
+- `laozi_ai_candidate_claims_v1.json`：基于固定 ECT-KRP `KR5c0057.jsonl` 的 15 条《老子》AI 类象主张候选；派生文件明确标记 CC BY-SA 4.0，保留署名、原文记录、精确片段与偏移、解释边界。它们尚未提交 M19、未校验底本/独立见证、无 M2 Gold spans/权利回执，不得当作 Gold 或训练数据。详见 `../docs/LAOZI_AI_CANDIDATE_CLAIMS_V1.md`。
+- `laozi_tls_source_audit_v1.json`：已解析 `BASEEDITION=tls` 为 TLS（汉学文典）数字整理层，并记录 TLS 自身披露的 A/B/C 复合来源、TEI 编辑状态与不同范围的许可证声明。它不把复合数字文本冒充单一刊本，也不改变 Gold/训练准入状态。详见 `../docs/LAOZI_TLS_SOURCE_AUDIT_V1.md`。
+- `classical_six_work_ai_candidate_claims_v1.json`：复用 ECT-KRP 固定 CC BY-SA 4.0 来源，为荀子、庄子、墨子、韩非子、管子、吕氏春秋批量生成 30 条 AI 类象候选，引用 24 条去重来源记录，保留精确片段/字符与 UTF-8 偏移、源 blob、解释边界和既有 M19 生成器规则推导的定位键（实际队列成员身份未核实）；全部非 Gold、非训练资格。详见 `../docs/CLASSICAL_SIX_WORK_AI_CANDIDATE_CLAIMS_V1.md`。
+- `classical_twelve_work_ai_candidate_claims_v1.json`：复用固定 ECT-KRP CC BY-SA 4.0 来源，为周礼、国语、战国策、淮南子、论衡、公孙龙子、孙子、山海经、周髀算经、逸周书、说苑、太玄经批量生成 48 条 AI 类象候选，固定 18 条去重来源记录、精确引文和双重偏移；注释混层来源明确保持隔离，全部非 Gold、非训练资格。详见 `../docs/CLASSICAL_TWELVE_WORK_AI_CANDIDATE_CLAIMS_V1.md`。
+- `m67/zhouyi_sibu_congkan_edition_identity_v1.json`：区分《周易》四部丛刊影印本、目录所载涵芬楼宋刊底本、146页DJVU数字扫描及页9/10 URL定位；同一丛书中的《周礼》另据明翻宋岳氏本影印，不得套用同一底本。仅为书目来源链，原页图像像素、原叶定位与项目外交式转录仍未取得/核验，非 Gold。
+- `classical_twelve_work_ai_candidate_claims_b_v1.json`：第三批复用 ECT-KRP，新增潜夫论、竹书纪年、春秋繁露、法言、风俗通义、商君书、列子、新语、大戴礼记、释名、晏子春秋、吴越春秋 48 条 AI 候选，18 条去重来源记录；明确注释/编纂/神异层风险及 M19 队列成员身份未核实，全部非 Gold、非训练资格。
+
+
+### AI candidate-to-M19 membership audit
+
+`classical_ai_candidate_m19_membership_audit_v1.json` binds the 141 AI candidates to the actual 16-work M19 artifact: 45 candidates resolve to 39 existing case IDs; 96 belong to additional works outside the current queue. This confirms queue membership only. All remain unreviewed and non-Gold.

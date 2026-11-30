@@ -95,3 +95,21 @@ This rights review advances the source's **bibliographic/rights metadata only**.
 - Wikisource work page: https://zh.wikisource.org/zh-hans/周易_(四部丛刊本)
 - Wikisource DJVU index and page map: https://zh.wikisource.org/wiki/Index:Sibu_Congkan0001-王弼-周易-2-1.djvu
 - Wikisource DJVU file metadata: https://zh.wikisource.org/wiki/File:Sibu_Congkan0001-王弼-周易-2-1.djvu
+
+## 9. Edition-level clarification: Zhouyi and Zhouli inside the same Sibu Congkan
+
+The CText catalog entry for the selected 《周易》 identifies it as **《四部丛刊初编》第1–2册，景上海涵芬楼藏宋刊本，九卷附略例一卷**; its attribution lists Wang Bi, Han Kangbo, Wang Bi's 略例, and Xing Shu's annotation. The collection-level bibliography separately says the 《周易》 entry is “据宋本景印”.
+
+This matters because the same catalogue does **not** assign one common underlying edition to every text in the collection. For example, its 《周礼》 entry is described as a facsimile of a **Ming reprint of the Song Yue family edition** (明翻宋岳氏刊本), not the Hanfenlou-held Song imprint named for this 《周易》. Do not infer the witness for one work from another work's Sibu Congkan label.
+
+The collection history says Sibu Congkan Chu Bian began printing in 1919 and was completed in 1922. That is a general collection chronology, not proof of the title-page imprint or exact issue of the selected DJVU volume. The project still needs the scan's title page/colophon and original folio mapping before it can claim a specific physical copy.
+
+The fixed machine-readable source chain is now `data/m67/zhouyi_sibu_congkan_edition_identity_v1.json`. It distinguishes:
+1. catalogued underlying exemplar: Shanghai Hanfenlou-held Song printed text (not physically checked by this project);
+2. facsimile: Sibu Congkan Chu Bian, volumes 1–2;
+3. digital witness: the 146-page Commons DJVU, with its own SHA-1 and PD-scan/PDM marking;
+4. page locators: Wikisource DJVU URL suffixes for pages 9/10, not original printed leaf numbers;
+5. textual layers: received base text versus Wang Bi/Han Kangbo/Xing Shu commentary and 略例.
+
+**Access limitation:** the current connected execution could verify the public file metadata and page URIs but did not retrieve the original page-image pixel payload. No new scan-based transcription or visual proofreading was performed in this pass. The existing page 9/10 task manifest remains a human workload plan only; it is not changed to “transcribed” or “reviewed”.
+

@@ -1,0 +1,193 @@
+{
+  "schema_version": "1.0",
+  "audit_id": "zhouyi-ai.laozi-tls-source-audit-20261130.v1",
+  "created_at": "2026-11-30",
+  "work_id": "laozi",
+  "status": "tls_digital_lineage_identified_composite_print_witness_not_singlely_authenticated",
+  "conclusion": "The meaning of BASEEDITION=tls is now identified as the Thesaurus Linguae Sericae (TLS) interpretative digital text layer. TLS's own source registry describes KR5c0057 as a composite of three components, not as one standalone printed witness. This resolves the TLS acronym and explains why TLS and the Kanripo catalog's ZHW description operate at different metadata layers; it does not authenticate every underlying print copy or the exact mapping of every source code.",
+  "project": {
+    "name": "Thesaurus Linguae Sericae (TLS) / Han xue wen dian",
+    "chinese_name": "漢學文典",
+    "official_project_description": "Historical and Comparative Encyclopaedia of Chinese Conceptual Schemes; a collaborative close-reading resource with a corpus of classical Chinese texts and linked lexical/semantic analysis.",
+    "institutional_page": "https://www.hcts.uni-heidelberg.de/en/research/heidelberg-research-architecture/thesaurus-linguae-sericae-tls-han-xue-wen-dian-hanxuewendian?overlay=menu",
+    "github_organization": "https://github.com/tls-kr",
+    "source_repository": "https://github.com/tls-kr/tls-texts",
+    "source_repository_commit": "98f1486497029b79b6407294b7165b6e3851d52c",
+    "source_repo_description": "Chinese source texts used by the TLS application."
+  },
+  "pinned_files": {
+    "laozi_manifest": {
+      "path": "Laozi.xml",
+      "blob_sha1": "f96d01e21bc8ad3569f28aad1781de24cc376561",
+      "url": "https://github.com/tls-kr/tls-texts/blob/98f1486497029b79b6407294b7165b6e3851d52c/Laozi.xml",
+      "relevant_metadata": {
+        "base_edition_id": "KR5c0057_tls",
+        "format": "xml/TEI",
+        "edition_type": "interpretative",
+        "language": "lzh",
+        "role": "base",
+        "description": "老子(TLS)",
+        "reference_editions": [
+          {
+            "id": "KX5c0045_HFL",
+            "type": "documentary",
+            "description": "道德真經(正文)"
+          },
+          {
+            "id": "KX5c0045_ZTDZ",
+            "type": "documentary",
+            "description": "道德真經(正文)"
+          }
+        ],
+        "distinct_manuscript_witness_candidates": [
+          {
+            "id": "CH8x3004_chant",
+            "description": "老子甲本"
+          },
+          {
+            "id": "CH8x3007_chant",
+            "description": "老子乙本"
+          }
+        ],
+        "annotation_layers": [
+          {
+            "id": "KX5c0065_HFL",
+            "description": "道德經(河上公注)"
+          },
+          {
+            "id": "KX5c0065_SBCK",
+            "description": "老子道德經(河上公注)"
+          },
+          {
+            "id": "KX5c0073_HFL",
+            "description": "道德真經(王弼注)"
+          },
+          {
+            "id": "KX5c0073_ZTDZ",
+            "description": "道德真經(王弼注)"
+          }
+        ]
+      }
+    },
+    "source_reference_registry": {
+      "path": "meta/chant-refs.xml",
+      "blob_sha1": "133ead72fc01988ae4e1fb4b904b2bf27e0c9bb5",
+      "url": "https://github.com/tls-kr/tls-texts/blob/98f1486497029b79b6407294b7165b6e3851d52c/meta/chant-refs.xml",
+      "record_id": "KR5c0057",
+      "source_description": "A. 正統《道藏》本王弼《注》本《老子》正文；B.《四部叢刊》影常熟瞿氏鐵琴銅劍樓藏宋本河上公《注》本《老子》正文；及 C. 河上公《注》合併組成。"
+    },
+    "tls_tei_text": {
+      "path": "data/tls/KR5c0057.xml",
+      "blob_sha1": "aa5476ca515aedae11f8de21a7a97c48e8cc1d07",
+      "url": "https://github.com/tls-kr/tls-texts/blob/98f1486497029b79b6407294b7165b6e3851d52c/data/tls/KR5c0057.xml",
+      "source_desc": "Generated from the TLS textfiles in Kanripo format on 2019-03-20.",
+      "extent_characters": 5941,
+      "extent_segments": 1328,
+      "recorded_dates": [
+        "2023-05-10T10:22:29.135+09:00",
+        "2023-07-06T21:30:03.441+09:00"
+      ],
+      "editorial_change_markers": "Some segments have resp=\"#CH\" and modified timestamps; this is an edited TEI representation, not a diplomatic transcription."
+    },
+    "license_file": {
+      "path": "LICENSE.md",
+      "blob_sha1": "7185f8b8619973737f01d3ba7e68beefe46759e8",
+      "url": "https://github.com/tls-kr/tls-texts/blob/98f1486497029b79b6407294b7165b6e3851d52c/LICENSE.md",
+      "declared_license": "CC BY-SA 4.0"
+    },
+    "other_repo_license_statements": {
+      "readme": {
+        "path": "Readme.md",
+        "blob_sha1": "35d68b5403551c930b353aef1d69e680bf1e74e2",
+        "declared_license": "CC BY 4.0",
+        "scope": "Repository README states this license for its described work; exact path-specific relationship to data text files is not stated there."
+      },
+      "repo_metadata": {
+        "path": "repo.xml",
+        "blob_sha1": "a140ac43a6a58d379c55ca3caba9ae956606df7b",
+        "declared_license": "AGPL-3.0",
+        "scope": "eXist-db package metadata; do not automatically treat as the text dataset license."
+      }
+    }
+  },
+  "composite_source_components": [
+    {
+      "component": "A",
+      "description": "Main text from the ZhengTong Daozang edition of the Laozi with Wang Bi commentary."
+    },
+    {
+      "component": "B",
+      "description": "Main text of the Heshang Gong annotated Laozi from a Song edition preserved in the Sibu Congkan facsimile of the Changshu Qu family Tiejin Tongjianlou collection."
+    },
+    {
+      "component": "C",
+      "description": "Heshang Gong commentary."
+    }
+  ],
+  "reconciliation": {
+    "tls_code": "Identified as the Thesaurus Linguae Sericae digital interpretative base layer KR5c0057_tls.",
+    "kanripo_catalog_zhw": "The central Kanripo catalog labels its entry BASEEDITION=ZHW and describes the source as the main text of a Wang Bi-commentary Laozi in the ZhengTong Daozang.",
+    "conclusion": "These labels refer to different layers of metadata: TLS is the interpretative digital edition/source package, while ZHW is the central catalog's base-edition code. TLS's own source note further describes a composite that also includes a Sibu Congkan/Heshang Gong source. Do not collapse the three components into one witness or infer an exact physical-print identity beyond the source description."
+  },
+  "limitations": {
+    "tls_identifier_resolved": true,
+    "exact_physical_copy_for_component_a": "Not authenticated by this audit; the source note names ZhengTong Daozang Wang Bi base but no exact surviving copy, folio/page mapping or scan digest.",
+    "exact_print_imprint_for_component_b": "The source note identifies the Sibu Congkan facsimile and Song-era Changshu Qu family collection; exact printed issue/imprint, folio/page mapping and scan digest are not established here.",
+    "diplomatic_transcription": "The TLS TEI has editorial metadata and response/change markers; it is not itself accepted as a project-reviewed diplomatic transcription.",
+    "character_level_review": "Not performed for this project.",
+    "source_rights": "TLS LICENSE.md declares CC BY-SA 4.0; README.md separately says CC BY 4.0; repo.xml describes the eXist package as AGPL-3.0. A file-specific rights interpretation for every embedded upstream text/image is not established. Keep object-level rights review in place.",
+    "m19_m2_gold_and_training": "This audit creates no project M1/M2 records, no M19 annotations/adjudication, no M2 Gold spans, no source-specific training rights receipt, and no training eligibility."
+  },
+  "next_pipeline": "Keep the canonical Laozi work identity and existing 81-record ECT/M1/M19 path. Treat TLS as a provenance/comparison witness and use its manifest to split A/B/C source components. For any Gold candidate, select one component and exact physical witness, obtain or create a project-reviewed UTF-8 transcription with folio/page locators, verify each character independently, then use existing M1/M2/M19/M62 and source-specific rights gates.",
+  "admission": {
+    "gold_admitted": false,
+    "training_eligible": false,
+    "m19_independent_reviews": 0,
+    "m19_adjudications": 0,
+    "m2_gold_spans": 0,
+    "source_specific_training_rights_receipts": 0
+  },
+  "cross_corpus_text_comparison": {
+    "method": "Compare the 81 ECT-KRP chapter records against the 81 corresponding TLS TEI chapter divisions after Unicode NFC normalization and removal of all non-Han characters (including punctuation and whitespace).",
+    "ect_krp": {
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR5c0057.jsonl",
+      "blob_sha1": "14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5"
+    },
+    "kanripo_master": {
+      "repository": "kanripo/KR5c0057",
+      "commit": "8f585085ff4ef2580eeb0f4376a763a62bcc7a95",
+      "chapter_39_path": "KR5c0057_039.txt",
+      "chapter_39_blob_sha1": "29853533d5e29df2c68ef392b74e33a3e0aa74d3"
+    },
+    "tls_tei": {
+      "repository": "tls-kr/tls-texts",
+      "commit": "98f1486497029b79b6407294b7165b6e3851d52c",
+      "path": "data/tls/KR5c0057.xml",
+      "blob_sha1": "aa5476ca515aedae11f8de21a7a97c48e8cc1d07"
+    },
+    "counts": {
+      "ect_records": 81,
+      "tls_chapter_divisions": 81,
+      "identical_chapters": 80,
+      "different_chapters": 1,
+      "missing_ect_chapters": 0,
+      "missing_tls_chapters": 0
+    },
+    "only_difference": {
+      "chapter": 39,
+      "ect_krp_text_fragment": "其致之也",
+      "kanripo_text_fragment": "其致之也",
+      "tls_tei_text_fragment": "其致之（一）也",
+      "tls_tei_segment_id": "KR5c0057_tls_039-1a.10",
+      "tls_tei_segment_attributes": {
+        "resp": "#CH",
+        "modified": "2024-01-04T21:57:55.606+09:00"
+      },
+      "interpretation": "The additional parenthetic 一 occurs in a TLS TEI segment explicitly marked with an editorial response and modification timestamp. Treat it as an editorial intervention/correction candidate, not as a verified reading of an independent printed or manuscript witness.",
+      "action": "Preserve the ECT-KRP/Kanripo source text unchanged. Store the TLS parenthetic insertion only as a separately attributed editorial-layer observation pending source-image and scholarly review."
+    },
+    "decision": "ECT-KRP and TLS share the same chapter sequence in 80 of 81 normalized chapter texts. The one difference is explicitly marked in TLS as an editorially modified segment. This is evidence of shared textual lineage plus a traceable editorial intervention, not evidence that TLS is an independent physical witness."
+  }
+}

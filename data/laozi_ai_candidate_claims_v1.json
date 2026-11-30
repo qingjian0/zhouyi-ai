@@ -1,0 +1,846 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "zhouyi-ai.laozi-ai-candidate-claims-v1",
+  "created_at": "2026-11-30",
+  "purpose": "AI-generated research candidates to make the mandatory Laozi source family available for human M19 review; never Gold or training data by themselves.",
+  "source_snapshot": {
+    "repository": "direct-phonology/ect-krp",
+    "path": "jsonl/KR5c0057.jsonl",
+    "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+    "git_blob_sha1": "14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5",
+    "declared_license": "CC BY-SA 4.0",
+    "license_uri": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/LICENSE",
+    "attribution": "Early Chinese Texts / Kanseki Repository (ECT-KRP), file jsonl/KR5c0057.jsonl, pinned commit b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f; CC BY-SA 4.0."
+  },
+  "source_constraints": {
+    "canonical_work_id": "laozi",
+    "aliases_are_not_separate_works": [
+      "道德經",
+      "老子道德經"
+    ],
+    "upstream_record_count": 81,
+    "upstream_candidate_character_count": 5572,
+    "source_file_processing": "Upstream states punctuation, whitespace, non-Chinese characters and paratext/commentaries are removed; this is a cleaned candidate, not a diplomatic transcription.",
+    "edition_identity": "Unresolved: current audit records TLS/ZHW metadata discrepancy; exact printed witness is not authenticated.",
+    "not_independent_witness": "Alternative KR5 packaging matches the same Kanripo master and is not an independent textual witness.",
+    "source_locator_limit": "Chapter record IDs only; no verified printed page/leaf locator."
+  },
+  "methodology": {
+    "method": "AI proposes bounded text observations from exact chapter strings; each quoted span is an exact substring of the pinned upstream record text.",
+    "encoding": "UTF-8",
+    "quote_offsets": "Character offsets use Unicode code points; byte offsets use UTF-8 bytes within source_record_text only, not project M1 or M2 offsets.",
+    "semantic_limit": "Interpretive proposals are hypotheses, not historical or philological determinations; review caveats must be retained."
+  },
+  "counts": {
+    "candidate_claims": 15,
+    "chapters_covered": 15,
+    "gold_admitted": 0,
+    "training_eligible": 0,
+    "m19_reviews": 0,
+    "m19_adjudications": 0,
+    "m2_gold_spans": 0,
+    "m19_queue_membership_verified": 15,
+    "m19_queue_membership_outside_current_queue": 0
+  },
+  "entries": [
+    {
+      "candidate_id": "laozi-ch02-relational-co-definition-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_002",
+      "chapter_number": 2,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "天下皆知美之為美斯惡已皆知善之為善斯不善已故有無相生難易相成長短相較高下相傾音聲相和前後相隨是以聖人處無為之事行不言之教萬物作焉而不辭生而不有為而弗恃功成而弗居夫唯弗居是以不去",
+      "quote_text": "有無相生難易相成長短相較高下相傾音聲相和前後相隨",
+      "quote_char_start": 22,
+      "quote_char_end": 46,
+      "quote_utf8_byte_start": 66,
+      "quote_utf8_byte_end": 138,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "relational_co_definition",
+        "subject": "有無、難易、長短、高下、音聲、前後等成對關係",
+        "predicate": "相生、相成、相較、相傾、相和、相隨",
+        "object": "成對項在具體關係中相互界定或呈現",
+        "interpretation_proposal": "本章將多組成對概念連續並列，提供從關係而非孤立屬性理解事物的文本候選。",
+        "scope_limit": "僅描述本章並列句式；不能推為所有二元對立皆互相依賴的普遍定律。",
+        "review_caveat": "不同對偶的語義與句法功能未必相同，需逐組校勘與解釋。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_002",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_002",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_002",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch08-functional-analogy-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_008",
+      "chapter_number": 8,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "上善若水水善利萬物而不爭處眾人之所惡故幾於道居善地心善淵與善仁言善信正善治事善能動善時夫唯不爭故無尤",
+      "quote_text": "水善利萬物而不爭處眾人之所惡",
+      "quote_char_start": 4,
+      "quote_char_end": 18,
+      "quote_utf8_byte_start": 12,
+      "quote_utf8_byte_end": 54,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "functional_analogy",
+        "subject": "水的特性與聖人行事方式",
+        "predicate": "善利萬物而不爭，並處眾人所惡之地",
+        "object": "以水為行事取法的譬喻模型",
+        "interpretation_proposal": "水被描寫為利益萬物而不爭，並以處下作為接近道的特徵；屬價值/修身論述中的類比。",
+        "scope_limit": "限於本章的修身與價值語境；不能把水的物理性質直接等同道德規範。",
+        "review_caveat": "需要連同後續居善地、心善淵等排比句閱讀。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_008",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_008",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_008",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch11-function-from-absence-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_011",
+      "chapter_number": 11,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "三十輻共一轂當其無有車之用埏埴以為器當其無有器之用鑿戶牖以為室當其無有室之用故有之以為利無之以為用",
+      "quote_text": "當其無有車之用埏埴以為器當其無有器之用鑿戶牖以為室當其無有室之用",
+      "quote_char_start": 6,
+      "quote_char_end": 38,
+      "quote_utf8_byte_start": 18,
+      "quote_utf8_byte_end": 114,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "function_from_absence",
+        "subject": "車轂、器皿與室內空間中的空處",
+        "predicate": "當其無而有其用",
+        "object": "器物的可用性部分取決於其空處或未被材料填滿的部分",
+        "interpretation_proposal": "本章用車、器、室三例說明空處與材料共同構成器用，適合形成結構—功能關係候選。",
+        "scope_limit": "限於本章對器物器用的譬喻論證；不宣稱空無是所有功能的充分條件。",
+        "review_caveat": "需保留「有/無」語義及各例之間的句法差異，避免直接等同現代工程術語。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_011",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_011",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_011",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch14-representation-boundary-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_014",
+      "chapter_number": 14,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "視之而弗見名之曰夷聽之而弗聞名之曰希搏之而弗得名之曰微此三者不可致詰故混而為一一者其上不皦其下不昧繩繩不可名也復歸於無物是謂無狀之狀無物之象是為惚恍迎之不見其首隨之不見其後執古之道以御今之有能知古始是謂道紀",
+      "quote_text": "無狀之狀無物之象",
+      "quote_char_start": 62,
+      "quote_char_end": 70,
+      "quote_utf8_byte_start": 186,
+      "quote_utf8_byte_end": 210,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "representation_boundary",
+        "subject": "道的可感知/可表述形態",
+        "predicate": "以無狀之狀、無物之象加以描述",
+        "object": "描述可指向超出通常形狀與物件界定的對象",
+        "interpretation_proposal": "文本以悖論式短語表述不可按一般形狀或物件界定的對象，可作表徵邊界研究候選。",
+        "scope_limit": "只記錄原文修辭與概念張力；不等於現代資訊理論或數學上的無形表徵。",
+        "review_caveat": "需結合本章夷、希、微及惚恍語境，避免截句定義。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_014",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_014",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_014",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch21-layered-representation-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_021",
+      "chapter_number": 21,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "孔德之容唯道是從道之為物唯恍唯惚忽兮恍兮其中有象恍兮忽兮其中有物窈兮冥兮其中有精其精甚真其中有信自古及今其名不去以閱眾甫吾何以知眾甫之狀哉以此",
+      "quote_text": "忽兮恍兮其中有象恍兮忽兮其中有物窈兮冥兮其中有精",
+      "quote_char_start": 16,
+      "quote_char_end": 40,
+      "quote_utf8_byte_start": 48,
+      "quote_utf8_byte_end": 120,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "layered_representation",
+        "subject": "道之為物的恍惚描述",
+        "predicate": "其中有象、有物、有精",
+        "object": "文本在恍惚/幽冥語境中並列象、物、精等描述層次",
+        "interpretation_proposal": "可作為象、物、精在同一描述段落中並置的文本觀察候選。",
+        "scope_limit": "限於本章的形上描述與語境；不得據此判定三者是固定的現代層級結構。",
+        "review_caveat": "需對異體字、斷句及歷代注解保持開放，且文本為去標點清洗版。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_021",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_021",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_021",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch28-paired-aspect-retention-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_028",
+      "chapter_number": 28,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "知其雄守其雌為天下谿為天下谿恒德不離恒德不離復歸於嬰兒知其白守其黑為天下式為天下式恒德不忒恒德不忒復歸於無極知其榮守其辱為天下谷恒德乃足恒德乃足復歸於樸樸散則為器聖人用之則為官長故大制不割",
+      "quote_text": "知其雄守其雌為天下谿",
+      "quote_char_start": 0,
+      "quote_char_end": 10,
+      "quote_utf8_byte_start": 0,
+      "quote_utf8_byte_end": 30,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "paired_aspect_retention",
+        "subject": "雄與雌兩種相對屬性",
+        "predicate": "知其雄而守其雌",
+        "object": "認識一方並以相對的一方作為行為取向",
+        "interpretation_proposal": "文本把對一方的認識與守持其相對面並置，呈現一種雙面條件下的行為原則。",
+        "scope_limit": "限於本章譬喻/修身語境；不將雄雌直接轉成生物性別分類。",
+        "review_caveat": "本章還有白/黑、榮/辱兩組對應，三組關係是否同構需單獨判斷。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_028",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_028",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_028",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch40-dynamic-reversal-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_040",
+      "chapter_number": 40,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "反也者道之動也弱也者道之用也天下萬物生於有有生於無",
+      "quote_text": "反也者道之動也弱也者道之用也",
+      "quote_char_start": 0,
+      "quote_char_end": 14,
+      "quote_utf8_byte_start": 0,
+      "quote_utf8_byte_end": 42,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "dynamic_reversal",
+        "subject": "反與弱",
+        "predicate": "反為道之動，弱為道之用",
+        "object": "以反轉與柔弱描述道的運動方式和作用方式",
+        "interpretation_proposal": "可作為過程/變化與作用方式之間的文本關係候選。",
+        "scope_limit": "限於本章道論語境；不是對自然系統的一般物理定律。",
+        "review_caveat": "需將本句與後續有/無生成句分開標註，避免把不同命題合成一個因果鏈。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_040",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_040",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_040",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch42-generative-sequence-and-polarity-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_042",
+      "chapter_number": 42,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "道生一一生二二生三三生萬物萬物負陰而抱陽沖氣以為和人之所惡唯孤寡不穀而王公以為稱故物或損之而益或益之而損故人之所教我亦教之故強梁者不得其死吾將以為教父",
+      "quote_text": "道生一一生二二生三三生萬物萬物負陰而抱陽沖氣以為和",
+      "quote_char_start": 0,
+      "quote_char_end": 25,
+      "quote_utf8_byte_start": 0,
+      "quote_utf8_byte_end": 75,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "generative_sequence_and_polarity",
+        "subject": "道、一、二、三、萬物及陰陽",
+        "predicate": "按序生成，並以陰陽相抱、沖氣為和",
+        "object": "文本提出生成序列與對待關係共同構成的宇宙論表達",
+        "interpretation_proposal": "本句並置生成序列與陰陽關係，可作為多階段生成及互補關係的領域知識候選。",
+        "scope_limit": "屬於古代宇宙論表達；不得直接解釋為現代物理學、數量生成算法或神經網絡架構。",
+        "review_caveat": "數字次序、陰陽和沖氣的解釋存在學術爭論，保留多種訓釋。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_042",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_042",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_042",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch51-multi-factor-formation-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_051",
+      "chapter_number": 51,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "道生之而德畜之物形之而勢成之是以萬物莫不尊道而貴德道之尊德之貴也夫莫之命而恒自然也故道生之德畜之長之育之亭之毒之養之覆之生而弗有為而弗恃長而弗宰是謂玄德",
+      "quote_text": "道生之而德畜之物形之而勢成之",
+      "quote_char_start": 0,
+      "quote_char_end": 14,
+      "quote_utf8_byte_start": 0,
+      "quote_utf8_byte_end": 42,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "multi_factor_formation",
+        "subject": "道、德、物形與勢",
+        "predicate": "生、畜、形、成",
+        "object": "文本區分生成、蓄養、形體與勢成等不同描述環節",
+        "interpretation_proposal": "適合研究對象形成過程中不同關係詞的分工，避免把生成與養成、成形與勢成混成一個謂詞。",
+        "scope_limit": "限於本章道德論述，不把「勢」直接等同現代物理力或統計勢能。",
+        "review_caveat": "需結合本段後續生而弗有、為而弗恃、長而不宰的語境。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_051",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_051",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_051",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch54-nested-scale-observation-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_054",
+      "chapter_number": 54,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "善建者不拔善抱者不脫子孫以祭祀不輟修之於身其德乃真修之於家其德乃餘修之於鄉其德乃長修之於邦其德乃豐修之於天下其德乃普故以身觀身以家觀家以鄉觀鄉以邦觀邦以天下觀天下吾何以知天下之然哉以此",
+      "quote_text": "以身觀身以家觀家以鄉觀鄉以邦觀邦以天下觀天下",
+      "quote_char_start": 59,
+      "quote_char_end": 81,
+      "quote_utf8_byte_start": 177,
+      "quote_utf8_byte_end": 243,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "nested_scale_observation",
+        "subject": "身、家、鄉、邦、天下",
+        "predicate": "以各自層級觀其同層級對象",
+        "object": "從局部到更大社會單位形成遞進觀察序列",
+        "interpretation_proposal": "文本把觀察對象按多個層級遞進排列，可作為尺度轉換與類比觀察的候選。",
+        "scope_limit": "限於本章修德/觀天下語境；不證明小尺度規律必然無條件遷移到大尺度。",
+        "review_caveat": "需要與同章修之於身、家、鄉、邦、天下的段落區別。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_054",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_054",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_054",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch58-reciprocal-contingency-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_058",
+      "chapter_number": 58,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "其政悶悶其民淳淳其政察察其民缺缺禍兮福之所倚福兮禍之所伏孰知其極其無正也正復為奇善復為妖人之迷也其日固久矣是以聖人方而不割廉而不劌直而不肆光而不燿",
+      "quote_text": "禍兮福之所倚福兮禍之所伏",
+      "quote_char_start": 16,
+      "quote_char_end": 28,
+      "quote_utf8_byte_start": 48,
+      "quote_utf8_byte_end": 84,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "reciprocal_contingency",
+        "subject": "禍與福",
+        "predicate": "禍所倚、福所伏",
+        "object": "禍福之間存在相互依存或轉化的可能",
+        "interpretation_proposal": "文本反對將禍福簡單視為彼此隔絕的固定狀態，適合研究狀態邊界與轉化條件。",
+        "scope_limit": "僅表達本章的辯證/政治哲學語境；不能推成禍福必然按固定規律相互轉化。",
+        "review_caveat": "下一句孰知其極提示邊界與結果並非可輕易確定。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_058",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_058",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_058",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch63-scale-and-staged-intervention-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_063",
+      "chapter_number": 63,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "為無為事無事味無味大小多少報怨以德圖難於其易也為大於其細也天下難事必作於易天下大事必作於細是以聖人終不為大故能成其大夫輕諾者必寡信多易者必多難是以聖人猶難之故終於無難矣",
+      "quote_text": "圖難於其易也為大於其細也天下難事必作於易天下大事必作於細",
+      "quote_char_start": 17,
+      "quote_char_end": 45,
+      "quote_utf8_byte_start": 51,
+      "quote_utf8_byte_end": 135,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "scale_and_staged_intervention",
+        "subject": "難事/大事與易/細的階段關係",
+        "predicate": "於易處圖難，於細處為大",
+        "object": "複雜目標需從早期、細小或較易階段開始處理",
+        "interpretation_proposal": "文本把難事、大事與易、細的早期階段聯繫，可作為分階段處理與早期干預的候選原則。",
+        "scope_limit": "限於本章處事方法論；不視為所有複雜任務都可線性拆分的經驗定律。",
+        "review_caveat": "需將「圖難」與「為大」的句法、語境和具體實踐含義分別核驗。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_063",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_063",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_063",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch64-cumulative-formation-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_064",
+      "chapter_number": 64,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "其安易持其未兆易謀其脆易泮其微易散為之於其未有治之於其未亂合抱之木生於毫末九層之臺起於累土千里之行始於足下為者敗之執者失之是以聖人無為也故無敗無執也故無失也民之從事也恒於幾成而敗之故慎終如始則無敗事是以聖人欲不欲而不貴難得之貨學不學而復眾人之所過以輔萬物之自然而弗敢為",
+      "quote_text": "合抱之木生於毫末九層之臺起於累土千里之行始於足下",
+      "quote_char_start": 29,
+      "quote_char_end": 53,
+      "quote_utf8_byte_start": 87,
+      "quote_utf8_byte_end": 159,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "cumulative_formation",
+        "subject": "大樹、高臺與遠行",
+        "predicate": "由微末、累土、足下開始",
+        "object": "多種不同對象的宏大結果被描述為從小起點累積形成",
+        "interpretation_proposal": "以樹木、建築和行程三個例子並列說明大成從小處開始，可作為跨域累積結構的文本候選。",
+        "scope_limit": "限於本章勸誡語境；不證明所有系統的成長都遵循相同累積函數。",
+        "review_caveat": "三例是修辭類比，不應強行歸併成單一數學規律。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_064",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_064",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_064",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch77-compensatory-regulation-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_077",
+      "chapter_number": 77,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "天之道其猶張弓與高者抑之下者舉之有餘者損之不足者補之故天之道損有餘而補不足人之道則不然損不足以奉有餘孰能有餘以奉天下唯有道者是以聖人為而弗恃功成而弗處若此其不欲見賢也",
+      "quote_text": "高者抑之下者舉之有餘者損之不足者補之",
+      "quote_char_start": 8,
+      "quote_char_end": 26,
+      "quote_utf8_byte_start": 24,
+      "quote_utf8_byte_end": 78,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "compensatory_regulation",
+        "subject": "高/下、有餘/不足",
+        "predicate": "抑高舉下、損有餘補不足",
+        "object": "以差異調節表達一種補償性平衡原則",
+        "interpretation_proposal": "文本將兩組差異狀態與相反方向的調節動作配對，可作為約束/調節關係候選。",
+        "scope_limit": "限於天道張弓譬喻和本章政治倫理對照；不將規範性主張當成自然系統普遍機制。",
+        "review_caveat": "需保留「天之道」與「人之道」的對照，不得忽略後者相反的分配方式。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_077",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_077",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_077",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    },
+    {
+      "candidate_id": "laozi-ch78-nonlinear-relation-candidate-ai-v1",
+      "work_id": "laozi",
+      "canonical_title": "老子",
+      "title_aliases": [
+        "道德經",
+        "老子道德經"
+      ],
+      "source_record_id": "KR5c0057_078",
+      "chapter_number": 78,
+      "textual_layer": "transmitted_received_text_candidate",
+      "source_text_status": "cleaned_upstream_text_not_diplomatic_transcription",
+      "source_record_text": "天下莫柔弱於水而攻堅強者莫之能勝以其無以易之也弱之勝強柔之勝剛天下莫弗知而莫能行也是以聖人云受邦之垢是謂社稷之主受邦之不祥是謂天下之王正言若反",
+      "quote_text": "弱之勝強柔之勝剛",
+      "quote_char_start": 23,
+      "quote_char_end": 31,
+      "quote_utf8_byte_start": 69,
+      "quote_utf8_byte_end": 93,
+      "proposed_annotation": {
+        "claim_kind": "AI_proposed_textual_observation",
+        "relation_type": "nonlinear_relation_candidate",
+        "subject": "弱/強與柔/剛",
+        "predicate": "弱勝強、柔勝剛",
+        "object": "文本提出柔弱在特定關係中可能克勝剛強",
+        "interpretation_proposal": "這是關於關係優勢不必與表面強度同向的文本主張候選。",
+        "scope_limit": "限於本章以水為例的論辯；不可脫離條件推廣為弱者總勝強者的普遍規則。",
+        "review_caveat": "應與前文水攻堅強及後續正言若反共同解讀。"
+      },
+      "review_state": {
+        "annotation_origin": "AI_assistant_candidate_only",
+        "source_verification": "not_performed",
+        "m19_status": "source_unverified_pending_human_review",
+        "m19_independent_reviews": 0,
+        "m19_adjudication": "not_performed",
+        "m2_gold_evidence_spans": 0,
+        "source_specific_rights_receipt": "not_present",
+        "split": "unassigned",
+        "gold_admitted": false,
+        "training_eligible": false
+      },
+      "existing_m19_source_task_case_id": "classical16:laozi:KR5c0057_078",
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:laozi:KR5c0057_078",
+        "work_id": "laozi",
+        "source_record_id": "KR5c0057_078",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
+    }
+  ],
+  "derived_dataset_license": {
+    "license_id": "CC BY-SA 4.0",
+    "license_uri": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "attribution": "Early Chinese Texts / Kanseki Repository (ECT-KRP), file jsonl/KR5c0057.jsonl, pinned commit b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f.",
+    "share_alike_note": "This sidecar includes adapted upstream text excerpts/full chapter-record text and is distributed under CC BY-SA 4.0 with attribution."
+  },
+  "related_tls_source": {
+    "repository": "tls-kr/tls-texts",
+    "commit": "98f1486497029b79b6407294b7165b6e3851d52c",
+    "manifest_path": "Laozi.xml",
+    "manifest_blob_sha1": "f96d01e21bc8ad3569f28aad1781de24cc376561",
+    "manifest_base_edition_id": "KR5c0057_tls",
+    "manifest_edition_type": "interpretative",
+    "source_reference_registry": "meta/chant-refs.xml",
+    "source_reference_registry_blob_sha1": "133ead72fc01988ae4e1fb4b904b2bf27e0c9bb5",
+    "source_composition": "A ZhengTong Daozang Wang Bi base text; B Sibu Congkan facsimile of Song Heshang Gong received text; C Heshang Gong commentary.",
+    "audit_path": "data/laozi_tls_source_audit_v1.json",
+    "role": "Digital provenance and comparison source only; not a single authenticated print witness."
+  }
+}
