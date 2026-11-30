@@ -324,3 +324,20 @@ The Four Books Congkan pages 9–10 remain discovery/review-pending. The modern 
 - PDF p.5：https://commons.wikimedia.org/w/index.php?page=5&title=File:NCL-00007_%E5%91%A8%E6%98%93.pdf
 - PDF p.6：https://commons.wikimedia.org/w/index.php?page=6&title=File:NCL-00007_%E5%91%A8%E6%98%93.pdf
 - PDF p.7（坤卦边界参照）：https://commons.wikimedia.org/w/index.php?page=7&title=File:NCL-00007_%E5%91%A8%E6%98%93.pdf
+
+
+## 11. 2026-11-30 增量核验：静嘉堂文库元刊明前期递修本（SBL124）
+
+新增一个优先级高于普通晚期明刊本的独立版本候选：
+
+- Commons 文件：SBL124《周易兼义》；来源著录为静嘉堂文库。
+- 书目说明：十行本《十三经注疏》之一，九卷，附《略例》一卷、《音义》一卷；魏王弼、晋韩康伯注，唐孔颖达等疏，陆德明音义；著录为“元刊、明前期正德递修”，八册。
+- 数字对象：PDF 390 页，2,152 × 1,691 px，约 144.86 MB；Commons 页面列出的 SHA-1 为 4b3cbcd944e42e621581d60082a19da931d3d5fa。此 SHA-1 是平台文件元数据，不是项目侧 SHA-256。
+- Commons 标记扫描对象为 PD-scan / Public Domain Mark 1.0；该标记不替代对扫描文件实际取得方式、现代整理文本及项目转录对象的单独审查。
+- 此本属于经注疏合刻系统，王弼注、韩康伯注、孔颖达疏、陆德明音义必须按版面层次分别识别。不能因书名含《周易兼义》或有孔疏，就将目标句自动归为孔颖达疏；也不能假设目标王注块在此本完整保留。
+- 本轮核验到书目/文件元数据与来源页面；尝试打开 PDF 页面缩略图时遇到 Commons 缓存缺失，尚未目视检查其目标页，也未定位乾卦卷首的 PDF 页码/原书叶码。因此当前状态仅为 high_priority_witness_candidate_metadata_verified_page_review_pending，不作为目标句直接见证、不登记异文、不改变 Gold。
+- 研究价值在于：若后续能在此本中确认目标注文实际存在且层次明确，它可为《四部丛刊》影宋本与明赵府味经堂本之外，提供更早且不同传本系统的独立比较点。由于该本有明代递修，必须在目标叶检查刻工/版面修补迹象，不能简单把整部书的全部文字统称为“元刻原貌”。
+
+来源：
+- Commons 文件说明、版本著录、扫描对象许可及 SHA-1：https://commons.wikimedia.org/wiki/File:SBL124_%E5%91%A8%E6%98%93%E5%85%BC%E7%BE%A9.pdf
+- 静嘉堂文库数字资源入口：https://j-dac.jp/infolib/meta_pub/G0000018SGDB
