@@ -354,8 +354,17 @@ class UpstreamClassicalCorpusTests(unittest.TestCase):
             "data/zhouyi_upstream_source_quality_audit_v1.json",
         )
         laozi = next(item for item in catalog["works"] if item["work_id"] == "laozi")
-        self.assertEqual(laozi["ingestion_status"], "candidate_not_ingested")
-        self.assertIsNone(laozi["edition"])
+        self.assertEqual(laozi["ingestion_status"], "metadata_reviewed")
+        self.assertTrue(laozi["edition"])
+        candidate = laozi["candidate_ingestion"]
+        self.assertEqual(candidate["status"], "m1_candidate_ingested")
+        self.assertEqual(candidate["m1_candidate_records"], 81)
+        self.assertEqual(candidate["m19_status"], "source_unverified")
+        self.assertEqual(candidate["independent_annotations"], 0)
+        self.assertEqual(candidate["adjudicated_records"], 0)
+        self.assertEqual(candidate["m2_gold_evidence_spans"], 0)
+        self.assertFalse(candidate["gold_admitted"])
+        self.assertFalse(candidate["training_eligible"])
 
 
 if __name__ == "__main__":

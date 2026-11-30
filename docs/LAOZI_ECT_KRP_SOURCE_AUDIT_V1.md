@@ -1,0 +1,78 @@
+# 《老子》传世本候选来源审计 v1（2026-11-30）
+
+## 结论
+
+已直接核对固定版本 ECT-KRP 的 `KR5c0057.jsonl`：它包含连续的 81 章候选文本记录，记录 ID 为 `KR5c0057_001` 至 `KR5c0057_081`。这为《老子》传世文本提供了可复用的文本候选，不需要重新抓取同一份数据。
+
+**审计结论仍是候选文本，不是已核验底本、外交式转录或 Gold。** 本次没有把上游文本提升为 M1/M2 精确见证、M19 审定或训练资格，也没有把马王堆、郭店异本或注释层混入通行本。
+
+机器可读审计见 `data/laozi_ect_krp_source_audit_v1.json`。
+
+## 固定来源与结构
+
+- ECT-KRP 仓库：`direct-phonology/ect-krp`
+- 固定提交：`b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f`
+- 文件：[ `jsonl/KR5c0057.jsonl` ](https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR5c0057.jsonl)
+- ECT-KRP 许可：[ `LICENSE` ](https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/LICENSE)
+- Kanripo 来源：[仓库](https://github.com/kanripo/KR5c0057/tree/8f585085ff4ef2580eeb0f4376a763a62bcc7a95)、[ `Readme.org` ](https://github.com/kanripo/KR5c0057/blob/8f585085ff4ef2580eeb0f4376a763a62bcc7a95/Readme.org)
+- Git blob SHA-1：`14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5`
+- ECT-KRP 的 `LICENSE` 声明 CC BY-SA 4.0；使用和再分发须保留署名及相同方式共享义务。
+- ECT-KRP README 说明其输出删除了旁注/注释、标点、空白和非汉字字符。因此这里的文本是清洗后的机器学习候选，不是逐字保留版式、标点和异文的外交式转录。
+
+本次解析结果：
+
+| 指标 | 结果 |
+|---|---:|
+| 记录数 | 81 |
+| ID 范围 | `KR5c0057_001`–`KR5c0057_081` |
+| 连续编号 | 是 |
+| 重复 ID | 0 |
+| 缺少必需字段 | 0 |
+| 空文本记录 | 0 |
+| 文本字符数（Unicode code points） | 5,572 |
+| 单条最短 / 最长 | 25 / 143 字符 |
+
+## 底本和版本边界
+
+对应的 Kanripo 源仓库 `kanripo/KR5c0057` 固定提交为 `8f585085ff4ef2580eeb0f4376a763a62bcc7a95`。其 `Readme.org` 将主目录列为第一章至第八十一章，并另外列出一组 B 目录（条目编号 082–162，另有章节题名）。
+
+对应的 [Kanripo 总目录条目](https://github.com/kanripo/KR-Catalog/blob/781711923e2ce6f82f6dacfb8576cd80774b7ec0/KR/KR5c.txt) 将来源描述为“《道藏》王弼《注》本《老子》正文”，但其 `BASEEDITION` 为 `ZHW`。这是额外的目录来源线索，不足以确定具体刊本、影印本或文字见证。
+
+抽查主目录[第一章文件](https://github.com/kanripo/KR5c0057/blob/8f585085ff4ef2580eeb0f4376a763a62bcc7a95/KR5c0057_001.txt)，Git blob SHA-1 为 `aa680c932b78f4c29a94cb204bf43011afca887a`，其中记录：
+
+- `BASEEDITION tls`
+- `JUAN 0`
+- 页面锚点 `KR5c0057_tls_001-1a`
+
+`tls` 尚无可核验的书目解释；总目录的 `ZHW` 也没有在该条目中展开为具体刊本或印记。两个来源元数据代码存在不一致，不能自行推定二者等价。当前可确认的只有目录对底层来源的描述“《道藏》王弼注本《老子》正文”，具体版本/刻本仍待核。B 目录与主目录的书目关系、本次 ECT-KRP 81 条 JSONL 是否完整对应某个确定版本，均未由本审计证明。**B 目录必须保持独立，不得直接并入这 81 条候选。**
+
+
+另有一份 [KR5 纯文本语料](https://github.com/tokushige-koyasan/kr5-corpus/tree/713afa8933c647018b3853ad1d08a4be45f19288)，其 `catalog.csv` 对 `KR5c0057` 明确记录：TLS 来源、现代标点 1,122 处、81 条 Org 章节标题，并说明目录版本栏 ZHW 与 master 正文底本 tls 不同。它与本次抽查的 Kanripo master 固定提交相同（`8f585085ff4ef2580eeb0f4376a763a62bcc7a95`）。
+
+对 ECT-KRP 81 条 JSONL 与 KR5 纯文本 81 个章节逐章比较：去除页面标记、Org 章节标题，并从两侧去除非汉字字符后，**81/81 章字符序列完全一致，0 章不匹配**。因此 KR5 纯文本包是同一 Kanripo 主文本的另一种打包/标点处理，不是独立版本见证；不重复入库，不另建 source family。该比较只证明清洗后汉字序列一致，不证明底本本身已经核验，也不替代独立校勘。
+
+## 与项目现有数据的关系
+
+项目已将 `laozi` 设为唯一规范作品 ID；`道德经`、`老子道德经` 是标题别名，旧 machine ID `daodejing` 仅作兼容别名。现有复用映射指向同一固定文件，不应再创建第二份作品或重复 source family。
+
+《老子》通行本的 81 条候选记录已经包含在项目既有 16 部古籍 M19 审阅队列中；队列生成器已将其文本字节与现有 M1 证据块核对。这一步复用既有 M1/M19，不另建队列。当前 81 项仍为 `source_unverified`，独立标注 0、仲裁 0，没有 M2 Gold 语义跨度。本审计不生成审阅者身份、页码、权利回执或语义标签。传世本、马王堆帛书乙本、郭店楚简、河上公注和王弼注必须分别维护来源、版本、文本字节和文字层。
+
+## 下一步复用路径
+
+1. 保留这 81 条为 `laozi` 传世本候选，不重复下载或复制一套语料。
+2. 补核 TLS 的具体来源身份及目录代码 ZHW；两者目前只有来源线索，没有精确刊本信息。取得可定位的影印见证后，按具体版本和文本层逐章对读。
+3. 将项目自有、可核验的 UTF-8 文本经现有 M1 摄取，再生成 M2 字节跨度；不要从清洗版反推缺失标点或异文。
+4. 复用现有 M19 标注、独立审阅和仲裁，再执行 M62 与针对具体文本对象和模型用途的权利门禁。
+5. 将整个 `laozi` source family 作为跨经典评估的独立留出单元，避免同源异本泄漏到训练集和 locked-test。
+
+## 当前状态
+
+- 上游文本候选：已核对 81 条结构记录。
+- 具体底本/版本核验：未完成（TLS 来源名称与 ZHW 目录版本代码尚未展开）。
+- 同源加工语料交叉比对：81/81 章汉字序列一致，不视为独立见证。
+- 外交式转录与逐字校勘：未完成。
+- 两名独立审阅及仲裁：未完成。
+- 正式 Gold-admitted works：0。
+- Training-eligible works：0。
+
+这项审计只缩小了《老子》来源查找和结构检查的工作量，不改变真实 Gold 的准入结论。

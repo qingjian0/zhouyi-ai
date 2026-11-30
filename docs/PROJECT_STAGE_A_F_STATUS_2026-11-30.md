@@ -2,7 +2,7 @@
 
 ## 结论
 
-当前 `dev` 已包含 M67 首批任务登记合并提交：`d6b61ebf1be22d066230aa03c7dc40ecab135f55`。此前 Stage C2 合并提交为 `9559f636f529606b533145f4c7af7e6ef57af979`；该提交的完整仓库 CI #4460 已通过。M67 PR #647 精确头 CI #4461（run #46333069556）全部必需 jobs 通过；合并后的 dev push CI run #46338284986 正在运行，尚不宣称通过。
+当前 `dev` 已包含 M67 首批任务登记合并提交：`d6b61ebf1be22d066230aa03c7dc40ecab135f55`。此前 Stage C2 合并提交为 `9559f636f529606b533145f4c7af7e6ef57af979`；该提交的完整仓库 CI #4460 已通过。M67 PR #647 精确头 CI #4461（run #46333069556）全部必需 jobs 通过；合并后的 dev push CI run #46338284986（workflow #4465）已完成，10 个单测/性能/研究评估 jobs 全部成功。
 
 A–E 的关键工程资产已进入同一条可追溯链路；F 的真实古籍科学验收尚未完成。**正式 Gold-admitted works = 0，training-eligible works = 0。** 本轮没有把来源候选、合成实验或自动抽取内容冒充真实 Gold。
 
@@ -42,6 +42,14 @@ PR #640 已 squash 合并，提交：`f8aeb5e471e22087131060881fe5a9c52c90c2d6`�
 - 大小：63,974,944 bytes
 - 最新重新生成的候选包 SHA-256：`a4d9ca18ffd28e8ffdf14ef35a192ddf26fe1108f5c6dd93742277f91dc90b95`
 - 采集/seed workflow：PR #640 对应 Actions run #4424 全部成功，包括 E01、E02-A/B、E02-D、E02-E/F、E02-G/H/I、E03-A 研究评估矩阵。
+
+## 《老子》传世本候选审计（2026-11-30）
+
+直接核对 ECT-KRP 固定文件 `KR5c0057.jsonl`：81 条章节记录连续、无重复 ID、无空文本，共 5,572 个 Unicode 字符。文本为清洗候选，不是外交式转录。项目既有 16 部古籍 M19 队列已包含这 81 条《老子》记录，文本字节与 M1 证据块已核对；但全部仍为 `source_unverified`，独立标注 0、仲裁 0、M2 Gold 语义跨度 0。
+
+Kanripo 总目录将来源描述为《道藏》王弼注本《老子》正文，目录字段 `BASEEDITION=ZHW`；抽查主文本文件和 KR5 包装语料字段为 `BASEEDITION=tls`，KR5 说明它是 TLS 来源、含现代标点的文本。逐章比较 ECT-KRP 与 KR5 包装文本，去除标题/标点/空白后 81/81 章汉字序列一致，说明它们只是同一 Kanripo master 文本的不同加工，不是独立见证。TLS 具体来源名称和 ZHW 的具体版本仍未解析。目录另列 B 组 81 个章节条目，不在 ECT-KRP 这 81 条 JSONL 内，必须保持独立。完整审计见 [《老子》来源审计](LAOZI_ECT_KRP_SOURCE_AUDIT_V1.md)。
+
+本审计仅补齐上游结构与目录来源线索，复用既有 M1/M19；不生成 M2 Gold spans、人工审阅身份、仲裁或 Gold 权利回执。《老子》正式 Gold 和训练资格仍未取得。
 
 ## A 阶段性能与完整性证据
 

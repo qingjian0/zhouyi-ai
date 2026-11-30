@@ -1,0 +1,133 @@
+{
+  "schema_version": "laozi-upstream-source-audit-v1",
+  "audit_id": "zhouyi-ai.laozi.ect-krp-20261130.v1",
+  "work_id": "laozi",
+  "canonical_title": "老子",
+  "title_aliases": [
+    "道德经",
+    "老子道德经"
+  ],
+  "status": "upstream_candidate_audited_not_gold",
+  "upstream": {
+    "corpus_repository": "https://github.com/direct-phonology/ect-krp",
+    "corpus_commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+    "file_path": "jsonl/KR5c0057.jsonl",
+    "git_blob_sha1": "14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5",
+    "declared_license": "CC BY-SA 4.0",
+    "license_file": "LICENSE",
+    "processing_note": "ECT-KRP README states the output texts are preprocessed to remove paratext (including commentaries), punctuation, whitespace and non-Chinese characters; this is not a diplomatic transcription.",
+    "source_series_repository": "https://github.com/kanripo/KR5c0057",
+    "source_series_commit": "8f585085ff4ef2580eeb0f4376a763a62bcc7a95",
+    "source_series_id": "KR5c0057",
+    "source_series_readme": "Readme.org",
+    "sampled_source_file": "KR5c0057_001.txt",
+    "sampled_source_file_sha1": "aa680c932b78f4c29a94cb204bf43011afca887a",
+    "sampled_source_metadata": {
+      "baseedition": "tls",
+      "baseedition_resolved": false,
+      "juan": "0",
+      "first_page_anchor": "KR5c0057_tls_001-1a"
+    },
+    "sampled_source_file_url": "https://github.com/kanripo/KR5c0057/blob/8f585085ff4ef2580eeb0f4376a763a62bcc7a95/KR5c0057_001.txt",
+    "source_series_readme_blob_sha1": "0ffec171b56d359f9f10123dd6d2027e93d32ba1",
+    "source_series_readme_url": "https://github.com/kanripo/KR5c0057/blob/8f585085ff4ef2580eeb0f4376a763a62bcc7a95/Readme.org",
+    "kanripo_catalog": {
+      "repository": "https://github.com/kanripo/KR-Catalog",
+      "commit": "781711923e2ce6f82f6dacfb8576cd80774b7ec0",
+      "file_path": "KR/KR5c.txt",
+      "file_blob_sha1": "c8bd101b0f7beaf58d3bce018b4044bdcf1aa4b0",
+      "entry_work_id": "KR5c0057",
+      "entry_source_description": "《道藏》王弼《注》本《老子》正文",
+      "catalog_baseedition": "ZHW",
+      "catalog_entry_has_edition_date_or_imprint": false,
+      "entry_url": "https://github.com/kanripo/KR-Catalog/blob/781711923e2ce6f82f6dacfb8576cd80774b7ec0/KR/KR5c.txt"
+    },
+    "cross_corpus_check": {
+      "repository": "https://github.com/tokushige-koyasan/kr5-corpus",
+      "commit": "713afa8933c647018b3853ad1d08a4be45f19288",
+      "file_path": "KR5c/KR5c0057.txt",
+      "file_blob_sha1": "92d0a35219bc1bbfab310f634e7668b02357d73a",
+      "catalog_file": "catalog.csv",
+      "catalog_file_blob_sha1": "22ee77ea2cba68511155f05449c322ef57b5c5d3",
+      "readme_blob_sha1": "2db7db845280c1e166150dd57221d94c56e0f82c",
+      "license_file_blob_sha1": "835a6836b385fa068fdd625685548845cda60c2f",
+      "declared_license": "CC BY-SA 4.0",
+      "catalog_row": "KR5c0057,KR5c,洞神部,,老子,,,,tls,,,第1次,\"TLS由来・現代の標点つき（底本表示 tls。句読点1,122、org の見出し81行）；目録の版本欄（ZHW）と master の底本（tls）が異なる\",機械生成・未検証,KR5c/KR5c0057.txt,master,取得済,8f585085ff4ef2580eeb0f4376a763a62bcc7a95",
+      "master_source_commit": "8f585085ff4ef2580eeb0f4376a763a62bcc7a95",
+      "reported_text_origin": "TLS-derived text with modern punctuation and 81 Org chapter headings; exact expansion of TLS not established",
+      "reported_punctuation_count": 1122,
+      "reported_heading_count": 81,
+      "chapter_comparison": {
+        "ect_records": 81,
+        "kr5_sections": 81,
+        "matched_chapters": 81,
+        "mismatched_chapters": 0,
+        "normalization": "For each chapter, remove the KR5 page marker and Org chapter heading, then strip all non-CJK characters from both sides and compare the remaining Unicode code-point sequence.",
+        "conclusion": "Same Kanripo master text payload under different packaging/preprocessing; not an independent edition or textual witness."
+      },
+      "provenance_decision": "Use only as processing-lineage cross-check. Do not add as another source work or independent witness; do not ingest duplicate text."
+    }
+  },
+  "record_audit": {
+    "record_count": 81,
+    "first_record_id": "KR5c0057_001",
+    "last_record_id": "KR5c0057_081",
+    "ids_contiguous": true,
+    "duplicate_record_ids": 0,
+    "missing_required_fields": 0,
+    "empty_text_records": 0,
+    "total_text_codepoints": 5572,
+    "min_record_codepoints": 25,
+    "max_record_codepoints": 143
+  },
+  "source_structure": {
+    "main_outline_chapters": 81,
+    "separate_b_outline_entries": 81,
+    "b_outline_id_range": [
+      "KR5c0057_082",
+      "KR5c0057_162"
+    ],
+    "b_outline_in_ect_jsonl": false,
+    "b_outline_identity_and_relation_to_main_text": "not established by this audit; preserve as a separate textual-organization candidate and do not merge"
+  },
+  "current_project_mapping": {
+    "reuse_manifest_work_id": "laozi",
+    "reuse_manifest_upstream_file": "ect_krp:jsonl/KR5c0057.jsonl",
+    "canonical_work_id": "laozi",
+    "legacy_alias_id": "daodejing",
+    "independent_work_for_alias": false,
+    "m1_document_id": null,
+    "m2_evidence_refs": [],
+    "gold_admitted": false,
+    "training_eligible": false,
+    "m1_m19_review_queue_included": true,
+    "m1_candidate_records_in_existing_review_queue": 81,
+    "m1_utf8_chunk_integrity_verified": true,
+    "m1_document_id_resolved_in_this_audit": false,
+    "m19_status": "source_unverified",
+    "m19_independent_annotations": 0,
+    "m19_adjudicated": false,
+    "m2_gold_evidence_spans_verified": 0
+  },
+  "unresolved": {
+    "exact_printed_edition_or_witness": "The Kanripo master text's tls designation is corroborated by KR5-corpus, which explicitly identifies it as TLS-derived and says it differs from the central catalog's ZHW entry. The exact expansion/source identity of TLS and the bibliographic identity of ZHW are not established here. The chapter text, ECT-KRP extraction and KR5 corpus packaging all point to the same Kanripo master commit, not to an independently verified printed witness.",
+    "full_file_page_or_folio_locators": "the ECT-KRP JSONL has chapter IDs but no printed folio/page locators",
+    "textual_layer_verification": "the corpus-level processing note says paratext/commentaries are removed, but each source passage still needs edition-level checking",
+    "rights": "ECT-KRP declares CC BY-SA 4.0; the underlying Kanseki source-object lineage and permissions are not independently cleared by this audit",
+    "recension_comparison": "the separate B outline and excavated Guodian/Mawangdui witnesses require independent provenance and byte-preserving records",
+    "catalog_source_description": "The central Kanripo catalog identifies the textual source as the main text of a Wang Bi-commentary Laozi in the Daozang, but does not provide a full exact edition/imprint record for this work.",
+    "tls_source_identity": "KR5 corpus README and catalog identify the text as TLS-derived and modern-punctuated, but do not expand TLS to a precise named publication/source in the retrieved record; keep this unresolved rather than guessing."
+  },
+  "decision": {
+    "allowed_use": "source-discovery, candidate-text handling and non-Gold research after applicable license obligations are honored",
+    "prohibited_claims": [
+      "diplomatic transcription",
+      "edition-verified source",
+      "reviewed classical Gold",
+      "training-eligible historical Gold"
+    ],
+    "next_existing_pipeline": "project-owned verified UTF-8 text -> existing M1 immutable ingestion -> M2 byte-exact spans -> M19 independent annotation/adjudication -> M62 and source-specific purpose/rights gate",
+    "gold_admitted": false,
+    "training_eligible": false
+  }
+}
