@@ -124,7 +124,7 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
             row = json.loads((queue / "existing_claim_suggestions.jsonl").read_text(encoding="utf-8"))
             self.assertEqual(row["matched_m1_source_text"], "推類之法")
             self.assertEqual(row["original_candidate_quote"], "推类之法")
-            self.assertEqual(row["match_method"], "punctuation_whitespace_and_optional_s2t_normalized")
+            self.assertEqual(row["match_method"], "opencc_s2t_and_punctuation_whitespace_normalized")
 
     def test_commentarial_and_non_target_material_is_not_mapped_to_the_16_books(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -163,7 +163,7 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
             self.assertEqual(report["normalized_match_record_count"], 1)
             self.assertEqual(report["suggestion_count"], 1)
             row = json.loads((queue / "existing_claim_suggestions.jsonl").read_text(encoding="utf-8"))
-            self.assertEqual(row["match_method"], "punctuation_whitespace_and_optional_s2t_normalized")
+            self.assertEqual(row["match_method"], "punctuation_whitespace_normalized")
             self.assertEqual(row["original_candidate_quote"], "子，文本。")
             self.assertEqual(row["matched_m1_source_text"], "子文本")
             self.assertEqual(row["m1_quote_span"]["byte_start"], 103)
