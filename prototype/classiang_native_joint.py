@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import copy
 import random
+import subprocess
 import hashlib
 import json
 import math
@@ -501,7 +502,72 @@ def load_joint_split_from_verified_admission(
     return examples, batch
 
 
+
+def project_graph_for_joint_split(
+    graph: SymbolGraph,
+    examples: Sequence[AdmittedCompositionExample],
+    *,
+    split: str,
+) -> SymbolGraph:
+    """Project a split-only graph from the shared train/validation or locked-test graph."""
+    from prototype.classiang_native import Symbol
+
+    if split not in {"train", "validation", "test"}:
+        raise ValueError("joint graph projection split must be train, validation, or test")
+    graph.validate()
+    if not examples:
+        raise ValueError("joint graph projection requires admitted examples")
+
+    relation_map = {item.relation_id: item for item in graph.relations}
+    symbol_map = {item.symbol_id: item for item in graph.symbols}
+    evidence_map = {item.evidence_id: item for item in graph.evidence}
+    selected_relations: set[str] = set()
+    selected_symbols: set[str] = set()
+    selected_evidence: set[str] = set()
+
+    for example in examples:
+        example.validate(graph)
+        if example.receipt.split != split:
+            raise ValueError(f"joint {split} graph projection received another split")
+        selected_relations.update(example.order.relation_ids)
+        selected_evidence.update(example.label.evidence_ids)
+
+    for relation_id in selected_relations:
+        relation = relation_map.get(relation_id)
+        if relation is None:
+            raise ValueError(f"joint graph projection references unknown relation: {relation_id}")
+        selected_evidence.update(relation.evidence_ids)
+        selected_symbols.update(symbol_id for _, symbol_id in relation.roles)
+
+    for symbol_id in selected_symbols:
+        symbol = symbol_map.get(symbol_id)
+        if symbol is None:
+            raise ValueError(f"joint graph projection references unknown symbol: {symbol_id}")
+        selected_evidence.update(symbol.evidence_ids)
+
+    missing = selected_evidence - set(evidence_map)
+    if missing:
+        raise ValueError(f"joint graph projection references missing evidence: {sorted(missing)}")
+
+    projected = SymbolGraph(
+        evidence=tuple(evidence_map[key] for key in sorted(selected_evidence)),
+        symbols=tuple(symbol_map[key] for key in sorted(selected_symbols)),
+        relations=tuple(relation_map[key] for key in sorted(selected_relations)),
+        schema_version=graph.schema_version,
+    )
+    projected.validate()
+    return projected
+
+
 def _module_grad_norm(module: nn.Module) -> float:
+    squares = [
+        float(torch.sum(parameter.grad.detach() ** 2).cpu())
+        for parameter in module.parameters()
+        if parameter.grad is not None
+    ]
+    return math.sqrt(sum(squares))
+
+
     squares = [
         float(torch.sum(parameter.grad.detach() ** 2).cpu())
         for parameter in module.parameters()
@@ -776,26 +842,22 @@ def _balanced_batch_indices(indices: list[int], batch_size: int) -> list[list[in
     return chunks
 
 
+
 def train_joint_epochs(
     *,
     language_model: NativeClassiangLanguageModel,
     structure_model: TorchNativeStructureEncoder,
     train_graph: SymbolGraph,
     validation_graph: SymbolGraph,
-    test_graph: SymbolGraph,
     train_examples: Sequence[AdmittedCompositionExample],
     validation_examples: Sequence[AdmittedCompositionExample],
-    test_examples: Sequence[AdmittedCompositionExample],
     train_batch: VerifiedJointTextBatch,
     validation_batch: VerifiedJointTextBatch,
-    test_batch: VerifiedJointTextBatch,
     optimizer: torch.optim.Optimizer,
     train_admission_path: str | Path,
     train_rights_receipts_path: str | Path,
     validation_admission_path: str | Path,
     validation_rights_receipts_path: str | Path,
-    test_admission_path: str | Path,
-    test_rights_receipts_path: str | Path,
     checkpoint_path: str | Path,
     epochs: int,
     batch_size: int,
@@ -803,8 +865,18 @@ def train_joint_epochs(
     patience: int | None = None,
     weights: JointLossWeights = JointLossWeights(),
     max_grad_norm: float = 1.0,
+    test_graph: SymbolGraph | None = None,
+    test_examples: Sequence[AdmittedCompositionExample] | None = None,
+    test_batch: VerifiedJointTextBatch | None = None,
+    test_admission_path: str | Path | None = None,
+    test_rights_receipts_path: str | Path | None = None,
 ) -> dict:
-    """Train on train only, select by validation, and evaluate locked test once."""
+    """Train on train only and select on validation.
+
+    Locked-test inputs are optional for backwards compatibility. Production CLI
+    runs omit them and invoke the sealed evaluator in a separate subprocess only
+    after the checkpoint has been written and hashed.
+    """
     for name, value, minimum in (
         ("epochs", epochs, 1),
         ("batch_size", batch_size, 2),
@@ -819,11 +891,21 @@ def train_joint_epochs(
         raise ValueError("seed must be an integer")
     weights.validate()
 
-    split_rows = (
+    test_values = (
+        test_graph, test_examples, test_batch,
+        test_admission_path, test_rights_receipts_path,
+    )
+    has_test = all(value is not None for value in test_values)
+    if any(value is not None for value in test_values) and not has_test:
+        raise ValueError("locked-test arguments must be supplied together or omitted together")
+
+    split_rows = [
         ("train", train_examples, train_batch, train_graph),
         ("validation", validation_examples, validation_batch, validation_graph),
-        ("test", test_examples, test_batch, test_graph),
-    )
+    ]
+    if has_test:
+        split_rows.append(("test", test_examples, test_batch, test_graph))
+
     for split, examples, batch, _graph in split_rows:
         if len(examples) < 2 or batch.split != split:
             raise ValueError(f"{split} requires at least two examples and a matching verified batch")
@@ -838,7 +920,7 @@ def train_joint_epochs(
         for _, _, batch, _ in split_rows
     }
     if len(preflight_hashes) != 1:
-        raise ValueError("train/validation/test batches must bind the same full preflight snapshots")
+        raise ValueError("all supplied split batches must bind the same full preflight snapshots")
 
     identity_sets = {}
     for attr in ("example_id", "group_id", "source_family"):
@@ -846,17 +928,19 @@ def train_joint_epochs(
             split: {getattr(row.label, attr) for row in examples}
             for split, examples, _batch, _graph in split_rows
         }
-        names = ("train", "validation", "test")
+        names = tuple(identity_sets[attr])
         for left_index, left in enumerate(names):
             for right in names[left_index + 1:]:
                 if identity_sets[attr][left] & identity_sets[attr][right]:
                     raise ValueError(f"{attr} leakage across {left} and {right} splits")
+
     graph_families = {
         split: {row.source_family for row in graph.evidence}
         for split, _examples, _batch, graph in split_rows
     }
-    for left_index, left in enumerate(("train", "validation", "test")):
-        for right in ("train", "validation", "test")[left_index + 1:]:
+    graph_split_names = tuple(graph_families)
+    for left_index, left in enumerate(graph_split_names):
+        for right in graph_split_names[left_index + 1:]:
             if graph_families[left] & graph_families[right]:
                 raise ValueError(f"graph source-family leakage across {left} and {right} splits")
 
@@ -934,17 +1018,20 @@ def train_joint_epochs(
     structure_model.base_encoder.epochs = best_epoch
     optimizer.load_state_dict(best_optimizer_state)
 
-    test_report = evaluate_joint_model(
-        language_model=language_model,
-        structure_model=structure_model,
-        graph=test_graph,
-        examples=test_examples,
-        batch=test_batch,
-        split="test",
-        admission_path=test_admission_path,
-        rights_receipts_path=test_rights_receipts_path,
-        weights=weights,
-    )
+    test_report = None
+    if has_test:
+        test_report = evaluate_joint_model(
+            language_model=language_model,
+            structure_model=structure_model,
+            graph=test_graph,
+            examples=test_examples,
+            batch=test_batch,
+            split="test",
+            admission_path=test_admission_path,
+            rights_receipts_path=test_rights_receipts_path,
+            weights=weights,
+        )
+
     training_report = {
         "schema_version": 1,
         "model_type": JOINT_MODEL_TYPE,
@@ -956,8 +1043,9 @@ def train_joint_epochs(
         "optimizer_steps": total_steps,
         "best_validation_loss": best_validation_loss,
         "validation_history": validation_history,
-        "test_evaluation_count": 1,
+        "test_evaluation_count": 1 if has_test else 0,
         "test_report": test_report,
+        "test_deferred_to_isolated_evaluator": not has_test,
         "locked_test_used_for_model_selection": False,
         "optimizer_state_saved": True,
         "gold_generation": False,
@@ -975,10 +1063,12 @@ def train_joint_epochs(
     return training_report
 
 
+
+
 def load_joint_checkpoint(
     *,
     path: str | Path,
-    graph: SymbolGraph,
+    graph: SymbolGraph | None = None,
     device: str | torch.device = "cpu",
     learning_rate: float = 1e-3,
     weight_decay: float = 1e-4,
@@ -988,7 +1078,12 @@ def load_joint_checkpoint(
     torch.optim.Optimizer,
     dict,
 ]:
-    """Restore both native branches and optimizer state for deterministic resume."""
+    """Restore both native branches and optimizer state.
+
+    The structure encoder is rebuilt from the checkpoint's sealed training
+    vocabulary, not from the locked-test graph. An optional graph is validated
+    for compatibility with callers that already hold the training graph.
+    """
     if not math.isfinite(learning_rate) or learning_rate <= 0:
         raise ValueError("learning_rate must be finite and positive")
     if not math.isfinite(weight_decay) or weight_decay < 0:
@@ -1000,36 +1095,39 @@ def load_joint_checkpoint(
     language_model = NativeClassiangLanguageModel(language_config).to(device)
     language_model.load_state_dict(payload["language_state_dict"])
 
+    from prototype.classiang_native_foundation import NativeStructureEncoder
+
     encoder_state = payload["structure_encoder"]
-    context_values = tuple(
-        key[len("context:"):]
-        for key in encoder_state["embeddings"]
-        if key.startswith("context:")
-    )
-    encoder = NativeStructureEncoder.initialize(
-        graph,
+    embeddings = encoder_state["embeddings"]
+    relation_embeddings = encoder_state["relation_embeddings"]
+    role_embeddings = encoder_state["role_embeddings"]
+    if (
+        not isinstance(embeddings, dict)
+        or not isinstance(relation_embeddings, dict)
+        or not isinstance(role_embeddings, dict)
+        or not embeddings
+        or not relation_embeddings
+        or not role_embeddings
+    ):
+        raise ValueError("checkpoint native structure vocabularies are missing or invalid")
+    if graph is not None:
+        graph.validate(require_reviewed=False)
+
+    encoder = NativeStructureEncoder(
         dimension=encoder_state["dimension"],
         max_order=encoder_state["max_order"],
-        seed=0,
-        context_values=context_values,
+        vocabulary=tuple(sorted(embeddings)),
+        embeddings=embeddings,
+        relation_embeddings=relation_embeddings,
+        role_embeddings=role_embeddings,
+        position_embeddings=encoder_state["position_embeddings"],
+        slot_projection=encoder_state["slot_projection"],
+        output_weights=encoder_state["output_weights"],
+        output_bias=encoder_state["output_bias"],
+        minimum_vocabulary_coverage=encoder_state["minimum_vocabulary_coverage"],
+        trained_examples=encoder_state.get("trained_examples", 0),
+        epochs=encoder_state.get("epochs", 0),
     )
-    encoder.minimum_vocabulary_coverage = encoder_state["minimum_vocabulary_coverage"]
-    if (
-        set(encoder.embeddings) != set(encoder_state["embeddings"])
-        or set(encoder.relation_embeddings) != set(encoder_state["relation_embeddings"])
-        or set(encoder.role_embeddings) != set(encoder_state["role_embeddings"])
-    ):
-        raise ValueError("checkpoint vocabulary does not match the supplied native graph")
-    encoder.embeddings = encoder_state["embeddings"]
-    encoder.relation_embeddings = encoder_state["relation_embeddings"]
-    encoder.role_embeddings = encoder_state["role_embeddings"]
-    encoder.position_embeddings = encoder_state["position_embeddings"]
-    encoder.slot_projection = encoder_state["slot_projection"]
-    encoder.output_weights = encoder_state["output_weights"]
-    encoder.output_bias = encoder_state["output_bias"]
-    encoder.trained_examples = encoder_state.get("trained_examples", 0)
-    encoder.epochs = encoder_state.get("epochs", 0)
-
     structure_model = TorchNativeStructureEncoder(
         encoder, output_dimension=language_config.d_model,
     ).to(device)
@@ -1043,6 +1141,7 @@ def load_joint_checkpoint(
     if payload.get("optimizer_state_dict") is not None:
         optimizer.load_state_dict(payload["optimizer_state_dict"])
     return language_model, structure_model, optimizer, payload
+
 
 
 def save_joint_checkpoint(
@@ -1086,3 +1185,581 @@ def save_joint_checkpoint(
     }
     torch.save(payload, temporary)
     temporary.replace(target)
+
+
+def _write_json_atomic(path: str | Path, value: Mapping) -> None:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".tmp")
+    temporary.write_text(
+        json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+    temporary.replace(target)
+
+
+def _preflight_fingerprint(report: Mapping) -> str:
+    """Stable digest of the exact Gold/rights/split snapshot used for this run."""
+    keys = (
+        "schema_version", "manifest_sha256", "artifact_sha256",
+        "rights_receipt_sha256", "rights_admission_sha256",
+        "example_count_by_split", "source_family_count_by_split",
+        "group_count_by_split", "graph_artifact_roles",
+    )
+    return _canonical_sha256({key: report.get(key) for key in keys})
+
+
+def _joint_input_arguments(args) -> dict:
+    return {
+        "graph_path": args.graph,
+        "test_graph_path": args.test_graph,
+        "train_labels_path": args.train_labels,
+        "validation_labels_path": args.validation_labels,
+        "test_labels_path": args.test_labels,
+        "train_admission_path": args.train_admission,
+        "validation_admission_path": args.validation_admission,
+        "test_admission_path": args.test_admission,
+        "m1_database": args.m1_database,
+        "train_rights_receipts_path": args.train_rights_receipts,
+        "validation_rights_receipts_path": args.validation_rights_receipts,
+        "test_rights_receipts_path": args.test_rights_receipts,
+    }
+
+
+def _locked_test_receipt_path(checkpoint_path: str | Path, checkpoint_sha256: str) -> Path:
+    checkpoint = Path(checkpoint_path)
+    return checkpoint.with_name(
+        checkpoint.name + ".locked-test-" + checkpoint_sha256[:16] + ".json"
+    )
+
+
+def evaluate_locked_test_from_files(
+    *,
+    graph_path: str | Path,
+    test_graph_path: str | Path,
+    train_labels_path: str | Path,
+    validation_labels_path: str | Path,
+    test_labels_path: str | Path,
+    train_admission_path: str | Path,
+    validation_admission_path: str | Path,
+    test_admission_path: str | Path,
+    m1_database: str | Path,
+    train_rights_receipts_path: str | Path,
+    validation_rights_receipts_path: str | Path,
+    test_rights_receipts_path: str | Path,
+    checkpoint_path: str | Path,
+    expected_checkpoint_sha256: str,
+    expected_preflight_sha256: str,
+    evaluation_receipt_path: str | Path,
+    device: str = "cpu",
+) -> dict:
+    """Evaluate the locked test in a separate process after checkpoint sealing."""
+    import subprocess
+
+    from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
+    from prototype.classiang_native_operator_model import _run_native_gold_preflight
+    from prototype.evidence_ref_resolver import SQLiteEvidenceRefResolver
+
+    checkpoint_sha = _sha256_file(checkpoint_path)
+    if checkpoint_sha != expected_checkpoint_sha256:
+        raise ValueError("joint checkpoint digest differs from the sealed training output")
+    expected_receipt = _locked_test_receipt_path(checkpoint_path, checkpoint_sha)
+    if Path(evaluation_receipt_path).resolve() != expected_receipt.resolve():
+        raise ValueError("locked-test receipt path must be the deterministic checkpoint-bound path")
+
+    # Claim this checkpoint/test pairing before invoking preflight, because
+    # native preflight itself resolves locked-test M1 spans. A repeat attempt
+    # must fail before it can reopen any locked-test content.
+    receipt = Path(evaluation_receipt_path)
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    started = {
+        "schema_version": 1,
+        "status": "started",
+        "checkpoint_sha256": checkpoint_sha,
+        "preflight_sha256": expected_preflight_sha256,
+        "test_evaluation_count": 1,
+        "claim_boundary": "A started receipt blocks repeat evaluation even if this process fails.",
+    }
+    try:
+        with receipt.open("x", encoding="utf-8") as stream:
+            json.dump(started, stream, ensure_ascii=False, sort_keys=True, indent=2)
+            stream.write("\n")
+    except FileExistsError as exc:
+        raise ValueError("this sealed checkpoint/test pairing already has an evaluation receipt") from exc
+
+    preflight = _run_native_gold_preflight(
+        graph_path=graph_path,
+        test_graph_path=test_graph_path,
+        train_labels_path=train_labels_path,
+        validation_labels_path=validation_labels_path,
+        test_labels_path=test_labels_path,
+        train_admission_path=train_admission_path,
+        validation_admission_path=validation_admission_path,
+        test_admission_path=test_admission_path,
+        m1_database=m1_database,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+        required_use=STRUCTURE_USE,
+    )
+    if _preflight_fingerprint(preflight) != expected_preflight_sha256:
+        raise ValueError("Gold/rights/split inputs changed after the training preflight")
+
+    test_graph = graph_from_json(test_graph_path)
+    test_labels = labels_from_jsonl(test_labels_path)
+    # Reconstruct the sealed config before loading M2 text; test bytes are not
+    # tokenized using a guessed/default sequence limit.
+    language_model, structure_model, _optimizer, payload = load_joint_checkpoint(
+        path=checkpoint_path,
+        device=device,
+    )
+    resolver = SQLiteEvidenceRefResolver(m1_database)
+    test_examples, test_batch = load_joint_split_from_verified_admission(
+        graph=test_graph,
+        labels=test_labels,
+        admission_path=test_admission_path,
+        m1_database=m1_database,
+        train_admission_path=train_admission_path,
+        validation_admission_path=validation_admission_path,
+        test_admission_path=test_admission_path,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+        m1_resolver=resolver,
+        native_preflight_report=preflight,
+        max_seq_len=language_model.config.max_seq_len,
+        split="test",
+    )
+    projected_test_graph = project_graph_for_joint_split(
+        test_graph, test_examples, split="test",
+    )
+    test_report = evaluate_joint_model(
+        language_model=language_model,
+        structure_model=structure_model,
+        graph=projected_test_graph,
+        examples=test_examples,
+        batch=test_batch,
+        split="test",
+        admission_path=test_admission_path,
+        rights_receipts_path=test_rights_receipts_path,
+    )
+    if _sha256_file(checkpoint_path) != checkpoint_sha:
+        raise ValueError("sealed joint checkpoint changed during locked-test evaluation")
+    if (
+        test_report.get("split") != "test"
+        or test_report.get("locked_test_used") is not True
+        or test_report.get("gold_generation") is not False
+        or payload.get("training_report", {}).get("test_evaluation_count") != 0
+    ):
+        raise ValueError("locked-test evaluator did not receive a sealed, unevaluated checkpoint")
+    result = {
+        "schema_version": 1,
+        "status": "completed",
+        "checkpoint_sha256": checkpoint_sha,
+        "preflight_sha256": expected_preflight_sha256,
+        "test_evaluation_count": 1,
+        "test_report": test_report,
+        "test_artifact_sha256": preflight["artifact_sha256"],
+        "checkpoint_sealed_before_test_load": True,
+        "model_parameters_updated": False,
+        "claim_boundary": "This is one isolated evaluation of the checkpoint-bound locked test split.",
+    }
+    _write_json_atomic(receipt, result)
+    return result
+
+
+def run_joint_training_from_files(
+    *,
+    graph_path: str | Path,
+    test_graph_path: str | Path,
+    train_labels_path: str | Path,
+    validation_labels_path: str | Path,
+    test_labels_path: str | Path,
+    train_admission_path: str | Path,
+    validation_admission_path: str | Path,
+    test_admission_path: str | Path,
+    m1_database: str | Path,
+    train_rights_receipts_path: str | Path,
+    validation_rights_receipts_path: str | Path,
+    test_rights_receipts_path: str | Path,
+    checkpoint_path: str | Path,
+    report_path: str | Path,
+    epochs: int = 50,
+    batch_size: int = 8,
+    seed: int = 17,
+    patience: int = 8,
+    d_model: int = 128,
+    n_layers: int = 2,
+    num_classiang_slots: int = 16,
+    max_seq_len: int = 512,
+    structure_dimension: int = 32,
+    max_order: int = 8,
+    learning_rate: float = 1e-3,
+    weight_decay: float = 1e-4,
+    language_loss_weight: float = 1.0,
+    structure_loss_weight: float = 1.0,
+    alignment_loss_weight: float = 0.25,
+    max_grad_norm: float = 1.0,
+    device: str = "cpu",
+) -> dict:
+    """Run verified train/validation learning, then spawn the locked-test evaluator."""
+    import subprocess
+    import sys
+
+    from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
+    from prototype.classiang_native_operator_model import _run_native_gold_preflight
+    from prototype.evidence_ref_resolver import SQLiteEvidenceRefResolver
+
+    if device not in {"cpu", "cuda", "auto"}:
+        raise ValueError("device must be cpu, cuda, or auto")
+    selected_device = (
+        "cuda" if device == "auto" and torch.cuda.is_available()
+        else "cpu" if device == "auto"
+        else device
+    )
+    if selected_device == "cuda" and not torch.cuda.is_available():
+        raise ValueError("CUDA was requested but is unavailable")
+    if (
+        isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1
+        or isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 2
+        or isinstance(max_order, bool) or not isinstance(max_order, int) or max_order < 2
+        or isinstance(structure_dimension, bool) or not isinstance(structure_dimension, int) or structure_dimension < 2
+    ):
+        raise ValueError("epochs, batch size, max order, and structure dimension are invalid")
+    config = NativeLanguageConfig(
+        d_model=d_model,
+        n_layers=n_layers,
+        num_classiang_slots=num_classiang_slots,
+        max_seq_len=max_seq_len,
+    )
+    weights = JointLossWeights(
+        language=language_loss_weight,
+        structure=structure_loss_weight,
+        alignment=alignment_loss_weight,
+    )
+    weights.validate()
+    if (
+        not math.isfinite(learning_rate) or learning_rate <= 0
+        or not math.isfinite(weight_decay) or weight_decay < 0
+        or not math.isfinite(max_grad_norm) or max_grad_norm <= 0
+    ):
+        raise ValueError("optimizer and gradient parameters must be finite and in range")
+
+    input_paths = (
+        graph_path, test_graph_path, train_labels_path, validation_labels_path,
+        test_labels_path, train_admission_path, validation_admission_path,
+        test_admission_path, m1_database, train_rights_receipts_path,
+        validation_rights_receipts_path, test_rights_receipts_path,
+    )
+    resolved_inputs = {Path(path).resolve() for path in input_paths}
+    if len(resolved_inputs) != len(input_paths):
+        raise ValueError("joint training input artifacts must use distinct paths")
+    if (
+        Path(checkpoint_path).resolve() in resolved_inputs
+        or Path(report_path).resolve() in resolved_inputs
+        or Path(checkpoint_path).resolve() == Path(report_path).resolve()
+    ):
+        raise ValueError("checkpoint/report outputs must not overwrite inputs or each other")
+
+    preflight = _run_native_gold_preflight(
+        graph_path=graph_path,
+        test_graph_path=test_graph_path,
+        train_labels_path=train_labels_path,
+        validation_labels_path=validation_labels_path,
+        test_labels_path=test_labels_path,
+        train_admission_path=train_admission_path,
+        validation_admission_path=validation_admission_path,
+        test_admission_path=test_admission_path,
+        m1_database=m1_database,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        test_rights_receipts_path=test_rights_receipts_path,
+        required_use=STRUCTURE_USE,
+    )
+
+    # The training process deliberately opens only train/validation labels,
+    # admissions, M1 spans and graph data. Locked-test content stays in the
+    # isolated evaluator process after the best checkpoint is sealed.
+    graph = graph_from_json(graph_path)
+    train_labels = labels_from_jsonl(train_labels_path)
+    validation_labels = labels_from_jsonl(validation_labels_path)
+    resolver = SQLiteEvidenceRefResolver(m1_database)
+    shared_loader_args = {
+        "m1_database": m1_database,
+        "train_admission_path": train_admission_path,
+        "validation_admission_path": validation_admission_path,
+        "test_admission_path": test_admission_path,
+        "train_rights_receipts_path": train_rights_receipts_path,
+        "validation_rights_receipts_path": validation_rights_receipts_path,
+        "test_rights_receipts_path": test_rights_receipts_path,
+        "m1_resolver": resolver,
+        "native_preflight_report": preflight,
+        "max_seq_len": max_seq_len,
+    }
+    train_examples, train_batch = load_joint_split_from_verified_admission(
+        graph=graph, labels=train_labels, admission_path=train_admission_path,
+        split="train", **shared_loader_args,
+    )
+    validation_examples, validation_batch = load_joint_split_from_verified_admission(
+        graph=graph, labels=validation_labels, admission_path=validation_admission_path,
+        split="validation", **shared_loader_args,
+    )
+    train_graph = project_graph_for_joint_split(graph, train_examples, split="train")
+    validation_graph = project_graph_for_joint_split(
+        graph, validation_examples, split="validation",
+    )
+    train_context_values = sorted({
+        value for example in train_examples for value in example.context
+    })
+
+    torch.manual_seed(seed)
+    encoder = NativeStructureEncoder.initialize(
+        train_graph,
+        dimension=structure_dimension,
+        max_order=max_order,
+        seed=seed,
+        context_values=train_context_values,
+    )
+    language_model = NativeClassiangLanguageModel(config).to(selected_device)
+    structure_model = TorchNativeStructureEncoder(
+        encoder, output_dimension=config.d_model,
+    ).to(selected_device)
+    optimizer = torch.optim.AdamW(
+        list(language_model.parameters()) + list(structure_model.parameters()),
+        lr=learning_rate,
+        weight_decay=weight_decay,
+    )
+    training_report = train_joint_epochs(
+        language_model=language_model,
+        structure_model=structure_model,
+        train_graph=train_graph,
+        validation_graph=validation_graph,
+        train_examples=train_examples,
+        validation_examples=validation_examples,
+        train_batch=train_batch,
+        validation_batch=validation_batch,
+        optimizer=optimizer,
+        train_admission_path=train_admission_path,
+        train_rights_receipts_path=train_rights_receipts_path,
+        validation_admission_path=validation_admission_path,
+        validation_rights_receipts_path=validation_rights_receipts_path,
+        checkpoint_path=checkpoint_path,
+        epochs=epochs,
+        batch_size=batch_size,
+        seed=seed,
+        patience=patience,
+        weights=weights,
+        max_grad_norm=max_grad_norm,
+    )
+    checkpoint_sha = _sha256_file(checkpoint_path)
+    preflight_sha = _preflight_fingerprint(preflight)
+    evaluation_receipt = _locked_test_receipt_path(checkpoint_path, checkpoint_sha)
+    report = {
+        "schema_version": 1,
+        "status": "training_completed_locked_test_pending",
+        "model_type": JOINT_MODEL_TYPE,
+        "device": selected_device,
+        "architecture": {
+            "language": asdict(config),
+            "structure_dimension": structure_dimension,
+            "max_order": max_order,
+        },
+        "hyperparameters": {
+            "epochs": epochs,
+            "batch_size": batch_size,
+            "seed": seed,
+            "patience": patience,
+            "learning_rate": learning_rate,
+            "weight_decay": weight_decay,
+            "loss_weights": asdict(weights),
+            "max_grad_norm": max_grad_norm,
+        },
+        "training": training_report,
+        "preflight_sha256": preflight_sha,
+        "preflight": {
+            "example_count_by_split": preflight["example_count_by_split"],
+            "source_family_count_by_split": preflight["source_family_count_by_split"],
+            "group_count_by_split": preflight["group_count_by_split"],
+            "rights_receipt_ids": preflight["rights_receipt_ids"],
+            "graph_artifact_roles": preflight["graph_artifact_roles"],
+        },
+        "input_artifact_sha256": preflight["artifact_sha256"],
+        "checkpoint_path": str(Path(checkpoint_path)),
+        "checkpoint_sha256": checkpoint_sha,
+        "locked_test_evaluation": {
+            "status": "pending",
+            "evaluation_count": 0,
+            "receipt_path": str(evaluation_receipt),
+            "evaluator_process": "prototype.classiang_native_joint evaluate",
+        },
+        "scientific_claim_boundary": (
+            "The command accepts only M19-adjudicated Gold with M1/M2 byte verification "
+            "and separate training-purpose rights receipts; metrics still require multi-seed "
+            "and independent source-family scientific evaluation."
+        ),
+    }
+    _write_json_atomic(report_path, report)
+
+    command = [
+        sys.executable, "-m", "prototype.classiang_native_joint", "evaluate",
+        "--graph", str(graph_path),
+        "--test-graph", str(test_graph_path),
+        "--train-labels", str(train_labels_path),
+        "--validation-labels", str(validation_labels_path),
+        "--test-labels", str(test_labels_path),
+        "--train-admission", str(train_admission_path),
+        "--validation-admission", str(validation_admission_path),
+        "--test-admission", str(test_admission_path),
+        "--m1-database", str(m1_database),
+        "--train-rights-receipts", str(train_rights_receipts_path),
+        "--validation-rights-receipts", str(validation_rights_receipts_path),
+        "--test-rights-receipts", str(test_rights_receipts_path),
+        "--checkpoint", str(checkpoint_path),
+        "--expected-checkpoint-sha256", checkpoint_sha,
+        "--expected-preflight-sha256", preflight_sha,
+        "--evaluation-receipt", str(evaluation_receipt),
+        "--device", selected_device,
+    ]
+    completed = subprocess.run(command, check=False, capture_output=True, text=True)
+    if completed.returncode != 0:
+        report["status"] = "training_completed_locked_test_failed"
+        report["locked_test_evaluation"]["status"] = "failed"
+        report["locked_test_evaluation"]["error"] = (
+            completed.stderr.strip() or completed.stdout.strip()
+        )
+        _write_json_atomic(report_path, report)
+        raise RuntimeError(
+            "joint training completed and checkpoint is sealed, but isolated locked-test "
+            f"evaluation failed: {report['locked_test_evaluation']['error']}"
+        )
+    try:
+        locked_test_result = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        report["status"] = "training_completed_locked_test_failed"
+        report["locked_test_evaluation"]["status"] = "invalid_evaluator_output"
+        _write_json_atomic(report_path, report)
+        raise RuntimeError("isolated locked-test evaluator returned invalid JSON") from exc
+    if (
+        locked_test_result.get("status") != "completed"
+        or locked_test_result.get("test_evaluation_count") != 1
+        or locked_test_result.get("checkpoint_sha256") != checkpoint_sha
+        or locked_test_result.get("preflight_sha256") != preflight_sha
+    ):
+        raise RuntimeError("isolated locked-test evaluator returned an invalid sealed report")
+    report["status"] = "completed"
+    if not Path(evaluation_receipt).is_file():
+        raise RuntimeError("isolated evaluator did not persist its checkpoint-bound receipt")
+    persisted_receipt = json.loads(Path(evaluation_receipt).read_text(encoding="utf-8"))
+    if (
+        persisted_receipt.get("status") != "completed"
+        or persisted_receipt.get("checkpoint_sha256") != checkpoint_sha
+        or persisted_receipt.get("test_evaluation_count") != 1
+    ):
+        raise RuntimeError("isolated evaluator receipt is missing or does not match the sealed checkpoint")
+    report["locked_test_evaluation"] = {
+        "status": "completed",
+        "evaluation_count": 1,
+        "receipt_path": str(evaluation_receipt),
+        "result": locked_test_result,
+    }
+    report["checkpoint_sha256_after_locked_test"] = _sha256_file(checkpoint_path)
+    if report["checkpoint_sha256_after_locked_test"] != checkpoint_sha:
+        raise RuntimeError("checkpoint changed after the locked-test evaluation")
+    _write_json_atomic(report_path, report)
+    return report
+
+
+def _add_common_input_arguments(parser) -> None:
+    parser.add_argument("--graph", required=True, type=Path)
+    parser.add_argument("--test-graph", required=True, type=Path)
+    parser.add_argument("--train-labels", required=True, type=Path)
+    parser.add_argument("--validation-labels", required=True, type=Path)
+    parser.add_argument("--test-labels", required=True, type=Path)
+    parser.add_argument("--train-admission", required=True, type=Path)
+    parser.add_argument("--validation-admission", required=True, type=Path)
+    parser.add_argument("--test-admission", required=True, type=Path)
+    parser.add_argument("--m1-database", required=True, type=Path)
+    parser.add_argument("--train-rights-receipts", required=True, type=Path)
+    parser.add_argument("--validation-rights-receipts", required=True, type=Path)
+    parser.add_argument("--test-rights-receipts", required=True, type=Path)
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(
+        description="Train the native Zhouyi-AI/Classiang model from verified M19/M1/M2 Gold."
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    train = commands.add_parser("train", help="train, select on validation, then evaluate locked test once")
+    _add_common_input_arguments(train)
+    train.add_argument("--checkpoint", type=Path, default=Path("artifacts/classiang-native-joint.pt"))
+    train.add_argument("--report", type=Path, default=Path("artifacts/classiang-native-joint-report.json"))
+    train.add_argument("--epochs", type=int, default=50)
+    train.add_argument("--batch-size", type=int, default=8)
+    train.add_argument("--seed", type=int, default=17)
+    train.add_argument("--patience", type=int, default=8)
+    train.add_argument("--d-model", type=int, default=128)
+    train.add_argument("--layers", type=int, default=2)
+    train.add_argument("--slots", type=int, default=16)
+    train.add_argument("--max-seq-len", type=int, default=512)
+    train.add_argument("--structure-dimension", type=int, default=32)
+    train.add_argument("--max-order", type=int, default=8)
+    train.add_argument("--learning-rate", type=float, default=1e-3)
+    train.add_argument("--weight-decay", type=float, default=1e-4)
+    train.add_argument("--language-loss-weight", type=float, default=1.0)
+    train.add_argument("--structure-loss-weight", type=float, default=1.0)
+    train.add_argument("--alignment-loss-weight", type=float, default=0.25)
+    train.add_argument("--max-grad-norm", type=float, default=1.0)
+    train.add_argument("--device", choices=("cpu", "cuda", "auto"), default="cpu")
+
+    evaluate = commands.add_parser("evaluate", help=argparse.SUPPRESS)
+    _add_common_input_arguments(evaluate)
+    evaluate.add_argument("--checkpoint", required=True, type=Path)
+    evaluate.add_argument("--expected-checkpoint-sha256", required=True)
+    evaluate.add_argument("--expected-preflight-sha256", required=True)
+    evaluate.add_argument("--evaluation-receipt", required=True, type=Path)
+    evaluate.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+
+    args = parser.parse_args(argv)
+    if args.command == "evaluate":
+        result = evaluate_locked_test_from_files(
+            **_joint_input_arguments(args),
+            checkpoint_path=args.checkpoint,
+            expected_checkpoint_sha256=args.expected_checkpoint_sha256,
+            expected_preflight_sha256=args.expected_preflight_sha256,
+            evaluation_receipt_path=args.evaluation_receipt,
+            device=args.device,
+        )
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+        return 0
+
+    result = run_joint_training_from_files(
+        **_joint_input_arguments(args),
+        checkpoint_path=args.checkpoint,
+        report_path=args.report,
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        seed=args.seed,
+        patience=args.patience,
+        d_model=args.d_model,
+        n_layers=args.layers,
+        num_classiang_slots=args.slots,
+        max_seq_len=args.max_seq_len,
+        structure_dimension=args.structure_dimension,
+        max_order=args.max_order,
+        learning_rate=args.learning_rate,
+        weight_decay=args.weight_decay,
+        language_loss_weight=args.language_loss_weight,
+        structure_loss_weight=args.structure_loss_weight,
+        alignment_loss_weight=args.alignment_loss_weight,
+        max_grad_norm=args.max_grad_norm,
+        device=args.device,
+    )
+    print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
