@@ -37,9 +37,11 @@ def test_candidate_quotes_are_exact_substrings_with_character_and_byte_offsets()
         assert len(source[:start].encode("utf-8")) == entry["quote_utf8_byte_start"]
         assert len(source[:end].encode("utf-8")) == entry["quote_utf8_byte_end"]
         assert len(quote.encode("utf-8")) == entry["quote_utf8_byte_end"] - entry["quote_utf8_byte_start"]
-        assert entry["existing_m19_source_task_case_id"] == (
+        assert entry["task_id_by_existing_generator_convention"] == (
             "classical16:" + entry["work_id"] + ":" + entry["source_record_id"]
         )
+        assert entry["m19_queue_membership"] == "not_verified_in_current_queue_snapshot"
+        assert entry["review_state"]["m19_status"] == "not_submitted_queue_membership_unverified"
         assert entry["review_state"]["gold_admitted"] is False
         assert entry["review_state"]["training_eligible"] is False
         assert entry["review_state"]["m19_independent_reviews"] == 0
