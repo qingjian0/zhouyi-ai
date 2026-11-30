@@ -62,6 +62,34 @@ class ClassiangSourceRightsTests(unittest.TestCase):
         self.assertEqual(report["source_ids"], ["source-a"])
         self.assertEqual(report["receipt_ids"], ["receipt-a"])
 
+    def test_accepts_g1_single_reviewer_rights_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, rights_path, _ = _fixture(
+                root, reviewer_ids=["reviewer-a"], adjudicator_id=None,
+            )
+            digest = hashlib.sha256(rights_path.read_bytes()).hexdigest()
+            report = validate_source_receipts(
+                sources=[source], receipts_path=rights_path,
+                expected_sha256=digest, required_use=TEXT_SPAN_TRAINING,
+                base_dir=root, review_tier_by_source={"source-a": "G1"},
+                now=datetime(2026, 11, 29, tzinfo=timezone.utc),
+            )
+        self.assertEqual(report["source_ids"], ["source-a"])
+
+    def test_g1_single_reviewer_is_not_allowed_without_explicit_g1_tier(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, rights_path, digest = _fixture(
+                root, reviewer_ids=["reviewer-a"], adjudicator_id=None,
+            )
+            with self.assertRaisesRegex(ValueError, "G3 requires two distinct reviewers"):
+                validate_source_receipts(
+                    sources=[source], receipts_path=rights_path,
+                    expected_sha256=digest, required_use=TEXT_SPAN_TRAINING,
+                    base_dir=root,
+                )
+
     def test_rejects_receipt_scoped_to_a_different_split(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
