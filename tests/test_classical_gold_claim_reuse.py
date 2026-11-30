@@ -68,6 +68,7 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
             }
             corpus = [{
                 "record_id": "xunzi-record-1",
+                "source_type": "classical_text",
                 "work": {"title": "荀子·正名"},
                 "locator": {"chapter": "正名", "section_or_line": "正名篇句"},
                 "text": "子文本",
@@ -110,6 +111,7 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
             root = Path(directory)
             corpus = [{
                 "record_id": "xunzi-s2t",
+                "source_type": "classical_text",
                 "work": {"title": "荀子·正名"},
                 "text": "推类之法",
                 "claims": [{"claim_id": "c1", "review_status": "unreviewed"}],
@@ -174,6 +176,7 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
             root = Path(directory)
             corpus = [{
                 "record_id": "xunzi-punctuation",
+                "source_type": "classical_text",
                 "work": {"title": "荀子·正名"},
                 "text": "子，文本。",
                 "claims": [{"claim_id": "c1", "review_status": "unreviewed"}],
@@ -201,6 +204,7 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
             row["m1_record_span"]["byte_end"] = row["m1_record_span"]["byte_start"] + len(raw)
             corpus = [{
                 "record_id": "xunzi-ellipsis",
+                "source_type": "classical_text",
                 "work": {"title": "荀子·正名"},
                 "text": "乙丙",
                 "claims": [{"claim_id": "c1"}],
@@ -218,6 +222,7 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
             root = Path(directory)
             corpus = [{
                 "record_id": "xunzi-ambiguous",
+                "source_type": "classical_text",
                 "work": {"title": "荀子·正名"},
                 "text": "子文本",
                 "claims": [{"claim_id": "c1"}],
@@ -242,6 +247,7 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
             row = self._queue_row(text="前文...后文")
             corpus = [{
                 "record_id": "xunzi-ellipsis",
+                "source_type": "classical_text",
                 "work": {"title": "荀子·正名"},
                 "text": "前文后文",
                 "claims": [{"claim_id": "c-ellipsis"}],
@@ -265,6 +271,7 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
             row["text_sha256"] = "0" * 64
             corpus = [{
                 "record_id": "xunzi-1",
+                "source_type": "classical_text",
                 "work": {"title": "荀子·正名"},
                 "text": "子文本",
                 "claims": [{"claim_id": "c1"}],
