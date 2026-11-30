@@ -5,12 +5,14 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "data" / "m67" / "zhouyi_sibu_congkan_page_tasks_v1.json"
+ACQUISITION_MANIFEST = ROOT / "data" / "m67" / "scan_page_acquisition_manifest_v1.json"
 
 
 class M67PageTaskManifestTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+        cls.acquisition = json.loads(ACQUISITION_MANIFEST.read_text(encoding="utf-8"))
 
     def test_manifest_is_a_bounded_two_page_four_layer_workload(self):
         manifest = self.manifest
@@ -25,13 +27,22 @@ class M67PageTaskManifestTests(unittest.TestCase):
         )
         self.assertEqual(len({task["task_id"] for task in tasks}), 4)
 
-    def test_every_task_points_to_the_same_pinned_scan_and_own_page_locator(self):
+    def test_every_task_points_to_the_pinned_scan_and_acquired_page_image(self):
         witness = self.manifest["witness_chain"]["digital_witness"]
         self.assertEqual(
             witness["sha1"], "fc08090cca7b480ca657a82c6697ce7cd1f055f0",
         )
         self.assertEqual(witness["page_count"], 146)
         self.assertEqual(witness["mime_type"], "image/vnd.djvu")
+        acquired = {
+            row["digital_page_number"]: row for row in self.acquisition["pages"]
+        }
+        expected = {
+            9: ("81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c",
+                "m67-sibu-congkan-djvu-page-9-1920px.jpg", 1054342),
+            10: ("69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b",
+                 "m67-sibu-congkan-djvu-page-10-1920px.jpg", 1043948),
+        }
         for task in self.manifest["tasks"]:
             page = task["digital_page_number"]
             self.assertIn(f"/{page}", task["page_url"])
@@ -39,10 +50,41 @@ class M67PageTaskManifestTests(unittest.TestCase):
             self.assertIn("Sibu_Congkan0001", task["page_image_uri"])
             self.assertIsNone(task["facsimile_leaf_locator"])
             self.assertIsNone(task["djvu_zero_based_page_index"])
-            self.assertIsNone(task["page_image_sha256"])
-            self.assertEqual(task["page_image_digest_status"], "not_downloaded_or_hashed_for_this_task")
-            self.assertEqual(task["page_image_access_status"], "remote_image_opened_and_visually_inspected_not_downloaded")
+            self.assertEqual(task["page_image_sha256"], expected[page][0])
+            self.assertEqual(task["page_image_local_file"], expected[page][1])
+            self.assertEqual(task["page_image_size_bytes"], expected[page][2])
+            self.assertEqual(task["page_image_sha256"], acquired[page]["sha256"])
+            self.assertEqual(task["page_image_digest_status"], "downloaded_sha256_verified")
+            self.assertEqual(task["page_image_access_status"], "downloaded_and_sha256_verified")
             self.assertEqual(task["column_locator_status"], "not_mapped")
+
+    def test_acquisition_manifest_is_pinned_and_does_not_claim_text_or_gold(self):
+        acquisition = self.acquisition
+        self.assertEqual(
+            acquisition["manifest_id"],
+            "zhouyi-ai.m67.sibu-congkan.page-9-10.acquisition.v1",
+        )
+        self.assertFalse(acquisition["model_input"])
+        self.assertFalse(acquisition["ocr_performed"])
+        self.assertFalse(acquisition["wikisource_transcription_reused"])
+        record = acquisition["acquisition_record"]
+        self.assertEqual(record["workflow_run_id"], 46525623239)
+        self.assertEqual(record["artifact_id"], 15430260786)
+        self.assertEqual(
+            record["artifact_archive_sha256"],
+            "8cc7b9c245dcbd76110317a214979adb445f0fd9f0392b478f9c433f84e79ac4",
+        )
+        for page in acquisition["pages"]:
+            self.assertEqual(page["dimensions_px"], [1920, 2721])
+            self.assertEqual(page["content_type"], "image/jpeg")
+            self.assertFalse(page["original_leaf_locator_verified"])
+            self.assertFalse(page["djvu_zero_based_page_index_verified"])
+            self.assertEqual(page["transcription_status"], "not_started")
+            self.assertEqual(page["human_review_status"], "not_reviewed")
+            self.assertEqual(page["m1_ingestion_status"], "not_ingested")
+            self.assertEqual(page["m2_gold_spans"], 0)
+            self.assertFalse(page["gold_admitted"])
+            self.assertFalse(page["training_eligible"])
 
     def test_no_wikisource_transcription_or_synthetic_text_is_preloaded(self):
         for task in self.manifest["tasks"]:
@@ -71,7 +113,7 @@ class M67PageTaskManifestTests(unittest.TestCase):
         self.assertFalse(manifest["policy"]["images_are_model_inputs"])
         self.assertEqual(
             manifest["completion_gate"]["current_state"],
-            "metadata_only_page_task_manifest",
+            "page_images_acquired_sha256_verified_pre_transcription",
         )
         self.assertEqual(manifest["completion_gate"]["independent_reviews_completed"], 0)
         self.assertEqual(manifest["completion_gate"]["adjudicated_tasks"], 0)
