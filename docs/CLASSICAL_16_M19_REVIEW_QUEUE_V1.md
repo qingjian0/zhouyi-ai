@@ -36,6 +36,12 @@ The fixed 16-work tranche is:
 - Keeps CC0-declared and CC BY-SA 4.0 records in separate JSONL files with per-row license, upstream commit, source URI, and M1 evidence references.
 - Does not create a second evidence store, annotation schema, or Gold admission path.
 
+## Reuse of existing claim work
+
+The acquisition workflow also reuses the repository's existing `data/classical_xiang_corpus.v0.1.json` (43 candidate source records / 52 unreviewed claims). It aligns only records that belong to the 16-book scope and only attaches a claim when its source excerpt has one unique match in the corresponding M1-bound text. Matching supports punctuation/whitespace normalization and an OpenCC simplified-to-traditional pass; ellipses remain hard boundaries. Exact and normalized matches are distinguished, and unmatched or ambiguous records remain in a separate audit file. The acquisition workflow installs the optional OpenCC matcher so the artifact is reproducible.
+
+Each reused claim suggestion preserves its original claim object and review status, links to the M19 source-task `case_id`, and carries an exact UTF-8 M1 byte span plus per-chunk M1 span hashes. Commentarial and non-target works are excluded rather than silently mapped into a canonical book. These are pre-existing unreviewed suggestions, not new M19 annotations or Gold labels.
+
 ## M19 status and limits
 
 All 756 packets intentionally start as:
@@ -47,6 +53,8 @@ All 756 packets intentionally start as:
 - blockers \`source_not_verified\` and \`fewer_than_two_independent_reviewers\`.
 
 The queue generator verifies that the candidate text bytes match the already-ingested M1 evidence. That is an integrity check, **not** an edition/witness authentication, transcription review, or semantic judgment. No claim, relation, positive label, negative label, or counterexample is invented. Unreviewed material is never treated as a negative example.
+
+Known source-quality audits are copied into each applicable review row and condensed into `source_review_warnings` plus the M19 verification note. In particular, the Zhouyi queue flags `zhouyi#2` as a merged hexagram record, `zhouyi#68` as a duplicate 屯 occurrence, missing edition/imprint/page/witness locators across the current upstream file, and the fact that several Ten-Wing layers remain embedded in the base Zhouyi file. The ten derived-wing tasks are separately flagged as derived layers requiring independent witness/layer review. These warnings are prompts for human source verification; the queue never repairs, deduplicates, or silently rewrites the source text.
 
 The current source seed contains 10,688 records across 78 works, in separate license cohorts. The 16-work tranche is a subset with 756 records. The clean seed excludes mixed-layer Zhouyi and derived Ten Wings; those two are retained in the 16-work review queue as isolated candidate layers and must not be silently merged into the clean seed.
 

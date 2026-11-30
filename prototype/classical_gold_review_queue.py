@@ -130,6 +130,39 @@ def _record_text_and_refs(
     return bytes(assembled), references
 
 
+def _source_review_warnings(
+    work_id: str,
+    work: dict[str, Any],
+    record: dict[str, Any],
+) -> list[str]:
+    """Surface known corpus-quality risks directly in each human review packet."""
+    warnings: list[str] = []
+    audit = work.get("source_quality_audit")
+    record_id = str(record.get("upstream_record_id") or "")
+
+    if isinstance(audit, dict):
+        status = audit.get("status")
+        if isinstance(status, str) and status not in {"verified", "clean"}:
+            warnings.append(f"work_source_quality_audit:{status}")
+        missing_fields = audit.get("missing_edition_witness_fields")
+        if isinstance(missing_fields, list) and missing_fields:
+            warnings.append("edition_witness_page_locators_missing")
+        for item in audit.get("merged_records", []):
+            if isinstance(item, dict) and item.get("record_id") == record_id:
+                warnings.append("record_contains_multiple_hexagram_sections")
+        duplicate_hexagrams = audit.get("duplicate_hexagrams")
+        if isinstance(duplicate_hexagrams, dict):
+            for hexagram, record_ids in duplicate_hexagrams.items():
+                if isinstance(record_ids, list) and record_id in record_ids:
+                    warnings.append(f"duplicate_hexagram_occurrence:{hexagram}")
+        if audit.get("ten_wing_titles_not_separate"):
+            warnings.append("base_corpus_has_embedded_ten_wing_layers")
+
+    if work_id == "zhouyi_shiyi":
+        warnings.append("derived_ten_wings_require_independent_layer_and_witness_review")
+    return sorted(set(warnings))
+
+
 def _serialize_packet(packet: ReviewPacket) -> dict[str, Any]:
     source = packet.source
     return {
@@ -255,12 +288,15 @@ def build_classical_16_review_queue(
             source_uri = str(work.get("upstream_url") or "")
             source_path = str(work.get("upstream_raw_path") or work.get("path") or upstream_record_id)
             case_id = f"classical16:{work_id}:{upstream_record_id}"
+            source_quality_warnings = _source_review_warnings(work_id, work, record)
             note = (
                 "Candidate text only. M1 immutable chunk bytes and the exact record span "
                 "were hash-verified during queue generation. The upstream edition/witness, "
                 "transcription fidelity, textual layer, and semantic claims have not been "
                 "independently reviewed. This packet is not Gold and is not training-authorized."
             )
+            if source_quality_warnings:
+                note += " Source-quality warnings: " + "; ".join(source_quality_warnings) + "."
             packet = ReviewPacket(
                 case_id=case_id,
                 claim_kind="pending_claim_extraction",
@@ -294,6 +330,11 @@ def build_classical_16_review_queue(
                 "license_id": license_id,
                 "textual_layer_candidate": text_layer,
                 "layer_status": str(work.get("layer_status") or "candidate_layer_unreviewed"),
+                "source_quality_audit": (
+                    work.get("source_quality_audit")
+                    if isinstance(work.get("source_quality_audit"), dict) else None
+                ),
+                "source_review_warnings": source_quality_warnings,
                 "upstream_record_id": upstream_record_id,
                 "locator_candidate": locator,
                 "text": text,

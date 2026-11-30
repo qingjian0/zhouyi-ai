@@ -7,8 +7,11 @@ on:
       - 'prototype/upstream_classical_corpus.py'
       - 'prototype/classical_text_seed.py'
       - 'prototype/classical_gold_review_queue.py'
+      - 'prototype/classical_gold_claim_reuse.py'
       - 'tests/test_classical_text_seed.py'
       - 'tests/test_classical_gold_review_queue.py'
+      - 'tests/test_classical_gold_claim_reuse.py'
+      - 'data/classical_xiang_corpus.v0.1.json'
       - 'docs/CLASSICAL_16_M19_REVIEW_QUEUE_V1.md'
       - 'data/upstream_classical_gold_reuse_v1.json'
       - '.github/workflows/upstream-classical-acquisition.yml'
@@ -41,9 +44,16 @@ jobs:
             --candidate-manifest .cache/upstream-classical-gold/candidate_manifest.json \
             --m1-database .cache/upstream-classical-gold/m1-evidence.sqlite3 \
             --output-dir .cache/upstream-classical-gold/m19_review_queue
+      - name: Reuse existing unreviewed classical claims with unique M1 text alignment
+        run: |
+          python -m pip install "opencc-python-reimplemented>=0.1.7,<0.2"
+          python -m prototype.classical_gold_claim_reuse \
+            --review-queue-dir .cache/upstream-classical-gold/m19_review_queue \
+            --existing-corpus data/classical_xiang_corpus.v0.1.json
       - name: Verify all 16 works and 756 M1-bound review packets remain non-Gold
         run: |
           python - <<'PY'
+          import hashlib
           import json
           from pathlib import Path
 
@@ -55,6 +65,7 @@ jobs:
           }
           root = Path(".cache/upstream-classical-gold/m19_review_queue")
           report = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          reuse = json.loads((root / "existing_claim_reuse_manifest.json").read_text(encoding="utf-8"))
           assert report["work_count"] == 16, report["work_count"]
           assert report["record_count"] == 756, report["record_count"]
           assert report["m1_verified_record_count"] == 756
@@ -64,6 +75,45 @@ jobs:
           assert report["gold_admitted"] == 0
           assert report["training_eligible"] == 0
           assert report["independent_reviews_completed"] == 0
+          assert reuse["corpus_record_count"] == 43
+          assert reuse["corpus_claim_count"] == 52
+          assert reuse["target_scope_record_count"] > 0
+          assert reuse["suggestion_count"] == reuse["matched_claim_count"]
+          assert reuse["exact_match_record_count"] + reuse["normalized_match_record_count"] + reuse["unmatched_record_count"] + reuse["ambiguous_record_count"] == reuse["target_scope_record_count"]
+          assert reuse["outside_16_book_scope_record_count"] + reuse["target_scope_record_count"] == reuse["corpus_record_count"]
+          assert reuse["suggestion_count"] > 0
+          assert reuse["candidate_claims_reviewed"] == 0
+          assert reuse["gold_admitted"] == 0
+          assert reuse["training_eligible"] == 0
+          suggestions = [
+              json.loads(line)
+              for line in (root / "existing_claim_suggestions.jsonl").read_text(encoding="utf-8").splitlines()
+              if line
+          ]
+          assert len(suggestions) == reuse["suggestion_count"]
+          for suggestion in suggestions:
+              assert suggestion["suggestion_status"] == "unreviewed_candidate_reuse"
+              assert suggestion["gold_admitted"] is False
+              assert suggestion["training_eligible"] is False
+              quote = suggestion["matched_m1_source_text"].encode("utf-8")
+              assert hashlib.sha256(quote).hexdigest() == suggestion["m1_quote_span"]["span_sha256"]
+              cursor = suggestion["m1_quote_span"]["byte_start"]
+              collected = bytearray()
+              for span in suggestion["m1_quote_span"]["m1_evidence_spans"]:
+                  assert span["span_byte_start"] == cursor
+                  length = span["span_byte_end"] - span["span_byte_start"]
+                  piece = quote[len(collected):len(collected) + length]
+                  assert hashlib.sha256(piece).hexdigest() == span["span_sha256"]
+                  collected.extend(piece)
+                  cursor = span["span_byte_end"]
+              assert len(collected) == len(quote)
+              assert cursor == suggestion["m1_quote_span"]["byte_end"]
+          assert reuse["opencc_s2t_available"] is True
+          for filename, metadata in reuse["files"].items():
+              payload = (root / filename).read_bytes()
+              assert hashlib.sha256(payload).hexdigest() == metadata["sha256"]
+              rows = [json.loads(line) for line in payload.splitlines() if line]
+              assert len(rows) == metadata["record_count"]
           for filename, metadata in report["files"].items():
               payload = (root / filename).read_bytes()
               import hashlib

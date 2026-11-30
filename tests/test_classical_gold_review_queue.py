@@ -42,6 +42,19 @@ class ClassicalGoldReviewQueueTests(unittest.TestCase):
                 "upstream_raw_path": f"{work_id}.jsonl",
                 "upstream_license_declaration": license_id,
                 "layer_status": "candidate_requires_review",
+                **({
+                    "source_quality_audit": {
+                        "status": "requires_record_repair_and_witness_review",
+                        "merged_records": [{
+                            "record_id": "zhouyi#1",
+                            "metadata_chapter": "乾",
+                            "embedded_hexagrams": ["乾", "屯"],
+                        }],
+                        "duplicate_hexagrams": {"屯": ["zhouyi#1", "zhouyi#68"]},
+                        "missing_edition_witness_fields": ["edition", "witness_id"],
+                        "ten_wing_titles_not_separate": ["文言"],
+                    }
+                } if work_id == "zhouyi_jing" else {}),
                 "records": [{
                     "upstream_record_id": record_id,
                     "chapter": locator,
@@ -88,6 +101,12 @@ class ClassicalGoldReviewQueueTests(unittest.TestCase):
             row = json.loads(cc0[0])
             self.assertEqual(row["text"], "乾元亨利贞")
             self.assertEqual(row["m19_packet"]["source"]["source_status"], "unverified_transcription")
+            self.assertIn("record_contains_multiple_hexagram_sections", row["source_review_warnings"])
+            self.assertIn("duplicate_hexagram_occurrence:屯", row["source_review_warnings"])
+            self.assertIn("edition_witness_page_locators_missing", row["source_review_warnings"])
+            self.assertIn("base_corpus_has_embedded_ten_wing_layers", row["source_review_warnings"])
+            self.assertIn("Source-quality warnings:", row["m19_packet"]["source"]["verification_note"])
+            self.assertEqual(row["source_quality_audit"]["status"], "requires_record_repair_and_witness_review")
             self.assertEqual(row["m19_packet"]["annotations"], [])
             self.assertIsNone(row["m19_packet"]["adjudication"])
             self.assertFalse(row["m19_assessment"]["gold_eligible"])
