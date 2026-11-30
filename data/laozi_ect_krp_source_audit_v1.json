@@ -244,7 +244,6 @@
           1606,
           2422
         ],
-        "file_size_bytes": 1450000,
         "mime_type": "application/pdf",
         "description_scope": "Plate images of Mawangdui Laozi A, lines 1–169; the final page also includes the first three lines of the following Wuxing text.",
         "scan_rights_markers": [
@@ -253,7 +252,8 @@
         ],
         "page_image_sampling": "PDF digital page 0 opened and visually inspected; image visibly depicts silk manuscript fragments with Laozi A page labeling.",
         "downloaded_to_repository": false,
-        "file_sha256": null
+        "file_sha256": null,
+        "file_size_display": "1.45 MB"
       },
       "textual_characteristics": {
         "manuscript_order": "Dejing precedes Daojing; preserve this witness's own order rather than forcing received 81-chapter order.",
@@ -307,7 +307,6 @@
           1606,
           2422
         ],
-        "file_size_bytes": 4180000,
         "mime_type": "application/pdf",
         "description_scope": "PDF pages 1–8 contain Laozi B plates, lines 1–77 (upper/lower); pages 9–24 contain backing-sheet offset impressions; page 25 a fragment; page 26 a diagram.",
         "scan_rights_markers": [
@@ -316,7 +315,8 @@
         ],
         "page_image_sampling": "PDF digital page 0 opened and visually inspected; image visibly depicts the Mawangdui Laozi B silk manuscript with upper-line plate numbering.",
         "downloaded_to_repository": false,
-        "file_sha256": null
+        "file_sha256": null,
+        "file_size_display": "4.18 MB"
       },
       "textual_characteristics": {
         "manuscript_order": "Dejing precedes Daojing; preserve this witness's own order rather than forcing received 81-chapter order.",
