@@ -100,13 +100,13 @@ E 阶段：
 
 ## 联合训练 CLI 与 locked-test 进程隔离
 
-本次联合训练入口新增文件级 CLI：\`python -m prototype.classiang_native_joint train\`。它复用 #643/#644 已合并实现，不复制训练器或建立第二套 admission/rights 路径。
+本次联合训练入口新增文件级 CLI：`python -m prototype.classiang_native_joint train`。它复用 #643/#644 已合并实现，不复制训练器或建立第二套 admission/rights 路径。
 
 - 训练进程只加载 train/validation labels、admission、M1 spans 与 split 图投影；locked-test labels 和 M2→M1 spans 由 checkpoint seal 后启动的独立 evaluator 进程读取。
 - evaluator 重新执行完整 preflight，确认三个 split 的 graph/labels/admission/rights 文件摘要仍与训练前一致，再读取 locked-test。
 - locked-test 收据绑定 checkpoint SHA-256 并以 exclusive-create 防止同一 checkpoint/test 配对重复评估；中断留下的 started 收据会保守阻止自动重试。
 - train/validation/test 图分别投影，模型词表只由 train graph 初始化；验证集仅做选模，不进入梯度更新。
-- 命令包含双用途 rights gate、M19/M1/M2 span 验证、optimizer checkpoint、JSON run report；具体输入格式见 \`docs/CLASSIANG_NATIVE_JOINT_RUNBOOK_V1.md\`。
+- 命令包含双用途 rights gate、M19/M1/M2 span 验证、optimizer checkpoint、JSON run report；具体输入格式见 `docs/CLASSIANG_NATIVE_JOINT_RUNBOOK_V1.md`。
 - 新增工程测试覆盖 split graph projection、训练侧不执行 locked-test 的 deferred 模式，以及无测试图恢复 checkpoint。该 CLI 不会生成 Gold，也不会放宽真实来源的权利和审阅门禁。
 
 ## F 阶段真正阻塞
@@ -127,4 +127,4 @@ E 阶段：
 - PR #647 已 squash 合并，提交：`d6b61ebf1be22d066230aa03c7dc40ecab135f55`。登记 Sibu Congkan DJVU 数字页 9、10，各分为传世经文候选层与王弼注文层，共 4 个待转录任务。
 - 清单保留底本（目录著录上海涵芬楼藏宋刊本）、1922 年《四部丛刊》影印本、2017 年 DJVU 数字扫描三个不同 provenance 对象；原书叶码和准确列界仍待逐页人工定位。
 - 四条任务目前均为空白：没有转录文本/摘要，没有 M1 文档、EvidenceRef 或 M2 spans，没有 reviewer/adjudicator ID；均为 `unverified_transcription`、非 Gold、非 training-eligible。没有复制 Wikisource CC BY-SA 转录，没有将扫描文件当作模型输入。
-- 该 PR 是人工工作负载的可追溯登记，不代表 M67 转录已完成。PR #647 exact-head workflow #4461 正在运行；待全部必需检查通过后再合并。
+- 该 PR 是人工工作负载的可追溯登记，不代表 M67 转录已完成。PR #647 exact-head workflow #4461 全部必需检查通过并已合并；合并后 dev push workflow #4465 也已完成，必需 jobs 全部成功。

@@ -10,46 +10,46 @@
 
 从仓库根目录运行：
 
-\`\`\`bash
+```bash
 python -m pip install -e '.[model]'
 python -m prototype.classiang_native_joint --help
-python -m prototype.classiang_native_joint train \\
-  --graph artifacts/train-validation.graph.json \\
-  --test-graph artifacts/locked-test.graph.json \\
-  --train-labels artifacts/train-labels.jsonl \\
-  --validation-labels artifacts/validation-labels.jsonl \\
-  --test-labels artifacts/locked-test-labels.jsonl \\
-  --train-admission artifacts/train-admission.jsonl \\
-  --validation-admission artifacts/validation-admission.jsonl \\
-  --test-admission artifacts/locked-test-admission.jsonl \\
-  --m1-database artifacts/m1-evidence.sqlite3 \\
-  --train-rights-receipts artifacts/train-rights.jsonl \\
-  --validation-rights-receipts artifacts/validation-rights.jsonl \\
-  --test-rights-receipts artifacts/locked-test-rights.jsonl \\
-  --checkpoint artifacts/classiang-native-joint.pt \\
-  --report artifacts/classiang-native-joint-report.json \\
-  --epochs 50 \\
-  --batch-size 8 \\
-  --seed 17 \\
-  --patience 8 \\
+python -m prototype.classiang_native_joint train \
+  --graph artifacts/train-validation.graph.json \
+  --test-graph artifacts/locked-test.graph.json \
+  --train-labels artifacts/train-labels.jsonl \
+  --validation-labels artifacts/validation-labels.jsonl \
+  --test-labels artifacts/locked-test-labels.jsonl \
+  --train-admission artifacts/train-admission.jsonl \
+  --validation-admission artifacts/validation-admission.jsonl \
+  --test-admission artifacts/locked-test-admission.jsonl \
+  --m1-database artifacts/m1-evidence.sqlite3 \
+  --train-rights-receipts artifacts/train-rights.jsonl \
+  --validation-rights-receipts artifacts/validation-rights.jsonl \
+  --test-rights-receipts artifacts/locked-test-rights.jsonl \
+  --checkpoint artifacts/classiang-native-joint.pt \
+  --report artifacts/classiang-native-joint-report.json \
+  --epochs 50 \
+  --batch-size 8 \
+  --seed 17 \
+  --patience 8 \
   --device auto
-\`\`\`
+```
 
-这里的 graph 文件必须遵循既有 native Gold artifact contract：\`--graph\` 是 train/validation 图工件，\`--test-graph\` 是独立 locked-test 图工件；二者的 manifest lineage 必须一致，但测试图不能与训练图别名。labels、admission 和 rights 文件分别按 split 存放，M1 SQLite 数据库是既有不可变 EvidenceRef 的唯一解析来源。
+这里的 graph 文件必须遵循既有 native Gold artifact contract：`--graph` 是 train/validation 图工件，`--test-graph` 是独立 locked-test 图工件；二者的 manifest lineage 必须一致，但测试图不能与训练图别名。labels、admission 和 rights 文件分别按 split 存放，M1 SQLite 数据库是既有不可变 EvidenceRef 的唯一解析来源。
 
 主要可调参数：
 
 | 参数 | 默认值 | 说明 |
 |---|---:|---|
-| \`--epochs\` | 50 | 最大 epoch 数 |
-| \`--batch-size\` | 8 | 训练批量，至少 2 |
-| \`--patience\` | 8 | validation loss early stopping |
-| \`--d-model\` | 128 | 原生 byte-LM 隐层维度 |
-| \`--layers\` | 2 | 因果 GRU 层数 |
-| \`--slots\` | 16 | 每位置类象槽数量 |
-| \`--structure-dimension\` | 32 | 结构编码维度 |
-| \`--max-order\` | 8 | 结构有序组合上限 |
-| \`--device\` | cpu | 可选 cpu、cuda、auto |
+| `--epochs` | 50 | 最大 epoch 数 |
+| `--batch-size` | 8 | 训练批量，至少 2 |
+| `--patience` | 8 | validation loss early stopping |
+| `--d-model` | 128 | 原生 byte-LM 隐层维度 |
+| `--layers` | 2 | 因果 GRU 层数 |
+| `--slots` | 16 | 每位置类象槽数量 |
+| `--structure-dimension` | 32 | 结构编码维度 |
+| `--max-order` | 8 | 结构有序组合上限 |
+| `--device` | cpu | 可选 cpu、cuda、auto |
 
 ## 实际执行顺序
 
@@ -65,20 +65,20 @@ python -m prototype.classiang_native_joint train \\
 
 - train、validation、locked-test 每个分区至少有两个可用的独立样本；样本 ID、adjudicated group ID 和 source family 不能跨分区重叠。
 - M19 必须是完成独立审阅与仲裁的可准入记录；M2 Gold spans 必须逐字节解析并匹配 M1 SHA-256。
-- 来源权利回执必须分别允许 \`native_language_model_training\` 与 \`native_structural_model_training\`，且明确覆盖 M2 实际解析到的全部 M1 文档。
+- 来源权利回执必须分别允许 `native_language_model_training` 与 `native_structural_model_training`，且明确覆盖 M2 实际解析到的全部 M1 文档。
 - 经文、不同见证本、不同版本与注文层必须保持独立 lineage。CC BY-SA、非商业许可、扫描件许可和转录许可按现有 rights gate 分开判定。
 - 不存在真实 Gold 时，本命令会拒绝开始训练；工程 smoke 测试应继续使用单测中的合成对象，不要临时生成伪造 M19 reviewer、adjudicator 或 rights receipt。
 
 ## 产物
 
-- Checkpoint：默认 \`artifacts/classiang-native-joint.pt\`。
-- 总报告：默认 \`artifacts/classiang-native-joint-report.json\`。
+- Checkpoint：默认 `artifacts/classiang-native-joint.pt`。
+- 总报告：默认 `artifacts/classiang-native-joint-report.json`。
 - Locked-test 收据：自动生成在 checkpoint 同目录，文件名绑定 checkpoint SHA-256 前 16 位。
-- 训练报告中的 \`test_evaluation_count\` 为 0；最终 run report 的 isolated locked-test evaluation count 为 1。模型参数选取只使用 validation。
+- 训练报告中的 `test_evaluation_count` 为 0；最终 run report 的 isolated locked-test evaluation count 为 1。模型参数选取只使用 validation。
 
 ## 恢复与重跑
 
-\`load_joint_checkpoint()\` 可以恢复两条模型分支和 optimizer state。当前 one-shot CLI 不提供对已经完成 locked-test 的 run 继续训练，因为继续训练并重新评估同一 locked-test 会产生测试集泄漏。需要新训练轮次时，应使用新的 checkpoint 路径、明确的新数据快照和独立 locked-test 分区；不得删除旧收据来重复使用同一测试集。
+`load_joint_checkpoint()` 可以恢复两条模型分支和 optimizer state。当前 one-shot CLI 不提供对已经完成 locked-test 的 run 继续训练，因为继续训练并重新评估同一 locked-test 会产生测试集泄漏。需要新训练轮次时，应使用新的 checkpoint 路径、明确的新数据快照和独立 locked-test 分区；不得删除旧收据来重复使用同一测试集。
 
 ## 科学验收
 
