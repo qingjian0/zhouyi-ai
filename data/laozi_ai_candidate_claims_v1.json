@@ -677,5 +677,18 @@
     "license_uri": "https://creativecommons.org/licenses/by-sa/4.0/",
     "attribution": "Early Chinese Texts / Kanseki Repository (ECT-KRP), file jsonl/KR5c0057.jsonl, pinned commit b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f.",
     "share_alike_note": "This sidecar includes adapted upstream text excerpts/full chapter-record text and is distributed under CC BY-SA 4.0 with attribution."
+  },
+  "related_tls_source": {
+    "repository": "tls-kr/tls-texts",
+    "commit": "98f1486497029b79b6407294b7165b6e3851d52c",
+    "manifest_path": "Laozi.xml",
+    "manifest_blob_sha1": "f96d01e21bc8ad3569f28aad1781de24cc376561",
+    "manifest_base_edition_id": "KR5c0057_tls",
+    "manifest_edition_type": "interpretative",
+    "source_reference_registry": "meta/chant-refs.xml",
+    "source_reference_registry_blob_sha1": "133ead72fc01988ae4e1fb4b904b2bf27e0c9bb5",
+    "source_composition": "A ZhengTong Daozang Wang Bi base text; B Sibu Congkan facsimile of Song Heshang Gong received text; C Heshang Gong commentary.",
+    "audit_path": "data/laozi_tls_source_audit_v1.json",
+    "role": "Digital provenance and comparison source only; not a single authenticated print witness."
   }
 }
