@@ -178,3 +178,79 @@ The fixed machine-readable source chain is now `data/m67/zhouyi_sibu_congkan_edi
 采集清单为 `data/m67/scan_page_acquisition_manifest_v1.json`；页面任务清单已回填上述摘要。Artifact run ID 为 `46525623239`，artifact ID 为 `15430260786`，压缩包 SHA-256 为 `8cc7b9c245dcbd76110317a214979adb445f0fd9f0392b478f9c433f84e79ac4`。页图目前保存在 Actions artifact（保留至 2026-12-30），并未把二进制图像加入 Git 历史；仓库记录的是可复核 URI、文件名、大小和摘要。
 
 **边界未变：** 原始 DJVU 文件未落盘；数字页 URL 后缀尚未证明等于 DJVU 零基索引或原书叶码；列界映射、项目自有外交式转录、逐字人工复核、M1/M2、M19 审核及 Gold admission 均未完成。页面图像仍只作可选人工见证，不作为模型输入。
+
+## 2026-11-30 增量：NDL Lab OCR / Page API 可执行定位方案（官方接口契约已核验）
+
+本轮重新核对 NDL Lab 官方 API 文档，确认 1605 年伏见版两个 PID 对应的接口路径和调用方式。此前“尚未成功调用具体 payload”的限制仍然成立；本节只把官方 API 契约和下一步可执行检索式记录下来，不声称已经取得 OCR 数据。
+
+### 已由官方文档确认的接口
+
+对 NDL PID 2543692（[1]）与 2543693（[2]）分别适用：
+
+- 全书 OCR JSON：`https://lab.ndl.go.jp/dl/api/book/fulltext-json/{PID}`
+- 全书 OCR ZIP：`https://lab.ndl.go.jp/dl/api/book/fulltext/{PID}`
+- 全书结构化版面 XML ZIP：`https://lab.ndl.go.jp/dl/api/book/layouttext/{PID}`
+- 单页 OCR/坐标数据：`https://lab.ndl.go.jp/dl/api/page/{PID}_{page_no}`
+- 单页结构化版面 XML：`https://lab.ndl.go.jp/dl/api/page/layout/{PID}_{page_no}`
+- 书内全文检索：`https://lab.ndl.go.jp/dl/api/page/search?f-book={PID}&q-contents={query}`
+
+官方文档说明：全文 JSON 含各图页面的扁平文本及 OCR 坐标；Page API 可按页返回文本；layout API 提供机器推断的段落/版面结构与阅读顺序。结构化版面信息是自动推断，可能错误，不可替代原页图。
+
+### 本 locus 的定位检索批次
+
+对 PID 2543692、2543693 分别执行下列查询；每条命中都应记录 PID、page_no、原始响应、检索词、命中片段和 OCR 坐标，再通过单页 API / IIIF 原页图复核：
+
+1. `夫易者`
+2. `象之所生`
+3. `生於義` 与 `生于义`
+4. `龍叙乾`、`龍敘乾`
+5. `馬明坤`、`馬叙坤`
+6. `隨其事義`、`随其事义`
+
+检索时不要只用完整长句：OCR 可能漏字、异体归一或错序；短片段、多种繁简/异体写法可提高召回率。任何 OCR 命中都只是页码候选，不构成异文或见证确认。
+
+### 本轮执行结果与边界
+
+- 官方 API 文档已核实上述 endpoint 形态、PID 与查询参数契约。
+- 本轮通过网页访问工具尝试打开 PID 2543692 的全文 JSON、Page Search 和 IIIF manifest，三者均未能由该工具读取响应；因此没有实际 OCR payload、页号命中、OCR 坐标或 IIIF canvas/resource ID。
+- 不得自行猜测页号、图像编号（如 R0000001）或原书叶码。
+- NDL Search 两部分书目仍确认该对象为庆长十年（1605）伏见版古活字本《周易》、王弼注，并标注 plain-text 数字资料；该书目字段不等于本项目已经下载并检查全文。
+- NDL Lab 官方服务说明将相关数字文本/图像标为 PDM，并要求对编辑加工予以说明、保留 PDM 标记；本项目仍需分别记录馆方 OCR 原件、项目校正转录和图像证据对象。
+
+### 执行决策
+
+下一步先尝试通过 NDL 次世代数字图书馆网页端“テキストモード”或可访问的 API 客户端取得 PID 全文；若成功，先用上述短片段批量定位两部分中的命中页，再逐页检查版面图像和卷次连续关系。若 API 继续不可访问，则回到四部丛刊 DJVU 页 9，优先完成项目自有外交式转录，不再无限扩张候选书目。
+
+官方依据：
+- NDL Lab API 说明：https://lab.ndl.go.jp/service/tsugidigi/apiinfo/
+- NDL Lab 服务范围及 PDM 使用说明：https://lab.ndl.go.jp/service/tsugidigi/
+- NDL 2025-12-02 文本模式说明：https://lab.ndl.go.jp/news/2025/2025-12-02/
+- NDL Search [1] PID 2543692：https://ndlsearch.ndl.go.jp/books/R100000039-I2543692
+- NDL Search [2] PID 2543693：https://ndlsearch.ndl.go.jp/books/R100000039-I2543693
+
+## 2026-11-30 增量：NDL PID 可用性边界与 IIIF 页图映射
+
+本轮对照 NDL Search 具体馆藏页与 NDL Lab API 文档，补充一个此前容易混淆的关键点：
+
+- NDL Search 的 PID 2543692 记录确实标注“資料形態 : テキストデータ プレーンテキスト”，并列入“障害者向け資料 > テキストデータ > プレーンテキスト”；这确认该馆藏另有文本数据入口，但**不能单凭此字段推定它已同步进入 NDL Lab 次世代数字图书馆 OCR API 的全文数据集**。
+- NDL Lab API 文档明确提醒：从公开 PID 列表筛选出的对象，也不保证每一条都能从次世代数字图书馆下载全文文本，原因包括数据同步时差。因此 PID 2543692/2543693 的 Lab API 可用性必须以实际接口返回为准；本轮仍未取得成功响应。
+- 具体馆藏页另提供“みなサーチ / プレーンテキスト”入口，但页面说明该入口需登录/注册。它是不同于 NDL Lab API 的文本获取路径；目前没有取得可公开直接下载的文本，也没有将其当作已经可用的数据源。
+
+### 已核实的 IIIF 页图规则
+
+NDL Lab 官方 API 文档给出可直接复用的 IIIF Image API 规则：某 PID 的第 N 个コマ（图像页）可用 `https://dl.ndl.go.jp/api/iiif/{PID}/R{N按7位补零}/full/full/0/default.jpg` 请求完整页图。官方示例为第28コマ：`R0000028`。
+
+因此一旦 Page Search 或 OCR JSON 返回具体 `page_no=N`，即可按此规则请求该コマ图像；这解决的是**页号到图像URI的映射**，并不意味着已知目标句所在页。必须先取得真实 page_no，禁止预先猜页码或用PDF页号替代馆方コマ编号。
+
+### 本轮重新验证
+
+- NDL Search PID 2543692 的馆藏记录已直接打开并复核：王弼注、庆长十年（1605）活字印、伏见版、plain-text字段、IIIF manifest URI、PDM标记均可见。
+- NDL Lab API 文档已直接打开并复核：全文 JSON/ZIP、Page Search、Page API、layout API、IIIF URI规则和“并非每个PID都保证可下载全文”的限制均有明文说明。
+- 本轮再次请求 PID 2543692 的 Page Search、Book metadata endpoint，网页访问工具均未能取得响应；没有 OCR 命中、页码、坐标或页图下载结果。
+- 因此当前状态仍为：**版本书目确认；Lab OCR API 对该 PID 的可用性未证实；目标句页未定位；Gold 状态不变。**
+
+依据：
+- NDL Search PID 2543692（馆藏记录）：https://ndlsearch.ndl.go.jp/books/R100000039-I2543692
+- NDL Lab API 文档（尤其 1.3–1.5、2.1–2.2、4）：https://lab.ndl.go.jp/service/tsugidigi/apiinfo/
+- NDL Lab 服务说明及机器文本限制：https://lab.ndl.go.jp/service/tsugidigi/
+- NDL Search PID 2543693：https://ndlsearch.ndl.go.jp/books/R100000039-I2543693
