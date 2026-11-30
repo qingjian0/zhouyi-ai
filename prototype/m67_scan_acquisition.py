@@ -22,6 +22,7 @@ THUMB_BASE = (
     "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/"
 )
 ALLOWED_PAGES = (9, 10)
+MAX_PAGE_IMAGE_BYTES = 20 * 1024 * 1024
 PARENT_DJVU_SHA1_METADATA = "fc08090cca7b480ca657a82c6697ce7cd1f055f0"
 
 
@@ -49,14 +50,18 @@ def _read_jpeg(page_number: int, opener: Callable = urlopen) -> tuple[bytes, str
         },
     )
     with opener(request, timeout=45) as response:
-        payload = response.read()
+        payload = response.read(MAX_PAGE_IMAGE_BYTES + 1)
         content_type = response.headers.get_content_type()
 
+    if len(payload) > MAX_PAGE_IMAGE_BYTES:
+        raise ValueError(
+            f"Page {page_number} image exceeds {MAX_PAGE_IMAGE_BYTES} byte limit"
+        )
     if content_type != "image/jpeg":
         raise ValueError(
             f"Expected image/jpeg for page {page_number}, got {content_type!r}"
         )
-    if len(payload) < 4 or not payload.startswith(b"\xff\xd8") or not payload.endswith(b"\xff\xd9"):
+    if len(payload) < 4 or not payload.startswith(b"\\xff\\xd8") or not payload.endswith(b"\\xff\\xd9"):
         raise ValueError(f"Page {page_number} response is not a complete JPEG")
     return payload, url
 
