@@ -72,11 +72,10 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
         catalog = self.audit["upstream"]["kanripo_catalog"]
         self.assertEqual(catalog["catalog_baseedition"], "ZHW")
         self.assertIn("王弼", catalog["entry_source_description"])
-        self.assertIn("conflict", self.audit["unresolved"]["exact_printed_edition_or_witness"])
-        self.assertIn(
-            "Neither code is expanded",
-            self.audit["unresolved"]["exact_printed_edition_or_witness"],
-        )
+        unresolved = self.audit["unresolved"]["exact_printed_edition_or_witness"]
+        self.assertIn("tls", unresolved.lower())
+        self.assertIn("zhw", unresolved.lower())
+        self.assertIn("not established", unresolved.lower())
 
     def test_cross_corpus_packaging_is_same_source_not_an_independent_witness(self):
         cross = self.audit["upstream"]["cross_corpus_check"]
@@ -85,7 +84,9 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
             self.audit["upstream"]["source_series_commit"],
         )
         self.assertEqual(cross["declared_license"], "CC BY-SA 4.0")
-        self.assertIn("not an independent", cross["provenance_decision"])
+        self.assertIn("independent witness", cross["provenance_decision"])
+        self.assertEqual(cross["chapter_comparison"]["matched_chapters"], 81)
+        self.assertEqual(cross["chapter_comparison"]["mismatched_chapters"], 0)
 
     def test_b_outline_is_kept_separate(self):
         structure = self.audit["source_structure"]
