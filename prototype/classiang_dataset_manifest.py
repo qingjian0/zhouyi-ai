@@ -21,6 +21,13 @@ from prototype.classiang_source_rights import (
 
 _SPLITS = ("train", "dev", "locked_test")
 _TOP_KEYS = {"schema_version", "datasets", "split_policy", "sources", "groups", "rights_receipts"}
+_TIERED_TOP_KEYS = _TOP_KEYS | {"tier_policy"}
+_GROUP_KEYS_V3 = {"group_id", "source_id", "split", "annotation_status"}
+_GROUP_KEYS_V4 = _GROUP_KEYS_V3 | {
+    "admission_tier", "reviewer_ids", "adjudicator_id",
+    "context_reviewed", "witness_verified",
+}
+_TIER_RANK = {"G1": 1, "G2": 2, "G3": 3}
 
 
 def _object(value: Any, keys: set[str], where: str) -> dict[str, Any]:
@@ -71,9 +78,14 @@ def validate_manifest(
         manifest = json.loads(manifest_raw.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("manifest must be readable UTF-8 JSON") from exc
-    _object(manifest, _TOP_KEYS, "manifest")
-    if manifest["schema_version"] != 3 or isinstance(manifest["schema_version"], bool):
-        raise ValueError("unsupported manifest schema_version; expected 3 with source-specific rights receipts")
+    if not isinstance(manifest, dict):
+        raise ValueError("manifest must be a JSON object")
+    schema_version = manifest.get("schema_version")
+    if isinstance(schema_version, bool) or schema_version not in {3, 4}:
+        raise ValueError("unsupported manifest schema_version; expected 3 or 4")
+    _object(manifest, _TOP_KEYS if schema_version == 3 else _TIERED_TOP_KEYS, "manifest")
+    if schema_version == 4 and manifest["tier_policy"] != "classiang-gold-tiers-v1":
+        raise ValueError("schema v4 requires tier_policy classiang-gold-tiers-v1")
     if manifest["split_policy"] != "source_family_disjoint_v2":
         raise ValueError("split_policy must be source_family_disjoint_v2")
 
@@ -160,6 +172,7 @@ def validate_manifest(
                 or any(_same_file(source_path, item) for item in file_identities)):
             raise ValueError("source transcription objects must be separate from rights receipts and split datasets")
     source_scopes: dict[str, str] = {}
+    review_tier_by_source: dict[str, str] = {}
     for index, item in enumerate(groups_raw):
         if not isinstance(item, dict):
             raise ValueError(f"groups[{index}] must be an object")
@@ -170,6 +183,15 @@ def validate_manifest(
         previous = source_scopes.setdefault(source_id, split)
         if previous != split:
             raise ValueError(f"source {source_id} cannot move between split scopes")
+        if schema_version == 4:
+            tier = _text(item.get("admission_tier"), f"groups[{index}].admission_tier")
+            if tier not in _TIER_RANK:
+                raise ValueError(f"groups[{index}].admission_tier must be G1, G2 or G3")
+            previous_tier = review_tier_by_source.get(source_id)
+            if previous_tier is None or _TIER_RANK[tier] > _TIER_RANK[previous_tier]:
+                review_tier_by_source[source_id] = tier
+        else:
+            review_tier_by_source[source_id] = "G2"
     if set(source_scopes) != set(sources):
         raise ValueError("group references unknown source_id or source split-scope coverage does not match manifest sources")
     rights_report = validate_source_receipts(
@@ -179,6 +201,7 @@ def validate_manifest(
         required_use=required_use,
         base_dir=manifest_file.parent,
         required_scopes=source_scopes,
+        review_tier_by_source=review_tier_by_source,
     )
 
     source_bytes_by_id: dict[str, bytes] = {}
@@ -193,8 +216,8 @@ def validate_manifest(
             raise ValueError(f"source {source_id} object is not UTF-8 transcription text") from exc
         source_bytes_by_id[source_id] = source_bytes
 
-    groups: dict[str, dict[str, str]] = {}
-    group_keys = {"group_id", "source_id", "split", "annotation_status"}
+    groups: dict[str, dict[str, Any]] = {}
+    group_keys = _GROUP_KEYS_V3 if schema_version == 3 else _GROUP_KEYS_V4
     family_splits: dict[str, set[str]] = defaultdict(set)
     for index, item in enumerate(groups_raw):
         row = _object(item, group_keys, f"groups[{index}]")
@@ -210,10 +233,37 @@ def validate_manifest(
             raise ValueError(f"group {group_id} has unsupported split {split}")
         if status != "human_reviewed":
             raise ValueError(f"group {group_id} is not human_reviewed")
+        tier = "legacy_v3_strict"
+        if schema_version == 4:
+            tier = _text(row["admission_tier"], f"group {group_id}.admission_tier")
+            reviewer_ids = row["reviewer_ids"]
+            adjudicator_id = row["adjudicator_id"]
+            context_reviewed = row["context_reviewed"]
+            witness_verified = row["witness_verified"]
+            if (not isinstance(reviewer_ids, list) or not reviewer_ids
+                    or any(not isinstance(value, str) or not value.strip() for value in reviewer_ids)
+                    or len(set(reviewer_ids)) != len(reviewer_ids)):
+                raise ValueError(f"group {group_id} requires distinct reviewer_ids")
+            if not isinstance(context_reviewed, bool) or not isinstance(witness_verified, bool):
+                raise ValueError(f"group {group_id} review flags must be boolean")
+            if tier == "G1":
+                if len(reviewer_ids) != 1 or adjudicator_id is not None:
+                    raise ValueError(f"group {group_id} G1 requires one reviewer and no adjudicator")
+            else:
+                if len(reviewer_ids) != 2:
+                    raise ValueError(f"group {group_id} {tier} requires two distinct reviewers")
+                adjudicator = _text(adjudicator_id, f"group {group_id}.adjudicator_id")
+                if adjudicator in reviewer_ids:
+                    raise ValueError(f"group {group_id} requires an independent adjudicator")
+                if not context_reviewed:
+                    raise ValueError(f"group {group_id} {tier} requires full-context review")
+                if tier == "G3" and not witness_verified:
+                    raise ValueError(f"group {group_id} G3 requires source-witness verification")
         family = sources[source_id]["source_family_id"]
         family_splits[family].add(split)
         groups[group_id] = {
             "source_id": source_id, "split": split, "source_family_id": family,
+            "admission_tier": tier,
         }
 
     leaked = sorted(family for family, splits in family_splits.items() if len(splits) > 1)
@@ -293,9 +343,30 @@ def validate_manifest(
         raise ValueError("manifest changed during source-rights admission")
 
     group_counts = Counter(row["split"] for row in groups.values())
+    tier_counts = Counter(row["admission_tier"] for row in groups.values())
+    locked_test_tiers = [
+        row["admission_tier"] for row in groups.values()
+        if row["split"] == "locked_test"
+    ]
+    benchmark_eligible = bool(locked_test_tiers) and all(
+        tier == "G3" for tier in locked_test_tiers
+    )
+    training_tiers = [
+        row["admission_tier"] for row in groups.values()
+        if row["split"] == "train"
+    ]
+    minimum_training_tier = (
+        min(training_tiers, key=lambda tier: _TIER_RANK.get(tier, 0))
+        if schema_version == 4 and training_tiers else "legacy_v3_strict"
+    )
     return {
         "format": "zhouyi-ai.classiang-dataset-admission-report",
-        "schema_version": 3,
+        "schema_version": schema_version,
+        "tier_policy": "classiang-gold-tiers-v1" if schema_version == 4 else "legacy_v3_strict",
+        "groups_by_tier": dict(sorted(tier_counts.items())),
+        "minimum_training_tier": minimum_training_tier,
+        "locked_test_evaluation_grade": "benchmark" if benchmark_eligible else "exploratory_only",
+        "benchmark_eligible": benchmark_eligible,
         "manifest_sha256": hashlib.sha256(manifest_raw).hexdigest(),
         "datasets": {
             split: {"path": datasets[split][0], "sha256": datasets[split][2]}
@@ -318,13 +389,22 @@ def validate_manifest(
         
         "all_groups_human_reviewed": True,
         "locked_test_role": "separate file; validator-only before training; evaluator-only after checkpoint sealing",
-        "claim_boundary": "Admission checks validate source-specific human-reviewed rights attestations and split contracts; they do not cryptographically prove reviewer identity or independently prove source ownership, license interpretation, annotation quality, or semantic truth.",
+        "claim_boundary": (
+            "G1 permits one recorded human review and an explicit one-reviewer "
+            "source-rights attestation for exploratory training. G2 requires two "
+            "distinct reviewers, an independent adjudicator and full-context review. "
+            "G3 adds source-witness verification and is required for benchmark-grade "
+            "locked-test claims. All tiers retain exact source-object digests, byte-span "
+            "matching, source-specific purpose authorization and split isolation. "
+            "Attestations do not cryptographically prove reviewer identity, legal "
+            "ownership, license interpretation or semantic truth."
+        ),
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", help="UTF-8 JSON v3 provenance/split manifest with source-specific rights receipts")
+    parser.add_argument("manifest", help="UTF-8 JSON v3 strict or v4 tiered provenance/split manifest")
     parser.add_argument("--required-use", choices=(TEXT_SPAN_TRAINING, NATIVE_GRAPH_CANDIDATE_EXPORT), default=TEXT_SPAN_TRAINING)
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     args = parser.parse_args()
