@@ -1,0 +1,55 @@
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA_PATH = ROOT / "data/laozi_ai_candidate_claims_v1.json"
+
+
+def test_laozi_candidate_claims_are_pinned_and_fully_non_gold():
+    dataset = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    assert dataset["dataset_id"] == "zhouyi-ai.laozi-ai-candidate-claims-v1"
+    assert dataset["source_snapshot"]["repository"] == "direct-phonology/ect-krp"
+    assert dataset["source_snapshot"]["commit"] == "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f"
+    assert dataset["source_snapshot"]["git_blob_sha1"] == "14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5"
+    assert dataset["source_snapshot"]["declared_license"] == "CC BY-SA 4.0"
+    assert dataset["counts"] == {
+        "candidate_claims": 15,
+        "chapters_covered": 15,
+        "gold_admitted": 0,
+        "training_eligible": 0,
+        "m19_reviews": 0,
+        "m19_adjudications": 0,
+        "m2_gold_spans": 0,
+    }
+    entries = dataset["entries"]
+    assert len(entries) == 15
+    assert len({entry["candidate_id"] for entry in entries}) == 15
+    assert len({entry["source_record_id"] for entry in entries}) == 15
+    assert all(entry["work_id"] == "laozi" for entry in entries)
+    assert all(entry["textual_layer"] == "transmitted_received_text_candidate" for entry in entries)
+    assert all(entry["review_state"]["gold_admitted"] is False for entry in entries)
+    assert all(entry["review_state"]["training_eligible"] is False for entry in entries)
+    assert all(entry["review_state"]["m19_independent_reviews"] == 0 for entry in entries)
+    assert all(entry["review_state"]["m19_adjudication"] == "not_performed" for entry in entries)
+    assert all(entry["review_state"]["source_specific_rights_receipt"] == "not_present" for entry in entries)
+    assert all(entry["review_state"]["split"] == "unassigned" for entry in entries)
+
+
+def test_laozi_candidate_quotes_are_exact_source_substrings_with_utf8_offsets():
+    dataset = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    for entry in dataset["entries"]:
+        source_text = entry["source_record_text"]
+        quote = entry["quote_text"]
+        char_start = entry["quote_char_start"]
+        char_end = entry["quote_char_end"]
+        byte_start = entry["quote_utf8_byte_start"]
+        byte_end = entry["quote_utf8_byte_end"]
+        assert source_text[char_start:char_end] == quote
+        raw = source_text.encode("utf-8")
+        quote_raw = quote.encode("utf-8")
+        assert raw[byte_start:byte_end] == quote_raw
+        assert byte_end - byte_start == len(quote_raw)
+        assert entry["source_record_id"].endswith(f"{entry['chapter_number']:03d}")
+        assert entry["proposed_annotation"]["claim_kind"] == "AI_proposed_textual_observation"
+        assert entry["proposed_annotation"]["scope_limit"]
+        assert entry["proposed_annotation"]["review_caveat"]
