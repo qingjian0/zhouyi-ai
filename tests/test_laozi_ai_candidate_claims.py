@@ -53,3 +53,11 @@ def test_laozi_candidate_quotes_are_exact_source_substrings_with_utf8_offsets():
         assert entry["proposed_annotation"]["claim_kind"] == "AI_proposed_textual_observation"
         assert entry["proposed_annotation"]["scope_limit"]
         assert entry["proposed_annotation"]["review_caveat"]
+
+
+def test_laozi_candidates_reuse_existing_m19_source_tasks():
+    dataset = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    for entry in dataset["entries"]:
+        assert entry["existing_m19_source_task_case_id"] == (
+            "classical16:laozi:" + entry["source_record_id"]
+        )
