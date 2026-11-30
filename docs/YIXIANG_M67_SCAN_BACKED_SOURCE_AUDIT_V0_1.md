@@ -111,7 +111,7 @@ The fixed machine-readable source chain is now `data/m67/zhouyi_sibu_congkan_edi
 4. page locators: Wikisource DJVU URL suffixes for pages 9/10, not original printed leaf numbers;
 5. textual layers: received base text versus Wang Bi/Han Kangbo/Xing Shu commentary and 略例.
 
-**Access limitation:** the current connected execution could verify the public file metadata and page URIs but did not retrieve the original page-image pixel payload. No new scan-based transcription or visual proofreading was performed in this pass. The existing page 9/10 task manifest remains a human workload plan only; it is not changed to “transcribed” or “reviewed”.
+**Initial-audit access limitation (superseded by the dated addendum below):** at the time this section was first written, the connected execution had verified public file metadata and page URIs but had not retrieved page-image pixels. A later 2026-11-30 pass opened and visually inspected the 1920 px derivative for DJVU page 9; it still did not retrieve the full original DJVU or save page-image bytes locally. The page 9/10 task manifest remains a human workload plan only; it is not changed to “transcribed” or “reviewed”.
 
 
 ## 2026-11-30 增量核验：页 9 扫描图像已在会话中打开
