@@ -7,7 +7,7 @@
     "道德经",
     "老子道德经"
   ],
-  "status": "upstream_candidate_audited_with_heshanggong_scan_witness_candidate_not_gold",
+  "status": "transmitted_candidate_and_multiple_witness_candidates_identified_not_gold",
   "upstream": {
     "corpus_repository": "https://github.com/direct-phonology/ect-krp",
     "corpus_commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -88,7 +88,9 @@
       "KR5c0057_162"
     ],
     "b_outline_in_ect_jsonl": false,
-    "b_outline_identity_and_relation_to_main_text": "not established by this audit; preserve as a separate textual-organization candidate and do not merge"
+    "b_outline_identity_and_relation_to_main_text": "not established by this audit; preserve as a separate textual-organization candidate and do not merge",
+    "mawangdui_a_witness_registered": true,
+    "mawangdui_b_witness_registered": true
   },
   "current_project_mapping": {
     "reuse_manifest_work_id": "laozi",
@@ -113,8 +115,8 @@
     "exact_printed_edition_or_witness": "A concrete digital scan candidate for the Heshanggong/Sibu Congkan component B has now been located: Commons file Sibu Congkan0532-河上公-老子道德經-1-1.djvu (93 pages; SHA-1 703814a09aaf6174a4eb4dc509bfe6de70d91c70), whose metadata describes a Song-printed copy held by the Changshu Qu family's Tiejin Tongjianlou collection. CText library metadata identifies it as 四部丛刊初编第532册. This makes TLS component B directly inspectable, but does not independently authenticate the original physical copy or prove a separate textual lineage from the TLS composite. The exact physical source for TLS component A (ZhengTong Daozang Wang Bi base) remains unresolved.",
     "full_file_page_or_folio_locators": "The 93-page DJVU index and page-level pages are available. Digital page 16 has been visually inspected and shows the opening of 道经/河上公章句第一/体道第一; page 15 transcription provides an unverified colophon clue. Original printed leaf/folio mapping, page-image digests, and chapter-by-chapter collation remain incomplete.",
     "textual_layer_verification": "the corpus-level processing note says paratext/commentaries are removed, but each source passage still needs edition-level checking",
-    "rights": "ECT-KRP declares CC BY-SA 4.0. The newly located Commons scan is marked PD-scan / Public Domain Mark 1.0 for the mechanical scan object; the separate Wikisource page transcription is CC BY-SA 4.0 and is not imported. A project-owned independent transcription and its exact training-use rights remain unreviewed.",
-    "recension_comparison": "the separate B outline and excavated Guodian/Mawangdui witnesses require independent provenance and byte-preserving records",
+    "rights": "ECT-KRP declares CC BY-SA 4.0. The Heshanggong scan and Mawangdui A/B plate PDFs carry Commons PDM/PD-Art metadata, but jurisdiction-specific reuse limitations and intended training use still require source-specific review. Wikisource page transcriptions are CC BY-SA 4.0 and are not imported. Project-owned transcriptions and exact training-use rights remain unreviewed.",
+    "recension_comparison": "The Mawangdui A and B manuscript plate scans are now separately located and their first plate pages visually sampled. No diplomatic transcription, character-level collation against the received 81-chapter ECT-KRP text, or line-to-chapter mapping has been completed. Preserve A, B, the transmitted text, TLS A/B/C components, and the Heshanggong/Wang Bi annotation layers as distinct witness/text-layer objects.",
     "catalog_source_description": "The central Kanripo catalog identifies the textual source as the main text of a Wang Bi-commentary Laozi in the Daozang, but does not provide a full exact edition/imprint record for this work.",
     "tls_source_identity": "TLS has been identified as the Thesaurus Linguae Sericae interpretative digital layer. Its registry names component B as the Sibu Congkan facsimile of the Heshanggong Song-printed text, now linked to a 93-page scan candidate. The exact physical source for component A and exact page/leaf mapping remain unresolved."
   },
@@ -209,6 +211,132 @@
       "admission": {
         "source_verified": false,
         "diplomatic_transcription": false,
+        "m1_ingested": false,
+        "m2_spans_verified": 0,
+        "m19_reviews": 0,
+        "m19_adjudication": false,
+        "gold_admitted": false,
+        "training_eligible": false
+      }
+    },
+    {
+      "witness_id": "mawangdui_laozi_a_2014_plate_scan",
+      "status": "bibliographic_metadata_verified_first_plate_page_visually_inspected",
+      "witness_type": "excavated_silk_manuscript_facsimile_plate_scan",
+      "work_id": "laozi",
+      "manuscript_designation": "馬王堆帛書《老子》甲本",
+      "findspot": "長沙馬王堆三號漢墓",
+      "current_collection": "湖南省博物館",
+      "archaeological_date": "Tomb 3 deposited by 168 BCE; exact copying date not independently established in this audit.",
+      "plate_publication": {
+        "title": "《長沙馬王堆漢墓簡帛集成》第一冊",
+        "plate_pages": "95–102",
+        "publisher": "中華書局",
+        "publication_year": 2014,
+        "editors": "湖南省博物館、復旦大學出土文獻與古文字研究中心編纂；裘錫圭主編"
+      },
+      "digital_witness": {
+        "repository": "Wikimedia Commons",
+        "file_title": "長沙馬王堆漢墓簡帛集成 第一冊 老子甲本 圖版.pdf",
+        "file_page": "https://commons.wikimedia.org/wiki/File:%E9%95%B7%E6%B2%99%E9%A6%AC%E7%8E%8B%E5%A0%86%E6%BC%A2%E5%A2%93%E7%B0%A1%E5%B8%9B%E9%9B%86%E6%88%90_%E7%AC%AC%E4%B8%80%E5%86%8A_%E8%80%81%E5%AD%90%E7%94%B2%E6%9C%AC_%E5%9C%96%E7%89%88.pdf",
+        "page_count": 8,
+        "dimensions_px": [
+          1606,
+          2422
+        ],
+        "file_size_bytes": 1450000,
+        "mime_type": "application/pdf",
+        "description_scope": "Plate images of Mawangdui Laozi A, lines 1–169; the final page also includes the first three lines of the following Wuxing text.",
+        "scan_rights_markers": [
+          "Public Domain Mark 1.0",
+          "PD-Art"
+        ],
+        "page_image_sampling": "PDF digital page 0 opened and visually inspected; image visibly depicts silk manuscript fragments with Laozi A page labeling.",
+        "downloaded_to_repository": false,
+        "file_sha256": null
+      },
+      "textual_characteristics": {
+        "manuscript_order": "Dejing precedes Daojing; preserve this witness's own order rather than forcing received 81-chapter order.",
+        "line_count_reported": 169,
+        "transcription_status": "not_created",
+        "original_line_to_project_text_alignment": "not_performed"
+      },
+      "relation_to_existing_m19_queue": {
+        "status": "separate_excavated_manuscript_witness_not_in_current_16_work_received_text_queue",
+        "do_not_merge_with": "ECT-KRP/KR5c0057 received-text candidate records"
+      },
+      "rights_review": {
+        "scan_file_marked_pdm": true,
+        "human_visual_verification_candidate": true,
+        "model_training_use_cleared": false,
+        "jurisdiction_specific_reuse_review_pending": true,
+        "project_owned_transcription_status": "not_created"
+      },
+      "admission": {
+        "source_verified": false,
+        "m1_ingested": false,
+        "m2_spans_verified": 0,
+        "m19_reviews": 0,
+        "m19_adjudication": false,
+        "gold_admitted": false,
+        "training_eligible": false
+      }
+    },
+    {
+      "witness_id": "mawangdui_laozi_b_2014_plate_scan",
+      "status": "bibliographic_metadata_verified_first_plate_page_visually_inspected",
+      "witness_type": "excavated_silk_manuscript_facsimile_plate_scan",
+      "work_id": "laozi",
+      "manuscript_designation": "馬王堆帛書《老子》乙本",
+      "findspot": "長沙馬王堆三號漢墓",
+      "current_collection": "湖南省博物館",
+      "archaeological_date": "Tomb 3 deposited by 168 BCE; exact copying date not independently established in this audit.",
+      "plate_publication": {
+        "title": "《長沙馬王堆漢墓簡帛集成》第一冊",
+        "plate_pages": "142–167",
+        "publisher": "中華書局",
+        "publication_year": 2014,
+        "editors": "湖南省博物館、復旦大學出土文獻與古文字研究中心編纂；裘錫圭主編"
+      },
+      "digital_witness": {
+        "repository": "Wikimedia Commons",
+        "file_title": "長沙馬王堆漢墓簡帛集成 第一冊 老子乙本及卷前古佚書襯頁 圖版.pdf",
+        "file_page": "https://commons.wikimedia.org/wiki/File:%E9%95%B7%E6%B2%99%E9%A6%AC%E7%8E%8B%E5%A0%86%E6%BC%A2%E5%A2%93%E7%B0%A1%E5%B8%9B%E9%9B%86%E6%88%90_%E7%AC%AC%E4%B8%80%E5%86%8A_%E8%80%81%E5%AD%90%E4%B9%99%E6%9C%AC%E5%8F%8A%E5%8D%B7%E5%89%8D%E5%8F%A4%E4%BD%9A%E6%9B%B8%E8%A5%AF%E9%A0%81_%E5%9C%96%E7%89%88.pdf",
+        "page_count": 26,
+        "dimensions_px": [
+          1606,
+          2422
+        ],
+        "file_size_bytes": 4180000,
+        "mime_type": "application/pdf",
+        "description_scope": "PDF pages 1–8 contain Laozi B plates, lines 1–77 (upper/lower); pages 9–24 contain backing-sheet offset impressions; page 25 a fragment; page 26 a diagram.",
+        "scan_rights_markers": [
+          "Public Domain Mark 1.0",
+          "PD-Art"
+        ],
+        "page_image_sampling": "PDF digital page 0 opened and visually inspected; image visibly depicts the Mawangdui Laozi B silk manuscript with upper-line plate numbering.",
+        "downloaded_to_repository": false,
+        "file_sha256": null
+      },
+      "textual_characteristics": {
+        "manuscript_order": "Dejing precedes Daojing; preserve this witness's own order rather than forcing received 81-chapter order.",
+        "line_count_reported": 77,
+        "transcription_status": "not_created",
+        "original_line_to_project_text_alignment": "not_performed"
+      },
+      "relation_to_existing_m19_queue": {
+        "status": "separate_excavated_manuscript_witness_not_in_current_16_work_received_text_queue",
+        "note": "The existing 81 received-text packets explicitly warn to keep the Mawangdui B witness separate; do not attach B text to ECT-KRP record IDs."
+      },
+      "rights_review": {
+        "scan_file_marked_pdm": true,
+        "human_visual_verification_candidate": true,
+        "model_training_use_cleared": false,
+        "jurisdiction_specific_reuse_review_pending": true,
+        "project_owned_transcription_status": "not_created"
+      },
+      "admission": {
+        "source_verified": false,
         "m1_ingested": false,
         "m2_spans_verified": 0,
         "m19_reviews": 0,
