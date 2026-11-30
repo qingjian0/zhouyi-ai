@@ -70,3 +70,19 @@ def test_laozi_candidate_sidecar_declares_attribution_and_share_alike():
     assert license_data["license_uri"] == "https://creativecommons.org/licenses/by-sa/4.0/"
     assert "Early Chinese Texts / Kanseki Repository" in license_data["attribution"]
     assert "CC BY-SA 4.0" in license_data["share_alike_note"]
+
+
+def test_laozi_candidates_link_the_tls_source_audit_without_promoting_it():
+    dataset = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    source = dataset["related_tls_source"]
+    assert source["repository"] == "tls-kr/tls-texts"
+    assert source["commit"] == "98f1486497029b79b6407294b7165b6e3851d52c"
+    assert source["manifest_base_edition_id"] == "KR5c0057_tls"
+    assert source["manifest_edition_type"] == "interpretative"
+    assert source["audit_path"] == "data/laozi_tls_source_audit_v1.json"
+    assert "A" in source["source_composition"]
+    assert "B" in source["source_composition"]
+    assert "C" in source["source_composition"]
+    assert source["role"] == "Digital provenance and comparison source only; not a single authenticated print witness."
+    assert all(entry["review_state"]["gold_admitted"] is False for entry in dataset["entries"])
+    assert all(entry["review_state"]["training_eligible"] is False for entry in dataset["entries"])
