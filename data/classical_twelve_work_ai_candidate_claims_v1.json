@@ -30,7 +30,9 @@
     "training_eligible": 0,
     "m19_independent_reviews": 0,
     "m19_adjudications": 0,
-    "m2_gold_spans": 0
+    "m2_gold_spans": 0,
+    "m19_queue_membership_verified": 0,
+    "m19_queue_membership_outside_current_queue": 48
   },
   "work_notes": [
     {
@@ -342,7 +344,14 @@
         "review_caveat": "需核验本段不同官职系统及传注层，不能把理想制度直接当作历史统计。"
       },
       "task_id_by_existing_generator_convention": "classical16:zhouli:KR1d0002_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "zhouli",
+        "source_record_id": "KR1d0002_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_with_commentary_in_separate_records",
         "source_verification": "not_performed",
@@ -385,7 +394,14 @@
         "review_caveat": "需要把官名、职掌和实际历史制度区分，不将职位表误作因果机制。"
       },
       "task_id_by_existing_generator_convention": "classical16:zhouli:KR1d0002_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "zhouli",
+        "source_record_id": "KR1d0002_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_with_commentary_in_separate_records",
         "source_verification": "not_performed",
@@ -428,7 +444,14 @@
         "review_caveat": "需核验各级单位定义、辖户规模及传注，避免把不同篇章制度层次混同。"
       },
       "task_id_by_existing_generator_convention": "classical16:zhouli:KR1d0002_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "zhouli",
+        "source_record_id": "KR1d0002_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_with_commentary_in_separate_records",
         "source_verification": "not_performed",
@@ -471,7 +494,14 @@
         "review_caveat": "应区分规范性军制、实际编制和后世注家解释。"
       },
       "task_id_by_existing_generator_convention": "classical16:zhouli:KR1d0002_007",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "zhouli",
+        "source_record_id": "KR1d0002_007",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_with_commentary_in_separate_records",
         "source_verification": "not_performed",
@@ -514,7 +544,14 @@
         "review_caveat": "需与“耀德不观兵”及全文勤恤民隐的论证合读。"
       },
       "task_id_by_existing_generator_convention": "classical16:guoyu:KR2e0001_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "guoyu",
+        "source_record_id": "KR2e0001_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -557,7 +594,14 @@
         "review_caveat": "结合后文“除其害”与兵戢时动，避免断章理解为绝对反战。"
       },
       "task_id_by_existing_generator_convention": "classical16:guoyu:KR2e0001_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "guoyu",
+        "source_record_id": "KR2e0001_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -600,7 +644,14 @@
         "review_caveat": "须分别判断各谓词的主语、对象与修辞层次，避免合并为单一因果链。"
       },
       "task_id_by_existing_generator_convention": "classical16:guoyu:KR2e0001_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "guoyu",
+        "source_record_id": "KR2e0001_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -643,7 +694,14 @@
         "review_caveat": "原文接着以目不在体、足不步目为反例，应一并保留，不能把推断简化为单一外貌判断。"
       },
       "task_id_by_existing_generator_convention": "classical16:guoyu:KR2e0001_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "guoyu",
+        "source_record_id": "KR2e0001_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -686,7 +744,14 @@
         "review_caveat": "原记录有鲍彪、吴师道校注者信息，须把后世校注层与故事叙述区分。"
       },
       "task_id_by_existing_generator_convention": "classical16:zhanguoce:KR2e0003_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "zhanguoce",
+        "source_record_id": "KR2e0003_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "hold_bao_biao_and_wu_shidao_editorial_traces",
         "source_verification": "not_performed",
@@ -729,7 +794,14 @@
         "review_caveat": "须保留“然刻深寡恩”等后续批评，防止只摘取正面结果。"
       },
       "task_id_by_existing_generator_convention": "classical16:zhanguoce:KR2e0003_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "zhanguoce",
+        "source_record_id": "KR2e0003_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "hold_bao_biao_and_wu_shidao_editorial_traces",
         "source_verification": "not_performed",
@@ -772,7 +844,14 @@
         "review_caveat": "需要连同商君变法后君臣权力变化的故事背景审读。"
       },
       "task_id_by_existing_generator_convention": "classical16:zhanguoce:KR2e0003_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "zhanguoce",
+        "source_record_id": "KR2e0003_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "hold_bao_biao_and_wu_shidao_editorial_traces",
         "source_verification": "not_performed",
@@ -815,7 +894,14 @@
         "review_caveat": "保留这是说辞中的选择性列举，不能把宣传性论证直接当作完整资源清单。"
       },
       "task_id_by_existing_generator_convention": "classical16:zhanguoce:KR2e0003_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "zhanguoce",
+        "source_record_id": "KR2e0003_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "hold_bao_biao_and_wu_shidao_editorial_traces",
         "source_verification": "not_performed",
@@ -858,7 +944,14 @@
         "review_caveat": "应保留后续吐气/含气与水火内外景语境，不能孤立作几何定义。"
       },
       "task_id_by_existing_generator_convention": "classical16:huainanzi:KR3j0010_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "huainanzi",
+        "source_record_id": "KR3j0010_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -901,7 +994,14 @@
         "review_caveat": "必须保留古代气论术语，不把“气”直接替换为现代物理能量。"
       },
       "task_id_by_existing_generator_convention": "classical16:huainanzi:KR3j0010_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "huainanzi",
+        "source_record_id": "KR3j0010_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -944,7 +1044,14 @@
         "review_caveat": "需区分观察性特征、象征性配属及其理论前提。"
       },
       "task_id_by_existing_generator_convention": "classical16:huainanzi:KR3j0010_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "huainanzi",
+        "source_record_id": "KR3j0010_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -987,7 +1094,14 @@
         "review_caveat": "需审查后续阳燧、方诸、虎啸、龙举等例证是否属于同一机制。"
       },
       "task_id_by_existing_generator_convention": "classical16:huainanzi:KR3j0010_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "huainanzi",
+        "source_record_id": "KR3j0010_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1030,7 +1144,14 @@
         "review_caveat": "应连同其批评天地造人与陶冶成器之喻的语境分析。"
       },
       "task_id_by_existing_generator_convention": "classical16:lunheng:KR3j0080_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "lunheng",
+        "source_record_id": "KR3j0080_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1073,7 +1194,14 @@
         "review_caveat": "不可脱离全文论证，也不要把“偶”简单解释为统计随机。"
       },
       "task_id_by_existing_generator_convention": "classical16:lunheng:KR3j0080_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "lunheng",
+        "source_record_id": "KR3j0080_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1116,7 +1244,14 @@
         "review_caveat": "需保留“故为之”与“偶自然”的语境，避免理解为否定劳动作用。"
       },
       "task_id_by_existing_generator_convention": "classical16:lunheng:KR3j0080_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "lunheng",
+        "source_record_id": "KR3j0080_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1159,7 +1294,14 @@
         "review_caveat": "需查看本段前文对自然生成与陶冶之喻的解释，避免把譬喻当作实验证据。"
       },
       "task_id_by_existing_generator_convention": "classical16:lunheng:KR3j0080_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "lunheng",
+        "source_record_id": "KR3j0080_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1202,7 +1344,14 @@
         "review_caveat": "须保留后续反驳与论辩对象，不能只摘句替作者下结论。"
       },
       "task_id_by_existing_generator_convention": "classical16:gongsunlongzi:KR3j0007_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "gongsunlongzi",
+        "source_record_id": "KR3j0007_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "single_compiled_received_record_witness_unverified",
         "source_verification": "not_performed",
@@ -1245,7 +1394,14 @@
         "review_caveat": "要区分作者的论辩策略与反对者的可能解释，避免强行现代化。"
       },
       "task_id_by_existing_generator_convention": "classical16:gongsunlongzi:KR3j0007_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "gongsunlongzi",
+        "source_record_id": "KR3j0007_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "single_compiled_received_record_witness_unverified",
         "source_verification": "not_performed",
@@ -1288,7 +1444,14 @@
         "review_caveat": "须保留对象选择与语词指称的区分，不把颜色和物种分类混作同一问题。"
       },
       "task_id_by_existing_generator_convention": "classical16:gongsunlongzi:KR3j0007_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "gongsunlongzi",
+        "source_record_id": "KR3j0007_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "single_compiled_received_record_witness_unverified",
         "source_verification": "not_performed",
@@ -1331,7 +1494,14 @@
         "review_caveat": "应把论辩者自述与论证实际有效性分开评价。"
       },
       "task_id_by_existing_generator_convention": "classical16:gongsunlongzi:KR3j0007_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "gongsunlongzi",
+        "source_record_id": "KR3j0007_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "single_compiled_received_record_witness_unverified",
         "source_verification": "not_performed",
@@ -1374,7 +1544,14 @@
         "review_caveat": "与后文五事、计较和庙算合读，不能将警句变为脱离条件的政策公式。"
       },
       "task_id_by_existing_generator_convention": "classical16:sunzi:KR3b0003_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "sunzi",
+        "source_record_id": "KR3b0003_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1417,7 +1594,14 @@
         "review_caveat": "各因素的定义及权重未必可量化，需避免直接转成现代评分模型。"
       },
       "task_id_by_existing_generator_convention": "classical16:sunzi:KR3b0003_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "sunzi",
+        "source_record_id": "KR3b0003_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1460,7 +1644,14 @@
         "review_caveat": "需与后文诱敌、备强、扰怒等具体条件一起看，防止把欺诈描述变成无条件原则。"
       },
       "task_id_by_existing_generator_convention": "classical16:sunzi:KR3b0003_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "sunzi",
+        "source_record_id": "KR3b0003_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1503,7 +1694,14 @@
         "review_caveat": "保留完整上下文与“能因敌变化而取胜”解释，不只抽取“无常形”。"
       },
       "task_id_by_existing_generator_convention": "classical16:sunzi:KR3b0003_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "sunzi",
+        "source_record_id": "KR3b0003_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1546,7 +1744,14 @@
         "review_caveat": "必须把形态描述与文本所称功效分开，不得将功效直接传播为事实。"
       },
       "task_id_by_existing_generator_convention": "classical16:shanhaijing:KR3l0090_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "shanhaijing",
+        "source_record_id": "KR3l0090_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1589,7 +1794,14 @@
         "review_caveat": "需把描述性状与神异效用拆分标注。"
       },
       "task_id_by_existing_generator_convention": "classical16:shanhaijing:KR3l0090_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "shanhaijing",
+        "source_record_id": "KR3l0090_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1632,7 +1844,14 @@
         "review_caveat": "“食之善走”是文本所述功效，应与形态观察分层存储。"
       },
       "task_id_by_existing_generator_convention": "classical16:shanhaijing:KR3l0090_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "shanhaijing",
+        "source_record_id": "KR3l0090_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1675,7 +1894,14 @@
         "review_caveat": "“佩之宜子孙”属神异效用叙述，不能与形态描写合并成可验证属性。"
       },
       "task_id_by_existing_generator_convention": "classical16:shanhaijing:KR3l0090_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "shanhaijing",
+        "source_record_id": "KR3l0090_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1718,7 +1944,14 @@
         "review_caveat": "记录含甄鸾、李淳风等注释/重述层，须分离原始对话与后世数学注释。"
       },
       "task_id_by_existing_generator_convention": "classical16:zhoubi_suanjing:KR3f0001_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "zhoubi_suanjing",
+        "source_record_id": "KR3f0001_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "hold_zheng_luan_and_li_chunfeng_commentarial_layer_traces",
         "source_verification": "not_performed",
@@ -1761,7 +1994,14 @@
         "review_caveat": "需结合注释与后文算法，确认“伸/展/邪适”的具体训释。"
       },
       "task_id_by_existing_generator_convention": "classical16:zhoubi_suanjing:KR3f0001_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "zhoubi_suanjing",
+        "source_record_id": "KR3f0001_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "hold_zheng_luan_and_li_chunfeng_commentarial_layer_traces",
         "source_verification": "not_performed",
@@ -1804,7 +2044,14 @@
         "review_caveat": "后世注释可能参与文字解释，需以明确算法步骤核验。"
       },
       "task_id_by_existing_generator_convention": "classical16:zhoubi_suanjing:KR3f0001_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "zhoubi_suanjing",
+        "source_record_id": "KR3f0001_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "hold_zheng_luan_and_li_chunfeng_commentarial_layer_traces",
         "source_verification": "not_performed",
@@ -1847,7 +2094,14 @@
         "review_caveat": "需区分算法说明、注释解释与原始文本层次。"
       },
       "task_id_by_existing_generator_convention": "classical16:zhoubi_suanjing:KR3f0001_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "zhoubi_suanjing",
+        "source_record_id": "KR3f0001_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "hold_zheng_luan_and_li_chunfeng_commentarial_layer_traces",
         "source_verification": "not_performed",
@@ -1890,7 +2144,14 @@
         "review_caveat": "需保留“中”“足”的规范含义，不能把它们简化为平均值。"
       },
       "task_id_by_existing_generator_convention": "classical16:yizhoushu:KR2d0001_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "yizhoushu",
+        "source_record_id": "KR2d0001_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1933,7 +2194,14 @@
         "review_caveat": "句式与语义可能存在版本差异，应完整核对前后句。"
       },
       "task_id_by_existing_generator_convention": "classical16:yizhoushu:KR2d0001_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "yizhoushu",
+        "source_record_id": "KR2d0001_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -1976,7 +2244,14 @@
         "review_caveat": "需保留具体情境与程度词，不将四种情绪简单压成二元标签。"
       },
       "task_id_by_existing_generator_convention": "classical16:yizhoushu:KR2d0001_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "yizhoushu",
+        "source_record_id": "KR2d0001_001",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -2019,7 +2294,14 @@
         "review_caveat": "须结合“武之胜”的上下文，区分战术条件与抽象的普遍规律。"
       },
       "task_id_by_existing_generator_convention": "classical16:yizhoushu:KR2d0001_002",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "yizhoushu",
+        "source_record_id": "KR2d0001_002",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -2062,7 +2344,14 @@
         "review_caveat": "需保留这是理想臣职标准，不要把它当作实际历史案例。"
       },
       "task_id_by_existing_generator_convention": "classical16:shuoyuan:KR3a0007_002",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "shuoyuan",
+        "source_record_id": "KR3a0007_002",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_compilation_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -2105,7 +2394,14 @@
         "review_caveat": "需结合前后六正分类，保留其角色伦理框架。"
       },
       "task_id_by_existing_generator_convention": "classical16:shuoyuan:KR3a0007_002",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "shuoyuan",
+        "source_record_id": "KR3a0007_002",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_compilation_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -2148,7 +2444,14 @@
         "review_caveat": "区分规范性分类与史实统计，须考虑刘向编纂及材料来源。"
       },
       "task_id_by_existing_generator_convention": "classical16:shuoyuan:KR3a0007_002",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "shuoyuan",
+        "source_record_id": "KR3a0007_002",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_compilation_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -2191,7 +2494,14 @@
         "review_caveat": "需保留诗书易引文和元年慎始的具体论证语境。"
       },
       "task_id_by_existing_generator_convention": "classical16:shuoyuan:KR3a0007_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "shuoyuan",
+        "source_record_id": "KR3a0007_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "received_compilation_candidate_not_diplomatic",
         "source_verification": "not_performed",
@@ -2234,7 +2544,14 @@
         "review_caveat": "本记录含测曰解释层，须将玄辞与范望等注释分层。"
       },
       "task_id_by_existing_generator_convention": "classical16:taixuanjing:KR3g0001_002",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "taixuanjing",
+        "source_record_id": "KR3g0001_002",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "hold_fan_wang_and_measure_commentary_layer_separation",
         "source_verification": "not_performed",
@@ -2277,7 +2594,14 @@
         "review_caveat": "需核对“测曰”与玄辞的对应关系，避免把注释当原始经文。"
       },
       "task_id_by_existing_generator_convention": "classical16:taixuanjing:KR3g0001_002",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "taixuanjing",
+        "source_record_id": "KR3g0001_002",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "hold_fan_wang_and_measure_commentary_layer_separation",
         "source_verification": "not_performed",
@@ -2320,7 +2644,14 @@
         "review_caveat": "该句处于玄辞与测曰混排记录中，须核验具体层次及上下文。"
       },
       "task_id_by_existing_generator_convention": "classical16:taixuanjing:KR3g0001_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "taixuanjing",
+        "source_record_id": "KR3g0001_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "hold_fan_wang_and_measure_commentary_layer_separation",
         "source_verification": "not_performed",
@@ -2363,7 +2694,14 @@
         "review_caveat": "须保留测辞语境，不能抽离成单一行动建议。"
       },
       "task_id_by_existing_generator_convention": "classical16:taixuanjing:KR3g0001_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot",
+      "m19_queue_membership": {
+        "status": "outside_current_16_work_m19_queue",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": null,
+        "work_id": "taixuanjing",
+        "source_record_id": "KR3g0001_003",
+        "note": "This candidate belongs to an additional ECT-KRP work family; it is not represented in the current 16-work queue. Do not infer a missing or completed review."
+      },
       "review_state": {
         "source_layer_review": "hold_fan_wang_and_measure_commentary_layer_separation",
         "source_verification": "not_performed",
