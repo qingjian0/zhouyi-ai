@@ -21,13 +21,16 @@
     "source_series_id": "KR5c0057",
     "source_series_readme": "Readme.org",
     "sampled_source_file": "KR5c0057_001.txt",
-    "sampled_source_file_sha1": "not_pinned_in_this_audit",
+    "sampled_source_file_sha1": "aa680c932b78f4c29a94cb204bf43011afca887a",
     "sampled_source_metadata": {
       "baseedition": "tls",
       "baseedition_resolved": false,
       "juan": "0",
       "first_page_anchor": "KR5c0057_tls_001-1a"
-    }
+    },
+    "sampled_source_file_url": "https://github.com/kanripo/KR5c0057/blob/8f585085ff4ef2580eeb0f4376a763a62bcc7a95/KR5c0057_001.txt",
+    "source_series_readme_blob_sha1": "0ffec171b56d359f9f10123dd6d2027e93d32ba1",
+    "source_series_readme_url": "https://github.com/kanripo/KR5c0057/blob/8f585085ff4ef2580eeb0f4376a763a62bcc7a95/Readme.org"
   },
   "record_audit": {
     "record_count": 81,

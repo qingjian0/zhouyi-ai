@@ -12,7 +12,9 @@
 
 - ECT-KRP 仓库：`direct-phonology/ect-krp`
 - 固定提交：`b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f`
-- 文件：`jsonl/KR5c0057.jsonl`
+- 文件：[ `jsonl/KR5c0057.jsonl` ](https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR5c0057.jsonl)
+- ECT-KRP 许可：[ `LICENSE` ](https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/LICENSE)
+- Kanripo 来源：[仓库](https://github.com/kanripo/KR5c0057/tree/8f585085ff4ef2580eeb0f4376a763a62bcc7a95)、[ `Readme.org` ](https://github.com/kanripo/KR5c0057/blob/8f585085ff4ef2580eeb0f4376a763a62bcc7a95/Readme.org)
 - Git blob SHA-1：`14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5`
 - ECT-KRP 的 `LICENSE` 声明 CC BY-SA 4.0；使用和再分发须保留署名及相同方式共享义务。
 - ECT-KRP README 说明其输出删除了旁注/注释、标点、空白和非汉字字符。因此这里的文本是清洗后的机器学习候选，不是逐字保留版式、标点和异文的外交式转录。
@@ -34,7 +36,7 @@
 
 对应的 Kanripo 源仓库 `kanripo/KR5c0057` 固定提交为 `8f585085ff4ef2580eeb0f4376a763a62bcc7a95`。其 `Readme.org` 将主目录列为第一章至第八十一章，并另外列出一组 B 目录（条目编号 082–162，另有章节题名）。
 
-抽查主目录第一章文件 `KR5c0057_001.txt`，其中记录：
+抽查主目录[第一章文件](https://github.com/kanripo/KR5c0057/blob/8f585085ff4ef2580eeb0f4376a763a62bcc7a95/KR5c0057_001.txt)，Git blob SHA-1 为 `aa680c932b78f4c29a94cb204bf43011afca887a`，其中记录：
 
 - `BASEEDITION tls`
 - `JUAN 0`
