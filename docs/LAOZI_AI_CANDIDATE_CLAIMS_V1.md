@@ -38,7 +38,7 @@ The file contains 15 AI-proposed claims from 15 chapter records:
 | 77 | Compensatory regulation in the 張弓 analogy |
 | 78 | 柔弱/剛強 relation in the water argument |
 
-Each entry includes the exact pinned source record text, an exact quote substring, code-point and UTF-8 byte offsets within that upstream record, a proposed relation label, scope limits and review caveats. These offsets are **upstream-record offsets only**; they are not M1 EvidenceRefs or M2 Gold spans.
+Each entry includes the exact pinned source record text, an exact quote substring, code-point and UTF-8 byte offsets within that upstream record, a proposed relation label, scope limits and review caveats. It also points to the corresponding existing source-review task ID (`classical16:laozi:<record-id>`) from the 756-record queue. This is a pointer for reuse, not a claim submission or a second M19 queue. These offsets are **upstream-record offsets only**; they are not M1 EvidenceRefs or M2 Gold spans.
 
 ## Textual and scholarly limits
 
