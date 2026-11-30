@@ -113,3 +113,10 @@ The fixed machine-readable source chain is now `data/m67/zhouyi_sibu_congkan_edi
 
 **Access limitation:** the current connected execution could verify the public file metadata and page URIs but did not retrieve the original page-image pixel payload. No new scan-based transcription or visual proofreading was performed in this pass. The existing page 9/10 task manifest remains a human workload plan only; it is not changed to “transcribed” or “reviewed”.
 
+
+## 2026-11-30 增量核验：页 9 扫描图像已在会话中打开
+
+本轮已成功打开 DJVU 数字页 9 的 1920 px 长边派生扫描图，并目视确认其为直排木刻影印页，目标注文段落位于小字注文栏。此前“未取得原始像素文件”的记录仍然成立：本次只在网页查看了 1920 px 派生图，没有把 146 页原始 DJVU 或高分辨率原始页图下载到项目/执行环境，也没有计算页图 SHA-256。故本轮将状态精确更新为“公开页 9 派生图可访问且已目视检查”，不改为“项目已保存扫描像素”或“完成逐字校勘”。
+
+页面： https://zh.wikisource.org/wiki/Page:Sibu_Congkan0001-王弼-周易-2-1.djvu/9
+派生图： https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/page9-1920px-Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu.jpg
