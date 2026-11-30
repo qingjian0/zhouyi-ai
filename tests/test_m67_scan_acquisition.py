@@ -41,7 +41,7 @@ class M67ScanAcquisitionTests(unittest.TestCase):
             page_image_url(11)
 
     def test_download_page_writes_bytes_and_records_sha256(self):
-        payload = b"\\xff\\xd8minimal-jpeg-payload\\xff\\xd9"
+        payload = bytes([0xFF, 0xD8]) + b"minimal-jpeg-payload" + bytes([0xFF, 0xD9])
 
         def opener(_request, timeout):
             self.assertEqual(timeout, 45)
@@ -68,7 +68,7 @@ class M67ScanAcquisitionTests(unittest.TestCase):
 
     def test_download_page_rejects_truncated_jpeg(self):
         def opener(_request, timeout):
-            return FakeResponse(b"\\xff\\xd8truncated")
+            return FakeResponse(bytes([0xFF, 0xD8]) + b"truncated")
 
         with TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ValueError, "complete JPEG"):
