@@ -32,3 +32,8 @@
 - `classical_twelve_work_ai_candidate_claims_v1.json`：复用固定 ECT-KRP CC BY-SA 4.0 来源，为周礼、国语、战国策、淮南子、论衡、公孙龙子、孙子、山海经、周髀算经、逸周书、说苑、太玄经批量生成 48 条 AI 类象候选，固定 18 条去重来源记录、精确引文和双重偏移；注释混层来源明确保持隔离，全部非 Gold、非训练资格。详见 `../docs/CLASSICAL_TWELVE_WORK_AI_CANDIDATE_CLAIMS_V1.md`。
 - `m67/zhouyi_sibu_congkan_edition_identity_v1.json`：区分《周易》四部丛刊影印本、目录所载涵芬楼宋刊底本、146页DJVU数字扫描及页9/10 URL定位；同一丛书中的《周礼》另据明翻宋岳氏本影印，不得套用同一底本。仅为书目来源链，原页图像像素、原叶定位与项目外交式转录仍未取得/核验，非 Gold。
 - `classical_twelve_work_ai_candidate_claims_b_v1.json`：第三批复用 ECT-KRP，新增潜夫论、竹书纪年、春秋繁露、法言、风俗通义、商君书、列子、新语、大戴礼记、释名、晏子春秋、吴越春秋 48 条 AI 候选，18 条去重来源记录；明确注释/编纂/神异层风险及 M19 队列成员身份未核实，全部非 Gold、非训练资格。
+
+
+### AI candidate-to-M19 membership audit
+
+`classical_ai_candidate_m19_membership_audit_v1.json` binds the 141 AI candidates to the actual 16-work M19 artifact: 45 candidates resolve to 39 existing case IDs; 96 belong to additional works outside the current queue. This confirms queue membership only. All remain unreviewed and non-Gold.
