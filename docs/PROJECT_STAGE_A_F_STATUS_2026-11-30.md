@@ -45,9 +45,11 @@ PR #640 已 squash 合并，提交：`f8aeb5e471e22087131060881fe5a9c52c90c2d6`�
 
 ## 《老子》传世本候选审计（2026-11-30）
 
-直接核对 ECT-KRP 固定文件 `KR5c0057.jsonl`：81 条章节记录连续、无重复 ID、无空文本，共 5,572 个 Unicode 字符。它是清洗后的文本候选，不是外交式转录。对应 Kanripo 主文本样本的 `BASEEDITION tls` 尚未解析为明确底本；Kanripo 目录另列 B 组 81 个章节条目，不在这份 ECT-KRP JSONL 内，须保持独立。完整审计见 [《老子》来源审计](LAOZI_ECT_KRP_SOURCE_AUDIT_V1.md)。
+直接核对 ECT-KRP 固定文件 `KR5c0057.jsonl`：81 条章节记录连续、无重复 ID、无空文本，共 5,572 个 Unicode 字符。文本为清洗候选，不是外交式转录。项目既有 16 部古籍 M19 队列已包含这 81 条《老子》记录，文本字节与 M1 证据块已核对；但全部仍为 `source_unverified`，独立标注 0、仲裁 0、M2 Gold 语义跨度 0。
 
-本审计仅确认上游文件结构和来源线索，不生成 M1 文档 ID、M2 spans、M19 审阅或 Gold 权利回执；《老子》正式 Gold 和训练资格仍未取得。
+Kanripo 总目录将来源描述为《道藏》王弼注本《老子》正文，目录字段 `BASEEDITION=ZHW`；抽查主文本文件字段为 `BASEEDITION=tls`。两者冲突且均未展开为明确刻本/印记，不能自行推断等价。目录另列 B 组 81 个章节条目，不在 ECT-KRP 这 81 条 JSONL 内，必须保持独立。完整审计见 [《老子》来源审计](LAOZI_ECT_KRP_SOURCE_AUDIT_V1.md)。
+
+本审计仅补齐上游结构与目录来源线索，复用既有 M1/M19；不生成 M2 Gold spans、人工审阅身份、仲裁或 Gold 权利回执。《老子》正式 Gold 和训练资格仍未取得。
 
 ## A 阶段性能与完整性证据
 

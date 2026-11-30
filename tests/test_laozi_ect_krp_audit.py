@@ -74,7 +74,7 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
         self.assertIn("王弼", catalog["entry_source_description"])
         self.assertIn("conflict", self.audit["unresolved"]["exact_printed_edition_or_witness"])
         self.assertIn(
-            "not resolved",
+            "Neither code is expanded",
             self.audit["unresolved"]["exact_printed_edition_or_witness"],
         )
 
