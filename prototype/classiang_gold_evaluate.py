@@ -34,6 +34,8 @@ def evaluate_locked_test(
     schema_version = manifest.get("schema_version")
     if schema_version not in {3, 4}:
         raise ValueError("locked-test evaluation requires a source-rights-admitted manifest v3 or tiered v4")
+    if schema_version == 4 and manifest.get("tier_policy") != "classiang-gold-tiers-v1":
+        raise ValueError("locked-test evaluation requires tier_policy classiang-gold-tiers-v1")
     descriptor = manifest.get("rights_receipts")
     if not isinstance(descriptor, dict) or descriptor.get("sha256") != expected_rights_receipts_sha256:
         raise ValueError("manifest does not bind the expected source rights receipt digest")
