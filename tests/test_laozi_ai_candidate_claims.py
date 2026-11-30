@@ -20,6 +20,8 @@ def test_laozi_candidate_claims_are_pinned_and_fully_non_gold():
         "m19_reviews": 0,
         "m19_adjudications": 0,
         "m2_gold_spans": 0,
+        "m19_queue_membership_verified": 15,
+        "m19_queue_membership_outside_current_queue": 0,
     }
     entries = dataset["entries"]
     assert len(entries) == 15
