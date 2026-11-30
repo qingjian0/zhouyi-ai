@@ -1,0 +1,78 @@
+{
+  "schema_version": "m67-scan-page-acquisition-v1",
+  "manifest_id": "zhouyi-ai.m67.sibu-congkan.page-9-10.acquisition.v1",
+  "work_id": "zhouyi_jing",
+  "source_id": "sibu_congkan_chu_bian_zhouyi_volumes_1_2",
+  "purpose": "optional human provenance verification only",
+  "model_input": false,
+  "ocr_performed": false,
+  "wikisource_transcription_reused": false,
+  "rights_boundary": "Commons marks the mechanical scan object PD-scan/PDM; this metadata does not clear rights for a transcription or other digital text.",
+  "acquisition_record": {
+    "workflow": "tests",
+    "workflow_run_id": 46525623239,
+    "workflow_commit_sha": "87b3943deaf8c2ac2eb2c2db28373fef74f3d3bf",
+    "branch": "feat/m67-reproducible-page-acquisition-20261130",
+    "artifact_id": 15430260786,
+    "artifact_name": "m67-scan-pages",
+    "artifact_size_bytes": 2058072,
+    "artifact_archive_sha256": "8cc7b9c245dcbd76110317a214979adb445f0fd9f0392b478f9c433f84e79ac4",
+    "artifact_archive_sha256_matches_github_digest": true,
+    "retained_until": "2026-12-30T22:18:11Z",
+    "verification": "Artifact retrieved, extracted, both JPEG payloads re-hashed locally, and hashes matched this manifest."
+  },
+  "pages": [
+    {
+      "digital_page_number": 9,
+      "page_numbering_system": "Wikisource DJVU page URL suffix; not an original printed folio number",
+      "source_uri": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/page9-1920px-Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu.jpg",
+      "local_file": "m67-sibu-congkan-djvu-page-9-1920px.jpg",
+      "artifact_path": "m67-scan-pages/m67-sibu-congkan-djvu-page-9-1920px.jpg",
+      "content_type": "image/jpeg",
+      "dimensions_px": [
+        1920,
+        2721
+      ],
+      "color_mode": "grayscale",
+      "size_bytes": 1054342,
+      "sha256": "81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c",
+      "parent_djvu_commons_sha1_metadata_only": "fc08090cca7b480ca657a82c6697ce7cd1f055f0",
+      "downloaded_at_utc": "2026-11-30T22:18:10.515183+00:00",
+      "original_leaf_locator_verified": false,
+      "djvu_zero_based_page_index_verified": false,
+      "column_mapping_status": "not_mapped",
+      "transcription_status": "not_started",
+      "human_review_status": "not_reviewed",
+      "m1_ingestion_status": "not_ingested",
+      "m2_gold_spans": 0,
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "digital_page_number": 10,
+      "page_numbering_system": "Wikisource DJVU page URL suffix; not an original printed folio number",
+      "source_uri": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/page10-1920px-Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu.jpg",
+      "local_file": "m67-sibu-congkan-djvu-page-10-1920px.jpg",
+      "artifact_path": "m67-scan-pages/m67-sibu-congkan-djvu-page-10-1920px.jpg",
+      "content_type": "image/jpeg",
+      "dimensions_px": [
+        1920,
+        2721
+      ],
+      "color_mode": "grayscale",
+      "size_bytes": 1043948,
+      "sha256": "69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b",
+      "parent_djvu_commons_sha1_metadata_only": "fc08090cca7b480ca657a82c6697ce7cd1f055f0",
+      "downloaded_at_utc": "2026-11-30T22:18:10.926172+00:00",
+      "original_leaf_locator_verified": false,
+      "djvu_zero_based_page_index_verified": false,
+      "column_mapping_status": "not_mapped",
+      "transcription_status": "not_started",
+      "human_review_status": "not_reviewed",
+      "m1_ingestion_status": "not_ingested",
+      "m2_gold_spans": 0,
+      "gold_admitted": false,
+      "training_eligible": false
+    }
+  ]
+}
