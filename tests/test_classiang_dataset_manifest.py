@@ -121,6 +121,46 @@ def _write_fixture(
     return path
 
 
+def _write_tiered_fixture(root: Path) -> Path:
+    """Create a v4 fixture exercising one-review G1 and stepped-up G2/G3."""
+    manifest_path = _write_fixture(root)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["schema_version"] = 4
+    manifest["tier_policy"] = "classiang-gold-tiers-v1"
+    tiers = {
+        "train": ("G1", ["reviewer-a"], None, False, False),
+        "dev": ("G2", ["reviewer-a", "reviewer-b"], "adjudicator-c", True, False),
+        "locked_test": ("G3", ["reviewer-a", "reviewer-b"], "adjudicator-c", True, True),
+    }
+    split_by_source = {}
+    for group in manifest["groups"]:
+        split = group["split"]
+        tier, reviewers, adjudicator, context_reviewed, witness_verified = tiers[split]
+        group.update({
+            "admission_tier": tier,
+            "reviewer_ids": reviewers,
+            "adjudicator_id": adjudicator,
+            "context_reviewed": context_reviewed,
+            "witness_verified": witness_verified,
+        })
+        split_by_source[group["source_id"]] = split
+    rights_path = root / "rights.jsonl"
+    receipts = [json.loads(line) for line in rights_path.read_text(encoding="utf-8").splitlines()]
+    for receipt in receipts:
+        split = split_by_source[receipt["source_id"]]
+        _, reviewers, adjudicator, _, _ = tiers[split]
+        receipt["reviewer_ids"] = reviewers
+        receipt["adjudicator_id"] = adjudicator
+    rights_raw = "".join(
+        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\\n"
+        for item in receipts
+    ).encode("utf-8")
+    rights_path.write_bytes(rights_raw)
+    manifest["rights_receipts"]["sha256"] = hashlib.sha256(rights_raw).hexdigest()
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    return manifest_path
+
+
 class ClassiangDatasetManifestTests(unittest.TestCase):
     def test_valid_manifest_reports_physically_disjoint_reviewed_splits(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -137,6 +177,45 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
         self.assertTrue(report["all_groups_human_reviewed"])
         self.assertEqual(set(report["datasets"]), {"train", "dev", "locked_test"})
 
+    def test_accepts_tiered_v4_manifest_with_single_review_g1(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = validate_manifest(_write_tiered_fixture(Path(directory)))
+        self.assertEqual(report["schema_version"], 4)
+        self.assertEqual(report["groups_by_tier"], {"G1": 1, "G2": 1, "G3": 1})
+        self.assertEqual(report["minimum_training_tier"], "G1")
+        self.assertEqual(report["locked_test_evaluation_grade"], "benchmark")
+        self.assertTrue(report["benchmark_eligible"])
+
+    def test_rejects_g2_without_full_context_review(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = _write_tiered_fixture(root)
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            manifest["groups"][1]["context_reviewed"] = False
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "requires full-context review"):
+                validate_manifest(path)
+
+    def test_rejects_g3_without_source_witness_verification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = _write_tiered_fixture(root)
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            manifest["groups"][2]["witness_verified"] = False
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "requires source-witness verification"):
+                validate_manifest(path)
+
+    def test_rejects_g1_with_two_reviewers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = _write_tiered_fixture(root)
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            manifest["groups"][0]["reviewer_ids"] = ["reviewer-a", "reviewer-b"]
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "G1 requires one reviewer"):
+                validate_manifest(path)
+
     def test_rejects_legacy_v2_boolean_only_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -145,7 +224,7 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
             manifest["schema_version"] = 2
             manifest.pop("rights_receipts")
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "manifest must contain exactly"):
+            with self.assertRaisesRegex(ValueError, "unsupported manifest schema_version"):
                 validate_manifest(manifest_path)
 
     def test_rejects_example_text_not_matching_source_byte_span(self):
