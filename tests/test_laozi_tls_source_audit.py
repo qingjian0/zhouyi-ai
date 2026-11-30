@@ -60,11 +60,6 @@ class LaoziTlsSourceAuditTests(unittest.TestCase):
         self.assertEqual(admission["m2_gold_spans"], 0)
         self.assertEqual(admission["source_specific_training_rights_receipts"], 0)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_cross_corpus_comparison_retains_the_single_tls_editorial_difference(self):
         comparison = self.audit["cross_corpus_text_comparison"]
         self.assertEqual(comparison["counts"]["ect_records"], 81)
@@ -83,3 +78,7 @@ if __name__ == "__main__":
         )
         self.assertIn("editorial intervention", difference["interpretation"])
         self.assertIn("Preserve the ECT-KRP/Kanripo source text unchanged", difference["action"])
+
+
+if __name__ == "__main__":
+    unittest.main()
