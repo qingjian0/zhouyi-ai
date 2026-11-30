@@ -2,7 +2,7 @@
 
 ## 结论
 
-当前 `dev` 集成提交：`9559f636f529606b533145f4c7af7e6ef57af979`。PR #646 已合并；合并后完整仓库 CI #4460 正在运行。
+当前 `dev` 文档同步提交：`f642906246c8a138d9bb67df2bac817a402afc9d`；Stage C2 代码合并提交：`9559f636f529606b533145f4c7af7e6ef57af979`。合并后完整仓库 CI #4460 已通过。
 
 A–E 的关键工程资产已进入同一条可追溯链路；F 的真实古籍科学验收尚未完成。**正式 Gold-admitted works = 0，training-eligible works = 0。** 本轮没有把来源候选、合成实验或自动抽取内容冒充真实 Gold。
 
@@ -45,13 +45,13 @@ PR #640 已 squash 合并，提交：`f8aeb5e471e22087131060881fe5a9c52c90c2d6`�
 
 ## A 阶段性能与完整性证据
 
-PR #646 精确提交头 `15751f3261a1b964419bde8e57ced75a0ed54257` 的完整仓库 CI run #4459 全部必需检查通过：
+PR #646 精确提交头 `15751f3261a1b964419bde8e57ced75a0ed54257` 的完整仓库 CI run #4459 全部必需检查通过；合并后 `dev` push CI #4460 也全部必需检查通过：
 
 - unit-tests：2,915 passed，27 skipped（可选依赖未在整仓 job 安装；专项 PyTorch 原生工作流单独执行）。
 - E12-A6 RSS benchmark：passed。
 - M2 candidate-store benchmark：passed。
-- 100,000 条 candidate-store 合成基准：peak RSS 38,174,720 bytes（约 38.2 MB）；索引点查 0.785 ms；首个 64 行页面 22.9 ms；完整流式扫描 30.51 s。
-- 合并后 `dev` HEAD `9559f636f529606b533145f4c7af7e6ef57af979` 的 push CI #4460 已启动；本文件更新时仍在运行。
+- PR 精确头 100,000 条 candidate-store 合成基准：peak RSS 38,174,720 bytes（约 38.2 MB）；索引点查 0.785 ms；首个 64 行页面 22.9 ms；完整流式扫描 30.51 s。
+- 合并后 `dev` CI #4460：unit-tests 2,915 passed/27 skipped；E12-A6 RSS passed；M2 100k benchmark passed。该次 M2 基准峰值 RSS 38,076,416 bytes（约 38.1 MB）、索引点查 0.844 ms、64 行首屏 29.3 ms、完整流扫 40.03 s。E12-A6 50k fixture 峰值 RSS 28,901,376 bytes，恢复 50,000 条耗时 15.54 s（约 9,654 events/s）。这些均为 GitHub Linux 合成基准，不是用户设备性能保证。
 
 
 这些是 GitHub Linux fresh-process 合成基准，不是生产环境或手机设备性能保证。
@@ -110,3 +110,10 @@ E 阶段：
 要完成 F，必须先有可审计的版本/底本与对象级训练权利、精确页/叶和字节定位、真实 M19 关系/类象标注、独立审阅与仲裁，再进行 source-family/object-family/context-family 隔离的 train/dev/locked-test。其后才有资格报告多 seed、校准、消融、失败案例，以及相对 M58/递归/静态上下文/无先验模型的真实对照结果。
 
 **当前最重要的事实：工程链路已明显推进，但真实 Gold 和科学泛化尚未验收。**
+
+## M67 首批扫描页任务边界（PR #647，尚未合并）
+
+- 新分支 `feat/m67-two-page-witness-task-20261130` / PR #647 建立一个仅供人工转录的两页任务清单：Sibu Congkan DJVU 数字页 9、10，各分为传世经文候选层与王弼注文层，共 4 个任务。
+- 清单保留底本（目录著录上海涵芬楼藏宋刊本）、1922 年《四部丛刊》影印本、2017 年 DJVU 数字扫描三个不同 provenance 对象；原书叶码和准确列界仍待逐页人工定位。
+- 四条任务目前均为空白：没有转录文本/摘要，没有 M1 文档、EvidenceRef 或 M2 spans，没有 reviewer/adjudicator ID；均为 `unverified_transcription`、非 Gold、非 training-eligible。没有复制 Wikisource CC BY-SA 转录，没有将扫描文件当作模型输入。
+- 该 PR 是人工工作负载的可追溯登记，不代表 M67 转录已完成。PR #647 exact-head workflow #4461 正在运行；待全部必需检查通过后再合并。
