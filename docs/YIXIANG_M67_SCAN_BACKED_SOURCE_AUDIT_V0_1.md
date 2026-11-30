@@ -138,3 +138,29 @@ The fixed machine-readable source chain is now `data/m67/zhouyi_sibu_congkan_edi
 
 ---
 
+
+
+## 2026-11-30 增量：新增独立早期见证——国立国会图书馆庆长十年伏见版
+
+本轮确认一条比四部丛刊影印本更早、且有馆方数字对象支持的独立王弼注本候选：
+
+- **书名/版本**：国立国会图书馆藏《周易》六卷，庆长十年（1605）伏见版古活字本，著者/责任说明为“（魏）王弼注”，并非十行本《周易兼义》。
+- **馆方书目**：[1] PID 2543692，永续标识 info:ndljp/pid/2543692，NDL 书目记录 https://ndlsearch.ndl.go.jp/books/R100000039-I2543692；[2] PID 2543693，https://ndlsearch.ndl.go.jp/books/R100000039-I2543693。两部分共同对应六卷本；需按馆方页面顺序和原书卷次确认连续关系。
+- **馆方记录明确字段**：出版年 [慶長10 (1605)] 活字印、古活字版伏见版、书题签名《易經古註》、线装；资料形态包含数字文本数据（plain text）；版权字段为 pdm；在线公开。两部分各有独立 IIIF manifest：
+  - https://dl.ndl.go.jp/api/iiif/2543692/manifest.json
+  - https://dl.ndl.go.jp/api/iiif/2543693/manifest.json
+- **数字影像镜像元数据**：Commons 的 [1] PDF 81页，11,158×9,289，284.39MB；[2] PDF 85页，11,179×9,377，296.28MB。Commons 文件页标注古活字版伏见版及 PDM/PD-scan 信息。Commons 平台 SHA-1 与项目文件 SHA-256 是不同概念；目前未下载 PDF、未计算项目侧 SHA-256。
+- **馆方全文数据接口**：NDL Lab 次世代数字图书馆官方 API 文档说明可按 PID 获取 OCR 全文 JSON/ZIP、页面级文本和坐标信息，并提供 IIIF 图像获取方式；官方说明 OCR 文本为机器处理结果、可能有错误，必须回看原页。服务条款要求保留 PDM 标记，并注明编辑加工事实。虽然 NDL 书目记录已将该对象标为 plain-text 数据，本轮尚未成功调用 2543692/2543693 的具体全文端点或定位“夫易者象也”所在页，故不能写成 OCR 已取得或页级定位已完成。
+- **版本学价值**：1605 年伏见版古活字本是与《四部丛刊》所据上海涵芬楼藏宋刊本不同的早期独立印本系统，适合核对王弼注文的传承及“义/意”“明/叙”等潜在异文。它不能替代宋刊底本，也不能仅凭馆方作者字段断定每个夹注文字块的归属；必须先目视目标页，区分经文、王注及可能的后附内容。
+- **当前状态**：新增为独立高优先级校勘候选；尚未精确定位目标句、尚未目视目标页、尚未生成外交式转录或异文记录。它不改变 M67 的 Gold 状态。
+
+来源：
+- NDL Search [1]：https://ndlsearch.ndl.go.jp/books/R100000039-I2543692
+- NDL Search [2]：https://ndlsearch.ndl.go.jp/books/R100000039-I2543693
+- NDL 书目总记录及古活字版本说明：https://ndlsearch.ndl.go.jp/books/R100000002-I000007507247
+- NDL Next Digital Library API 说明：https://lab.ndl.go.jp/service/tsugidigi/apiinfo/
+- NDL Next Digital Library 利用条款及服务范围：https://lab.ndl.go.jp/service/tsugidigi/
+- Commons [1] 扫描元数据：https://commons.wikimedia.org/wiki/File:NDL2543692_%E5%91%A8%E6%98%93_6%E5%8D%B7.%281%29.pdf
+- Commons [2] 扫描元数据：https://commons.wikimedia.org/wiki/File:NDL2543693_%E5%91%A8%E6%98%93_6%E5%8D%B7.%282%29.pdf
+
+调查优先级调整：四部丛刊页9仍作为当前已直接目视的目标句定位页；1605 伏见版升为第一批独立对读对象（馆方记录与 IIIF 可用，但目标页待定位）；柏克莱元刊十行本继续作为王注/孔疏层次研究的高价值候选，不能与单注本混作同一版本系统。
