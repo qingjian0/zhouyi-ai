@@ -25,6 +25,7 @@ if torch is not None:
         train_joint_epochs,
         load_joint_checkpoint,
         save_joint_checkpoint,
+        project_graph_for_joint_split,
     )
     from prototype.classiang_native_language import (
         NativeClassiangLanguageModel,
@@ -521,6 +522,63 @@ class NativeJointGradientTests(unittest.TestCase):
                 self.assertTrue(torch.equal(value, restored_structure.state_dict()[key]), key)
             self.assertTrue(restored_optimizer.state_dict()["state"])
             self.assertEqual(payload["training_report"]["test_evaluation_count"], 1)
+
+            # A production run leaves locked-test inputs out of the training
+            # process and delegates that one evaluation to the sealed evaluator.
+            no_test_checkpoint = root / "joint-train-only.pt"
+            train_only_report = train_joint_epochs(
+                language_model=restored_language,
+                structure_model=restored_structure,
+                train_graph=graphs["train"],
+                validation_graph=graphs["validation"],
+                train_examples=examples["train"],
+                validation_examples=examples["validation"],
+                train_batch=batches["train"],
+                validation_batch=batches["validation"],
+                optimizer=restored_optimizer,
+                train_admission_path=paths["train"],
+                train_rights_receipts_path=rights_paths["train"],
+                validation_admission_path=paths["validation"],
+                validation_rights_receipts_path=rights_paths["validation"],
+                checkpoint_path=no_test_checkpoint,
+                epochs=1,
+                batch_size=2,
+                seed=29,
+                patience=1,
+            )
+            self.assertEqual(train_only_report["test_evaluation_count"], 0)
+            self.assertIsNone(train_only_report["test_report"])
+            self.assertTrue(train_only_report["test_deferred_to_isolated_evaluator"])
+            train_only_payload = torch.load(no_test_checkpoint, map_location="cpu", weights_only=False)
+            self.assertEqual(train_only_payload["training_report"]["test_evaluation_count"], 0)
+
+            # The evaluator reconstructs the training vocabulary from the
+            # checkpoint; it must not initialize it from the locked-test graph.
+            restored_without_graph = load_joint_checkpoint(path=no_test_checkpoint)
+            self.assertEqual(
+                restored_without_graph[3]["model_type"],
+                train_only_payload["model_type"],
+            )
+
+    def test_joint_graph_projection_is_bound_to_requested_split(self):
+        graph = make_graph("family-validation")
+        example = make_example(
+            "validation-1", "validation-case-1", 1, ("season:spring",),
+            source_family="family-validation", split="validation",
+        )
+        projected = project_graph_for_joint_split(
+            graph, (example,), split="validation",
+        )
+        self.assertEqual(
+            {row.source_family for row in projected.evidence},
+            {"family-validation"},
+        )
+        self.assertEqual(
+            {row.relation_id for row in projected.relations},
+            {"r1", "r2"},
+        )
+        with self.assertRaisesRegex(ValueError, "another split"):
+            project_graph_for_joint_split(graph, (example,), split="test")
 
     def test_joint_batch_rejects_non_train_split_and_missing_rights_purpose(self):
         graph = make_graph()

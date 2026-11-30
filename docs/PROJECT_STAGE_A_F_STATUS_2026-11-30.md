@@ -98,6 +98,17 @@ E 阶段：
 - M2 span 必须重新绑定 admission receipt，解析到 M1 不可变字节并校验 offset/SHA-256；language/structure 两种 training rights 用途均需对 train/validation/locked-test 三个 split 通过。
 - 联合 checkpoint 保存模型参数、optimizer 状态与 preflight/provenance 摘要；runner 在 run 完成后保存最佳 validation checkpoint，恢复模型与 optimizer 状态。未声称 mid-epoch crash recovery 或 scheduler-state restore。
 
+## 联合训练 CLI 与 locked-test 进程隔离
+
+本次联合训练入口新增文件级 CLI：\`python -m prototype.classiang_native_joint train\`。它复用 #643/#644 已合并实现，不复制训练器或建立第二套 admission/rights 路径。
+
+- 训练进程只加载 train/validation labels、admission、M1 spans 与 split 图投影；locked-test labels 和 M2→M1 spans 由 checkpoint seal 后启动的独立 evaluator 进程读取。
+- evaluator 重新执行完整 preflight，确认三个 split 的 graph/labels/admission/rights 文件摘要仍与训练前一致，再读取 locked-test。
+- locked-test 收据绑定 checkpoint SHA-256 并以 exclusive-create 防止同一 checkpoint/test 配对重复评估；中断留下的 started 收据会保守阻止自动重试。
+- train/validation/test 图分别投影，模型词表只由 train graph 初始化；验证集仅做选模，不进入梯度更新。
+- 命令包含双用途 rights gate、M19/M1/M2 span 验证、optimizer checkpoint、JSON run report；具体输入格式见 \`docs/CLASSIANG_NATIVE_JOINT_RUNBOOK_V1.md\`。
+- 新增工程测试覆盖 split graph projection、训练侧不执行 locked-test 的 deferred 模式，以及无测试图恢复 checkpoint。该 CLI 不会生成 Gold，也不会放宽真实来源的权利和审阅门禁。
+
 ## F 阶段真正阻塞
 
 当前真实 Gold 数量为 0，训练资格数量为 0。不能用以下内容替代：

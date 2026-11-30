@@ -52,3 +52,12 @@ Focused tests compare the differentiable structural mirror against the existing 
 - Report multi-seed metrics, calibration, ablations, failure cases, and comparisons against the separate native branches and M58.
 
 No real historical Gold or training-eligible data is created by this implementation.
+
+
+## File-based one-shot training entrypoint
+
+\`prototype.classiang_native_joint\` now exposes \`python -m prototype.classiang_native_joint train\` and an internal \`evaluate\` subcommand. The train process loads only train/validation examples and split graph projections. It writes the best validation checkpoint and SHA-256 before invoking a fresh evaluator process for locked-test.
+
+The evaluator repeats the native M19/M1/M2 plus dual-purpose rights preflight, verifies every source artifact digest against the pre-training snapshot, claims a checkpoint-bound exclusive evaluation receipt, and only then loads locked-test labels and text spans. The marker prevents accidental repeat evaluation for the same checkpoint/test pairing. A failed or interrupted evaluation leaves a started marker and requires a new sealed run rather than silently reusing the same locked test.
+
+The training API retains optional in-process test arguments for existing controlled tests, but the production CLI deliberately omits them. Its checkpoint's embedded training report records \`test_evaluation_count=0\`; the final run report records exactly one isolated locked-test evaluation. The CLI does not bypass empty-Gold gates and is not runnable against candidate-only corpora.

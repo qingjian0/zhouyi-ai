@@ -1,0 +1,85 @@
+# 原生 Classiang 联合训练运行手册 v1
+
+## 目标与边界
+
+本入口把已合并的原生 UTF-8 byte 语言模型、NativeStructureEncoder、联合梯度目标、M19/M1/M2 admission、双用途来源权利预检和 epoch runner 组装成一次可复现的 train → validation selection → checkpoint seal → isolated locked-test 流程。
+
+它只接受已经完成 M19 独立审阅与仲裁、M2 Gold span 校验、M1 不可变字节验证，并且对语言模型训练和结构模型训练分别取得来源级授权的记录。上游候选、未审阅 claims、OCR 草稿、合成夹具均不能通过此入口冒充真实 Gold。
+
+## 命令
+
+从仓库根目录运行：
+
+\`\`\`bash
+python -m pip install -e '.[model]'
+python -m prototype.classiang_native_joint --help
+python -m prototype.classiang_native_joint train \\
+  --graph artifacts/train-validation.graph.json \\
+  --test-graph artifacts/locked-test.graph.json \\
+  --train-labels artifacts/train-labels.jsonl \\
+  --validation-labels artifacts/validation-labels.jsonl \\
+  --test-labels artifacts/locked-test-labels.jsonl \\
+  --train-admission artifacts/train-admission.jsonl \\
+  --validation-admission artifacts/validation-admission.jsonl \\
+  --test-admission artifacts/locked-test-admission.jsonl \\
+  --m1-database artifacts/m1-evidence.sqlite3 \\
+  --train-rights-receipts artifacts/train-rights.jsonl \\
+  --validation-rights-receipts artifacts/validation-rights.jsonl \\
+  --test-rights-receipts artifacts/locked-test-rights.jsonl \\
+  --checkpoint artifacts/classiang-native-joint.pt \\
+  --report artifacts/classiang-native-joint-report.json \\
+  --epochs 50 \\
+  --batch-size 8 \\
+  --seed 17 \\
+  --patience 8 \\
+  --device auto
+\`\`\`
+
+这里的 graph 文件必须遵循既有 native Gold artifact contract：\`--graph\` 是 train/validation 图工件，\`--test-graph\` 是独立 locked-test 图工件；二者的 manifest lineage 必须一致，但测试图不能与训练图别名。labels、admission 和 rights 文件分别按 split 存放，M1 SQLite 数据库是既有不可变 EvidenceRef 的唯一解析来源。
+
+主要可调参数：
+
+| 参数 | 默认值 | 说明 |
+|---|---:|---|
+| \`--epochs\` | 50 | 最大 epoch 数 |
+| \`--batch-size\` | 8 | 训练批量，至少 2 |
+| \`--patience\` | 8 | validation loss early stopping |
+| \`--d-model\` | 128 | 原生 byte-LM 隐层维度 |
+| \`--layers\` | 2 | 因果 GRU 层数 |
+| \`--slots\` | 16 | 每位置类象槽数量 |
+| \`--structure-dimension\` | 32 | 结构编码维度 |
+| \`--max-order\` | 8 | 结构有序组合上限 |
+| \`--device\` | cpu | 可选 cpu、cuda、auto |
+
+## 实际执行顺序
+
+1. 独立 preflight 校验 train、validation、locked-test 三个分区的 M19/M1/M2 admission、来源权利、source-family/group/document 隔离及图工件角色。
+2. 训练进程只读取 train 与 validation 的 labels、M2 admission、M1 spans 和图数据。语言与结构两个用途的 rights preflight 必须绑定完全相同的三个 split 快照。
+3. 结构图按 split 从原始图投影；模型词表只从 train 投影初始化。validation 只负责选取最佳 epoch 和 checkpoint。
+4. 完成训练后保存最佳 validation checkpoint，包含两条模型分支、optimizer state、训练历史和 provenance digest，并计算 checkpoint SHA-256。
+5. 新建独立 evaluator 子进程。该进程重新执行 preflight，确认所有输入摘要未变，然后才读取 locked-test labels/M2→M1 spans 并执行一次评估。
+6. evaluator 以 exclusive-create 方式创建 checkpoint 摘要绑定的测试收据。已存在收据的同一 checkpoint/test 配对会被拒绝再次运行；中断后状态为 started 的收据也不会自动重试，以免无意重复查看 locked-test。
+7. 最终 JSON 报告同时记录训练参数、输入工件摘要、validation 历史、locked-test 指标、checkpoint 摘要和独立评估收据路径。
+
+## 数据最低条件
+
+- train、validation、locked-test 每个分区至少有两个可用的独立样本；样本 ID、adjudicated group ID 和 source family 不能跨分区重叠。
+- M19 必须是完成独立审阅与仲裁的可准入记录；M2 Gold spans 必须逐字节解析并匹配 M1 SHA-256。
+- 来源权利回执必须分别允许 \`native_language_model_training\` 与 \`native_structural_model_training\`，且明确覆盖 M2 实际解析到的全部 M1 文档。
+- 经文、不同见证本、不同版本与注文层必须保持独立 lineage。CC BY-SA、非商业许可、扫描件许可和转录许可按现有 rights gate 分开判定。
+- 不存在真实 Gold 时，本命令会拒绝开始训练；工程 smoke 测试应继续使用单测中的合成对象，不要临时生成伪造 M19 reviewer、adjudicator 或 rights receipt。
+
+## 产物
+
+- Checkpoint：默认 \`artifacts/classiang-native-joint.pt\`。
+- 总报告：默认 \`artifacts/classiang-native-joint-report.json\`。
+- Locked-test 收据：自动生成在 checkpoint 同目录，文件名绑定 checkpoint SHA-256 前 16 位。
+- 训练报告中的 \`test_evaluation_count\` 为 0；最终 run report 的 isolated locked-test evaluation count 为 1。模型参数选取只使用 validation。
+
+## 恢复与重跑
+
+\`load_joint_checkpoint()\` 可以恢复两条模型分支和 optimizer state。当前 one-shot CLI 不提供对已经完成 locked-test 的 run 继续训练，因为继续训练并重新评估同一 locked-test 会产生测试集泄漏。需要新训练轮次时，应使用新的 checkpoint 路径、明确的新数据快照和独立 locked-test 分区；不得删除旧收据来重复使用同一测试集。
+
+## 科学验收
+
+一次训练成功只证明工程路径可执行。真实类象能力仍需多随机种子、source-family/object-family/context-family holdout、组合 OOD、跨域迁移、反例修正、校准、拒绝质量、消融和预算匹配强基线。合成训练结果不能表述为已经理解《周易》或《道德经》。
