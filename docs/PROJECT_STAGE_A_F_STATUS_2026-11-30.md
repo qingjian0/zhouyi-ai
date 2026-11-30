@@ -2,7 +2,7 @@
 
 ## 结论
 
-当前 `dev` 文档同步提交：`f642906246c8a138d9bb67df2bac817a402afc9d`；Stage C2 代码合并提交：`9559f636f529606b533145f4c7af7e6ef57af979`。合并后完整仓库 CI #4460 已通过。
+当前 `dev` 已包含 M67 首批任务登记合并提交：`d6b61ebf1be22d066230aa03c7dc40ecab135f55`。此前 Stage C2 合并提交为 `9559f636f529606b533145f4c7af7e6ef57af979`；该提交的完整仓库 CI #4460 已通过。M67 PR #647 精确头 CI #4461（run #46333069556）全部必需 jobs 通过；合并后的 dev push CI run #46338284986 正在运行，尚不宣称通过。
 
 A–E 的关键工程资产已进入同一条可追溯链路；F 的真实古籍科学验收尚未完成。**正式 Gold-admitted works = 0，training-eligible works = 0。** 本轮没有把来源候选、合成实验或自动抽取内容冒充真实 Gold。
 
@@ -111,9 +111,9 @@ E 阶段：
 
 **当前最重要的事实：工程链路已明显推进，但真实 Gold 和科学泛化尚未验收。**
 
-## M67 首批扫描页任务边界（PR #647，尚未合并）
+## M67 首批扫描页任务边界（PR #647，已合并）
 
-- 新分支 `feat/m67-two-page-witness-task-20261130` / PR #647 建立一个仅供人工转录的两页任务清单：Sibu Congkan DJVU 数字页 9、10，各分为传世经文候选层与王弼注文层，共 4 个任务。
+- PR #647 已 squash 合并，提交：`d6b61ebf1be22d066230aa03c7dc40ecab135f55`。登记 Sibu Congkan DJVU 数字页 9、10，各分为传世经文候选层与王弼注文层，共 4 个待转录任务。
 - 清单保留底本（目录著录上海涵芬楼藏宋刊本）、1922 年《四部丛刊》影印本、2017 年 DJVU 数字扫描三个不同 provenance 对象；原书叶码和准确列界仍待逐页人工定位。
 - 四条任务目前均为空白：没有转录文本/摘要，没有 M1 文档、EvidenceRef 或 M2 spans，没有 reviewer/adjudicator ID；均为 `unverified_transcription`、非 Gold、非 training-eligible。没有复制 Wikisource CC BY-SA 转录，没有将扫描文件当作模型输入。
 - 该 PR 是人工工作负载的可追溯登记，不代表 M67 转录已完成。PR #647 exact-head workflow #4461 正在运行；待全部必需检查通过后再合并。
