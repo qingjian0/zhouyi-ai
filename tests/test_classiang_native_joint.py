@@ -743,6 +743,8 @@ class NativeJointGradientTests(unittest.TestCase):
 
             def evaluator(command, **kwargs):
                 self.assertEqual(command[1:4], ["-m", "prototype.classiang_native_joint", "evaluate"])
+                self.assertIn(str(paths["test_labels"]), command)
+                self.assertIn(str(paths["test_admission"]), command)
                 checkpoint_sha = command[command.index("--expected-checkpoint-sha256") + 1]
                 expected_preflight = command[command.index("--expected-preflight-sha256") + 1]
                 receipt = Path(command[command.index("--evaluation-receipt") + 1])
