@@ -61,7 +61,7 @@ def _read_jpeg(page_number: int, opener: Callable = urlopen) -> tuple[bytes, str
         raise ValueError(
             f"Expected image/jpeg for page {page_number}, got {content_type!r}"
         )
-    if len(payload) < 4 or not payload.startswith(b"\\xff\\xd8") or not payload.endswith(b"\\xff\\xd9"):
+    if len(payload) < 4 or not payload.startswith(b"\xff\xd8") or not payload.endswith(b"\xff\xd9"):
         raise ValueError(f"Page {page_number} response is not a complete JPEG")
     return payload, url
 
