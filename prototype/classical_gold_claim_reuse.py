@@ -137,11 +137,15 @@ def _find_normalized_matches(
         matched_source = source_text[original_start:original_end]
         normalized_source, _ = _normalize_with_offsets(matched_source, converter)
         if normalized_source == needle:
-            method = (
-                "exact"
-                if matched_source == excerpt
-                else "punctuation_whitespace_and_optional_s2t_normalized"
-            )
+            if matched_source == excerpt:
+                method = "exact"
+            elif (
+                _normalize_with_offsets(matched_source, None)[0]
+                == _normalize_with_offsets(excerpt, None)[0]
+            ):
+                method = "punctuation_whitespace_normalized"
+            else:
+                method = "opencc_s2t_and_punctuation_whitespace_normalized"
             matches.append((original_start, original_end, method))
         search_from = normalized_start + 1
     return matches
