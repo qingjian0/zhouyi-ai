@@ -74,7 +74,16 @@ class M67PageTaskManifestTests(unittest.TestCase):
             record["artifact_archive_sha256"],
             "8cc7b9c245dcbd76110317a214979adb445f0fd9f0392b478f9c433f84e79ac4",
         )
+        self.assertRegex(record["artifact_archive_sha256"], r"^[0-9a-f]{64}$")
+        self.assertTrue(record["artifact_archive_sha256_matches_github_digest"])
+        self.assertEqual(len({page["sha256"] for page in acquisition["pages"]}), 2)
         for page in acquisition["pages"]:
+            self.assertRegex(page["sha256"], r"^[0-9a-f]{64}$")
+            self.assertEqual(len(page["parent_djvu_commons_sha1_metadata_only"]), 40)
+            self.assertNotEqual(
+                page["sha256"],
+                page["parent_djvu_commons_sha1_metadata_only"],
+            )
             self.assertEqual(page["dimensions_px"], [1920, 2721])
             self.assertEqual(page["content_type"], "image/jpeg")
             self.assertFalse(page["original_leaf_locator_verified"])
