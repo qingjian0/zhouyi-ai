@@ -186,6 +186,18 @@ class ClassiangDatasetManifestTests(unittest.TestCase):
         self.assertEqual(report["locked_test_evaluation_grade"], "benchmark")
         self.assertTrue(report["benchmark_eligible"])
 
+    def test_locked_test_below_g3_is_exploratory_not_benchmark(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = _write_tiered_fixture(root)
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            manifest["groups"][2]["admission_tier"] = "G2"
+            manifest["groups"][2]["witness_verified"] = False
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            report = validate_manifest(path)
+        self.assertFalse(report["benchmark_eligible"])
+        self.assertEqual(report["locked_test_evaluation_grade"], "exploratory_only")
+
     def test_rejects_g2_without_full_context_review(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
