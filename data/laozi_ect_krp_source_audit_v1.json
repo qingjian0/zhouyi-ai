@@ -7,7 +7,7 @@
     "道德经",
     "老子道德经"
   ],
-  "status": "upstream_candidate_audited_not_gold",
+  "status": "upstream_candidate_audited_with_heshanggong_scan_witness_candidate_not_gold",
   "upstream": {
     "corpus_repository": "https://github.com/direct-phonology/ect-krp",
     "corpus_commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -110,13 +110,13 @@
     "m2_gold_evidence_spans_verified": 0
   },
   "unresolved": {
-    "exact_printed_edition_or_witness": "The Kanripo master text's tls designation is corroborated by KR5-corpus, which explicitly identifies it as TLS-derived and says it differs from the central catalog's ZHW entry. The exact expansion/source identity of TLS and the bibliographic identity of ZHW are not established here. The chapter text, ECT-KRP extraction and KR5 corpus packaging all point to the same Kanripo master commit, not to an independently verified printed witness.",
-    "full_file_page_or_folio_locators": "the ECT-KRP JSONL has chapter IDs but no printed folio/page locators",
+    "exact_printed_edition_or_witness": "A concrete digital scan candidate for the Heshanggong/Sibu Congkan component B has now been located: Commons file Sibu Congkan0532-河上公-老子道德經-1-1.djvu (93 pages; SHA-1 703814a09aaf6174a4eb4dc509bfe6de70d91c70), whose metadata describes a Song-printed copy held by the Changshu Qu family's Tiejin Tongjianlou collection. CText library metadata identifies it as 四部丛刊初编第532册. This makes TLS component B directly inspectable, but does not independently authenticate the original physical copy or prove a separate textual lineage from the TLS composite. The exact physical source for TLS component A (ZhengTong Daozang Wang Bi base) remains unresolved.",
+    "full_file_page_or_folio_locators": "The 93-page DJVU index and page-level pages are available; original printed leaf/folio mapping and image sampling/digests have not yet been completed. ECT-KRP chapter IDs still do not provide printed folio/page locators.",
     "textual_layer_verification": "the corpus-level processing note says paratext/commentaries are removed, but each source passage still needs edition-level checking",
-    "rights": "ECT-KRP declares CC BY-SA 4.0; the underlying Kanseki source-object lineage and permissions are not independently cleared by this audit",
+    "rights": "ECT-KRP declares CC BY-SA 4.0. The newly located Commons scan is marked PD-scan / Public Domain Mark 1.0 for the mechanical scan object; the separate Wikisource page transcription is CC BY-SA 4.0 and is not imported. A project-owned independent transcription and its exact training-use rights remain unreviewed.",
     "recension_comparison": "the separate B outline and excavated Guodian/Mawangdui witnesses require independent provenance and byte-preserving records",
     "catalog_source_description": "The central Kanripo catalog identifies the textual source as the main text of a Wang Bi-commentary Laozi in the Daozang, but does not provide a full exact edition/imprint record for this work.",
-    "tls_source_identity": "KR5 corpus README and catalog identify the text as TLS-derived and modern-punctuated, but do not expand TLS to a precise named publication/source in the retrieved record; keep this unresolved rather than guessing."
+    "tls_source_identity": "TLS has been identified as the Thesaurus Linguae Sericae interpretative digital layer. Its registry names component B as the Sibu Congkan facsimile of the Heshanggong Song-printed text, now linked to a 93-page scan candidate. The exact physical source for component A and exact page/leaf mapping remain unresolved."
   },
   "decision": {
     "allowed_use": "source-discovery, candidate-text handling and non-Gold research after applicable license obligations are honored",
@@ -129,5 +129,69 @@
     "next_existing_pipeline": "project-owned verified UTF-8 text -> existing M1 immutable ingestion -> M2 byte-exact spans -> M19 independent annotation/adjudication -> M62 and source-specific purpose/rights gate",
     "gold_admitted": false,
     "training_eligible": false
-  }
+  },
+  "witness_candidates": [
+    {
+      "witness_id": "laozi_sibu_congkan_0532_heshanggong_song_print",
+      "status": "bibliographic_and_scan_metadata_verified_page_image_sampling_pending",
+      "witness_type": "printed_edition_facsimile_and_digital_scan",
+      "work_id": "laozi",
+      "title": "老子道德经（河上公章句）",
+      "traditional_attribution": "汉河上公章句（传统题署；作者与成书年代不在本次扫描元数据中判定）",
+      "underlying_exemplar_as_catalogued": "景常熟瞿氏铁琴铜剑楼藏宋刊本",
+      "facsimile_metadata": {
+        "collection": "四部丛刊",
+        "ctext_library_record": "https://ctext.org/library.pl?if=gb&remap=gb&res=77449",
+        "ctext_record_description": "《四部丛刊初编》第532册；景常熟瞿氏铁琴铜剑楼藏宋刊本；本书二卷",
+        "caution": "书目记录、扫描文件说明与印本题记仍须逐项对照；本审计不把数字扫描直接等同于原宋刊实体。"
+      },
+      "digital_witness": {
+        "repository": "Wikimedia Commons",
+        "filename": "Sibu Congkan0532-河上公-老子道德經-1-1.djvu",
+        "file_page": "https://commons.wikimedia.org/wiki/File:Sibu_Congkan0532-%E6%B2%B3%E4%B8%8A%E5%85%AC-%E8%80%81%E5%AD%90%E9%81%93%E5%BE%B7%E7%B6%93-1-1.djvu",
+        "wikisource_index": "https://zh.wikisource.org/wiki/Index:Sibu_Congkan0532-%E6%B2%B3%E4%B8%8A%E5%85%AC-%E8%80%81%E5%AD%90%E9%81%93%E5%BE%B7%E7%B6%93-1-1.djvu",
+        "page_count": 93,
+        "dimensions_px": [
+          2616,
+          4506
+        ],
+        "file_size_bytes": 5784413,
+        "sha1": "703814a09aaf6174a4eb4dc509bfe6de70d91c70",
+        "checksum_algorithm": "SHA-1",
+        "uploaded_at": "2017-05-30",
+        "source_file_description": "Wikimedia Commons metadata describes the scan as the Heshanggong Laozi from the Song-printed copy held by Changshu Qu family's Tiejin Tongjianlou collection.",
+        "scan_rights_markers": [
+          "PD-scan",
+          "Public Domain Mark 1.0"
+        ],
+        "page_image_sampling": "not_yet_performed",
+        "original_folio_mapping": "not_verified",
+        "digital_page_numbering": "Wikisource DJVU page index; not an original printed folio number"
+      },
+      "relation_to_tls_composite": {
+        "tls_registry_component": "B",
+        "tls_component_description": "Main text of the Heshanggong-annotated Laozi from a Song edition preserved in the Sibu Congkan facsimile of the Changshu Qu family Tiejin Tongjianlou collection.",
+        "interpretation": "This scan appears to make the already-described TLS composite component B directly inspectable. It is not a second independent witness to the TLS composite merely because a separate scan file has been located. Compare its exact text against component B and the ECT-KRP/KR5 master before assigning independence or importing text."
+      },
+      "rights_review": {
+        "scan_file_status": "Commons metadata marks the mechanical scan PD-scan / Public Domain Mark 1.0",
+        "scan_use_allowed_for_human_verification": true,
+        "scan_use_allowed_as_model_input": false,
+        "wikisource_transcription_license": "CC BY-SA 4.0; do not copy its page transcription into project-owned training text",
+        "project_transcription_status": "not_created",
+        "project_transcription_rights_status": "not_yet_reviewed",
+        "training_use_status": "not_cleared"
+      },
+      "admission": {
+        "source_verified": false,
+        "diplomatic_transcription": false,
+        "m1_ingested": false,
+        "m2_spans_verified": 0,
+        "m19_reviews": 0,
+        "m19_adjudication": false,
+        "gold_admitted": false,
+        "training_eligible": false
+      }
+    }
+  ]
 }
