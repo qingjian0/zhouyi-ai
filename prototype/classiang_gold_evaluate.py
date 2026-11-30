@@ -31,8 +31,9 @@ def evaluate_locked_test(
     if manifest_digest != expected_manifest_sha256:
         raise ValueError("manifest changed after source-rights admission")
     manifest = json.loads(manifest_raw.decode("utf-8"))
-    if manifest.get("schema_version") != 3:
-        raise ValueError("locked-test evaluation requires a source-rights-admitted manifest v3")
+    schema_version = manifest.get("schema_version")
+    if schema_version not in {3, 4}:
+        raise ValueError("locked-test evaluation requires a source-rights-admitted manifest v3 or tiered v4")
     descriptor = manifest.get("rights_receipts")
     if not isinstance(descriptor, dict) or descriptor.get("sha256") != expected_rights_receipts_sha256:
         raise ValueError("manifest does not bind the expected source rights receipt digest")
@@ -43,6 +44,7 @@ def evaluate_locked_test(
     if manifest_file.parent not in expected_rights_path.parents or expected_rights_path != rights_file:
         raise ValueError("locked-test evaluator received a different or unsafe rights receipt file")
     source_scopes = {}
+    review_tier_by_source = {}
     groups = manifest.get("groups")
     if not isinstance(groups, list) or not groups:
         raise ValueError("locked-test manifest requires source split groups")
@@ -58,6 +60,16 @@ def evaluate_locked_test(
         previous = source_scopes.setdefault(source_id, split)
         if previous != split:
             raise ValueError(f"source {source_id} cannot move between split scopes")
+        if schema_version == 4:
+            tier = group.get("admission_tier")
+            if tier not in {"G1", "G2", "G3"}:
+                raise ValueError(f"manifest group {index} has an invalid admission tier")
+            rank = {"G1": 1, "G2": 2, "G3": 3}
+            existing = review_tier_by_source.get(source_id)
+            if existing is None or rank[tier] > rank[existing]:
+                review_tier_by_source[source_id] = tier
+        else:
+            review_tier_by_source[source_id] = "G2"
     declared_source_ids = {
         row.get("source_id") for row in manifest.get("sources", [])
         if isinstance(row, dict)
@@ -71,6 +83,7 @@ def evaluate_locked_test(
         required_use=TEXT_SPAN_TRAINING,
         base_dir=manifest_file.parent,
         required_scopes=source_scopes,
+        review_tier_by_source=review_tier_by_source,
     )
 
     locked_item = manifest.get("datasets", {}).get("locked_test", {})
@@ -156,6 +169,7 @@ def evaluate_locked_test(
         required_use=TEXT_SPAN_TRAINING,
         base_dir=manifest_file.parent,
         required_scopes=source_scopes,
+        review_tier_by_source=review_tier_by_source,
     )
     if metrics["evaluated_records"] == 0:
         raise ValueError("locked_test has no evaluable reviewed records")
@@ -167,6 +181,15 @@ def evaluate_locked_test(
         "checkpoint_sha256": checkpoint_digest,
         "manifest_sha256": manifest_digest,
         "rights_required_use": TEXT_SPAN_TRAINING,
+        "tier_policy": manifest.get("tier_policy", "legacy_v3_strict"),
+        "locked_test_evaluation_grade": (
+            "benchmark"
+            if schema_version == 4 and all(
+                group.get("admission_tier") == "G3"
+                for group in groups if group.get("split") == "locked_test"
+            ) and any(group.get("split") == "locked_test" for group in groups)
+            else "exploratory_only"
+        ),
         "rights_receipts_sha256": rights_report["rights_file_sha256"],
         "rights_receipt_ids": rights_report["receipt_ids"],
         "checkpoint_sealed_before_test_load": True,
