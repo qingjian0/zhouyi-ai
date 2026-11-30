@@ -297,3 +297,10 @@ E 阶段：
 5. **训练与科学验收：** 只有出现真实 G1+合法权利回执的数据后，才可做探索性训练；G1 结果必须标注 exploratory，不得当作 benchmark Gold。G3、source-family/object-family/context-family 隔离、多 seed、校准、消融和强基线比较仍是科学结论的必要依据。
 
 **总判断：** 工程训练入口和低门槛准入制度已经具备；当前瓶颈不是再写一个训练 CLI，而是真实来源见证落地、项目自有文本校勘、真实人工审阅及用途权利回执。下一轮优先完成这些证据链工作。
+
+
+## 2026-11-30 M67 页图采集完成（最新增量）
+
+PR #658 的独立采集 job 已完成真实 Commons 下载：DJVU 数字页 URL 后缀 9、10 对应的 1920×2721 灰度 JPEG 已下载、取回并复算 SHA-256。页 9 为 `81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c`（1,054,342 bytes）；页 10 为 `69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b`（1,043,948 bytes）。GitHub Actions run #46525623239 的 artifact #15430260786，ZIP SHA-256 `8cc7b9c245dcbd76110317a214979adb445f0fd9f0392b478f9c433f84e79ac4`。项目侧清单为 `data/m67/scan_page_acquisition_manifest_v1.json`，任务清单已回填页图摘要。
+
+这只完成派生页图对象的下载与摘要固定；原始 DJVU 尚未下载，原书叶码、DJVU 零基页索引、版心列界尚未验证，外交式转录、人工校勘、M1/M2 及 M19 仍未完成。图像不是模型输入；正式 Gold-admitted 和 training-eligible 计数不因本次采集变化。
