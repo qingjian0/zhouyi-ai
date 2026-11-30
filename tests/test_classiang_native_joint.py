@@ -916,7 +916,7 @@ class NativeJointGradientTests(unittest.TestCase):
                 patch(
                     "prototype.classiang_native_operator_model._run_native_gold_preflight",
                     return_value=preflight,
-                ),
+                ) as preflight_runner,
                 patch(
                     "prototype.classiang_native_learning.graph_from_json",
                     return_value=test_graph,
