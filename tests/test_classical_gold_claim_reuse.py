@@ -129,21 +129,44 @@ class ClassicalGoldClaimReuseTests(unittest.TestCase):
     def test_commentarial_and_non_target_material_is_not_mapped_to_the_16_books(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            corpus = [{
-                "record_id": "commentary-1",
-                "work": {"title": "周易要义（引《系辞》）"},
-                "text": "子文本",
-                "claims": [{"claim_id": "c1"}],
-            }]
+            corpus = [
+                {
+                    "record_id": "commentary-1",
+                    "source_type": "historical_commentary",
+                    "work": {"title": "周易要义（引《系辞》）"},
+                    "text": "子文本",
+                    "claims": [{"claim_id": "c1"}],
+                },
+                {
+                    "record_id": "commentary-2",
+                    "source_type": "historical_commentary",
+                    "work": {"title": "荀子·正名"},
+                    "text": "荀子文本材料",
+                    "claims": [{"claim_id": "c2"}],
+                },
+                {
+                    "record_id": "modern-1",
+                    "source_type": "modern_scholarship",
+                    "work": {"title": "荀子·正名"},
+                    "text": "荀子文本材料",
+                    "claims": [{"claim_id": "c3"}],
+                },
+            ]
             queue, corpus_path = self._write_inputs(root, [self._queue_row()], corpus)
             report = build_existing_claim_reuse(
                 review_queue_dir=queue,
                 existing_corpus_path=corpus_path,
             )
-            self.assertEqual(report["outside_16_book_scope_record_count"], 1)
+            self.assertEqual(report["outside_16_book_scope_record_count"], 3)
             self.assertEqual(report["suggestion_count"], 0)
-            audit = json.loads((queue / "existing_claim_alignment_audit.jsonl").read_text(encoding="utf-8"))
-            self.assertEqual(audit["status"], "outside_16_book_scope")
+            audit = [
+                json.loads(line)
+                for line in (queue / "existing_claim_alignment_audit.jsonl").read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertTrue(all(row["status"] == "outside_16_book_scope" for row in audit))
+            self.assertEqual([row["source_type"] for row in audit], [
+                "historical_commentary", "historical_commentary", "modern_scholarship",
+            ])
 
 
     def test_punctuation_normalized_match_preserves_exact_m1_source_bytes(self):
