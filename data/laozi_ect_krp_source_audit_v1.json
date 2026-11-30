@@ -41,6 +41,31 @@
       "catalog_baseedition": "ZHW",
       "catalog_entry_has_edition_date_or_imprint": false,
       "entry_url": "https://github.com/kanripo/KR-Catalog/blob/781711923e2ce6f82f6dacfb8576cd80774b7ec0/KR/KR5c.txt"
+    },
+    "cross_corpus_check": {
+      "repository": "https://github.com/tokushige-koyasan/kr5-corpus",
+      "commit": "713afa8933c647018b3853ad1d08a4be45f19288",
+      "file_path": "KR5c/KR5c0057.txt",
+      "file_blob_sha1": "92d0a35219bc1bbfab310f634e7668b02357d73a",
+      "catalog_file": "catalog.csv",
+      "catalog_file_blob_sha1": "22ee77ea2cba68511155f05449c322ef57b5c5d3",
+      "readme_blob_sha1": "2db7db845280c1e166150dd57221d94c56e0f82c",
+      "license_file_blob_sha1": "835a6836b385fa068fdd625685548845cda60c2f",
+      "declared_license": "CC BY-SA 4.0",
+      "catalog_row": "KR5c0057,KR5c,洞神部,,老子,,,,tls,,,第1次,\"TLS由来・現代の標点つき（底本表示 tls。句読点1,122、org の見出し81行）；目録の版本欄（ZHW）と master の底本（tls）が異なる\",機械生成・未検証,KR5c/KR5c0057.txt,master,取得済,8f585085ff4ef2580eeb0f4376a763a62bcc7a95",
+      "master_source_commit": "8f585085ff4ef2580eeb0f4376a763a62bcc7a95",
+      "reported_text_origin": "TLS-derived text with modern punctuation and 81 Org chapter headings; exact expansion of TLS not established",
+      "reported_punctuation_count": 1122,
+      "reported_heading_count": 81,
+      "chapter_comparison": {
+        "ect_records": 81,
+        "kr5_sections": 81,
+        "matched_chapters": 81,
+        "mismatched_chapters": 0,
+        "normalization": "For each chapter, remove the KR5 page marker and Org chapter heading, then strip all non-CJK characters from both sides and compare the remaining Unicode code-point sequence.",
+        "conclusion": "Same Kanripo master text payload under different packaging/preprocessing; not an independent edition or textual witness."
+      },
+      "provenance_decision": "Use only as processing-lineage cross-check. Do not add as another source work or independent witness; do not ingest duplicate text."
     }
   },
   "record_audit": {
@@ -85,12 +110,13 @@
     "m2_gold_evidence_spans_verified": 0
   },
   "unresolved": {
-    "exact_printed_edition_or_witness": "The Kanripo KR5c0057 source file sample says BASEEDITION=tls, while the Kanripo master catalog entry describes the source as 《道藏》王弼《注》本《老子》正文 and says BASEEDITION=ZHW. Neither code is expanded into an exact printed edition/imprint and the two fields conflict; preserve both and resolve them from version documentation or the physical source.",
+    "exact_printed_edition_or_witness": "The Kanripo master text's tls designation is corroborated by KR5-corpus, which explicitly identifies it as TLS-derived and says it differs from the central catalog's ZHW entry. The exact expansion/source identity of TLS and the bibliographic identity of ZHW are not established here. The chapter text, ECT-KRP extraction and KR5 corpus packaging all point to the same Kanripo master commit, not to an independently verified printed witness.",
     "full_file_page_or_folio_locators": "the ECT-KRP JSONL has chapter IDs but no printed folio/page locators",
     "textual_layer_verification": "the corpus-level processing note says paratext/commentaries are removed, but each source passage still needs edition-level checking",
     "rights": "ECT-KRP declares CC BY-SA 4.0; the underlying Kanseki source-object lineage and permissions are not independently cleared by this audit",
     "recension_comparison": "the separate B outline and excavated Guodian/Mawangdui witnesses require independent provenance and byte-preserving records",
-    "catalog_source_description": "The central Kanripo catalog identifies the textual source as the main text of a Wang Bi-commentary Laozi in the Daozang, but does not provide a full exact edition/imprint record for this work."
+    "catalog_source_description": "The central Kanripo catalog identifies the textual source as the main text of a Wang Bi-commentary Laozi in the Daozang, but does not provide a full exact edition/imprint record for this work.",
+    "tls_source_identity": "KR5 corpus README and catalog identify the text as TLS-derived and modern-punctuated, but do not expand TLS to a precise named publication/source in the retrieved record; keep this unresolved rather than guessing."
   },
   "decision": {
     "allowed_use": "source-discovery, candidate-text handling and non-Gold research after applicable license obligations are honored",

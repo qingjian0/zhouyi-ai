@@ -78,6 +78,15 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
             self.audit["unresolved"]["exact_printed_edition_or_witness"],
         )
 
+    def test_cross_corpus_packaging_is_same_source_not_an_independent_witness(self):
+        cross = self.audit["upstream"]["cross_corpus_check"]
+        self.assertEqual(
+            cross["master_source_commit"],
+            self.audit["upstream"]["source_series_commit"],
+        )
+        self.assertEqual(cross["declared_license"], "CC BY-SA 4.0")
+        self.assertIn("not an independent", cross["provenance_decision"])
+
     def test_b_outline_is_kept_separate(self):
         structure = self.audit["source_structure"]
         self.assertEqual(structure["main_outline_chapters"], 81)
