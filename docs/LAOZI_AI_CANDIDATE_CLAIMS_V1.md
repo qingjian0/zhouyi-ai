@@ -40,6 +40,10 @@ The file contains 15 AI-proposed claims from 15 chapter records:
 
 Each entry includes the exact pinned source record text, an exact quote substring, code-point and UTF-8 byte offsets within that upstream record, a proposed relation label, scope limits and review caveats. It also points to the corresponding existing source-review task ID (`classical16:laozi:<record-id>`) from the 756-record queue. This is a pointer for reuse, not a claim submission or a second M19 queue. These offsets are **upstream-record offsets only**; they are not M1 EvidenceRefs or M2 Gold spans.
 
+## TLS source-lineage cross-audit
+
+The `tls` marker is resolved to the Thesaurus Linguae Sericae (TLS) digital text repository. Its pinned `Laozi.xml` marks `KR5c0057_tls` as an interpretative base layer, and `meta/chant-refs.xml` describes a three-part A/B/C composite (ZhengTong Daozang/Wang Bi base text, Sibu Congkan Song/Heshang Gong text, and Heshang Gong commentary). See `../data/laozi_tls_source_audit_v1.json` and `LAOZI_TLS_SOURCE_AUDIT_V1.md`. This clarifies the digital provenance, not a single physical printed witness.
+
 ## Textual and scholarly limits
 
 - ECT-KRP documents its output as cleaned text with punctuation, whitespace, non-Chinese characters and paratext/commentary removed. It is not a diplomatic transcription.
