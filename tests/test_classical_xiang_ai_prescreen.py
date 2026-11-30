@@ -67,4 +67,3 @@ def test_ai_prescreen_keeps_commentary_and_modern_scholarship_separate():
     assert by_id["lixinqiu-lushi-lei-multiple-functions-001"]["ai_screen_status"] == "separate_modern_literature"
     assert by_id["lushi-bielei-dose-extrapolation-limit-001"]["ai_screen_status"] == "hold_evidence_gap"
     assert by_id["shuogua-guanbian-001"]["ai_screen_status"] == "hold_source_witness"
-}
