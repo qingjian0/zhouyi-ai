@@ -715,6 +715,11 @@ class NativeJointGradientTests(unittest.TestCase):
                 "example_count_by_split": {"train": 2, "validation": 2, "test": 2},
                 "source_family_count_by_split": {"train": 1, "validation": 1, "test": 1},
                 "group_count_by_split": {"train": 2, "validation": 2, "test": 2},
+                "rights_receipt_ids": {
+                    "train": ["train-rights"],
+                    "validation": ["validation-rights"],
+                    "test": ["test-rights"],
+                },
                 "graph_artifact_roles": {
                     "train_validation": "train_validation",
                     "locked_test": "locked_test",
