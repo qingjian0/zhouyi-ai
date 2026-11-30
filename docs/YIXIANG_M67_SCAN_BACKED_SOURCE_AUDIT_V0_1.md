@@ -214,3 +214,31 @@ The fixed machine-readable source chain is now `data/m67/zhouyi_sibu_congkan_edi
 - NDL 2025-12-02 文本模式说明：https://lab.ndl.go.jp/news/2025/2025-12-02/
 - NDL Search [1] PID 2543692：https://ndlsearch.ndl.go.jp/books/R100000039-I2543692
 - NDL Search [2] PID 2543693：https://ndlsearch.ndl.go.jp/books/R100000039-I2543693
+
+
+## 2026-11-30 增量：NDL PID 可用性边界与 IIIF 页图映射
+
+本轮对照 NDL Search 具体馆藏页与 NDL Lab API 文档，补充一个此前容易混淆的关键点：
+
+- NDL Search 的 PID 2543692 记录确实标注“資料形態 : テキストデータ プレーンテキスト”，并列入“障害者向け資料 > テキストデータ > プレーンテキスト”；这确认该馆藏另有文本数据入口，但**不能单凭此字段推定它已同步进入 NDL Lab 次世代数字图书馆 OCR API 的全文数据集**。
+- NDL Lab API 文档明确提醒：从公开 PID 列表筛选出的对象，也不保证每一条都能从次世代数字图书馆下载全文文本，原因包括数据同步时差。因此 PID 2543692/2543693 的 Lab API 可用性必须以实际接口返回为准；本轮仍未取得成功响应。
+- 具体馆藏页另提供“みなサーチ / プレーンテキスト”入口，但页面说明该入口需登录/注册。它是不同于 NDL Lab API 的文本获取路径；目前没有取得可公开直接下载的文本，也没有将其当作已经可用的数据源。
+
+### 已核实的 IIIF 页图规则
+
+NDL Lab 官方 API 文档给出可直接复用的 IIIF Image API 规则：某 PID 的第 N 个コマ（图像页）可用 `https://dl.ndl.go.jp/api/iiif/{PID}/R{N按7位补零}/full/full/0/default.jpg` 请求完整页图。官方示例为第28コマ：`R0000028`。
+
+因此一旦 Page Search 或 OCR JSON 返回具体 `page_no=N`，即可按此规则请求该コマ图像；这解决的是**页号到图像URI的映射**，并不意味着已知目标句所在页。必须先取得真实 page_no，禁止预先猜页码或用PDF页号替代馆方コマ编号。
+
+### 本轮重新验证
+
+- NDL Search PID 2543692 的馆藏记录已直接打开并复核：王弼注、庆长十年（1605）活字印、伏见版、plain-text字段、IIIF manifest URI、PDM标记均可见。
+- NDL Lab API 文档已直接打开并复核：全文 JSON/ZIP、Page Search、Page API、layout API、IIIF URI规则和“并非每个PID都保证可下载全文”的限制均有明文说明。
+- 本轮再次请求 PID 2543692 的 Page Search、Book metadata endpoint，网页访问工具均未能取得响应；没有 OCR 命中、页码、坐标或页图下载结果。
+- 因此当前状态仍为：**版本书目确认；Lab OCR API 对该 PID 的可用性未证实；目标句页未定位；Gold 状态不变。**
+
+依据：
+- NDL Search PID 2543692（馆藏记录）：https://ndlsearch.ndl.go.jp/books/R100000039-I2543692
+- NDL Lab API 文档（尤其 1.3–1.5、2.1–2.2、4）：https://lab.ndl.go.jp/service/tsugidigi/apiinfo/
+- NDL Lab 服务说明及机器文本限制：https://lab.ndl.go.jp/service/tsugidigi/
+- NDL Search PID 2543693：https://ndlsearch.ndl.go.jp/books/R100000039-I2543693
