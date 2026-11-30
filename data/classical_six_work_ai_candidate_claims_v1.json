@@ -353,11 +353,10 @@
         "scope_limit": "只描述本段比喻结构；不能推成所有后继对象都必然优于来源对象。",
         "counterevidence_and_review_caveat": "记录开头含杨倞注标题/校勘痕迹，须先分离注释层；“青于蓝”涉及染色语境。"
       },
-      "existing_m19_source_task_case_id": "classical16:xunzi:KR3a0002_001",
       "review_state": {
         "source_layer_review": "hold_yang_liang_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -365,7 +364,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:xunzi:KR3a0002_001",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-xunzi-001-02",
@@ -395,11 +396,10 @@
         "scope_limit": "限于工艺类比；不能把“輮”直接等同现代材料科学参数。",
         "counterevidence_and_review_caveat": "需与槁暴、绳墨、金就砺等例子分开标注。"
       },
-      "existing_m19_source_task_case_id": "classical16:xunzi:KR3a0002_001",
       "review_state": {
         "source_layer_review": "hold_yang_liang_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -407,7 +407,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:xunzi:KR3a0002_001",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-xunzi-001-03",
@@ -437,11 +439,10 @@
         "scope_limit": "限于劝学语境；不代表所有知识都必须由直接感官经验获得。",
         "counterevidence_and_review_caveat": "需与后续“闻先王遗言”等文字证据路径并列。"
       },
-      "existing_m19_source_task_case_id": "classical16:xunzi:KR3a0002_001",
       "review_state": {
         "source_layer_review": "hold_yang_liang_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -449,7 +450,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:xunzi:KR3a0002_001",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-xunzi-001-04",
@@ -479,11 +482,10 @@
         "scope_limit": "限于教化论证；不把古代族群称谓映射为现代民族或生物学分类。",
         "counterevidence_and_review_caveat": "这是文本论证而非现代发展心理学证据；该记录有杨倞注层混入风险。"
       },
-      "existing_m19_source_task_case_id": "classical16:xunzi:KR3a0002_001",
       "review_state": {
         "source_layer_review": "hold_yang_liang_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -491,7 +493,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:xunzi:KR3a0002_001",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-xunzi-001-05",
@@ -521,11 +525,10 @@
         "scope_limit": "限于劝学类比；不能把工具辅助等同于主体能力本身完全改变。",
         "counterevidence_and_review_caveat": "需区分主体能力、工具可用性和外部条件；记录含杨倞注层痕迹。"
       },
-      "existing_m19_source_task_case_id": "classical16:xunzi:KR3a0002_001",
       "review_state": {
         "source_layer_review": "hold_yang_liang_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -533,7 +536,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:xunzi:KR3a0002_001",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-zhuangzi-001-06",
@@ -563,11 +568,10 @@
         "scope_limit": "限于《逍遥游》寓言与哲学修辞；不得作为动物分类或生物演化事实。",
         "counterevidence_and_review_caveat": "需保留“齐谐”引述及叙事语境，不把神话性尺度读成经验测量。"
       },
-      "existing_m19_source_task_case_id": "classical16:zhuangzi:KR5c0126_001",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -575,7 +579,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:zhuangzi:KR5c0126_001",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-zhuangzi-001-07",
@@ -605,11 +611,10 @@
         "scope_limit": "限于寓言尺度类比；不能直接当作完整流体力学公式。",
         "counterevidence_and_review_caveat": "后文“置杯焉则胶”补充边界条件；不得只截取正例。"
       },
-      "existing_m19_source_task_case_id": "classical16:zhuangzi:KR5c0126_001",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -617,7 +622,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:zhuangzi:KR5c0126_001",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-zhuangzi-002-08",
@@ -647,11 +654,10 @@
         "scope_limit": "限于地籁/天籁论辩；不是现代声学实验说明。",
         "counterevidence_and_review_caveat": "连同前文不同孔窍形状与气流描写阅读；不能把“自取”解释为绝对自主。"
       },
-      "existing_m19_source_task_case_id": "classical16:zhuangzi:KR5c0126_002",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -659,7 +665,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:zhuangzi:KR5c0126_002",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-zhuangzi-003-09",
@@ -689,11 +697,10 @@
         "scope_limit": "限于养生/认识论修辞；不作为知识总量可计算性的经验判断。",
         "counterevidence_and_review_caveat": "后续“为善无近名”等句改变讨论焦点，需保持篇章连贯。"
       },
-      "existing_m19_source_task_case_id": "classical16:zhuangzi:KR5c0126_003",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -701,7 +708,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:zhuangzi:KR5c0126_003",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-zhuangzi-017-10",
@@ -731,11 +740,10 @@
         "scope_limit": "限于《秋水》寓言认识论转折；不把“越大越正确”当作规律。",
         "counterevidence_and_review_caveat": "与北海若后续论述合读；这是视角修正而非单纯大小排名。"
       },
-      "existing_m19_source_task_case_id": "classical16:zhuangzi:KR5c0126_017",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -743,7 +751,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:zhuangzi:KR5c0126_017",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-mozi-003-11",
@@ -773,11 +783,10 @@
         "scope_limit": "限于《尚同》论证语境；不代表多元意见必然导致混乱或统一意见必然正确。",
         "counterevidence_and_review_caveat": "连同后续建立共义的规范性主张审读，区分描述性前提与政治结论。"
       },
-      "existing_m19_source_task_case_id": "classical16:mozi:KR3j0002_003",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -785,7 +794,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:mozi:KR3j0002_003",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-mozi-004-12",
@@ -815,11 +826,10 @@
         "scope_limit": "限于墨家政治伦理论证；不能把古代类比等同现代医学诊断或因果识别方法。",
         "counterevidence_and_review_caveat": "将“起因识别”与其后具体政治处方分开评价，不能把类比本身当作因果证据。"
       },
-      "existing_m19_source_task_case_id": "classical16:mozi:KR3j0002_004",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -827,7 +837,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:mozi:KR3j0002_004",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-mozi-005-13",
@@ -857,11 +869,10 @@
         "scope_limit": "限于墨家伦理论辩例证；不能仅凭单例推出所有行为的完整道德规则。",
         "counterevidence_and_review_caveat": "保留损害程度与社会规范的后续比较；不能转成纯法律分类。"
       },
-      "existing_m19_source_task_case_id": "classical16:mozi:KR3j0002_005",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -869,7 +880,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:mozi:KR3j0002_005",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-mozi-002-14",
@@ -899,11 +912,10 @@
         "scope_limit": "限于尚贤政治论证；不能当作人才发展的一般实证定律。",
         "counterevidence_and_review_caveat": "结合后文贤良之士的德行与术业标准，避免把激励条件误当作能力本身。"
       },
-      "existing_m19_source_task_case_id": "classical16:mozi:KR3j0002_002",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -911,7 +923,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:mozi:KR3j0002_002",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-mozi-012-15",
@@ -941,11 +955,10 @@
         "scope_limit": "限于价值论证；不把问答简化成所有情境下的固定效用函数。",
         "counterevidence_and_review_caveat": "核验本段前后论证对象与“天下”语义，保留修辞问答特征。"
       },
-      "existing_m19_source_task_case_id": "classical16:mozi:KR3j0002_012",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -953,7 +966,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:mozi:KR3j0002_012",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-hanfeizi-002-16",
@@ -983,11 +998,10 @@
         "scope_limit": "限于韩非法治政治论说；并非跨时代国家能力的充分因果模型。",
         "counterevidence_and_review_caveat": "后文列举历史诸侯兴亡，须区别文本论证与个案史实的独立核验。"
       },
-      "existing_m19_source_task_case_id": "classical16:hanfeizi:KR3c0005_002",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -995,7 +1009,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:hanfeizi:KR3c0005_002",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-hanfeizi-017-17",
@@ -1025,11 +1041,10 @@
         "scope_limit": "限于《难势》政治权势类比；不将神话形象当成自然科学事实。",
         "counterevidence_and_review_caveat": "后文将贤与不肖、权重与位卑作政治映射，需把隐喻层和政治论证层分开。"
       },
-      "existing_m19_source_task_case_id": "classical16:hanfeizi:KR3c0005_017",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1037,7 +1052,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:hanfeizi:KR3c0005_017",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-hanfeizi-008-18",
@@ -1067,11 +1084,10 @@
         "scope_limit": "限于古代相马故事论证功能；不能将其视为现代兽医学诊断标准。",
         "counterevidence_and_review_caveat": "保留两位相马者的观察与后续解释对照，避免从单一特征抽出完整分类规则。"
       },
-      "existing_m19_source_task_case_id": "classical16:hanfeizi:KR3c0005_008",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1079,7 +1095,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:hanfeizi:KR3c0005_008",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-hanfeizi-010-19",
@@ -1109,11 +1127,10 @@
         "scope_limit": "限于《六微》政治权术分类；不推为所有相似类比都不可靠。",
         "counterevidence_and_review_caveat": "提纲式分类短语，需与六微上下文及具体例证合读，避免过度补足未明说的逻辑结构。"
       },
-      "existing_m19_source_task_case_id": "classical16:hanfeizi:KR3c0005_010",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1121,7 +1138,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:hanfeizi:KR3c0005_010",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-hanfeizi-004-20",
@@ -1151,11 +1170,10 @@
         "scope_limit": "限于韩非关于“重人”的政治论述；不能直接等同现代法治制度。",
         "counterevidence_and_review_caveat": "连同紧接的“重人”定义与擅为、亏法等行为一起判读。"
       },
-      "existing_m19_source_task_case_id": "classical16:hanfeizi:KR3c0005_004",
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1163,7 +1181,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:hanfeizi:KR3c0005_004",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-guan_zi-001-21",
@@ -1193,11 +1213,10 @@
         "scope_limit": "限于《牧民》政治论述；不能推成物质充足必然产生道德行为。",
         "counterevidence_and_review_caveat": "保留同段上服度、四维张等制度条件，避免把多因素论述缩成单因果。"
       },
-      "existing_m19_source_task_case_id": "classical16:guan_zi:KR3c0001_001",
       "review_state": {
         "source_layer_review": "composite_work_chapter_source_review_required",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1205,7 +1224,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:guan_zi:KR3c0001_001",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-guan_zi-013-22",
@@ -1235,11 +1256,10 @@
         "scope_limit": "限于《管子》政治/身治理语境；不应直接等同现代神经科学或组织管理模型。",
         "counterevidence_and_review_caveat": "类比可能包含规范性等级预设，须保留政治语境，不能把比喻转成自然定律。"
       },
-      "existing_m19_source_task_case_id": "classical16:guan_zi:KR3c0001_013",
       "review_state": {
         "source_layer_review": "composite_work_chapter_source_review_required",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1247,7 +1267,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:guan_zi:KR3c0001_013",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-guan_zi-014-23",
@@ -1277,11 +1299,10 @@
         "scope_limit": "限于古代地理与身体类比；不把“水为地血气”当作现代地球科学术语。",
         "counterevidence_and_review_caveat": "与本段后续水性、清浊与人性比拟分别标注，防止把不同层次概念合并。"
       },
-      "existing_m19_source_task_case_id": "classical16:guan_zi:KR3c0001_014",
       "review_state": {
         "source_layer_review": "composite_work_chapter_source_review_required",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1289,7 +1310,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:guan_zi:KR3c0001_014",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-guan_zi-002-24",
@@ -1319,11 +1342,10 @@
         "scope_limit": "限于政治理论与术数语境；不能把并列关系解读成现代因果模型。",
         "counterevidence_and_review_caveat": "回看前文治民、为兵、胜敌、正天下层次，不能合并成笼统的系统科学。"
       },
-      "existing_m19_source_task_case_id": "classical16:guan_zi:KR3c0001_002",
       "review_state": {
         "source_layer_review": "composite_work_chapter_source_review_required",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1331,7 +1353,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:guan_zi:KR3c0001_002",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-guan_zi-016-25",
@@ -1361,11 +1385,10 @@
         "scope_limit": "限于古代气化宇宙论文本；不作现代物理学或生物学陈述。",
         "counterevidence_and_review_caveat": "文本层次与篇章来源需核验，不能把“精”直接等同现代能量或物质概念。"
       },
-      "existing_m19_source_task_case_id": "classical16:guan_zi:KR3c0001_016",
       "review_state": {
         "source_layer_review": "composite_work_chapter_source_review_required",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1373,7 +1396,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:guan_zi:KR3c0001_016",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-lvshi_chunqiu-001-26",
@@ -1403,11 +1428,10 @@
         "scope_limit": "限于《月令》式相关配属文本；不得当作现代自然科学分类或因果模型。",
         "counterevidence_and_review_caveat": "记录含高诱训解、校正者信息；须分离经文与注释/校勘层，具体历法体系单独核验。"
       },
-      "existing_m19_source_task_case_id": "classical16:lvshi_chunqiu:KR3j0009_001",
       "review_state": {
         "source_layer_review": "hold_gao_you_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1415,7 +1439,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:lvshi_chunqiu:KR3j0009_001",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-lvshi_chunqiu-017-27",
@@ -1445,11 +1471,10 @@
         "scope_limit": "限于《审分》篇政治论说；不把“分”直接解释为现代组织设计术语。",
         "counterevidence_and_review_caveat": "结合该篇上下文对“分”的具体界定，不能泛化成所有类别边界问题。"
       },
-      "existing_m19_source_task_case_id": "classical16:lvshi_chunqiu:KR3j0009_017",
       "review_state": {
         "source_layer_review": "hold_gao_you_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1457,7 +1482,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:lvshi_chunqiu:KR3j0009_017",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-lvshi_chunqiu-017-28",
@@ -1487,11 +1514,10 @@
         "scope_limit": "限于政治伦理论证；不能预设个人心理机制与国家制度机制完全同构。",
         "counterevidence_and_review_caveat": "逐项检验哪些原则可迁移、哪些会失效，避免把“同理”当作无条件映射。"
       },
-      "existing_m19_source_task_case_id": "classical16:lvshi_chunqiu:KR3j0009_017",
       "review_state": {
         "source_layer_review": "hold_gao_you_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1499,7 +1525,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:lvshi_chunqiu:KR3j0009_017",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-lvshi_chunqiu-025-29",
@@ -1529,11 +1557,10 @@
         "scope_limit": "限于《似顺》篇辩证修辞；不推成所有现象都必然反转。",
         "counterevidence_and_review_caveat": "结合后续例证及篇名语境，不将“化”抽象成单一普遍演化公式。"
       },
-      "existing_m19_source_task_case_id": "classical16:lvshi_chunqiu:KR3j0009_025",
       "review_state": {
         "source_layer_review": "hold_gao_you_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1541,7 +1568,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:lvshi_chunqiu:KR3j0009_025",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     },
     {
       "candidate_id": "ect6-lvshi_chunqiu-015-30",
@@ -1571,11 +1600,10 @@
         "scope_limit": "限于政治劝诫文本；不当成国家安全风险的量化规律。",
         "counterevidence_and_review_caveat": "区分“大/强”带来的外部条件，避免把警语误读成强大必然导致衰亡。"
       },
-      "existing_m19_source_task_case_id": "classical16:lvshi_chunqiu:KR3j0009_015",
       "review_state": {
         "source_layer_review": "hold_gao_you_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "existing_source_task_pending_human_review",
+        "m19_status": "not_submitted_queue_membership_unverified",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1583,7 +1611,9 @@
         "split": "unassigned",
         "gold_admitted": false,
         "training_eligible": false
-      }
+      },
+      "task_id_by_existing_generator_convention": "classical16:lvshi_chunqiu:KR3j0009_015",
+      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
     }
   ]
 }
