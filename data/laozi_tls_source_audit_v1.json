@@ -146,5 +146,48 @@
     "m19_adjudications": 0,
     "m2_gold_spans": 0,
     "source_specific_training_rights_receipts": 0
+  },
+  "cross_corpus_text_comparison": {
+    "method": "Compare the 81 ECT-KRP chapter records against the 81 corresponding TLS TEI chapter divisions after Unicode NFC normalization and removal of all non-Han characters (including punctuation and whitespace).",
+    "ect_krp": {
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR5c0057.jsonl",
+      "blob_sha1": "14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5"
+    },
+    "kanripo_master": {
+      "repository": "kanripo/KR5c0057",
+      "commit": "8f585085ff4ef2580eeb0f4376a763a62bcc7a95",
+      "chapter_39_path": "KR5c0057_039.txt",
+      "chapter_39_blob_sha1": "29853533d5e29df2c68ef392b74e33a3e0aa74d3"
+    },
+    "tls_tei": {
+      "repository": "tls-kr/tls-texts",
+      "commit": "98f1486497029b79b6407294b7165b6e3851d52c",
+      "path": "data/tls/KR5c0057.xml",
+      "blob_sha1": "aa5476ca515aedae11f8de21a7a97c48e8cc1d07"
+    },
+    "counts": {
+      "ect_records": 81,
+      "tls_chapter_divisions": 81,
+      "identical_chapters": 80,
+      "different_chapters": 1,
+      "missing_ect_chapters": 0,
+      "missing_tls_chapters": 0
+    },
+    "only_difference": {
+      "chapter": 39,
+      "ect_krp_text_fragment": "其致之也",
+      "kanripo_text_fragment": "其致之也",
+      "tls_tei_text_fragment": "其致之（一）也",
+      "tls_tei_segment_id": "KR5c0057_tls_039-1a.10",
+      "tls_tei_segment_attributes": {
+        "resp": "#CH",
+        "modified": "2024-01-04T21:57:55.606+09:00"
+      },
+      "interpretation": "The additional parenthetic 一 occurs in a TLS TEI segment explicitly marked with an editorial response and modification timestamp. Treat it as an editorial intervention/correction candidate, not as a verified reading of an independent printed or manuscript witness.",
+      "action": "Preserve the ECT-KRP/Kanripo source text unchanged. Store the TLS parenthetic insertion only as a separately attributed editorial-layer observation pending source-image and scholarly review."
+    },
+    "decision": "ECT-KRP and TLS share the same chapter sequence in 80 of 81 normalized chapter texts. The one difference is explicitly marked in TLS as an editorially modified segment. This is evidence of shared textual lineage plus a traceable editorial intervention, not evidence that TLS is an independent physical witness."
   }
 }
