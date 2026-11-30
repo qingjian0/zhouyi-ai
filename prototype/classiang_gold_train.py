@@ -28,8 +28,8 @@ def _run_admission_gate(manifest_path: Path) -> dict[str, Any]:
         report = json.loads(completed.stdout)
     except json.JSONDecodeError as exc:
         raise RuntimeError("Gold admission gate returned invalid JSON") from exc
-    if report.get("schema_version") != 3 or not report.get("split_files_disjoint"):
-        raise ValueError("Gold training requires a source-rights-admitted v3 manifest with separate split files")
+    if report.get("schema_version") not in {3, 4} or not report.get("split_files_disjoint"):
+        raise ValueError("Gold training requires a source-rights-admitted v3 or tiered v4 manifest with separate split files")
     if report.get("rights_required_use") != "classiang_text_span_training":
         raise ValueError("Gold admission did not attest the text-span training purpose")
     return report
@@ -152,7 +152,14 @@ def train_gold_from_manifest(
     report = {
         "format": "zhouyi-ai.classiang-gold-training-report",
         "schema_version": 1,
-        "training_tier": "gold",
+        "training_tier": (
+            "gold" if admission["schema_version"] == 3
+            else admission["minimum_training_tier"]
+        ),
+        "tier_policy": admission["tier_policy"],
+        "groups_by_tier": admission["groups_by_tier"],
+        "locked_test_evaluation_grade": admission["locked_test_evaluation_grade"],
+        "benchmark_eligible": admission["benchmark_eligible"],
         "manifest_sha256": manifest_digest,
         "rights_required_use": admission["rights_required_use"],
         "rights_receipts_sha256": admission["rights_receipts"]["sha256"],
@@ -196,7 +203,7 @@ def train_gold_from_manifest(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", help="source-rights-admitted Classiang Gold manifest v3")
+    parser.add_argument("manifest", help="source-rights-admitted Classiang Gold manifest v3 or tiered v4")
     parser.add_argument("--checkpoint", default="artifacts/classiang-gold-text.json")
     parser.add_argument("--report", default="artifacts/classiang-gold-training-report.json")
     parser.add_argument("--seed", type=int, default=17)

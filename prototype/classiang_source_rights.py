@@ -79,6 +79,7 @@ def validate_source_receipts(
     required_use: str,
     base_dir: str | Path,
     required_scopes: dict[str, str] | None = None,
+    review_tier_by_source: dict[str, str] | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Validate exact source coverage and return the parsed immutable snapshot."""
@@ -210,14 +211,25 @@ def validate_source_receipts(
             raise ValueError(f"source rights receipt {receipt_id} requires evidence_uris")
         for index, uri in enumerate(evidence):
             _http_uri(uri, f"receipt {receipt_id}.evidence_uris[{index}]")
+        review_tier = (review_tier_by_source or {}).get(source_id, "G3")
+        if review_tier not in {"G1", "G2", "G3"}:
+            raise ValueError(f"source {source_id} has an unsupported Gold review tier")
         reviewers = receipt["reviewer_ids"]
-        if (not isinstance(reviewers, list) or len(reviewers) != 2
+        if (not isinstance(reviewers, list)
                 or any(not isinstance(item, str) or not item.strip() for item in reviewers)
-                or len(set(reviewers)) != 2):
-            raise ValueError(f"source rights receipt {receipt_id} requires two distinct reviewers")
-        adjudicator = _text(receipt["adjudicator_id"], f"receipt {receipt_id}.adjudicator_id")
-        if adjudicator in reviewers:
-            raise ValueError(f"source rights receipt {receipt_id} requires an independent adjudicator")
+                or len(set(reviewers)) != len(reviewers)):
+            raise ValueError(f"source rights receipt {receipt_id} has invalid reviewer_ids")
+        if review_tier == "G1":
+            if len(reviewers) != 1:
+                raise ValueError(f"source rights receipt {receipt_id} G1 requires one reviewer")
+            if receipt["adjudicator_id"] is not None:
+                raise ValueError(f"source rights receipt {receipt_id} G1 must not claim an adjudicator")
+        else:
+            if len(reviewers) != 2:
+                raise ValueError(f"source rights receipt {receipt_id} {review_tier} requires two distinct reviewers")
+            adjudicator = _text(receipt["adjudicator_id"], f"receipt {receipt_id}.adjudicator_id")
+            if adjudicator in reviewers:
+                raise ValueError(f"source rights receipt {receipt_id} requires an independent adjudicator")
         reviewed_at = _timestamp(receipt["reviewed_at"], f"receipt {receipt_id}.reviewed_at")
         expires_at = _timestamp(receipt["expires_at"], f"receipt {receipt_id}.expires_at", nullable=True)
         revoked_at = _timestamp(receipt["revoked_at"], f"receipt {receipt_id}.revoked_at", nullable=True)
@@ -243,4 +255,5 @@ def validate_source_receipts(
         "receipt_ids": sorted(receipt_ids),
         "source_ids": sorted(source_map),
         "receipts_by_source": receipt_map,
+        "review_tier_by_source": dict(review_tier_by_source or {}),
     }

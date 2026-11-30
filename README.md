@@ -46,6 +46,7 @@
 
 - [权限、授权与执行限制记录](docs/ACCESS_AND_EXECUTION_LIMITATIONS.md)
 - [Classiang Gold 数据准入 v2](docs/CLASSIANG_GOLD_DATASET_ADMISSION_V2.md)
+- [Classiang Gold 分级准入 G1/G2/G3 v1](docs/CLASSIANG_GOLD_ADMISSION_TIERS_V1.md)
 - [Classiang Gold 独立分区训练入口](prototype/classiang_gold_train.py)
 - [Classiang 原生关系组合模型与数据隔离架构](docs/CLASSIANG_NATIVE_ARCHITECTURE_V1.md)
 - [原生 Classiang 结构/语言模型 E 阶段契约](docs/CLASSIANG_NATIVE_FOUNDATION_MODEL_E_V1.md)

@@ -149,6 +149,44 @@ def _fixture(root: Path) -> Path:
     return path
 
 
+def _tiered_fixture(root: Path) -> Path:
+    manifest_path = _fixture(root)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["schema_version"] = 4
+    manifest["tier_policy"] = "classiang-gold-tiers-v1"
+    split_tiers = {
+        "train": ("G1", ["reviewer-a"], None, False, False),
+        "dev": ("G2", ["reviewer-a", "reviewer-b"], "adjudicator-c", True, False),
+        "locked_test": ("G3", ["reviewer-a", "reviewer-b"], "adjudicator-c", True, True),
+    }
+    source_split = {}
+    for group in manifest["groups"]:
+        split = group["split"]
+        tier, reviewer_ids, adjudicator_id, context_reviewed, witness_verified = split_tiers[split]
+        group.update({
+            "admission_tier": tier,
+            "reviewer_ids": reviewer_ids,
+            "adjudicator_id": adjudicator_id,
+            "context_reviewed": context_reviewed,
+            "witness_verified": witness_verified,
+        })
+        source_split[group["source_id"]] = split
+    rights_path = root / "rights.jsonl"
+    receipts = [json.loads(line) for line in rights_path.read_text(encoding="utf-8").splitlines()]
+    for receipt in receipts:
+        _, reviewer_ids, adjudicator_id, _, _ = split_tiers[source_split[receipt["source_id"]]]
+        receipt["reviewer_ids"] = reviewer_ids
+        receipt["adjudicator_id"] = adjudicator_id
+    raw = "".join(
+        json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n"
+        for row in receipts
+    ).encode("utf-8")
+    rights_path.write_bytes(raw)
+    manifest["rights_receipts"]["sha256"] = hashlib.sha256(raw).hexdigest()
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    return manifest_path
+
+
 class ClassiangGoldTrainingTests(unittest.TestCase):
     def test_trainer_uses_train_dev_then_separate_sealed_locked_test_evaluator(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -181,6 +219,29 @@ class ClassiangGoldTrainingTests(unittest.TestCase):
             self.assertEqual(
                 report["locked_test_evaluator"]["metrics"]["evaluated_records"], 1,
             )
+
+
+    def test_tiered_g1_training_and_g3_locked_test_are_reported_separately(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = train_gold_from_manifest(
+                _tiered_fixture(root),
+                checkpoint_path=root / "tiered-model.json",
+                report_path=root / "tiered-report.json",
+            )
+        self.assertEqual(report["training_tier"], "G1")
+        self.assertEqual(report["tier_policy"], "classiang-gold-tiers-v1")
+        self.assertEqual(report["groups_by_tier"], {"G1": 2, "G2": 1, "G3": 1})
+        self.assertTrue(report["benchmark_eligible"])
+        self.assertEqual(report["locked_test_evaluation_grade"], "benchmark")
+        self.assertEqual(
+            report["locked_test_evaluator"]["locked_test_evaluation_grade"],
+            "benchmark",
+        )
+        self.assertEqual(
+            report["locked_test_evaluator"]["tier_policy"],
+            "classiang-gold-tiers-v1",
+        )
 
     def test_invalid_manifest_blocks_before_checkpoint_creation(self):
         with tempfile.TemporaryDirectory() as directory:
