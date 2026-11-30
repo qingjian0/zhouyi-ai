@@ -63,7 +63,15 @@
     "m1_document_id": null,
     "m2_evidence_refs": [],
     "gold_admitted": false,
-    "training_eligible": false
+    "training_eligible": false,
+    "m1_m19_review_queue_included": true,
+    "m1_candidate_records_in_existing_review_queue": 81,
+    "m1_utf8_chunk_integrity_verified": true,
+    "m1_document_id_resolved_in_this_audit": false,
+    "m19_status": "source_unverified",
+    "m19_independent_annotations": 0,
+    "m19_adjudicated": false,
+    "m2_gold_evidence_spans_verified": 0
   },
   "unresolved": {
     "exact_printed_edition_or_witness": "BASEEDITION tls is not resolved to a bibliographic edition in the sampled Kanripo source file",

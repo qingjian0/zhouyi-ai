@@ -31,8 +31,23 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
         )
         self.assertFalse(self.audit["decision"]["gold_admitted"])
         self.assertFalse(self.audit["decision"]["training_eligible"])
-        self.assertIsNone(self.audit["current_project_mapping"]["m1_document_id"])
-        self.assertEqual(self.audit["current_project_mapping"]["m2_evidence_refs"], [])
+        self.assertTrue(self.audit["current_project_mapping"]["m1_m19_review_queue_included"])
+        self.assertEqual(
+            self.audit["current_project_mapping"]["m1_candidate_records_in_existing_review_queue"],
+            81,
+        )
+        self.assertTrue(
+            self.audit["current_project_mapping"]["m1_utf8_chunk_integrity_verified"]
+        )
+        self.assertFalse(
+            self.audit["current_project_mapping"]["m1_document_id_resolved_in_this_audit"]
+        )
+        self.assertEqual(
+            self.audit["current_project_mapping"]["m2_gold_evidence_spans_verified"], 0
+        )
+        self.assertEqual(self.audit["current_project_mapping"]["m19_status"], "source_unverified")
+        self.assertEqual(self.audit["current_project_mapping"]["m19_independent_annotations"], 0)
+        self.assertFalse(self.audit["current_project_mapping"]["m19_adjudicated"])
 
     def test_fixed_ect_krp_source_and_record_shape_are_pinned(self):
         source = self.audit["upstream"]
