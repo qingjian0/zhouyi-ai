@@ -30,7 +30,9 @@
     "training_eligible": 0,
     "m19_independent_reviews": 0,
     "m19_adjudications": 0,
-    "m2_gold_spans": 0
+    "m2_gold_spans": 0,
+    "m19_queue_membership_verified": 30,
+    "m19_queue_membership_outside_current_queue": 0
   },
   "work_notes": [
     {
@@ -356,7 +358,7 @@
       "review_state": {
         "source_layer_review": "hold_yang_liang_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -366,7 +368,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:xunzi:KR3a0002_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:xunzi:KR3a0002_001",
+        "work_id": "xunzi",
+        "source_record_id": "KR3a0002_001",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-xunzi-001-02",
@@ -399,7 +410,7 @@
       "review_state": {
         "source_layer_review": "hold_yang_liang_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -409,7 +420,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:xunzi:KR3a0002_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:xunzi:KR3a0002_001",
+        "work_id": "xunzi",
+        "source_record_id": "KR3a0002_001",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-xunzi-001-03",
@@ -442,7 +462,7 @@
       "review_state": {
         "source_layer_review": "hold_yang_liang_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -452,7 +472,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:xunzi:KR3a0002_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:xunzi:KR3a0002_001",
+        "work_id": "xunzi",
+        "source_record_id": "KR3a0002_001",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-xunzi-001-04",
@@ -485,7 +514,7 @@
       "review_state": {
         "source_layer_review": "hold_yang_liang_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -495,7 +524,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:xunzi:KR3a0002_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:xunzi:KR3a0002_001",
+        "work_id": "xunzi",
+        "source_record_id": "KR3a0002_001",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-xunzi-001-05",
@@ -528,7 +566,7 @@
       "review_state": {
         "source_layer_review": "hold_yang_liang_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -538,7 +576,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:xunzi:KR3a0002_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:xunzi:KR3a0002_001",
+        "work_id": "xunzi",
+        "source_record_id": "KR3a0002_001",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-zhuangzi-001-06",
@@ -571,7 +618,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -581,7 +628,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:zhuangzi:KR5c0126_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:zhuangzi:KR5c0126_001",
+        "work_id": "zhuangzi",
+        "source_record_id": "KR5c0126_001",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-zhuangzi-001-07",
@@ -614,7 +670,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -624,7 +680,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:zhuangzi:KR5c0126_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:zhuangzi:KR5c0126_001",
+        "work_id": "zhuangzi",
+        "source_record_id": "KR5c0126_001",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-zhuangzi-002-08",
@@ -657,7 +722,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -667,7 +732,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:zhuangzi:KR5c0126_002",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:zhuangzi:KR5c0126_002",
+        "work_id": "zhuangzi",
+        "source_record_id": "KR5c0126_002",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-zhuangzi-003-09",
@@ -700,7 +774,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -710,7 +784,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:zhuangzi:KR5c0126_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:zhuangzi:KR5c0126_003",
+        "work_id": "zhuangzi",
+        "source_record_id": "KR5c0126_003",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-zhuangzi-017-10",
@@ -743,7 +826,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -753,7 +836,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:zhuangzi:KR5c0126_017",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:zhuangzi:KR5c0126_017",
+        "work_id": "zhuangzi",
+        "source_record_id": "KR5c0126_017",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-mozi-003-11",
@@ -786,7 +878,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -796,7 +888,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:mozi:KR3j0002_003",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:mozi:KR3j0002_003",
+        "work_id": "mozi",
+        "source_record_id": "KR3j0002_003",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-mozi-004-12",
@@ -829,7 +930,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -839,7 +940,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:mozi:KR3j0002_004",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:mozi:KR3j0002_004",
+        "work_id": "mozi",
+        "source_record_id": "KR3j0002_004",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-mozi-005-13",
@@ -872,7 +982,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -882,7 +992,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:mozi:KR3j0002_005",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:mozi:KR3j0002_005",
+        "work_id": "mozi",
+        "source_record_id": "KR3j0002_005",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-mozi-002-14",
@@ -915,7 +1034,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -925,7 +1044,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:mozi:KR3j0002_002",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:mozi:KR3j0002_002",
+        "work_id": "mozi",
+        "source_record_id": "KR3j0002_002",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-mozi-012-15",
@@ -958,7 +1086,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -968,7 +1096,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:mozi:KR3j0002_012",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:mozi:KR3j0002_012",
+        "work_id": "mozi",
+        "source_record_id": "KR3j0002_012",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-hanfeizi-002-16",
@@ -1001,7 +1138,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1011,7 +1148,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:hanfeizi:KR3c0005_002",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:hanfeizi:KR3c0005_002",
+        "work_id": "hanfeizi",
+        "source_record_id": "KR3c0005_002",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-hanfeizi-017-17",
@@ -1044,7 +1190,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1054,7 +1200,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:hanfeizi:KR3c0005_017",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:hanfeizi:KR3c0005_017",
+        "work_id": "hanfeizi",
+        "source_record_id": "KR3c0005_017",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-hanfeizi-008-18",
@@ -1087,7 +1242,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1097,7 +1252,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:hanfeizi:KR3c0005_008",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:hanfeizi:KR3c0005_008",
+        "work_id": "hanfeizi",
+        "source_record_id": "KR3c0005_008",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-hanfeizi-010-19",
@@ -1130,7 +1294,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1140,7 +1304,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:hanfeizi:KR3c0005_010",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:hanfeizi:KR3c0005_010",
+        "work_id": "hanfeizi",
+        "source_record_id": "KR3c0005_010",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-hanfeizi-004-20",
@@ -1173,7 +1346,7 @@
       "review_state": {
         "source_layer_review": "received_text_candidate_not_diplomatic",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1183,7 +1356,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:hanfeizi:KR3c0005_004",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:hanfeizi:KR3c0005_004",
+        "work_id": "hanfeizi",
+        "source_record_id": "KR3c0005_004",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-guan_zi-001-21",
@@ -1216,7 +1398,7 @@
       "review_state": {
         "source_layer_review": "composite_work_chapter_source_review_required",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1226,7 +1408,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:guan_zi:KR3c0001_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:guan_zi:KR3c0001_001",
+        "work_id": "guan_zi",
+        "source_record_id": "KR3c0001_001",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-guan_zi-013-22",
@@ -1259,7 +1450,7 @@
       "review_state": {
         "source_layer_review": "composite_work_chapter_source_review_required",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1269,7 +1460,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:guan_zi:KR3c0001_013",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:guan_zi:KR3c0001_013",
+        "work_id": "guan_zi",
+        "source_record_id": "KR3c0001_013",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-guan_zi-014-23",
@@ -1302,7 +1502,7 @@
       "review_state": {
         "source_layer_review": "composite_work_chapter_source_review_required",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1312,7 +1512,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:guan_zi:KR3c0001_014",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:guan_zi:KR3c0001_014",
+        "work_id": "guan_zi",
+        "source_record_id": "KR3c0001_014",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-guan_zi-002-24",
@@ -1345,7 +1554,7 @@
       "review_state": {
         "source_layer_review": "composite_work_chapter_source_review_required",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1355,7 +1564,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:guan_zi:KR3c0001_002",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:guan_zi:KR3c0001_002",
+        "work_id": "guan_zi",
+        "source_record_id": "KR3c0001_002",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-guan_zi-016-25",
@@ -1388,7 +1606,7 @@
       "review_state": {
         "source_layer_review": "composite_work_chapter_source_review_required",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1398,7 +1616,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:guan_zi:KR3c0001_016",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:guan_zi:KR3c0001_016",
+        "work_id": "guan_zi",
+        "source_record_id": "KR3c0001_016",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-lvshi_chunqiu-001-26",
@@ -1431,7 +1658,7 @@
       "review_state": {
         "source_layer_review": "hold_gao_you_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1441,7 +1668,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:lvshi_chunqiu:KR3j0009_001",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:lvshi_chunqiu:KR3j0009_001",
+        "work_id": "lvshi_chunqiu",
+        "source_record_id": "KR3j0009_001",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-lvshi_chunqiu-017-27",
@@ -1474,7 +1710,7 @@
       "review_state": {
         "source_layer_review": "hold_gao_you_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1484,7 +1720,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:lvshi_chunqiu:KR3j0009_017",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:lvshi_chunqiu:KR3j0009_017",
+        "work_id": "lvshi_chunqiu",
+        "source_record_id": "KR3j0009_017",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-lvshi_chunqiu-017-28",
@@ -1517,7 +1762,7 @@
       "review_state": {
         "source_layer_review": "hold_gao_you_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1527,7 +1772,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:lvshi_chunqiu:KR3j0009_017",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:lvshi_chunqiu:KR3j0009_017",
+        "work_id": "lvshi_chunqiu",
+        "source_record_id": "KR3j0009_017",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-lvshi_chunqiu-025-29",
@@ -1560,7 +1814,7 @@
       "review_state": {
         "source_layer_review": "hold_gao_you_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1570,7 +1824,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:lvshi_chunqiu:KR3j0009_025",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:lvshi_chunqiu:KR3j0009_025",
+        "work_id": "lvshi_chunqiu",
+        "source_record_id": "KR3j0009_025",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     },
     {
       "candidate_id": "ect6-lvshi_chunqiu-015-30",
@@ -1603,7 +1866,7 @@
       "review_state": {
         "source_layer_review": "hold_gao_you_commentary_and_collation_traces",
         "source_verification": "not_performed",
-        "m19_status": "not_submitted_queue_membership_unverified",
+        "m19_status": "source_unverified_pending_human_review",
         "m19_independent_reviews": 0,
         "m19_adjudication": "not_performed",
         "m2_gold_evidence_spans": 0,
@@ -1613,7 +1876,16 @@
         "training_eligible": false
       },
       "task_id_by_existing_generator_convention": "classical16:lvshi_chunqiu:KR3j0009_015",
-      "m19_queue_membership": "not_verified_in_current_queue_snapshot"
+      "m19_queue_membership": {
+        "status": "verified_in_existing_16_work_m19_queue_artifact",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "case_id": "classical16:lvshi_chunqiu:KR3j0009_015",
+        "work_id": "lvshi_chunqiu",
+        "source_record_id": "KR3j0009_015",
+        "artifact_run_id": 46331513894,
+        "artifact_id": 15338166999,
+        "artifact_sha256": "5fc053aaa20c60b8326c41eb2d308993d6968cbc5274e021f6f8c0b52ab0896c"
+      }
     }
   ]
 }
