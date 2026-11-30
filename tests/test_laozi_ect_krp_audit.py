@@ -69,6 +69,10 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
         metadata = self.audit["upstream"]["sampled_source_metadata"]
         self.assertEqual(metadata["baseedition"], "tls")
         self.assertFalse(metadata["baseedition_resolved"])
+        catalog = self.audit["upstream"]["kanripo_catalog"]
+        self.assertEqual(catalog["catalog_baseedition"], "ZHW")
+        self.assertIn("王弼", catalog["entry_source_description"])
+        self.assertIn("conflict", self.audit["unresolved"]["exact_printed_edition_or_witness"])
         self.assertIn(
             "not resolved",
             self.audit["unresolved"]["exact_printed_edition_or_witness"],

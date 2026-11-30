@@ -30,7 +30,18 @@
     },
     "sampled_source_file_url": "https://github.com/kanripo/KR5c0057/blob/8f585085ff4ef2580eeb0f4376a763a62bcc7a95/KR5c0057_001.txt",
     "source_series_readme_blob_sha1": "0ffec171b56d359f9f10123dd6d2027e93d32ba1",
-    "source_series_readme_url": "https://github.com/kanripo/KR5c0057/blob/8f585085ff4ef2580eeb0f4376a763a62bcc7a95/Readme.org"
+    "source_series_readme_url": "https://github.com/kanripo/KR5c0057/blob/8f585085ff4ef2580eeb0f4376a763a62bcc7a95/Readme.org",
+    "kanripo_catalog": {
+      "repository": "https://github.com/kanripo/KR-Catalog",
+      "commit": "781711923e2ce6f82f6dacfb8576cd80774b7ec0",
+      "file_path": "KR/KR5c.txt",
+      "file_blob_sha1": "c8bd101b0f7beaf58d3bce018b4044bdcf1aa4b0",
+      "entry_work_id": "KR5c0057",
+      "entry_source_description": "《道藏》王弼《注》本《老子》正文",
+      "catalog_baseedition": "ZHW",
+      "catalog_entry_has_edition_date_or_imprint": false,
+      "entry_url": "https://github.com/kanripo/KR-Catalog/blob/781711923e2ce6f82f6dacfb8576cd80774b7ec0/KR/KR5c.txt"
+    }
   },
   "record_audit": {
     "record_count": 81,
@@ -74,11 +85,12 @@
     "m2_gold_evidence_spans_verified": 0
   },
   "unresolved": {
-    "exact_printed_edition_or_witness": "BASEEDITION tls is not resolved to a bibliographic edition in the sampled Kanripo source file",
+    "exact_printed_edition_or_witness": "The Kanripo KR5c0057 source file sample says BASEEDITION=tls, while the Kanripo master catalog entry describes the source as 《道藏》王弼《注》本《老子》正文 and says BASEEDITION=ZHW. Neither code is expanded into an exact printed edition/imprint and the two fields conflict; preserve both and resolve them from version documentation or the physical source.",
     "full_file_page_or_folio_locators": "the ECT-KRP JSONL has chapter IDs but no printed folio/page locators",
     "textual_layer_verification": "the corpus-level processing note says paratext/commentaries are removed, but each source passage still needs edition-level checking",
     "rights": "ECT-KRP declares CC BY-SA 4.0; the underlying Kanseki source-object lineage and permissions are not independently cleared by this audit",
-    "recension_comparison": "the separate B outline and excavated Guodian/Mawangdui witnesses require independent provenance and byte-preserving records"
+    "recension_comparison": "the separate B outline and excavated Guodian/Mawangdui witnesses require independent provenance and byte-preserving records",
+    "catalog_source_description": "The central Kanripo catalog identifies the textual source as the main text of a Wang Bi-commentary Laozi in the Daozang, but does not provide a full exact edition/imprint record for this work."
   },
   "decision": {
     "allowed_use": "source-discovery, candidate-text handling and non-Gold research after applicable license obligations are honored",
