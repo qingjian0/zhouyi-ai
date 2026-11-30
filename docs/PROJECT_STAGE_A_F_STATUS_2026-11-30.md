@@ -136,3 +136,22 @@ E 阶段：
 - 清单保留底本（目录著录上海涵芬楼藏宋刊本）、1922 年《四部丛刊》影印本、2017 年 DJVU 数字扫描三个不同 provenance 对象；原书叶码和准确列界仍待逐页人工定位。
 - 四条任务目前均为空白：没有转录文本/摘要，没有 M1 文档、EvidenceRef 或 M2 spans，没有 reviewer/adjudicator ID；均为 `unverified_transcription`、非 Gold、非 training-eligible。没有复制 Wikisource CC BY-SA 转录，没有将扫描文件当作模型输入。
 - 该 PR 是人工工作负载的可追溯登记，不代表 M67 转录已完成。PR #647 exact-head workflow #4461 全部必需检查通过并已合并；合并后 dev push workflow #4465 也已完成，必需 jobs 全部成功。
+
+
+## 2026-11-30 增量集成补记（PR #648、#651）
+
+本节为后续合并事实的增量更正；如与上文较早的“TLS 未解析”描述冲突，以本节为准。
+
+- PR [#648](https://github.com/qingjian0/zhouyi-ai/pull/648) 已于 2026-11-30 05:06:20 UTC 合并至 `dev`，merge commit：`ec1bc6dd96023d9becbd387a2ac1bc4bb28c32d3`。它完成 ECT-KRP《老子》候选结构审计与既有 M1/M19 队列复用；81 条候选记录仍全部 `source_unverified`，独立审阅、仲裁、M2 Gold spans 均为 0。
+- PR [#651](https://github.com/qingjian0/zhouyi-ai/pull/651) 已于 2026-11-30 11:40:29 UTC 合并至 `dev`，merge commit：`856e12683b6e453de3e67899ab9bbe338428b4ba`。它复用已固定的 ECT-KRP 来源和现有 M19 队列，批量生成 31 部作品、141 条 AI 候选主张；覆盖老子 15 条、先秦六书 30 条、两批各 12 部作品共 96 条。每条候选绑定上游记录、精确文本子串、字符/UTF-8 byte offsets、源文件 blob SHA-1、建议关系及审阅警示。
+- 141 条候选与实际 16-work M19 artifact 精确连接：45/141 条对应 39 个既有 M19 case IDs（其中老子 15 条、先秦六书 30 条）；其余 96 条属于当前 16-work 队列以外的 24 个作品家族，明确标记为 out-of-scope，不伪称已入队。原有 756 条 M19 packets 仍全部 `source_unverified`；AI 候选没有生成独立审阅、仲裁、M2 Gold spans、Gold admission 或训练权利回执。
+- TLS 来源缩写已解析为 Thesaurus Linguae Sericae（TLS / 汉学文典），固定来源提交 `tls-kr/tls-texts@98f1486497029b79b6407294b7165b6e3851d52c`。TLS manifest 将 KR5c0057 标为 interpretative TEI base layer；其来源说明为复合层（正统《道藏》王弼本正文、《四部丛刊》影印河上公本正文、河上公注），不得将其误作单一独立见证。ECT-KRP 与 TLS 81 章逐章比较后 80/81 章规范化汉字序列一致；第 39 章 TLS TEI 的“其致之（一）也”是带 `resp="#CH"` 和 2024 修改时间的编辑介入记录，不作为独立版本异文。原始来源字节未改写。
+- PR #651 同时补齐 M67 书目/扫描对象区分与 M19 membership audit；未获取并保存扫描页像素，因此未新增项目转录、页图摘要、字符复核或 Gold。现有四个 M67 页 9/10 文本层任务仍待实际转录与人工复核。
+- 验收边界不变：正式 Gold-admitted works = 0，training-eligible works = 0。PR 合并和候选批量生成不等于真实 Gold；PR merge commit 的 dev push CI 在本次状态更新时未取得可核验的 workflow 结果，因此不在此宣称通过。
+
+## 下一执行优先级
+
+1. M67：获取可复现的原始页图/派生图文件，记录图像摘要、DJVU 数字页索引及可核验的叶/版心定位；先产出明确标记为 AI/人工待核的项目自有转录草稿，不复制 Wikisource CC BY-SA 文本。
+2. Laozi：沿已识别 TLS 复合来源拆分见证/文本层，优先选定可核验的单一有限见证，不将 81 章清洗候选直接当作外交式转录。
+3. M19：把 141 条候选中的 45 条已精确匹配项作为现有任务的审阅建议；其余 96 条须先扩展/核验队列范围，不伪造 membership。
+4. 真实 Gold：独立字符校勘、双人标注/裁决、对象级权利回执和 M2 精确跨度全部完成前，不启动历史 Gold 训练，也不报告历史文本能力结果。
