@@ -62,3 +62,20 @@ Kanripo \`BASEEDITION=tls\` 中的 \`tls\` 现已确认指向 **Thesaurus Lingua
 \`gold_admitted=false\`；\`training_eligible=false\`；M19 独立审阅 0、仲裁 0、M2 Gold spans 0、来源级训练权利回执 0。
 
 下一步只有在选定 A/B/C 中某个明确文本层、锁定具体数字/印本见证、取得可定位页/叶信息并完成项目自有 UTF-8 转录与独立逐字复核之后，才进入既有 M1 → M2 → M19 → M62 及来源级 rights gate。
+
+
+## ECT-KRP / Kanripo / TLS 81-chapter text comparison
+
+The fixed ECT-KRP file and TLS TEI each contain 81 corresponding chapter records. After Unicode NFC normalization and removal of punctuation, whitespace and all non-Han characters:
+
+- **80 of 81 chapters match exactly**.
+- The only difference is chapter 39.
+- ECT-KRP and the pinned Kanripo chapter file both read `其致之也`.
+- TLS TEI reads `其致之（一）也` in segment `KR5c0057_tls_039-1a.10`. That segment is explicitly marked `resp="#CH"` and `modified="2024-01-04T21:57:55.606+09:00"`.
+
+The parenthetic `一` is therefore recorded as a TLS editorial intervention/correction candidate, not a verified independent manuscript or printed witness reading. The project must not rewrite the ECT/Kanripo source text to add it. Preserve the TLS editorial layer separately until a physical witness and scholarly basis are verified.
+
+Pinned objects:
+- ECT-KRP commit `b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f`, blob `14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5`.
+- Kanripo chapter 39 commit `8f585085ff4ef2580eeb0f4376a763a62bcc7a95`, blob `29853533d5e29df2c68ef392b74e33a3e0aa74d3`.
+- TLS TEI commit `98f1486497029b79b6407294b7165b6e3851d52c`, blob `aa5476ca515aedae11f8de21a7a97c48e8cc1d07`.
