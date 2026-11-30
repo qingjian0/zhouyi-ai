@@ -289,3 +289,18 @@ The Four Books Congkan pages 9–10 remain discovery/review-pending. The modern 
 
 ---
 
+
+
+## 9. 2026-11-30 增量核验：国图明赵府味经堂刊本独立见证入口
+
+本轮对既有目录中的国立中央图书馆藏 NCL-00007《周易》候选作了来源页复核，确认它不是《四部丛刊》影宋本的重复数字副本，而是另一条独立版本链：
+
+- 国图馆藏目录著录：王弼注、韩康伯注，明赵府味经堂刊本，十卷、线装四册；版式为每半叶九行、行十八字、夹注双行、双栏，版心白口、单鱼尾，版心下记叶次。
+- Commons 对应数字对象 NCL-00007 周易.pdf：191 页、50.3 MB，标注为国图藏明刊本扫描；文件页标示 PD-scan / Public Domain Mark 1.0。该许可状态仅针对扫描对象，转录和数据库对象仍须独立处理。
+- 这条见证与 M67 当前《四部丛刊》影宋本在时代、刊刻系统、收藏机构和数字载体上均不同，适合作为独立版本比较候选；但目前只完成目录和文件级元数据核验，**尚未定位其乾卦《文言》目标注文所在 PDF 页/原书叶码，也未目视目标页图**。
+- 本轮尝试通过 Commons 原始 PDF 链接读取该 191 页文件，网页读取因文件约 52.7 MB 超出单次抓取限制而失败；因此不声称已下载、打开或核验其目标页，更不登记任何“义/意”“明/叙”异文。
+- 后续应先从国图馆藏记录或 PDF 页级缩略图确定乾卦卷首位置，再核对原书叶码、版心卷次及王注层边界；只有目标 locus 实际重叠后，才加入 witness collation matrix。现阶段保持 candidate_review_required，不改变 Gold 状态。
+
+来源：
+- 国立中央图书馆馆藏记录（书号 NCL-00007）：https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=fb335a5892b846ca8a245459810a995efDM5OTA00.2FhNCwUmwcdGTSQvT8kqNvWVakhKHBC8Q3Zge1o3P_8_&page=
+- Commons 扫描文件及许可元数据：https://commons.wikimedia.org/wiki/File:NCL-00007_%E5%91%A8%E6%98%93.pdf
