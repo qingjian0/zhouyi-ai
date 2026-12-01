@@ -141,6 +141,10 @@ jobs:
               raise SystemExit("The requested acquisition PR number does not match the returned PR")
           if not merged_pr.get("merged_at") or (merged_pr.get("base") or {}).get("ref") != "dev":
               raise SystemExit("The acquisition pull request must be merged into dev before review")
+          if ((merged_pr.get("head") or {}).get("repo") or {}).get("full_name") != repository:
+              raise SystemExit("Fork pull requests cannot supply M19 acquisition artifacts")
+          if ((merged_pr.get("base") or {}).get("repo") or {}).get("full_name") != repository:
+              raise SystemExit("The acquisition PR base must belong to this repository")
           if run.get("head_branch") != (merged_pr.get("head") or {}).get("ref"):
               raise SystemExit("The acquisition run branch does not match the requested PR head branch")
           if (merged_pr.get("head") or {}).get("sha") != run.get("head_sha"):
