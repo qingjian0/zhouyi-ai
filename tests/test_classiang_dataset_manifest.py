@@ -247,6 +247,10 @@ def _write_ai_review_fixture(root: Path) -> Path:
                 "causal_status": "unknown",
                 "evidence_refs": [f"m1:{source_id}", "ai-review-results"],
                 "rationale": "AI adjudication compared both blind reviews and the pinned source evidence.",
+                "relation_families": ["structural"],
+                "ordered_relation_ids": [],
+                "order_evidence_refs": [],
+                "annotation_schema_version": 1,
             }
             adjudication_input = _canonical_sha256({
                 "review_input_sha256": input_digest,
