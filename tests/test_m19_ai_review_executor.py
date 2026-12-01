@@ -226,6 +226,22 @@ class M19AIReviewExecutorTests(unittest.TestCase):
                 FakeProvider(invalid_evidence=True),
             )
 
+    def test_rejects_tampered_queue_text_before_provider_call(self):
+        row = queue_row()
+        row["text"] = "被篡改的候选文本"
+        provider = FakeProvider()
+        with self.assertRaisesRegex(M19QueueError, "SHA-256"):
+            execute_m19_candidate_review(row, provider)
+        self.assertEqual(provider.calls, [])
+
+    def test_rejects_m1_reference_gap_before_provider_call(self):
+        row = queue_row()
+        row["m1_evidence_refs"][0]["byte_start"] = 5
+        provider = FakeProvider()
+        with self.assertRaisesRegex(M19QueueError, "contiguously cover"):
+            execute_m19_candidate_review(row, provider)
+        self.assertEqual(provider.calls, [])
+
     def test_does_not_overwrite_existing_packet_annotations(self):
         row = queue_row()
         row["m19_packet"]["annotations"] = [{"reviewer_id": "already-reviewed"}]
