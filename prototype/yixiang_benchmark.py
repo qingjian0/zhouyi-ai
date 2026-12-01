@@ -27,6 +27,10 @@ AI_RESULT_KEYS = {
     "scope_conditions", "required_invariants", "known_counterexamples",
     "causal_status", "evidence_refs", "rationale",
 }
+AI_ADJUDICATION_RESULT_KEYS = AI_RESULT_KEYS | {
+    "relation_families", "ordered_relation_ids", "order_evidence_refs",
+    "annotation_schema_version",
+}
 
 
 def _canonical_sha256(value):
@@ -61,7 +65,8 @@ def _validate_ai_review_record(row, *, adjudicator=False):
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("AI review provenance reviewed_at must include a timezone")
     result = row["result"]
-    if not isinstance(result, Mapping) or set(result) != AI_RESULT_KEYS:
+    expected_result_keys = AI_ADJUDICATION_RESULT_KEYS if adjudicator else AI_RESULT_KEYS
+    if not isinstance(result, Mapping) or set(result) != expected_result_keys:
         raise ValueError("AI review provenance result has an invalid schema")
     if not isinstance(result["decision"], str) or result["decision"] not in DECISIONS:
         raise ValueError("AI review provenance result decision is unsupported")
@@ -75,6 +80,23 @@ def _validate_ai_review_record(row, *, adjudicator=False):
         "required_invariants", "known_counterexamples", "evidence_refs",
     ):
         _strings(result[field], f"AI result {field}", nonempty=False)
+    if adjudicator:
+        _strings(result["relation_families"], "AI adjudication relation_families")
+        if not set(result["relation_families"]) <= RELATIONS:
+            raise ValueError("AI adjudication contains an unknown relation family")
+        _strings(result["ordered_relation_ids"], "AI adjudication ordered_relation_ids", nonempty=False)
+        _strings(result["order_evidence_refs"], "AI adjudication order_evidence_refs", nonempty=False)
+        if (isinstance(result["annotation_schema_version"], bool)
+                or result["annotation_schema_version"] not in (1, 2)):
+            raise ValueError("AI adjudication annotation_schema_version is unsupported")
+        has_order = bool(result["ordered_relation_ids"] or result["order_evidence_refs"])
+        if result["annotation_schema_version"] == 1 and has_order:
+            raise ValueError("AI adjudication schema v1 cannot include composition order")
+        if result["annotation_schema_version"] == 2:
+            if len(result["ordered_relation_ids"]) < 2 or not result["order_evidence_refs"]:
+                raise ValueError("AI adjudication schema v2 requires order IDs and evidence")
+            if not set(result["order_evidence_refs"]) <= set(result["evidence_refs"]):
+                raise ValueError("AI adjudication order evidence must be in evidence_refs")
     if result["decision"] == "accept" and not result["shared_basis"]:
         raise ValueError("AI accept result requires shared_basis")
     if result["decision"] == "conditional" and not result["scope_conditions"]:
@@ -107,11 +129,20 @@ def _validate_ai_review_provenance(value, case):
         raise ValueError("AI adjudicator requires a separate invocation")
     if sorted(reviewer_ids) != sorted(case["reviewers"]):
         raise ValueError("case reviewers do not match AI provenance reviewer IDs")
+    if reviewers[0]["input_sha256"] != reviewers[1]["input_sha256"]:
+        raise ValueError("primary AI reviewers must be bound to the same exact M8 source input")
+    expected_adjudication_input = _canonical_sha256({
+        "review_input_sha256": reviewers[0]["input_sha256"],
+        "primary_review_output_sha256s": [
+            row["output_sha256"] for row in reviewers
+        ],
+    })
+    if adjudicator["input_sha256"] != expected_adjudication_input:
+        raise ValueError("AI adjudicator input digest does not bind both primary review outputs")
     result = adjudicator["result"]
     bindings = {
         "decision": case["gold_decision"],
         "claim": case["target_claim"],
-        "text_layer": case.get("text_layer", result["text_layer"]),
         "relation_families": case["relation_families"],
         "shared_basis": case["shared_basis"],
         "non_shared_basis": case["non_shared_basis"],
@@ -119,29 +150,13 @@ def _validate_ai_review_provenance(value, case):
         "required_invariants": case["required_invariants"],
         "known_counterexamples": case["known_counterexamples"],
         "causal_status": case["causal_status"],
-        "evidence_refs": case["evidence_refs"],
         "rationale": case["gold_rationale"],
     }
-    expected = {
-        "decision": result["decision"],
-        "claim": result["claim"],
-        "relation_families": result.get("relation_families", case["relation_families"]),
-        "shared_basis": result["shared_basis"],
-        "non_shared_basis": result["non_shared_basis"],
-        "scope_conditions": result["scope_conditions"],
-        "required_invariants": result["required_invariants"],
-        "known_counterexamples": result["known_counterexamples"],
-        "causal_status": result["causal_status"],
-        "evidence_refs": result["evidence_refs"],
-        "rationale": result["rationale"],
-    }
-    for field in ("decision", "claim", "shared_basis", "non_shared_basis",
-                  "scope_conditions", "required_invariants", "known_counterexamples",
-                  "causal_status", "rationale"):
-        if bindings[field] != expected[field]:
+    for field, value in bindings.items():
+        if result[field] != value:
             raise ValueError(f"AI adjudication provenance does not match M8 case field {field}")
-    if result["text_layer"] != adjudicator["result"]["text_layer"]:
-        raise AssertionError("unreachable AI adjudication text-layer mismatch")
+    if not set(result["evidence_refs"]) <= set(case["evidence_refs"]):
+        raise ValueError("AI adjudication evidence refs are absent from the M8 case")
 
 
 def validate_case(c:Mapping)->None:
