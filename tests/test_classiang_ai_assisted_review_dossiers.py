@@ -67,6 +67,19 @@ class ClassiangAIAssistedReviewDossierTests(unittest.TestCase):
             self.assertFalse(row["gold_admitted"])
             self.assertFalse(row["training_eligible"])
 
+    def test_ai_attestation_is_explicit_and_cannot_replace_human_or_legal_approval(self):
+        attestation = load_json("classiang_ai_review_attestation_v1.json")
+        self.assertEqual(attestation["reviewer"]["reviewer_type"], "AI system")
+        self.assertIsNone(attestation["reviewer"]["cryptographic_signature"])
+        self.assertTrue(attestation["authorization"]["user_authorized_ai_work"])
+        self.assertEqual(attestation["ai_review_decision"]["outcome"],
+                         "approved_for_pre_review_packet_only")
+        self.assertFalse(attestation["independence_and_conflicts"]["independent_human_review"])
+        self.assertFalse(attestation["independence_and_conflicts"]["independent_human_adjudication"])
+        self.assertFalse(attestation["rights_and_legal_boundary"]["rightsholder_authorization_issued"])
+        self.assertFalse(attestation["rights_and_legal_boundary"]["legal_approval_issued"])
+        self.assertEqual(attestation["rights_and_legal_boundary"]["rights_receipts_created"], 0)
+
     def test_rights_dossier_is_not_an_approved_receipt(self):
         dossier = load_json("classical_source_rights_ai_dossier_v1.json")
         self.assertEqual(dossier["status"], "ai_due_diligence_only_not_a_rights_receipt")
