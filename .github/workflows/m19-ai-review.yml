@@ -11,7 +11,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: m19-ai-review-${{ github.ref }}
+  group: m19-ai-review-${{ github.ref }}-${{ github.event.head_commit.id }}
   cancel-in-progress: false
 
 jobs:
