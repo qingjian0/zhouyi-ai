@@ -11,7 +11,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: m19-ai-review-\${{ github.ref }}
+  group: m19-ai-review-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -36,7 +36,7 @@ jobs:
 
       - name: Identify one newly added request file and validate its bounded scope
         env:
-          GITHUB_EVENT_PATH: \${{ github.event_path }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -92,7 +92,7 @@ jobs:
 
       - name: Validate pinned acquisition run
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ACQUISITION_RUN_ID" > /tmp/m19-acquisition-run.json
@@ -113,15 +113,15 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: classical-16-m19-review-queue
-          run-id: \${{ env.ACQUISITION_RUN_ID }}
-          repository: \${{ github.repository }}
-          github-token: \${{ github.token }}
+          run-id: ${{ env.ACQUISITION_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
           path: .cache/m19-input
 
       - name: Validate and restore prior checkpoint artifact
-        if: \${{ env.RESUME_RUN_ID != '' }}
+        if: ${{ env.RESUME_RUN_ID != '' }}
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME_RUN_ID" > /tmp/m19-resume-run.json
@@ -138,34 +138,34 @@ jobs:
           PY
 
       - name: Download prior output and invocation journal
-        if: \${{ env.RESUME_RUN_ID != '' }}
+        if: ${{ env.RESUME_RUN_ID != '' }}
         uses: actions/download-artifact@v4
         with:
-          name: m19-ai-review-\${{ env.LICENSE_COHORT }}
-          run-id: \${{ env.RESUME_RUN_ID }}
-          repository: \${{ github.repository }}
-          github-token: \${{ github.token }}
+          name: m19-ai-review-${{ env.LICENSE_COHORT }}
+          run-id: ${{ env.RESUME_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
           path: .cache/m19-ai-results
 
       - name: Resolve cohort and verify provider configuration before any paid call
         env:
-          M19_AI_API_KEY: \${{ secrets.M19_AI_API_KEY }}
-          OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
-          M19_AI_REVIEWER_A_API_KEY: \${{ secrets.M19_AI_REVIEWER_A_API_KEY }}
-          M19_AI_REVIEWER_B_API_KEY: \${{ secrets.M19_AI_REVIEWER_B_API_KEY }}
-          M19_AI_ADJUDICATOR_API_KEY: \${{ secrets.M19_AI_ADJUDICATOR_API_KEY }}
-          M19_AI_REVIEWER_A_MODEL: \${{ vars.M19_AI_REVIEWER_A_MODEL }}
-          M19_AI_REVIEWER_B_MODEL: \${{ vars.M19_AI_REVIEWER_B_MODEL }}
-          M19_AI_ADJUDICATOR_MODEL: \${{ vars.M19_AI_ADJUDICATOR_MODEL }}
-          M19_AI_PROVIDER: \${{ vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_BASE_URL: \${{ vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_REVIEWER_A_PROVIDER: \${{ vars.M19_AI_REVIEWER_A_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_REVIEWER_B_PROVIDER: \${{ vars.M19_AI_REVIEWER_B_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_ADJUDICATOR_PROVIDER: \${{ vars.M19_AI_ADJUDICATOR_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_REVIEWER_A_BASE_URL: \${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_REVIEWER_B_BASE_URL: \${{ vars.M19_AI_REVIEWER_B_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_ADJUDICATOR_BASE_URL: \${{ vars.M19_AI_ADJUDICATOR_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_TIMEOUT_SECONDS: \${{ vars.M19_AI_TIMEOUT_SECONDS || '120' }}
+          M19_AI_API_KEY: ${{ secrets.M19_AI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          M19_AI_REVIEWER_A_API_KEY: ${{ secrets.M19_AI_REVIEWER_A_API_KEY }}
+          M19_AI_REVIEWER_B_API_KEY: ${{ secrets.M19_AI_REVIEWER_B_API_KEY }}
+          M19_AI_ADJUDICATOR_API_KEY: ${{ secrets.M19_AI_ADJUDICATOR_API_KEY }}
+          M19_AI_REVIEWER_A_MODEL: ${{ vars.M19_AI_REVIEWER_A_MODEL }}
+          M19_AI_REVIEWER_B_MODEL: ${{ vars.M19_AI_REVIEWER_B_MODEL }}
+          M19_AI_ADJUDICATOR_MODEL: ${{ vars.M19_AI_ADJUDICATOR_MODEL }}
+          M19_AI_PROVIDER: ${{ vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_BASE_URL: ${{ vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_REVIEWER_A_PROVIDER: ${{ vars.M19_AI_REVIEWER_A_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_REVIEWER_B_PROVIDER: ${{ vars.M19_AI_REVIEWER_B_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_ADJUDICATOR_PROVIDER: ${{ vars.M19_AI_ADJUDICATOR_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_REVIEWER_A_BASE_URL: ${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_REVIEWER_B_BASE_URL: ${{ vars.M19_AI_REVIEWER_B_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_ADJUDICATOR_BASE_URL: ${{ vars.M19_AI_ADJUDICATOR_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_TIMEOUT_SECONDS: ${{ vars.M19_AI_TIMEOUT_SECONDS || '120' }}
         run: |
           set -euo pipefail
           case "$LICENSE_COHORT" in
@@ -209,23 +209,23 @@ jobs:
 
       - name: Execute bounded AI reviews
         env:
-          M19_AI_API_KEY: \${{ secrets.M19_AI_API_KEY }}
-          OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
-          M19_AI_REVIEWER_A_API_KEY: \${{ secrets.M19_AI_REVIEWER_A_API_KEY }}
-          M19_AI_REVIEWER_B_API_KEY: \${{ secrets.M19_AI_REVIEWER_B_API_KEY }}
-          M19_AI_ADJUDICATOR_API_KEY: \${{ secrets.M19_AI_ADJUDICATOR_API_KEY }}
-          M19_AI_REVIEWER_A_MODEL: \${{ vars.M19_AI_REVIEWER_A_MODEL }}
-          M19_AI_REVIEWER_B_MODEL: \${{ vars.M19_AI_REVIEWER_B_MODEL }}
-          M19_AI_ADJUDICATOR_MODEL: \${{ vars.M19_AI_ADJUDICATOR_MODEL }}
-          M19_AI_PROVIDER: \${{ vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_BASE_URL: \${{ vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_REVIEWER_A_PROVIDER: \${{ vars.M19_AI_REVIEWER_A_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_REVIEWER_B_PROVIDER: \${{ vars.M19_AI_REVIEWER_B_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_ADJUDICATOR_PROVIDER: \${{ vars.M19_AI_ADJUDICATOR_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_REVIEWER_A_BASE_URL: \${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_REVIEWER_B_BASE_URL: \${{ vars.M19_AI_REVIEWER_B_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_ADJUDICATOR_BASE_URL: \${{ vars.M19_AI_ADJUDICATOR_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_TIMEOUT_SECONDS: \${{ vars.M19_AI_TIMEOUT_SECONDS || '120' }}
+          M19_AI_API_KEY: ${{ secrets.M19_AI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          M19_AI_REVIEWER_A_API_KEY: ${{ secrets.M19_AI_REVIEWER_A_API_KEY }}
+          M19_AI_REVIEWER_B_API_KEY: ${{ secrets.M19_AI_REVIEWER_B_API_KEY }}
+          M19_AI_ADJUDICATOR_API_KEY: ${{ secrets.M19_AI_ADJUDICATOR_API_KEY }}
+          M19_AI_REVIEWER_A_MODEL: ${{ vars.M19_AI_REVIEWER_A_MODEL }}
+          M19_AI_REVIEWER_B_MODEL: ${{ vars.M19_AI_REVIEWER_B_MODEL }}
+          M19_AI_ADJUDICATOR_MODEL: ${{ vars.M19_AI_ADJUDICATOR_MODEL }}
+          M19_AI_PROVIDER: ${{ vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_BASE_URL: ${{ vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_REVIEWER_A_PROVIDER: ${{ vars.M19_AI_REVIEWER_A_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_REVIEWER_B_PROVIDER: ${{ vars.M19_AI_REVIEWER_B_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_ADJUDICATOR_PROVIDER: ${{ vars.M19_AI_ADJUDICATOR_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_REVIEWER_A_BASE_URL: ${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_REVIEWER_B_BASE_URL: ${{ vars.M19_AI_REVIEWER_B_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_ADJUDICATOR_BASE_URL: ${{ vars.M19_AI_ADJUDICATOR_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_TIMEOUT_SECONDS: ${{ vars.M19_AI_TIMEOUT_SECONDS || '120' }}
         run: |
           set -euo pipefail
           args=(
@@ -237,13 +237,13 @@ jobs:
           if [ -n "$RESUME_RUN_ID" ]; then
             args+=(--resume)
           fi
-          python -m prototype.m19_ai_review_executor "\${args[@]}" | tee ".cache/m19-ai-results/summary.json"
+          python -m prototype.m19_ai_review_executor "${args[@]}" | tee ".cache/m19-ai-results/summary.json"
 
       - name: Upload review rows and invocation checkpoints
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: m19-ai-review-\${{ env.LICENSE_COHORT }}
+          name: m19-ai-review-${{ env.LICENSE_COHORT }}
           path: .cache/m19-ai-results/
           if-no-files-found: ignore
           retention-days: 30
