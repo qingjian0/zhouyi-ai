@@ -7,7 +7,7 @@ identity, independent execution, source authenticity, or legal permission.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from enum import Enum
 import hashlib
@@ -60,6 +60,13 @@ def _canonical_sha256(value) -> str:
         value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
     ).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
+
+
+def m19_packet_sha256(packet) -> str:
+    """Digest the complete typed M19 packet, including both AI reviews and adjudication."""
+    if not isinstance(packet, ReviewPacket):
+        raise ValueError("packet must be ReviewPacket")
+    return _canonical_sha256(asdict(packet))
 
 
 def m19_review_input_sha256(packet) -> str:
@@ -427,6 +434,8 @@ def assess_review_packet(packet: ReviewPacket) -> ReviewAssessment:
         blockers.append("source_not_verified")
     if len(reviewer_ids) < 2:
         blockers.append("fewer_than_two_independent_ai_reviewers")
+    if len(reviewer_ids) > 2:
+        raise ValueError("native M19 Gold packets require exactly two independent AI reviewers")
     if packet.source.verified_by and set(packet.source.verified_by) & set(reviewer_ids):
         blockers.append("source_verifier_overlaps_ai_reviewer")
     if packet.source.source_status not in {"verified_primary", "critical_edition"}:
