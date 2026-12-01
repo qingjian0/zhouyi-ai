@@ -43,6 +43,10 @@ jobs:
           import json, os, re
           from pathlib import Path
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          if (event.get("sender") or {}).get("login") != "qingjian0":
+              raise SystemExit("Only the repository owner may authorize paid M19 review runs")
+          if (event.get("repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
+              raise SystemExit("M19 request event repository does not match this workflow")
           added = sorted({
               path
               for commit in event.get("commits", [])
@@ -55,6 +59,13 @@ jobs:
           if not re.fullmatch(r"ops/m19-review-requests/[A-Za-z0-9][A-Za-z0-9._-]{2,79}\.json", path):
               raise SystemExit("Invalid M19 request filename")
           request = json.loads(Path(path).read_text(encoding="utf-8"))
+          expected_fields = {
+              "schema_version", "request_id", "cost_authorized",
+              "acquisition_run_id", "license_cohort", "batch_limit",
+              "resume_run_id",
+          }
+          if not isinstance(request, dict) or set(request) != expected_fields:
+              raise SystemExit("M19 request must contain exactly the documented fields")
           if request.get("schema_version") != "m19-ai-review-request-v1":
               raise SystemExit("Unsupported M19 request schema")
           request_id = request.get("request_id")
