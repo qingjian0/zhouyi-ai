@@ -384,9 +384,8 @@ class M19AIReviewExecutorTests(unittest.TestCase):
                 provider=provider, limit=1,
             )
             output_row = _read_test_jsonl(output)[0]
-            output_row["m19_packet"]["annotations"][0]["claim"] = "tampered but re-digested"
-            output_row["ai_review_execution"]["m19_packet_sha256"] = m19_packet_sha256(
-                _packet_from_json(output_row["m19_packet"])
+            output_row["ai_review_execution"]["primary_reviews"][0]["invocation_id"] = (
+                "tampered-invocation-id"
             )
             output.write_text(
                 json.dumps(output_row, ensure_ascii=False) + "\n",
@@ -518,7 +517,7 @@ class M19AIReviewExecutorTests(unittest.TestCase):
             changed = dict(row)
             changed["text"] = "被更改的源文本"
             write_input_queue(directory, changed)
-            with self.assertRaisesRegex(M19QueueError, "different queue task digest"):
+            with self.assertRaisesRegex(M19QueueError, "queue field differs from pinned input: text"):
                 execute_jsonl_queue(
                     input_path=source, output_path=output, manifest_path=manifest,
                     provider=provider, resume=True,
