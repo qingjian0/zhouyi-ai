@@ -242,3 +242,15 @@ NDL Lab 官方 API 文档给出可直接复用的 IIIF Image API 规则：某 PI
 - NDL Lab API 文档（尤其 1.3–1.5、2.1–2.2、4）：https://lab.ndl.go.jp/service/tsugidigi/apiinfo/
 - NDL Lab 服务说明及机器文本限制：https://lab.ndl.go.jp/service/tsugidigi/
 - NDL Search PID 2543693：https://ndlsearch.ndl.go.jp/books/R100000039-I2543693
+
+
+## 2026-12-01: page 9/10 acquisition hashes integrated
+
+The previously closed, unmerged PR #658 acquisition artifact has now been reused without reopening its branch or merging its 22-commit history. The project-side task manifest and a dedicated acquisition manifest are committed on dev:
+
+- Acquisition workflow run: #46525623239; artifact ID 15430260786; artifact ZIP SHA-256 8cc7b9c245dcbd76110317a214979adb445f0fd9f0392b478f9c433f84e79ac4.
+- DJVU digital page 9 derivative: 1,054,342 bytes; SHA-256 81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c.
+- DJVU digital page 10 derivative: 1,043,948 bytes; SHA-256 69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b.
+- Both files were retrieved from the retained artifact and independently re-hashed in the current execution environment; hashes match the acquisition manifest.
+
+The manifest binds the page-image digests to the four existing page/layer tasks. It does not establish original printed leaf numbers, zero-based DJVU indices, column boundaries, transcription accuracy, M1/M2 evidence, rights for a new transcription, or Gold/training eligibility. The page-image derivatives remain optional provenance witnesses, not model inputs. The acquisition utility from PR #658 remains unmerged; only the verified data manifest and task metadata are reused here.
