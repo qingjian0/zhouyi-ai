@@ -30,6 +30,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -41,19 +42,25 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY'
-          import json, os, re
+          import json, os, re, subprocess
           from pathlib import Path
           event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
           if (event.get("sender") or {}).get("login") != "qingjian0":
               raise SystemExit("Only the repository owner may authorize paid M19 review runs")
           if (event.get("repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
               raise SystemExit("M19 request event repository does not match this workflow")
-          added = sorted({
-              path
-              for commit in event.get("commits", [])
-              for path in commit.get("added", [])
-              if path.startswith("ops/m19-review-requests/") and path.endswith(".json")
-          })
+          before = event.get("before")
+          after = event.get("after")
+          if not isinstance(before, str) or not re.fullmatch(r"[0-9a-f]{40}", before):
+              raise SystemExit("Push event has no valid before commit")
+          if not isinstance(after, str) or after != os.environ["GITHUB_SHA"]:
+              raise SystemExit("Push event after commit does not match the checked-out commit")
+          subprocess.run(["git", "cat-file", "-e", f"{before}^{{commit}}"], check=True)
+          changed = subprocess.run(
+              ["git", "diff", "--diff-filter=A", "--name-only", before, after, "--", "ops/m19-review-requests/*.json"],
+              check=True, capture_output=True, text=True,
+          ).stdout.splitlines()
+          added = sorted(set(changed))
           if len(added) != 1:
               raise SystemExit("A dev push must add exactly one new M19 request JSON file")
           path = added[0]
