@@ -1,0 +1,502 @@
+{
+  "schema_version": "laozi-ai-second-pass-review-v1",
+  "dataset_id": "zhouyi-ai.laozi-ai-second-pass-review-v1",
+  "created_at": "2026-12-01",
+  "review_type": "AI semantic/scope critique of existing candidate claims",
+  "reviewer_type": "AI assistant; not a human reviewer",
+  "model_family": "GPT-6",
+  "independence_statement": "This is an additional AI critique pass, not an independent human annotation. The identity/version of the original candidate-generation model is not recorded in its source artifact; statistical independence is not claimed.",
+  "source_snapshot": {
+    "repository": "qingjian0/zhouyi-ai",
+    "branch": "dev",
+    "path": "data/laozi_ai_candidate_claims_v1.json",
+    "git_blob_sha1": "170a5dd427290ff184caa30ff2f7eb51d8d67c55",
+    "upstream_repository": "direct-phonology/ect-krp",
+    "upstream_path": "jsonl/KR5c0057.jsonl",
+    "upstream_commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+    "upstream_declared_license": "CC BY-SA 4.0"
+  },
+  "counts": {
+    "candidates_reviewed": 15,
+    "split_recommended": 8,
+    "retain_bounded_candidate": 3,
+    "hold_for_punctuation_and_clause_segmentation": 1,
+    "retain_with_decomposition": 1,
+    "retain_with_boundary": 1,
+    "retain_with_counterevidence": 1,
+    "human_reviews": 0,
+    "adjudications": 0,
+    "m2_gold_spans": 0,
+    "approved_rights_receipts": 0,
+    "gold_admitted": 0,
+    "training_eligible": 0
+  },
+  "claim_boundary": "AI recommendations do not modify source records, M19 human-review fields, rights receipts, M2 spans, split assignments or admission states.",
+  "reviews": [
+    {
+      "candidate_id": "laozi-ch02-relational-co-definition-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_002",
+      "chapter_number": 2,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "有無相生難易相成長短相較高下相傾音聲相和前後相隨",
+      "quote_codepoint_range": [
+        22,
+        46
+      ],
+      "quote_utf8_byte_range": [
+        66,
+        138
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_002",
+      "ai_semantic_assessment": "split_recommended",
+      "ai_assessment_summary": "六组对举需拆成独立候选；相生、相成、相较、相倾、相和、相随不能压成一个谓词。",
+      "recommended_follow_up": "分别审查六组词的句法、训释和异文；不要外推为普遍二元论。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch08-functional-analogy-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_008",
+      "chapter_number": 8,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "水善利萬物而不爭處眾人之所惡",
+      "quote_codepoint_range": [
+        4,
+        18
+      ],
+      "quote_utf8_byte_range": [
+        12,
+        54
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_008",
+      "ai_semantic_assessment": "retain_bounded_candidate",
+      "ai_assessment_summary": "可保留为以水为喻的修身/价值论文本观察。",
+      "recommended_follow_up": "带上居善地、心善渊等后续排比；不把水的物理特性等同道德规范。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch11-function-from-absence-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_011",
+      "chapter_number": 11,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "當其無有車之用埏埴以為器當其無有器之用鑿戶牖以為室當其無有室之用",
+      "quote_codepoint_range": [
+        6,
+        38
+      ],
+      "quote_utf8_byte_range": [
+        18,
+        114
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_011",
+      "ai_semantic_assessment": "hold_for_punctuation_and_clause_segmentation",
+      "ai_assessment_summary": "车、器、室三个例子连成无标点字符串，必须先解决句读和命题边界。",
+      "recommended_follow_up": "对照独立校本形成断句依据；每例单独建 claim，不把清洗文本当作外交式转录。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch14-representation-boundary-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_014",
+      "chapter_number": 14,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "無狀之狀無物之象",
+      "quote_codepoint_range": [
+        62,
+        70
+      ],
+      "quote_utf8_byte_range": [
+        186,
+        210
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_014",
+      "ai_semantic_assessment": "retain_bounded_candidate",
+      "ai_assessment_summary": "可保留为“无状之状、无物之象”的悖论式表述观察。",
+      "recommended_follow_up": "连读夷、希、微、惚恍上下文；不翻译成现代信息表征术语。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch21-layered-representation-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_021",
+      "chapter_number": 21,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "忽兮恍兮其中有象恍兮忽兮其中有物窈兮冥兮其中有精",
+      "quote_codepoint_range": [
+        16,
+        40
+      ],
+      "quote_utf8_byte_range": [
+        48,
+        120
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_021",
+      "ai_semantic_assessment": "split_recommended",
+      "ai_assessment_summary": "“其中有象/物/精”分别记录，再研究并置关系。",
+      "recommended_follow_up": "不先验设定为固定的三层本体结构；保留断句与“精”字训释分歧。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch28-paired-aspect-retention-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_028",
+      "chapter_number": 28,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "知其雄守其雌為天下谿",
+      "quote_codepoint_range": [
+        0,
+        10
+      ],
+      "quote_utf8_byte_range": [
+        0,
+        30
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_028",
+      "ai_semantic_assessment": "split_recommended",
+      "ai_assessment_summary": "雄/雌、白/黑、荣/辱三组分别标注。",
+      "recommended_follow_up": "不转成现代生物性别分类；不假设三组语义完全同构。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch40-dynamic-reversal-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_040",
+      "chapter_number": 40,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "反也者道之動也弱也者道之用也",
+      "quote_codepoint_range": [
+        0,
+        14
+      ],
+      "quote_utf8_byte_range": [
+        0,
+        42
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_040",
+      "ai_semantic_assessment": "split_recommended",
+      "ai_assessment_summary": "“反者道之动、弱者道之用”与后续“万物生于有”分开。",
+      "recommended_follow_up": "分别记录运动方式、作用方式、生成序列；不合为单一因果链。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch42-generative-sequence-and-polarity-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_042",
+      "chapter_number": 42,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "道生一一生二二生三三生萬物萬物負陰而抱陽沖氣以為和",
+      "quote_codepoint_range": [
+        0,
+        25
+      ],
+      "quote_utf8_byte_range": [
+        0,
+        75
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_042",
+      "ai_semantic_assessment": "split_recommended",
+      "ai_assessment_summary": "生成序列“道生一…”与阴阳、冲气为和分成两条。",
+      "recommended_follow_up": "数字序列的哲学解释存在争议；不得解为现代物理或算法。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch51-multi-factor-formation-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_051",
+      "chapter_number": 51,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "道生之而德畜之物形之而勢成之",
+      "quote_codepoint_range": [
+        0,
+        14
+      ],
+      "quote_utf8_byte_range": [
+        0,
+        42
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_051",
+      "ai_semantic_assessment": "retain_with_decomposition",
+      "ai_assessment_summary": "生、畜、形、成等动词角色不同，值得分别编码。",
+      "recommended_follow_up": "不合为单向因果链；“势”不等于现代物理势能。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch54-nested-scale-observation-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_054",
+      "chapter_number": 54,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "以身觀身以家觀家以鄉觀鄉以邦觀邦以天下觀天下",
+      "quote_codepoint_range": [
+        59,
+        81
+      ],
+      "quote_utf8_byte_range": [
+        177,
+        243
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_054",
+      "ai_semantic_assessment": "split_recommended",
+      "ai_assessment_summary": "修习层级序列与“以身观身…以天下观天下”的观察序列应区分。",
+      "recommended_follow_up": "不能从中推出小尺度规律可无条件迁移到大尺度。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch58-reciprocal-contingency-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_058",
+      "chapter_number": 58,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "禍兮福之所倚福兮禍之所伏",
+      "quote_codepoint_range": [
+        16,
+        28
+      ],
+      "quote_utf8_byte_range": [
+        48,
+        84
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_058",
+      "ai_semantic_assessment": "retain_with_boundary",
+      "ai_assessment_summary": "可保留为祸福相倚伏的关系观察。",
+      "recommended_follow_up": "带上“孰知其极”等限制语境；不推成必然转化定律。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch63-scale-and-staged-intervention-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_063",
+      "chapter_number": 63,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "圖難於其易也為大於其細也天下難事必作於易天下大事必作於細",
+      "quote_codepoint_range": [
+        17,
+        45
+      ],
+      "quote_utf8_byte_range": [
+        51,
+        135
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_063",
+      "ai_semantic_assessment": "split_recommended",
+      "ai_assessment_summary": "处事原则与“天下难事/大事”两句例证分别标注。",
+      "recommended_follow_up": "“图难”“为大”句法分别核验；不预设复杂任务必可线性拆解。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch64-cumulative-formation-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_064",
+      "chapter_number": 64,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "合抱之木生於毫末九層之臺起於累土千里之行始於足下",
+      "quote_codepoint_range": [
+        29,
+        53
+      ],
+      "quote_utf8_byte_range": [
+        87,
+        159
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_064",
+      "ai_semantic_assessment": "split_recommended",
+      "ai_assessment_summary": "树木、高台、远行三例分别记录，另标并列类比。",
+      "recommended_follow_up": "不套用统一数学增长函数；与“未有/未乱”和慎终段落分开。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch77-compensatory-regulation-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_077",
+      "chapter_number": 77,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "高者抑之下者舉之有餘者損之不足者補之",
+      "quote_codepoint_range": [
+        8,
+        26
+      ],
+      "quote_utf8_byte_range": [
+        24,
+        78
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_077",
+      "ai_semantic_assessment": "retain_with_counterevidence",
+      "ai_assessment_summary": "保留天之道补偿性调节，同时必须收录“人之道则不然”的反向对照。",
+      "recommended_follow_up": "不得将规范性譬喻直接当作自然科学机制。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "candidate_id": "laozi-ch78-nonlinear-relation-candidate-ai-v1",
+      "work_id": "laozi",
+      "source_record_id": "KR5c0057_078",
+      "chapter_number": 78,
+      "textual_layer": "transmitted_received_text_candidate",
+      "quote_text": "弱之勝強柔之勝剛",
+      "quote_codepoint_range": [
+        23,
+        31
+      ],
+      "quote_utf8_byte_range": [
+        69,
+        93
+      ],
+      "m19_case_id": "classical16:laozi:KR5c0057_078",
+      "ai_semantic_assessment": "retain_bounded_candidate",
+      "ai_assessment_summary": "可保留为以水为例的条件性“弱胜强、柔胜刚”论辩主张。",
+      "recommended_follow_up": "带上“以其无以易之”和“正言若反”；不推广为普遍法则。",
+      "source_witness_verified": false,
+      "diplomatic_transcription_verified": false,
+      "m19_human_review_status": "pending",
+      "m19_independent_review_count": 0,
+      "m19_adjudication_status": "not_performed",
+      "m2_gold_span_count": 0,
+      "rights_decision_status": "pending_human_review",
+      "rights_receipt_id": null,
+      "split_assignment": "unassigned",
+      "gold_admitted": false,
+      "training_eligible": false
+    }
+  ]
+}
