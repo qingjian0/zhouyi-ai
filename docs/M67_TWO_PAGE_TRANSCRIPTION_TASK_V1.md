@@ -17,7 +17,7 @@ The source page-number suffixes are digital page identifiers, not original print
 
 The 1920px Wikimedia page-image derivatives for DJVU pages 9 and 10 were opened through their Wikisource page-image links and visually inspected at a preliminary layout level. Both image URLs are reachable and render the corresponding page images.
 
-This check does **not** mean the image files were downloaded into the repository or hashed. No original printed folio number, zero-based DJVU page-index mapping, column-region polygon, or character-by-character diplomatic transcription was completed. The manifest records remote visual access while keeping image digest, folio mapping, column mapping, transcription, M1/M2 evidence and Gold fields unset.
+The two page-image derivatives were subsequently downloaded from the retained GitHub Actions artifact and their SHA-256 values independently recomputed. The JPEG files are not committed as binary Git objects; the repository pins their URLs, byte sizes, hashes and artifact provenance in the acquisition manifest and task manifest. No original printed folio number, zero-based DJVU page-index mapping, column-region polygon, or character-by-character diplomatic transcription has been completed.
 
 ## Separate layer tasks
 
@@ -46,7 +46,7 @@ Page 9 is especially important because the source audit identifies Wang Bi's com
 Once a project-owned diplomatic UTF-8 draft exists and its edition/leaf/column/layer boundary is recorded:
 
 1. Run two distinct blind AI transcription reviewers against the page witness; a separate AI adjudicator resolves disagreements, while unreadable characters remain unresolved.
-2. Use a separate adjudicator; never infer reviewer independence from software IDs alone.
+2. Preserve reviewer disagreements and adjudicator rationale; provider-reported IDs are audit metadata, not cryptographic proof of independent execution.
 3. Assess rights for the exact transcription object and intended use.
 4. Ingest immutable UTF-8 bytes through the existing M1 store.
 5. Create M2 byte-exact GoldUnitEvidenceSpan records and verify the immutable M1 spans.
@@ -63,3 +63,8 @@ Content and character-level transcription review use two distinct blind AI revie
 ## Current execution blocker
 
 The existing M19 executor is text-only and cannot send these page images to reviewers. DeepSeek documents image input for deepseek-flash, but the current second primary model deepseek-v4-pro is not documented as vision-capable. The two-distinct-AI-reviewer gate therefore remains blocked pending a tested image-input adapter and a second distinct vision-capable provider/model. No paid M67 review calls have been made.
+
+
+## Verified page-image acquisition (2026-12-01)
+
+The retained acquisition artifact from workflow run 46525623239 (artifact ID 15430260786; ZIP SHA-256 8cc7b9c245dcbd76110317a214979adb445f0fd9f0392b478f9c433f84e79ac4) was downloaded and re-hashed. Page 9 is 1,054,342 bytes with SHA-256 81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c. Page 10 is 1,043,948 bytes with SHA-256 69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b. The exact hashes are pinned in data/m67/scan_page_acquisition_manifest_v1.json and the four page/layer tasks.
