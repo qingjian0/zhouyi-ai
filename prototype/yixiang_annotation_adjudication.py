@@ -451,6 +451,54 @@ def assess_review_packet(packet: ReviewPacket) -> ReviewAssessment:
     )
 
 
+def _annotation_provenance(annotation: IndependentAnnotation) -> dict:
+    result = {
+        field: (
+            list(getattr(annotation, field))
+            if isinstance(getattr(annotation, field), tuple)
+            else getattr(annotation, field)
+        )
+        for field in ANNOTATION_RESULT_FIELDS
+    }
+    return {
+        "reviewer_id": annotation.reviewer_id,
+        "provider": annotation.model_provider,
+        "model_id": annotation.model_id,
+        "model_version": annotation.model_version,
+        "invocation_id": annotation.invocation_id,
+        "prompt_sha256": annotation.prompt_sha256,
+        "input_sha256": annotation.input_sha256,
+        "output_sha256": annotation.output_sha256,
+        "reviewed_at": annotation.reviewed_at,
+        "prior_reviews_visible": annotation.prior_reviews_visible,
+        "result": result,
+    }
+
+
+def _adjudication_provenance(adjudication: FinalAdjudication) -> dict:
+    result = {
+        field: (
+            list(getattr(adjudication, field))
+            if isinstance(getattr(adjudication, field), tuple)
+            else getattr(adjudication, field)
+        )
+        for field in ADJUDICATION_RESULT_FIELDS
+    }
+    return {
+        "reviewer_id": adjudication.adjudicator_id,
+        "provider": adjudication.model_provider,
+        "model_id": adjudication.model_id,
+        "model_version": adjudication.model_version,
+        "invocation_id": adjudication.invocation_id,
+        "prompt_sha256": adjudication.prompt_sha256,
+        "input_sha256": adjudication.input_sha256,
+        "output_sha256": adjudication.output_sha256,
+        "reviewed_at": adjudication.reviewed_at,
+        "prior_reviews_visible": adjudication.prior_reviews_visible,
+        "result": result,
+    }
+
+
 def to_benchmark_case(packet: ReviewPacket, *, split_group: str) -> dict:
     """Export only AI-adjudicated, source-verified packets to M8."""
     assessment = assess_review_packet(packet)
@@ -486,6 +534,14 @@ def to_benchmark_case(packet: ReviewPacket, *, split_group: str) -> dict:
         "gold_rationale": final.rationale,
         "label_status": "adjudicated",
         "reviewers": sorted(assessment.reviewer_ids),
+        "ai_review_provenance": {
+            "schema_version": 1,
+            "reviewers": [
+                _annotation_provenance(annotation)
+                for annotation in packet.annotations
+            ],
+            "adjudicator": _adjudication_provenance(final),
+        },
         "split_group": split_group,
     }
     validate_case(case)
