@@ -348,6 +348,31 @@ class M19AIReviewExecutorTests(unittest.TestCase):
             self.assertEqual(resumed["completed_this_run"], 0)
             self.assertEqual(len(provider.calls), 3)
 
+    def test_resume_rejects_completed_output_with_tampered_queue_fields(self):
+        row = queue_row()
+        provider = FakeProvider()
+        with tempfile.TemporaryDirectory() as directory:
+            source, manifest = write_input_queue(directory, row)
+            output = Path(directory) / "reviewed.jsonl"
+            execute_jsonl_queue(
+                input_path=source, output_path=output, manifest_path=manifest,
+                provider=provider, limit=1,
+            )
+            output_row = _read_test_jsonl(output)[0]
+            output_row["text"] = "tampered queue text while retaining claimed task digest"
+            output.write_text(
+                json.dumps(output_row, ensure_ascii=False) + "\\n",
+                encoding="utf-8",
+            )
+
+            resume_provider = FakeProvider()
+            with self.assertRaisesRegex(M19QueueError, "queue field differs from pinned input: text"):
+                execute_jsonl_queue(
+                    input_path=source, output_path=output, manifest_path=manifest,
+                    provider=resume_provider, limit=1, resume=True,
+                )
+            self.assertEqual(resume_provider.calls, [])
+
     def test_resume_rejects_completed_output_not_bound_to_invocation_journal(self):
         row = queue_row()
         provider = FakeProvider()

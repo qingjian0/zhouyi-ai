@@ -1142,12 +1142,40 @@ def _validate_queue_manifest(
     return manifest, _sha256(raw_manifest)
 
 
+def _validate_completed_output_matches_input_task(
+    output_row: dict[str, Any], input_row: dict[str, Any],
+) -> None:
+    """Reject output rows whose retained queue fields differ from the pinned input."""
+    mutable_fields = {"m19_packet", "m19_assessment"}
+    executor_fields = {
+        "queue_task_sha256", "queue_manifest_sha256", "ai_review_execution",
+    }
+    if set(output_row) != set(input_row) | executor_fields:
+        raise M19QueueError("completed output fields differ from the canonical queue task schema")
+    for field, expected in input_row.items():
+        if field in mutable_fields:
+            continue
+        if output_row.get(field) != expected:
+            raise M19QueueError(
+                "completed output queue field differs from pinned input: " + field
+            )
+
+
 def _validate_completed_output_journal_binding(
-    row: dict[str, Any], journal: M19InvocationJournal,
+    row: dict[str, Any], input_row: dict[str, Any],
+    journal: M19InvocationJournal,
 ) -> None:
     """Prove each completed packet annotation is backed by its exact call checkpoint."""
     case_id = row.get("case_id")
     packet = _packet_from_json(row.get("m19_packet"))
+    original_packet = _packet_from_json(input_row.get("m19_packet"))
+    if (
+        packet.case_id != original_packet.case_id
+        or packet.claim_kind != original_packet.claim_kind
+        or packet.independence_group != original_packet.independence_group
+        or packet.source != original_packet.source
+    ):
+        raise M19QueueError("completed output changed immutable M19 source/claim identity")
     execution = row.get("ai_review_execution")
     if not isinstance(execution, dict):
         raise M19QueueError("completed output has no invocation execution metadata")
@@ -1283,6 +1311,7 @@ def execute_jsonl_queue(
             case_id = row.get("case_id")
             if case_id not in input_by_case or case_id in existing_by_case:
                 raise M19QueueError("resume output contains unknown or duplicate case_id")
+            _validate_completed_output_matches_input_task(row, input_by_case[case_id])
             if row.get("queue_task_sha256") != _queue_task_digest(input_by_case[case_id]):
                 raise M19QueueError("resume output was created from a different queue task digest")
             if row.get("queue_manifest_sha256") != queue_manifest_sha256:
@@ -1306,8 +1335,23 @@ def execute_jsonl_queue(
             task_rows=input_rows,
             resume=resume,
         )
-        for completed_row in existing_by_case.values():
-            _validate_completed_output_journal_binding(completed_row, journal)
+        for completed_case_id, completed_row in existing_by_case.items():
+            input_row = input_by_case[completed_case_id]
+            _validate_completed_output_journal_binding(
+                completed_row, input_row, journal,
+            )
+            expected_assessment = assess_review_packet(
+                _packet_from_json(completed_row["m19_packet"])
+            )
+            expected_assessment_row = {
+                "status": expected_assessment.status.value,
+                "reviewer_ids": list(expected_assessment.reviewer_ids),
+                "disagreement_fields": list(expected_assessment.disagreement_fields),
+                "blockers": list(expected_assessment.blockers),
+                "gold_eligible": expected_assessment.gold_eligible,
+            }
+            if completed_row.get("m19_assessment") != expected_assessment_row:
+                raise M19QueueError("completed output M19 assessment sidecar does not match its packet")
         remaining = [row for row in input_rows if row["case_id"] not in existing_by_case]
         selected = remaining if limit is None else remaining[:limit]
         completed_count = 0
