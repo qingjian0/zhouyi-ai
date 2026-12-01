@@ -3,7 +3,7 @@
 - **PR #660 已 squash 合并到 `dev`**：合并提交 `0c334edc9cce40997400a873cde96b5c39921101`，源分支精确头 `66079d35d8247b3625ad5852c6053e25073f899c`。该合并集成 AI 辅助古籍内容审查、M19 AI invocation/provenance 校验、文件型 Gold manifest schema v5、native M19/M1/M2 packet digest 绑定，以及来源权利尽调资料；没有修改 `main`。
 - **PR #661 已 squash 合并到 `dev`**：合并提交 `78b82365896a554be112fa82dc9a2a5fdad6ea8f`，源分支精确头 `c796f8c94e335efe1c8b937d06f17dce341dd320`。新增有界 M19 AI 调用执行器：初审 A/B 必须使用不同的 provider/model 身份；第三次调用执行裁决；每次调用保留模型返回的 invocation ID、provider/model、时间戳和 prompt/input/output 摘要；调用前检查源文本 SHA、UTF-8 长度、M1 byte span 与连续 chunk 覆盖；限制证据引用到逐条 M1 allowlist；要求显式 `--limit`，CC0 与 CC BY-SA 4.0 cohort 分开执行。该实现只完成真实调用路径代码集成，不表示已经配置 provider 或审核任何古籍。
 - **PR #661 exact-head CI #46624684166：success**。单元测试 **2,978 passed / 30 skipped**；M2 candidate-store RSS、E12-A6 RSS、Research Detection 均 success；research-evaluations 按本次路径条件 skipped。具体 CI：https://github.com/qingjian0/zhouyi-ai/actions/runs/46624684166。
-- **M19 执行限制必须保留**：当前 resume 粒度为完成任务，不是单次 provider invocation。任务中途退出时，未完成任务内已经成功的模型调用可能在恢复时重复计费；执行器不自动重试。provider 凭证需在外部运行环境通过 `M19_AI_API_KEY`/`OPENAI_API_KEY` 配置，初审模型配置为 `M19_AI_REVIEWER_A_MODEL`、`M19_AI_REVIEWER_B_MODEL`，裁决模型为 `M19_AI_ADJUDICATOR_MODEL`。不得把密钥提交到仓库或聊天。
+- **M19 执行限制必须保留**：PR #662 已增加单次调用级追加检查点和输出文件排他锁。每条成功且通过角色结构验证的模型调用先写入 `<output>.invocations.jsonl` 并 fsync，恢复时按队列 manifest/task、角色、prompt/input digest 和 provider/model 配置核验后复用；`<output>.lock` 防止并发写入。它不是 exactly-once 计费：请求已经由提供方完成但响应丢失，或响应收到后检查点落盘前进程退出时，结果仍可能不确定并发生重调。日志损坏、配置变化、任务变化和 stale lock 均 fail closed；不得自动破坏锁或重试未知调用。provider 凭证只在外部运行环境配置，初审模型为 `M19_AI_REVIEWER_A_MODEL`、`M19_AI_REVIEWER_B_MODEL`，裁决模型为 `M19_AI_ADJUDICATOR_MODEL`，API Key 可用共享或角色专属环境变量；不得把密钥提交到 Git 或聊天。
 
 - **精确 PR-head CI #46619094592：success**。单元测试 2,965 passed / 30 skipped；E12-A6 RSS、M2 candidate-store RSS、Research detection 与 6 个研究评估组全部 success。原生语言专项 #46619094683 success；古籍候选采集 #46619094535 success。
 - **精确 PR-head M2 合成基准（Linux，100,000 records）**：peak RSS 38,100,992 bytes，索引点查 0.595 ms，64-row 首屏 14.744 ms，100k keyset scan 18.444 s。E12-A6 1k/10k/50k fixtures 峰值 RSS 分别约 28.88/28.93/28.92 MB。均为 CI 主机合成观测，不是手机端或生产环境保证。
@@ -13,7 +13,7 @@
 - **现有 16 部 M19 队列保持原样**：756 条，CC0 535 条、CC BY-SA 4.0 221 条；756 条 M1 字节证据完整，但均为 `source_unverified`，双 AI 初审 0、AI 裁决 0、M2 Gold spans 0。旧语料 43 条 / 52 claims 只有 16 条唯一匹配的未审阅建议；12 条未匹配、1 条歧义、16 条队列外记录，不自动生成 M19 标注。
 - **《周易》文本警告继续保留**：经文候选 69 条存在版本/页码见证缺口、十翼混层，以及 #2 合并卦、#68 重复卦风险；十翼另有 10 条独立记录。不得自动拆卦、去重或把十翼归入经文 Gold。
 - **《老子》保持单一规范作品 ID `laozi`**：传世本 81 条候选已复用现有 M1/M19，仍未通过底本认证。河上公、王弼、帛书甲乙、郭店各保留不同 edition/witness/textual-layer；新增《老子》审计说明王弼/河上公传世文本存在共享的大传承线索，需在 source-family split 中防泄漏，但不能据此合并文本或注释。
-- **M19 自动执行器（PR #661，已合并）**：具体配置、调用审计、源文本/M1 byte evidence 预检、双盲审、裁决、append/fsync 与队列任务级 resume 说明见上文。真实 provider 尚未配置；756 条仍是 0 次真实 AI 初审/0 次真实 AI 裁决。task-level resume 并不提供单次 invocation 幂等，未完成任务内已成功调用在恢复时可能重复计费；小批次运行前应先解决或明确接受该成本边界。
+- **M19 自动执行器（PR #661、#662，均已合并）**：#661 提供双盲审、AI 裁决、M1 证据 allowlist 和队列级校验；#662 增加逐调用 fsync 检查点和并发输出锁。PR #662 精确头 CI #46627208426：**2,981 passed / 30 skipped**，M2 RSS、E12-A6 RSS、Research Detection success，research-evaluations 按条件 skipped。真实 provider 仍未配置；756 条真实 AI 初审 0、裁决 0。检查点降低了已持久化成功调用的重复计费风险，但不能消除响应丢失等不确定窗口，不能宣称 exactly-once。
 - **准入状态不变**：正式 Gold-admitted works = 0；training-eligible works = 0。AI 内容审查不构成印本/抄本认证，也不产生法律权利授权；现有来源权利收据门禁继续独立执行。
 - **稳定分支**：`main` 仍为 `7c546bba200c6993d837019afc762111ab1ff837`，未修改。
 
