@@ -204,7 +204,7 @@ def train_gold_from_manifest(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", help="source-rights-admitted Classiang Gold manifest v3 or tiered v4")
+    parser.add_argument("manifest", help="source-rights-admitted Classiang Gold manifest v3/v4 legacy or AI-reviewed v5")
     parser.add_argument("--checkpoint", default="artifacts/classiang-gold-text.json")
     parser.add_argument("--report", default="artifacts/classiang-gold-training-report.json")
     parser.add_argument("--seed", type=int, default=17)
