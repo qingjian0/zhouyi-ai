@@ -3,7 +3,7 @@
 The model operates on typed SymbolGraph relations, not token sequences. Each
 relation is encoded from its predicate, ordered role slots, typed symbols,
 attributes, conditions and context. A recurrent composition operator consumes
-an explicitly adjudicated relation sequence. M19/M1/M2 admission receipts are
+an AI-adjudicated relation sequence. M19/M1/M2 admission receipts are
 required for every training example. This is not yet a language foundation
 model; it is the first trainable operator core for controlled validation.
 """
