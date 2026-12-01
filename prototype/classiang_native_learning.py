@@ -429,6 +429,8 @@ def labels_from_jsonl(path: str | Path) -> tuple[CompositionLabel, ...]:
                 label_basis=item.get("label_basis", "unclassified"),
                 reviewer_id=item.get("reviewer_id"),
                 adjudication_id=item.get("adjudication_id"),
+                reviewer_ids=tuple(item.get("reviewer_ids", ())),
+                ai_review_provenance_sha256=item.get("ai_review_provenance_sha256"),
                 scope=item.get("scope"),
                 conditions=tuple(item.get("conditions", ())),
                 annotation_schema_version=item.get("annotation_schema_version", 1),
