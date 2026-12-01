@@ -1,12 +1,12 @@
 # Classical Gold: text-first data contract v1
 
-Status: normative Stage B data policy. Text is the model-facing corpus; page images are optional provenance witnesses for human verification and are never required model inputs.
+Status: normative Stage B data policy. Text is the model-facing corpus; page images are optional provenance witnesses for character-level AI verification; they may be supplied to AI reviewers solely to compare a project transcription with a pinned witness, but are never training inputs.
 
 ## 1. Decision
 
 The canonical training and evaluation payload is UTF-8 source text plus structured annotations. Do not convert whole books to images, train the model on page images, or make image/OCR processing a prerequisite for corpus ingestion.
 
-A scan, facsimile page, or manuscript image may be retained as an optional witness for resolving disputed characters, checking transcription fidelity, or confirming layout and textual layers. It is an evidence-archive object, not the primary training carrier.
+A scan, facsimile page, or manuscript image may be retained as an optional witness for AI-assisted character verification, resolving disputed glyphs, checking transcription fidelity, or confirming layout and textual layers. It is an evidence-archive object and may be used only for review, not as the primary training carrier.
 
 Text-first does not mean provenance-free: a text fragment is not Gold merely because it is readable or has a URL.
 
@@ -99,3 +99,8 @@ For this source, the future model input is a project-produced and reviewed UTF-8
 ## 7. Non-goals
 
 This policy does not claim that the current corpus contains real Gold, that all source rights are cleared, that all text has been transcribed, or that CPG-EI has demonstrated historical-text understanding. It changes the canonical data design; source-by-source acquisition, transcription, review, adjudication and scientific evaluation remain outstanding.
+
+
+## AI transcription-review boundary
+
+For scan-backed source tasks, two distinct blind AI reviewers may compare the project-owned UTF-8 transcription against an optional page witness, followed by a separate AI adjudicator. This is a review-only use of the image and does not make page images part of the training corpus. Unreadable glyphs remain unresolved. Provider-reported model identities and hashes are audit metadata, not cryptographic proof of independent execution. Source authentication and rights authorization remain separate gates.
