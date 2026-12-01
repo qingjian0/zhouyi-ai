@@ -3,7 +3,7 @@
   "manifest_id": "zhouyi-ai.m67.sibu-congkan.page-9-10.acquisition.v1",
   "work_id": "zhouyi_jing",
   "source_id": "sibu_congkan_chu_bian_zhouyi_volumes_1_2",
-  "purpose": "optional human provenance verification only",
+  "purpose": "optional AI-assisted character-level transcription verification witness only",
   "model_input": false,
   "ocr_performed": false,
   "wikisource_transcription_reused": false,
@@ -42,11 +42,11 @@
       "djvu_zero_based_page_index_verified": false,
       "column_mapping_status": "not_mapped",
       "transcription_status": "not_started",
-      "human_review_status": "not_reviewed",
       "m1_ingestion_status": "not_ingested",
       "m2_gold_spans": 0,
       "gold_admitted": false,
-      "training_eligible": false
+      "training_eligible": false,
+      "ai_review_status": "not_reviewed"
     },
     {
       "digital_page_number": 10,
@@ -68,11 +68,13 @@
       "djvu_zero_based_page_index_verified": false,
       "column_mapping_status": "not_mapped",
       "transcription_status": "not_started",
-      "human_review_status": "not_reviewed",
       "m1_ingestion_status": "not_ingested",
       "m2_gold_spans": 0,
       "gold_admitted": false,
-      "training_eligible": false
+      "training_eligible": false,
+      "ai_review_status": "not_reviewed"
     }
-  ]
+  ],
+  "training_input": false,
+  "ai_review_input_allowed": true
 }
