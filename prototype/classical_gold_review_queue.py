@@ -413,6 +413,9 @@ def build_classical_16_review_queue(
         "files": file_manifest,
         "ai_reviews_completed": 0,
         "ai_adjudicated_records": 0,
+        # Backward-compatible legacy counter consumed by existing workflows.
+        # It counts no completed human reviews and remains zero after AI migration.
+        "independent_reviews_completed": 0,
         "gold_admitted": 0,
         "training_eligible": 0,
         "policy": {
