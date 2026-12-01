@@ -41,7 +41,10 @@ class M67PageTaskManifestTests(unittest.TestCase):
             self.assertIsNone(task["djvu_zero_based_page_index"])
             self.assertIsNone(task["page_image_sha256"])
             self.assertEqual(task["page_image_digest_status"], "not_downloaded_or_hashed_for_this_task")
-            self.assertEqual(task["page_image_access_status"], "uri_registered_only")
+            self.assertEqual(
+                task["page_image_access_status"],
+                "remote_image_opened_and_visually_inspected_not_downloaded",
+            )
             self.assertEqual(task["column_locator_status"], "not_mapped")
 
     def test_no_wikisource_transcription_or_synthetic_text_is_preloaded(self):
