@@ -157,6 +157,7 @@ def _write_tiered_fixture(root: Path) -> Path:
     ).encode("utf-8")
     rights_path.write_bytes(rights_raw)
     manifest["rights_receipts"]["sha256"] = hashlib.sha256(rights_raw).hexdigest()
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
     return manifest_path
 
 
@@ -301,6 +302,7 @@ def _write_ai_review_fixture(root: Path) -> Path:
     ).encode("utf-8")
     rights_path.write_bytes(rights_raw)
     manifest["rights_receipts"]["sha256"] = hashlib.sha256(rights_raw).hexdigest()
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
     return manifest_path
 
 
