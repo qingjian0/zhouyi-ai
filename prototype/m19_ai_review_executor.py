@@ -1142,6 +1142,89 @@ def _validate_queue_manifest(
     return manifest, _sha256(raw_manifest)
 
 
+def _validate_completed_output_journal_binding(
+    row: dict[str, Any], journal: M19InvocationJournal,
+) -> None:
+    """Prove each completed packet annotation is backed by its exact call checkpoint."""
+    case_id = row.get("case_id")
+    packet = _packet_from_json(row.get("m19_packet"))
+    execution = row.get("ai_review_execution")
+    if not isinstance(execution, dict):
+        raise M19QueueError("completed output has no invocation execution metadata")
+    if execution.get("queue_manifest_sha256") != journal.queue_manifest_sha256:
+        raise M19QueueError("completed output invocation metadata has a different queue manifest")
+    primary_sidecars = execution.get("primary_reviews")
+    if not isinstance(primary_sidecars, list) or len(primary_sidecars) != 2:
+        raise M19QueueError("completed output must contain two primary invocation records")
+    allowed_refs = {
+        item["reference_id"] for item in _m1_reference_manifest(row)
+    }
+
+    def load_invocation(role: str) -> AIInvocation:
+        record = journal.records.get((case_id, role))
+        if record is None:
+            raise M19QueueError(
+                "completed output is missing its " + role + " invocation journal checkpoint"
+            )
+        return AIInvocation(
+            provider=record["provider"],
+            model_id=record["model_id"],
+            invocation_id=record["invocation_id"],
+            reviewed_at=record["reviewed_at"],
+            prompt_sha256=record["prompt_sha256"],
+            input_sha256=record["input_sha256"],
+            result=record["result"],
+        )
+
+    def check_sidecar(sidecar: Any, invocation: AIInvocation, output_sha256: str) -> None:
+        if not isinstance(sidecar, dict):
+            raise M19QueueError("completed output invocation sidecar must be an object")
+        expected = {
+            "provider": invocation.provider,
+            "model_id": invocation.model_id,
+            "invocation_id": invocation.invocation_id,
+            "prompt_sha256": invocation.prompt_sha256,
+            "input_sha256": invocation.input_sha256,
+            "output_sha256": output_sha256,
+            "reviewed_at": invocation.reviewed_at,
+        }
+        if any(sidecar.get(field) != value for field, value in expected.items()):
+            raise M19QueueError(
+                "completed output invocation sidecar does not match its journal checkpoint"
+            )
+
+    for index, role in enumerate(("reviewer_a", "reviewer_b")):
+        invocation = load_invocation(role)
+        expected_annotation = _result_to_annotation(
+            invocation,
+            input_sha256=invocation.input_sha256,
+            allowed_evidence_refs=allowed_refs,
+        )
+        if expected_annotation != packet.annotations[index]:
+            raise M19QueueError(
+                "completed output annotation does not match the " + role + " invocation journal"
+            )
+        check_sidecar(
+            primary_sidecars[index], invocation, expected_annotation.output_sha256,
+        )
+
+    adjudicator_invocation = load_invocation("adjudicator")
+    expected_adjudication = _result_to_adjudication(
+        adjudicator_invocation,
+        input_sha256=adjudicator_invocation.input_sha256,
+        allowed_evidence_refs=allowed_refs,
+    )
+    if expected_adjudication != packet.adjudication:
+        raise M19QueueError(
+            "completed output adjudication does not match the adjudicator invocation journal"
+        )
+    check_sidecar(
+        execution.get("adjudicator"),
+        adjudicator_invocation,
+        expected_adjudication.output_sha256,
+    )
+
+
 def execute_jsonl_queue(
     *,
     input_path: str | Path,
@@ -1223,6 +1306,8 @@ def execute_jsonl_queue(
             task_rows=input_rows,
             resume=resume,
         )
+        for completed_row in existing_by_case.values():
+            _validate_completed_output_journal_binding(completed_row, journal)
         remaining = [row for row in input_rows if row["case_id"] not in existing_by_case]
         selected = remaining if limit is None else remaining[:limit]
         completed_count = 0

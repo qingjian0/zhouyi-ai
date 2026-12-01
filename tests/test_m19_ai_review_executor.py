@@ -12,6 +12,8 @@ from prototype.m19_ai_review_executor import (
     ProviderReply,
     execute_jsonl_queue,
     execute_m19_candidate_review,
+    _packet_from_json,
+    m19_packet_sha256,
 )
 from prototype.yixiang_annotation_adjudication import (
     ReviewStatus,
@@ -345,6 +347,34 @@ class M19AIReviewExecutorTests(unittest.TestCase):
             self.assertEqual(resumed["already_completed"], 1)
             self.assertEqual(resumed["completed_this_run"], 0)
             self.assertEqual(len(provider.calls), 3)
+
+    def test_resume_rejects_completed_output_not_bound_to_invocation_journal(self):
+        row = queue_row()
+        provider = FakeProvider()
+        with tempfile.TemporaryDirectory() as directory:
+            source, manifest = write_input_queue(directory, row)
+            output = Path(directory) / "reviewed.jsonl"
+            execute_jsonl_queue(
+                input_path=source, output_path=output, manifest_path=manifest,
+                provider=provider, limit=1,
+            )
+            output_row = _read_test_jsonl(output)[0]
+            output_row["m19_packet"]["annotations"][0]["claim"] = "tampered but re-digested"
+            output_row["ai_review_execution"]["m19_packet_sha256"] = m19_packet_sha256(
+                _packet_from_json(output_row["m19_packet"])
+            )
+            output.write_text(
+                json.dumps(output_row, ensure_ascii=False) + "\\n",
+                encoding="utf-8",
+            )
+
+            resume_provider = FakeProvider()
+            with self.assertRaisesRegex(M19QueueError, "does not match the reviewer_a invocation journal"):
+                execute_jsonl_queue(
+                    input_path=source, output_path=output, manifest_path=manifest,
+                    provider=resume_provider, limit=1, resume=True,
+                )
+            self.assertEqual(resume_provider.calls, [])
 
     def test_interrupted_task_resumes_from_per_invocation_checkpoints(self):
         class FailOnceDuringAdjudication(FakeProvider):
