@@ -53,7 +53,7 @@ def queue_row():
             "content_sha256": "b" * 64,
             "byte_start": 0,
             "byte_end": 4096,
-            "source_version": "c" * 64,
+            "source_version": "manifest-sha256:" + "c" * 64,
         }],
         "m19_packet": {
             "case_id": "classical16:laozi:KR5c0057_001",
