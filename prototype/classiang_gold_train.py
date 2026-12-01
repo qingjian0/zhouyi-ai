@@ -28,8 +28,8 @@ def _run_admission_gate(manifest_path: Path) -> dict[str, Any]:
         report = json.loads(completed.stdout)
     except json.JSONDecodeError as exc:
         raise RuntimeError("Gold admission gate returned invalid JSON") from exc
-    if report.get("schema_version") not in {3, 4} or not report.get("split_files_disjoint"):
-        raise ValueError("Gold training requires a source-rights-admitted v3 or tiered v4 manifest with separate split files")
+    if report.get("schema_version") not in {3, 4, 5} or not report.get("split_files_disjoint"):
+        raise ValueError("Gold training requires a source-rights-admitted legacy v3/v4 or AI-reviewed v5 manifest with separate split files")
     if report.get("rights_required_use") != "classiang_text_span_training":
         raise ValueError("Gold admission did not attest the text-span training purpose")
     return report
@@ -152,6 +152,7 @@ def train_gold_from_manifest(
     report = {
         "format": "zhouyi-ai.classiang-gold-training-report",
         "schema_version": 1,
+        "content_review_mode": admission.get("content_review_mode", "human_legacy"),
         "training_tier": (
             "gold" if admission["schema_version"] == 3
             else admission["minimum_training_tier"]
@@ -189,7 +190,7 @@ def train_gold_from_manifest(
         "checkpoint_sha256": checkpoint_digest,
         "locked_test_evaluator": locked_report,
         "claim_boundary": (
-            "Gold admission validates declared provenance and human-review metadata, "
+            "Gold admission validates declared provenance and AI/historical review attestations, "
             "not the independent truth of claims or license interpretation. The trainer "
             "loads train/dev only; a separate read-only evaluator loads locked_test after "
             "the checkpoint is saved and hash-sealed. This is a supervised span learner, "
