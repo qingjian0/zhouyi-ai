@@ -139,13 +139,18 @@ jobs:
           ).stdout)
           if not merged_pr.get("merged_at") or (merged_pr.get("base") or {}).get("ref") != "dev":
               raise SystemExit("The acquisition pull request must be merged into dev before review")
+          if merged_pr.get("head", {}).get("sha") != run.get("head_sha"):
+              raise SystemExit("The acquisition artifact must come from the final PR head, not a stale earlier run")
+          merge_commit = merged_pr.get("merge_commit_sha")
+          if not merge_commit:
+              raise SystemExit("The merged acquisition PR has no merge commit")
           comparison = json.loads(subprocess.run(
-              ["gh", "api", f"repos/{repository}/compare/{run['head_sha']}...dev"],
+              ["gh", "api", f"repos/{repository}/compare/{merge_commit}...dev"],
               check=True, capture_output=True, text=True,
           ).stdout)
           if comparison.get("status") not in {"ahead", "identical"} or comparison.get("behind_by") != 0:
-              raise SystemExit("The acquisition run commit is not contained in the current dev branch")
-          print("Validated merged-dev acquisition run:", run["id"], run["head_sha"], "PR", pr_number)
+              raise SystemExit("The acquisition PR merge commit is not contained in the current dev branch")
+          print("Validated final-head merged-dev acquisition run:", run["id"], run["head_sha"], "PR", pr_number)
           PY
 
       - name: Download pinned M19 queue artifact
@@ -176,6 +181,8 @@ jobs:
               raise SystemExit("The resume run must be a dev push request run")
           if (run.get("head_repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
               raise SystemExit("The resume artifact must come from this repository")
+          if run.get("event") != "push" or run.get("head_branch") != "dev":
+              raise SystemExit("The resume run must be a dev push request run")
           if run.get("status") != "completed":
               raise SystemExit("The prior M19 workflow run must be completed before resume")
           PY
