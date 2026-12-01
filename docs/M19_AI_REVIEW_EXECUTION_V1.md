@@ -35,14 +35,14 @@ Example request:
   "schema_version": "m19-ai-review-request-v1",
   "request_id": "20261201-cc0-batch-01",
   "cost_authorized": true,
-  "acquisition_run_id": 123456789,
+  "acquisition_run_id": 46671393464,
   "license_cohort": "cc0",
   "batch_limit": 5,
   "resume_run_id": null
 }
 ```
 
-Save it as `ops/m19-review-requests/20261201-cc0-batch-01.json`. The request ID must match the filename. Replace the example acquisition run ID with the verified final-head run ID; `123456789` is only a placeholder and will not work unless it happens to be a real eligible run ID. The workflow rejects any request that does not explicitly set `cost_authorized: true`.
+Save it as `ops/m19-review-requests/20261201-cc0-batch-01.json`. The request ID must match the filename. The example uses the verified final-head acquisition run `46671393464`; the workflow accepts it only after PR #664 is merged into `dev` and its merge commit is present in the current `dev` branch. The workflow rejects any request that does not explicitly set `cost_authorized: true`.
 
 Fields:
 
