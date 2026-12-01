@@ -1,7 +1,7 @@
 {
   "schema_version": "m67-page-transcription-task-manifest-v1",
   "manifest_id": "zhouyi-ai.m67.sibu-congkan.page-9-10.v1",
-  "status": "pre_transcription_human_workload_only",
+  "status": "pre_transcription_ai_review_workload_only",
   "work_id": "zhouyi_jing",
   "work_title": "周易经",
   "first_tranche": {
@@ -44,7 +44,11 @@
     "wikisource_text_license": "CC BY-SA; do not copy into the project-owned training text",
     "scan_pd_mark_does_not_clear_transcription_rights": true,
     "never_merge_base_text_and_commentary": true,
-    "no_synthetic_text_or_reviewer_identity": true
+    "no_synthetic_text_or_reviewer_identity": true,
+    "review_protocol": "two_distinct_blind_ai_transcription_reviewers_plus_separate_ai_adjudicator",
+    "human_content_review_required": false,
+    "rights_authorization_unchanged": true,
+    "ai_review_must_preserve_unreadable_characters_as_unresolved": true
   },
   "tasks": [
     {
