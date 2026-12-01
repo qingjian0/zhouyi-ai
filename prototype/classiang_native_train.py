@@ -35,8 +35,8 @@ def _install_gold_labels(
         raise ValueError(f"Gold annotation file is empty: {source_path}")
     for row in labels:
         row.validate(graph)
-        if row.label_basis != "human_reviewed_pair":
-            raise ValueError("external annotation files must contain only human_reviewed_pair Gold labels")
+        if row.label_basis != "ai_reviewed_pair":
+            raise ValueError("native Gold training accepts only M19 AI-reviewed and adjudicated pair labels")
     admission_receipts = verify_native_gold_admission_jsonl(
         graph=graph, labels=labels, admission_path=admission_path,
         m1_database=m1_evidence_db, expected_split=expected_split,
@@ -66,22 +66,23 @@ def _mark_gold_admission(report_path: str | Path, source_path: str | Path, metad
     report = json.loads(report_file.read_text(encoding="utf-8"))
     report.update({
         "training_eligible": True,
-        "label_basis": "human_reviewed_pair",
+        "label_basis": "ai_reviewed_pair",
         "external_gold_annotations": metadata["annotation_count"],
         "positive_examples": metadata["positive_count"],
         "negative_examples": metadata["explicit_negative_count"],
         "unknown_annotations": metadata["unknown_count"],
-        "negative_sampling": "independently_reviewed_relation_pair_annotations",
+        "negative_sampling": "AI_adjudicated_relation_pair_annotations",
         "label_shortcut_control": {
             "positive_relation_types": report.get("label_shortcut_control", {}).get("positive_relation_types", []),
             "negative_relation_types": report.get("label_shortcut_control", {}).get("negative_relation_types", []),
             "explicit_negative_marker_used": False,
             "shared_subject_overlap_is_label_defining": None,
             "general_composition_supervision": False,
-            "requires_independent_reviewed_relation_pair_labels": True,
+            "requires_two_blind_ai_reviews_and_separate_adjudication": True,
             "label_source": "external_gold_annotations",
         },
         "external_gold_labels_sha256": metadata["sha256"],
+        "content_review_mode": "ai",
         "m19_m1_m2_verified_examples": metadata["m19_m1_m2_verified_examples"],
         "m19_m1_m2_receipts_sha256": metadata["m19_m1_m2_receipts_sha256"],
         "candidate_labels_replaced": True,
@@ -171,7 +172,7 @@ def run_native_training(
     if train_gold_labels is None:
         raise RuntimeError(
             "training stopped: exporter output contains only unreviewed candidate pairs; "
-            "supply --train-gold-labels and --dev-gold-labels with independently adjudicated labels"
+            "supply --train-gold-labels and --dev-gold-labels with AI-reviewed and separately adjudicated labels"
         )
     for split, path in (
         ("train", train_gold_admission),
