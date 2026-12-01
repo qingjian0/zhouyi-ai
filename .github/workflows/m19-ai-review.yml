@@ -85,11 +85,31 @@ jobs:
           run = json.loads(Path("/tmp/m19-acquisition-run.json").read_text())
           if run.get("name") != "upstream-classical-candidate-acquisition":
               raise SystemExit("The selected run is not the classical acquisition workflow")
+          if run.get("path") != ".github/workflows/upstream-classical-acquisition.yml":
+              raise SystemExit("The selected run did not execute the canonical acquisition workflow")
+          if run.get("event") != "workflow_dispatch" or run.get("head_branch") != "dev":
+              raise SystemExit("The acquisition artifact must come from a manual workflow_dispatch run on dev")
           if run.get("status") != "completed" or run.get("conclusion") != "success":
               raise SystemExit("The selected acquisition workflow run must have completed successfully")
           if (run.get("head_repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
               raise SystemExit("The acquisition artifact must come from this repository")
-          print("Validated successful acquisition run:", run["id"], run["head_sha"])
+          if os.environ.get("RESUME_RUN_ID"):
+              if os.environ["RESUME_RUN_ID"] == os.environ.get("GITHUB_RUN_ID"):
+                  raise SystemExit("resume_run_id must identify a prior workflow run")
+              gh_api = __import__("subprocess").run(
+                  ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['RESUME_RUN_ID']}"],
+                  check=True, capture_output=True, text=True,
+              )
+              prior = json.loads(gh_api.stdout)
+              if prior.get("path") != ".github/workflows/m19-ai-review.yml":
+                  raise SystemExit("resume_run_id must come from the M19 AI review workflow")
+              if prior.get("event") != "workflow_dispatch" or prior.get("head_branch") != "dev":
+                  raise SystemExit("The prior M19 run must be a manual workflow_dispatch run on dev")
+              if prior.get("status") != "completed":
+                  raise SystemExit("The prior M19 run must be completed before it can be resumed")
+              if (prior.get("head_repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
+                  raise SystemExit("The prior M19 artifact must come from this repository")
+          print("Validated successful dev acquisition run:", run["id"], run["head_sha"])
           PY
 
       - name: Download pinned M19 queue artifact
