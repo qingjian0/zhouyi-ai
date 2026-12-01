@@ -330,16 +330,18 @@ class NativeGoldAdmissionTests(unittest.TestCase):
 
     def test_m19_abstention_is_preserved_as_reviewed_unknown(self):
         graph, label = self.graph_and_label()
-        unknown = CompositionLabel(**{**label.__dict__, "label": 2})
         packet = self.packet()
         final = replace(
             packet.adjudication, decision="abstain",
             rationale="原文上下文不足以确定该关系是否成立，保留未决状态。",
             shared_basis=(),
         )
-        packet = replace(packet, adjudication=final)
         final = replace(final, output_sha256=adjudication_result_sha256(final))
         packet = replace(packet, adjudication=final)
+        unknown = replace(
+            label, label=2,
+            ai_review_provenance_sha256=m19_packet_sha256(packet),
+        )
         refs = {
             key: self.m1_ref
             for key in ("scan:page-11", "passage:3", "adjudication:record-1")
