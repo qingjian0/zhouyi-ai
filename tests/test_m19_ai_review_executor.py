@@ -167,10 +167,14 @@ def write_input_queue(directory, row):
 
 
 class FakeProvider:
-    def __init__(self, *, duplicate_invocation_ids=False, invalid_evidence=False):
+    def __init__(
+        self, *, duplicate_invocation_ids=False, invalid_evidence=False,
+        same_model_for_reviewers=False,
+    ):
         self.calls = []
         self.duplicate_invocation_ids = duplicate_invocation_ids
         self.invalid_evidence = invalid_evidence
+        self.same_model_for_reviewers = same_model_for_reviewers
 
     def complete_json(self, *, system_prompt, user_payload):
         index = len(self.calls)
@@ -188,9 +192,14 @@ class FakeProvider:
             else primary_result(evidence_ref)
         )
         invocation_id = "call-1" if self.duplicate_invocation_ids else "call-" + str(index + 1)
+        model_ids = (
+            ["test-model-a", "test-model-a", "test-model-adjudicator"]
+            if self.same_model_for_reviewers
+            else ["test-model-a", "test-model-b", "test-model-adjudicator"]
+        )
         return ProviderReply(
             provider="test-provider",
-            model_id="test-model-2026-12-01",
+            model_id=model_ids[min(index, len(model_ids) - 1)],
             invocation_id=invocation_id,
             created_at="2026-12-01T10:00:00Z",
             result=result,
@@ -262,6 +271,13 @@ class M19AIReviewExecutorTests(unittest.TestCase):
             execute_m19_candidate_review(
                 queue_row(),
                 FakeProvider(duplicate_invocation_ids=True),
+            )
+
+    def test_rejects_same_primary_provider_model_identity(self):
+        with self.assertRaisesRegex(M19ProviderError, "distinct provider/model"):
+            execute_m19_candidate_review(
+                queue_row(),
+                FakeProvider(same_model_for_reviewers=True),
             )
 
     def test_rejects_evidence_references_not_in_m1_allowlist(self):
@@ -344,10 +360,24 @@ class M19AIReviewExecutorTests(unittest.TestCase):
 class OpenAICompatibleProviderTests(unittest.TestCase):
     def test_environment_requires_secret_without_storing_it(self):
         with patch.dict("os.environ", {
-            "M19_AI_MODEL": "test-model",
+            "M19_AI_REVIEWER_A_MODEL": "reviewer-a-model",
         }, clear=True):
-            with self.assertRaisesRegex(ValueError, "M19_AI_API_KEY"):
-                OpenAICompatibleChatProvider.from_environment()
+            with self.assertRaisesRegex(ValueError, "M19_AI_REVIEWER_A_API_KEY"):
+                OpenAICompatibleChatProvider.from_environment("REVIEWER_A")
+
+    def test_environment_builds_role_specific_model_profiles(self):
+        with patch.dict("os.environ", {
+            "M19_AI_API_KEY": "shared-test-key",
+            "M19_AI_REVIEWER_A_MODEL": "model-a",
+            "M19_AI_REVIEWER_B_MODEL": "model-b",
+            "M19_AI_ADJUDICATOR_MODEL": "model-judge",
+        }, clear=True):
+            a = OpenAICompatibleChatProvider.from_environment("REVIEWER_A")
+            b = OpenAICompatibleChatProvider.from_environment("REVIEWER_B")
+            judge = OpenAICompatibleChatProvider.from_environment("ADJUDICATOR")
+        self.assertEqual((a.model, b.model, judge.model), ("model-a", "model-b", "model-judge"))
+        self.assertEqual(a.base_url, b.base_url)
+        self.assertEqual(a.provider, b.provider)
 
     def test_http_adapter_sends_json_mode_and_returns_provider_invocation_id(self):
         class FakeResponse:

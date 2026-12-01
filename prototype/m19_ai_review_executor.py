@@ -138,25 +138,42 @@ class OpenAICompatibleChatProvider:
         self.timeout_seconds = float(timeout_seconds)
 
     @classmethod
-    def from_environment(cls) -> "OpenAICompatibleChatProvider":
-        api_key = os.environ.get("M19_AI_API_KEY") or os.environ.get("OPENAI_API_KEY")
-        model = os.environ.get("M19_AI_MODEL")
+    def from_environment(cls, role: str) -> "OpenAICompatibleChatProvider":
+        """Build one explicitly configured reviewer/adjudicator model profile."""
+        role_name = role.upper()
+        if role_name not in {"REVIEWER_A", "REVIEWER_B", "ADJUDICATOR"}:
+            raise ValueError("role must be REVIEWER_A, REVIEWER_B, or ADJUDICATOR")
+        prefix = "M19_AI_" + role_name
+        api_key = (
+            os.environ.get(prefix + "_API_KEY")
+            or os.environ.get("M19_AI_API_KEY")
+            or os.environ.get("OPENAI_API_KEY")
+        )
+        model = os.environ.get(prefix + "_MODEL")
         if not api_key:
             raise ValueError(
-                "Configure M19_AI_API_KEY (or OPENAI_API_KEY) in the execution "
-                "environment; credentials are never stored in repository files."
+                "Configure " + prefix + "_API_KEY, M19_AI_API_KEY, or OPENAI_API_KEY "
+                "outside the repository."
             )
         if not model:
-            raise ValueError("Configure M19_AI_MODEL in the execution environment.")
+            raise ValueError("Configure " + prefix + "_MODEL in the execution environment.")
         try:
-            timeout = float(os.environ.get("M19_AI_TIMEOUT_SECONDS", "120"))
+            timeout = float(os.environ.get(
+                prefix + "_TIMEOUT_SECONDS",
+                os.environ.get("M19_AI_TIMEOUT_SECONDS", "120"),
+            ))
         except ValueError as exc:
-            raise ValueError("M19_AI_TIMEOUT_SECONDS must be numeric") from exc
+            raise ValueError(prefix + "_TIMEOUT_SECONDS must be numeric") from exc
         return cls(
             api_key=api_key,
             model=model,
-            base_url=os.environ.get("M19_AI_BASE_URL", "https://api.openai.com/v1"),
-            provider=os.environ.get("M19_AI_PROVIDER", "openai"),
+            base_url=os.environ.get(
+                prefix + "_BASE_URL",
+                os.environ.get("M19_AI_BASE_URL", "https://api.openai.com/v1"),
+            ),
+            provider=os.environ.get(
+                prefix + "_PROVIDER", os.environ.get("M19_AI_PROVIDER", "openai")
+            ),
             timeout_seconds=timeout,
         )
 
@@ -638,6 +655,9 @@ def _adjudication_system_prompt() -> str:
 def execute_m19_candidate_review(
     row: dict[str, Any],
     provider: ChatJSONProvider,
+    *,
+    reviewer_b_provider: ChatJSONProvider | None = None,
+    adjudicator_provider: ChatJSONProvider | None = None,
 ) -> dict[str, Any]:
     """Run 2 blind reviews + 1 adjudication without crossing source/Gold gates."""
     if not isinstance(row, dict):
@@ -681,9 +701,10 @@ def execute_m19_candidate_review(
 
     primary_invocations = []
     annotations = []
-    for _ in range(2):
+    reviewer_providers = (provider, reviewer_b_provider or provider)
+    for reviewer_index, reviewer_provider in enumerate(reviewer_providers, 1):
         invocation = _invoke(
-            provider,
+            reviewer_provider,
             system_prompt=_review_system_prompt(),
             user_payload=review_payload,
             input_sha256=review_input_sha256,
@@ -692,6 +713,15 @@ def execute_m19_candidate_review(
             item.invocation_id for item in primary_invocations
         }:
             raise M19ProviderError("provider reused a primary invocation ID")
+        if any(
+            (invocation.provider, invocation.model_id) == (prior.provider, prior.model_id)
+            for prior in primary_invocations
+        ):
+            raise M19ProviderError(
+                "primary reviewers must use distinct provider/model identities; "
+                "configure different M19_AI_REVIEWER_A_MODEL and "
+                "M19_AI_REVIEWER_B_MODEL profiles"
+            )
         annotation = _result_to_annotation(
             invocation,
             input_sha256=review_input_sha256,
@@ -715,7 +745,7 @@ def execute_m19_candidate_review(
         },
     }
     adjudication_invocation = _invoke(
-        provider,
+        adjudicator_provider or provider,
         system_prompt=_adjudication_system_prompt(),
         user_payload=adjudication_payload,
         input_sha256=adjudication_input_sha256,
@@ -892,6 +922,8 @@ def execute_jsonl_queue(
     output_path: str | Path,
     manifest_path: str | Path,
     provider: ChatJSONProvider,
+    reviewer_b_provider: ChatJSONProvider | None = None,
+    adjudicator_provider: ChatJSONProvider | None = None,
     limit: int | None = None,
     resume: bool = False,
 ) -> dict[str, Any]:
@@ -955,7 +987,12 @@ def execute_jsonl_queue(
     selected = remaining if limit is None else remaining[:limit]
     completed_count = 0
     for row in selected:
-        result = execute_m19_candidate_review(row, provider)
+        result = execute_m19_candidate_review(
+            row,
+            provider,
+            reviewer_b_provider=reviewer_b_provider,
+            adjudicator_provider=adjudicator_provider,
+        )
         result["queue_task_sha256"] = _queue_task_digest(row)
         result["queue_manifest_sha256"] = queue_manifest_sha256
         result["ai_review_execution"]["queue_manifest_sha256"] = queue_manifest_sha256
@@ -989,12 +1026,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, required=True, help="maximum new tasks to execute in this invocation; required to bound paid API usage")
     parser.add_argument("--resume", action="store_true", help="resume an existing output after digest checks")
     args = parser.parse_args(argv)
-    provider = OpenAICompatibleChatProvider.from_environment()
+    reviewer_a = OpenAICompatibleChatProvider.from_environment("REVIEWER_A")
+    reviewer_b = OpenAICompatibleChatProvider.from_environment("REVIEWER_B")
+    adjudicator = OpenAICompatibleChatProvider.from_environment("ADJUDICATOR")
+    if (reviewer_a.provider, reviewer_a.model) == (reviewer_b.provider, reviewer_b.model):
+        raise ValueError(
+            "REVIEWER_A and REVIEWER_B must use different provider/model identities"
+        )
     summary = execute_jsonl_queue(
         input_path=args.input,
         output_path=args.output,
         manifest_path=args.manifest,
-        provider=provider,
+        provider=reviewer_a,
+        reviewer_b_provider=reviewer_b,
+        adjudicator_provider=adjudicator,
         limit=args.limit,
         resume=args.resume,
     )
