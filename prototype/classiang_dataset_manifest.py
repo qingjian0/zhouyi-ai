@@ -95,9 +95,9 @@ def _validate_ai_result(result: Any, where: str) -> None:
     row = _object(result, _AI_RESULT_KEYS, where)
     for key in ("claim", "text_layer", "rationale"):
         _text(row[key], f"{where}.{key}")
-    if row["decision"] not in _AI_DECISIONS:
+    if not isinstance(row["decision"], str) or row["decision"] not in _AI_DECISIONS:
         raise ValueError(f"{where}.decision is unsupported")
-    if row["causal_status"] not in _AI_CAUSAL:
+    if not isinstance(row["causal_status"], str) or row["causal_status"] not in _AI_CAUSAL:
         raise ValueError(f"{where}.causal_status is unsupported")
     for key in (
         "shared_basis", "non_shared_basis", "scope_conditions",
@@ -289,7 +289,7 @@ def validate_manifest(
         previous = source_scopes.setdefault(source_id, split)
         if previous != split:
             raise ValueError(f"source {source_id} cannot move between split scopes")
-        if schema_version == 4:
+        if schema_version in {4, 5}:
             tier = _text(item.get("admission_tier"), f"groups[{index}].admission_tier")
             if tier not in _TIER_RANK:
                 raise ValueError(f"groups[{index}].admission_tier must be G1, G2 or G3")
@@ -353,6 +353,8 @@ def validate_manifest(
         ai_attestations = None
         if schema_version in {4, 5}:
             tier = _text(row["admission_tier"], f"group {group_id}.admission_tier")
+            if tier not in _TIER_RANK:
+                raise ValueError(f"group {group_id}.admission_tier must be G1, G2 or G3")
             context_reviewed = row["context_reviewed"]
             witness_verified = row["witness_verified"]
             if not isinstance(context_reviewed, bool) or not isinstance(witness_verified, bool):
@@ -553,14 +555,16 @@ def validate_manifest(
         "all_groups_ai_reviewed": schema_version == 5,
         "locked_test_role": "separate file; validator-only before training; evaluator-only after checkpoint sealing",
         "claim_boundary": (
-            "G1 permits one recorded human review and an explicit one-reviewer "
-            "source-rights attestation for exploratory training. G2 requires two "
-            "distinct reviewers, an independent adjudicator and full-context review. "
-            "G3 adds source-witness verification and is required for benchmark-grade "
-            "locked-test claims. All tiers retain exact source-object digests, byte-span "
-            "matching, source-specific purpose authorization and split isolation. "
-            "Attestations do not cryptographically prove reviewer identity, legal "
-            "ownership, license interpretation or semantic truth."
+            "AI-reviewed schema v5 retains the G1/G2/G3 content-review cardinality: "
+            "G1 has one blind AI review; G2/G3 have two blind AI reviews plus a separate "
+            "AI adjudication that sees both outputs. G2/G3 require full-context review; "
+            "G3 adds source-witness verification for benchmark-grade locked-test claims. "
+            "Legacy v3/v4 manifests retain their historical human-review semantics. "
+            "Every tier retains exact source-object digests, byte-span matching, "
+            "source-specific purpose authorization and split isolation. AI invocation "
+            "metadata and result digests are audit links, not cryptographic proof of "
+            "model identity, source authenticity, legal ownership or license permission. "
+            "Rights receipts remain under the separate existing human authorization process."
         ),
     }
 
