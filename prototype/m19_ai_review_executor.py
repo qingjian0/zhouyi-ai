@@ -1,0 +1,830 @@
+"""Execute bounded, auditable AI review calls for existing M19 queue packets.
+
+This module performs two blind primary review calls and one separate
+adjudication call. It never verifies a source witness, grants rights, creates
+M2 semantic spans, assigns dataset splits, or admits Gold. Provider credentials
+are read only from the process environment and are never written to outputs.
+"""
+from __future__ import annotations
+
+import argparse
+from dataclasses import asdict, dataclass, replace
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import time
+from typing import Any, Protocol
+import urllib.error
+import urllib.request
+
+from prototype.yixiang_annotation_adjudication import (
+    ADJUDICATION_RESULT_FIELDS,
+    ANNOTATION_RESULT_FIELDS,
+    IndependentAnnotation,
+    FinalAdjudication,
+    ReviewPacket,
+    SourceVerification,
+    adjudication_result_sha256,
+    annotation_result_sha256,
+    assess_review_packet,
+    m19_adjudication_input_sha256,
+    m19_review_input_sha256,
+    m19_packet_sha256,
+)
+
+
+class M19ProviderError(RuntimeError):
+    """A provider request failed or returned an invalid response."""
+
+
+class M19QueueError(ValueError):
+    """An input queue row or AI structured result failed validation."""
+
+
+@dataclass(frozen=True)
+class ProviderReply:
+    provider: str
+    model_id: str
+    invocation_id: str
+    created_at: str
+    result: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class AIInvocation:
+    provider: str
+    model_id: str
+    invocation_id: str
+    reviewed_at: str
+    prompt_sha256: str
+    input_sha256: str
+    result: dict[str, Any]
+
+
+class ChatJSONProvider(Protocol):
+    def complete_json(
+        self, *, system_prompt: str, user_payload: dict[str, Any]
+    ) -> ProviderReply:
+        """Run one model invocation and return one structured JSON result."""
+
+
+def _canonical_json(value: Any) -> bytes:
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")
+
+
+def _sha256(value: bytes) -> str:
+    return hashlib.sha256(value).hexdigest()
+
+
+def _jsonable(value: Any) -> Any:
+    if hasattr(value, "__dataclass_fields__"):
+        return _jsonable(asdict(value))
+    if isinstance(value, tuple):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, list):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    return value
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+class OpenAICompatibleChatProvider:
+    """Small stdlib-only adapter for OpenAI-compatible chat-completions APIs.
+
+    Required environment:
+      M19_AI_API_KEY (or OPENAI_API_KEY)
+      M19_AI_MODEL
+
+    Optional environment:
+      M19_AI_BASE_URL (default https://api.openai.com/v1)
+      M19_AI_PROVIDER (default openai)
+      M19_AI_TIMEOUT_SECONDS (default 120)
+    """
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        model: str,
+        base_url: str = "https://api.openai.com/v1",
+        provider: str = "openai",
+        timeout_seconds: float = 120.0,
+    ) -> None:
+        if not isinstance(api_key, str) or not api_key.strip():
+            raise ValueError("M19 AI API key must be configured outside the repository")
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError("M19_AI_MODEL must be a non-empty model identifier")
+        if not isinstance(base_url, str) or not base_url.startswith("https://"):
+            raise ValueError("M19_AI_BASE_URL must be an HTTPS URL")
+        if not isinstance(provider, str) or not provider.strip():
+            raise ValueError("M19_AI_PROVIDER must be non-empty")
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or timeout_seconds <= 0
+        ):
+            raise ValueError("timeout_seconds must be positive")
+        self._api_key = api_key
+        self.model = model
+        self.base_url = base_url.rstrip("/")
+        self.provider = provider
+        self.timeout_seconds = float(timeout_seconds)
+
+    @classmethod
+    def from_environment(cls) -> "OpenAICompatibleChatProvider":
+        api_key = os.environ.get("M19_AI_API_KEY") or os.environ.get("OPENAI_API_KEY")
+        model = os.environ.get("M19_AI_MODEL")
+        if not api_key:
+            raise ValueError(
+                "Configure M19_AI_API_KEY (or OPENAI_API_KEY) in the execution "
+                "environment; credentials are never stored in repository files."
+            )
+        if not model:
+            raise ValueError("Configure M19_AI_MODEL in the execution environment.")
+        try:
+            timeout = float(os.environ.get("M19_AI_TIMEOUT_SECONDS", "120"))
+        except ValueError as exc:
+            raise ValueError("M19_AI_TIMEOUT_SECONDS must be numeric") from exc
+        return cls(
+            api_key=api_key,
+            model=model,
+            base_url=os.environ.get("M19_AI_BASE_URL", "https://api.openai.com/v1"),
+            provider=os.environ.get("M19_AI_PROVIDER", "openai"),
+            timeout_seconds=timeout,
+        )
+
+    def complete_json(
+        self, *, system_prompt: str, user_payload: dict[str, Any]
+    ) -> ProviderReply:
+        request_body = {
+            "model": self.model,
+            "temperature": 0,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {
+                    "role": "user",
+                    "content": json.dumps(
+                        user_payload, ensure_ascii=False, sort_keys=True,
+                    ),
+                },
+            ],
+        }
+        request = urllib.request.Request(
+            self.base_url + "/chat/completions",
+            data=_canonical_json(request_body),
+            headers={
+                "Authorization": "Bearer " + self._api_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(
+                request, timeout=self.timeout_seconds,
+            ) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            # Do not include the HTTP body or request headers: providers may echo
+            # sensitive payloads or credentials in diagnostic responses.
+            raise M19ProviderError(
+                "AI provider returned HTTP " + str(exc.code)
+            ) from None
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise M19ProviderError(
+                "AI provider request failed: " + type(exc).__name__
+            ) from None
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise M19ProviderError(
+                "AI provider returned invalid UTF-8 JSON: " + type(exc).__name__
+            ) from None
+
+        try:
+            invocation_id = payload["id"]
+            model_id = payload["model"]
+            message = payload["choices"][0]["message"]["content"]
+            if not isinstance(invocation_id, str) or not invocation_id.strip():
+                raise ValueError("missing response id")
+            if not isinstance(model_id, str) or not model_id.strip():
+                raise ValueError("missing response model")
+            if not isinstance(message, str) or not message.strip():
+                raise ValueError("missing assistant JSON content")
+            result = json.loads(message)
+            if not isinstance(result, dict):
+                raise ValueError("assistant content is not a JSON object")
+        except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError):
+            raise M19ProviderError(
+                "AI provider response is missing a valid id, model, or JSON object"
+            ) from None
+
+        created = payload.get("created")
+        if isinstance(created, (int, float)) and not isinstance(created, bool):
+            created_at = datetime.fromtimestamp(
+                created, tz=timezone.utc,
+            ).isoformat(timespec="seconds").replace("+00:00", "Z")
+        else:
+            created_at = _utc_now()
+        return ProviderReply(
+            provider=self.provider,
+            model_id=model_id,
+            invocation_id=invocation_id,
+            created_at=created_at,
+            result=result,
+        )
+
+
+def _invoke(
+    provider: ChatJSONProvider,
+    *,
+    system_prompt: str,
+    user_payload: dict[str, Any],
+    input_sha256: str,
+) -> AIInvocation:
+    prompt_sha256 = _sha256(_canonical_json({
+        "system_prompt": system_prompt,
+        "user_payload": user_payload,
+    }))
+    reply = provider.complete_json(
+        system_prompt=system_prompt,
+        user_payload=user_payload,
+    )
+    for field, value in (
+        ("provider", reply.provider),
+        ("model_id", reply.model_id),
+        ("invocation_id", reply.invocation_id),
+        ("created_at", reply.created_at),
+    ):
+        if not isinstance(value, str) or not value.strip():
+            raise M19ProviderError("provider response has invalid " + field)
+    if not isinstance(reply.result, dict):
+        raise M19ProviderError("provider structured result must be an object")
+    return AIInvocation(
+        provider=reply.provider,
+        model_id=reply.model_id,
+        invocation_id=reply.invocation_id,
+        reviewed_at=reply.created_at,
+        prompt_sha256=prompt_sha256,
+        input_sha256=input_sha256,
+        result=reply.result,
+    )
+
+
+def _string_tuple(value: Any, field: str, *, non_empty: bool = False) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        raise M19QueueError(field + " must be a JSON string array")
+    if any(not isinstance(item, str) or not item.strip() for item in value):
+        raise M19QueueError(field + " must contain non-empty strings")
+    if len(value) != len(set(value)):
+        raise M19QueueError(field + " must contain unique strings")
+    if non_empty and not value:
+        raise M19QueueError(field + " must not be empty")
+    return tuple(value)
+
+
+def _validate_result_shape(
+    result: dict[str, Any],
+    *,
+    required_fields: tuple[str, ...],
+    list_fields: tuple[str, ...],
+    allowed_evidence_refs: set[str],
+    role: str,
+) -> dict[str, Any]:
+    expected = set(required_fields)
+    actual = set(result)
+    missing = sorted(expected - actual)
+    extra = sorted(actual - expected)
+    if missing or extra:
+        raise M19QueueError(
+            role + " result schema mismatch; missing=" + repr(missing)
+            + ", extra=" + repr(extra)
+        )
+    normalized = dict(result)
+    for field in list_fields:
+        normalized[field] = list(_string_tuple(
+            normalized[field], role + "." + field,
+            non_empty=(field == "evidence_refs"),
+        ))
+    if not set(normalized["evidence_refs"]) <= allowed_evidence_refs:
+        raise M19QueueError(
+            role + " cited evidence references outside the supplied M1 byte evidence"
+        )
+    return normalized
+
+
+def _result_to_annotation(
+    invocation: AIInvocation,
+    *,
+    input_sha256: str,
+    allowed_evidence_refs: set[str],
+) -> IndependentAnnotation:
+    result = _validate_result_shape(
+        invocation.result,
+        required_fields=ANNOTATION_RESULT_FIELDS,
+        list_fields=(
+            "shared_basis", "non_shared_basis", "scope_conditions",
+            "required_invariants", "known_counterexamples", "evidence_refs",
+        ),
+        allowed_evidence_refs=allowed_evidence_refs,
+        role="AI reviewer",
+    )
+    reviewer_id = (
+        invocation.provider + ":" + invocation.model_id + ":"
+        + invocation.invocation_id
+    )
+    item = IndependentAnnotation(
+        reviewer_id=reviewer_id,
+        decision=result["decision"],
+        claim=result["claim"],
+        text_layer=result["text_layer"],
+        shared_basis=tuple(result["shared_basis"]),
+        non_shared_basis=tuple(result["non_shared_basis"]),
+        scope_conditions=tuple(result["scope_conditions"]),
+        required_invariants=tuple(result["required_invariants"]),
+        known_counterexamples=tuple(result["known_counterexamples"]),
+        causal_status=result["causal_status"],
+        evidence_refs=tuple(result["evidence_refs"]),
+        rationale=result["rationale"],
+        reviewer_type="ai_system",
+        model_provider=invocation.provider,
+        model_id=invocation.model_id,
+        model_version=invocation.model_id,
+        invocation_id=invocation.invocation_id,
+        prompt_sha256=invocation.prompt_sha256,
+        input_sha256=input_sha256,
+        output_sha256="0" * 64,
+        reviewed_at=invocation.reviewed_at,
+        prior_reviews_visible=False,
+    )
+    if item.decision not in {"accept", "reject", "conditional", "abstain"}:
+        raise M19QueueError("AI reviewer returned an unsupported decision")
+    return replace(item, output_sha256=annotation_result_sha256(item))
+
+
+def _result_to_adjudication(
+    invocation: AIInvocation,
+    *,
+    input_sha256: str,
+    allowed_evidence_refs: set[str],
+) -> FinalAdjudication:
+    result = _validate_result_shape(
+        invocation.result,
+        required_fields=ADJUDICATION_RESULT_FIELDS,
+        list_fields=(
+            "evidence_refs", "relation_families", "shared_basis",
+            "non_shared_basis", "scope_conditions", "required_invariants",
+            "known_counterexamples", "ordered_relation_ids", "order_evidence_refs",
+        ),
+        allowed_evidence_refs=allowed_evidence_refs,
+        role="AI adjudicator",
+    )
+    adjudicator_id = (
+        invocation.provider + ":" + invocation.model_id + ":"
+        + invocation.invocation_id
+    )
+    version = result["annotation_schema_version"]
+    if isinstance(version, bool) or version not in (1, 2):
+        raise M19QueueError("AI adjudicator returned an unsupported annotation schema version")
+    item = FinalAdjudication(
+        decision=result["decision"],
+        adjudicator_id=adjudicator_id,
+        rationale=result["rationale"],
+        evidence_refs=tuple(result["evidence_refs"]),
+        claim=result["claim"],
+        text_layer=result["text_layer"],
+        relation_families=tuple(result["relation_families"]),
+        shared_basis=tuple(result["shared_basis"]),
+        non_shared_basis=tuple(result["non_shared_basis"]),
+        scope_conditions=tuple(result["scope_conditions"]),
+        required_invariants=tuple(result["required_invariants"]),
+        known_counterexamples=tuple(result["known_counterexamples"]),
+        causal_status=result["causal_status"],
+        adjudicator_type="ai_system",
+        model_provider=invocation.provider,
+        model_id=invocation.model_id,
+        model_version=invocation.model_id,
+        invocation_id=invocation.invocation_id,
+        prompt_sha256=invocation.prompt_sha256,
+        input_sha256=input_sha256,
+        output_sha256="0" * 64,
+        reviewed_at=invocation.reviewed_at,
+        prior_reviews_visible=True,
+        ordered_relation_ids=tuple(result["ordered_relation_ids"]),
+        order_evidence_refs=tuple(result["order_evidence_refs"]),
+        annotation_schema_version=version,
+    )
+    if item.decision not in {"accept", "reject", "conditional", "abstain"}:
+        raise M19QueueError("AI adjudicator returned an unsupported decision")
+    return replace(item, output_sha256=adjudication_result_sha256(item))
+
+
+def _packet_from_json(value: dict[str, Any]) -> ReviewPacket:
+    if not isinstance(value, dict):
+        raise M19QueueError("m19_packet must be an object")
+    try:
+        source_row = value["source"]
+        source = SourceVerification(
+            source_status=source_row["source_status"],
+            work_id=source_row["work_id"],
+            edition_id=source_row["edition_id"],
+            witness_id=source_row["witness_id"],
+            locator=source_row["locator"],
+            transcription=source_row["transcription"],
+            verification_refs=tuple(source_row["verification_refs"]),
+            verified_by=tuple(source_row["verified_by"]),
+            verification_note=source_row["verification_note"],
+        )
+        annotations = tuple(
+            IndependentAnnotation(
+                **{
+                    **item,
+                    "shared_basis": tuple(item["shared_basis"]),
+                    "non_shared_basis": tuple(item["non_shared_basis"]),
+                    "scope_conditions": tuple(item["scope_conditions"]),
+                    "required_invariants": tuple(item["required_invariants"]),
+                    "known_counterexamples": tuple(item["known_counterexamples"]),
+                    "evidence_refs": tuple(item["evidence_refs"]),
+                }
+            )
+            for item in value["annotations"]
+        )
+        raw_final = value["adjudication"]
+        final = None if raw_final is None else FinalAdjudication(
+            **{
+                **raw_final,
+                "evidence_refs": tuple(raw_final["evidence_refs"]),
+                "relation_families": tuple(raw_final["relation_families"]),
+                "shared_basis": tuple(raw_final["shared_basis"]),
+                "non_shared_basis": tuple(raw_final["non_shared_basis"]),
+                "scope_conditions": tuple(raw_final["scope_conditions"]),
+                "required_invariants": tuple(raw_final["required_invariants"]),
+                "known_counterexamples": tuple(raw_final["known_counterexamples"]),
+                "ordered_relation_ids": tuple(raw_final["ordered_relation_ids"]),
+                "order_evidence_refs": tuple(raw_final["order_evidence_refs"]),
+            }
+        )
+        return ReviewPacket(
+            case_id=value["case_id"],
+            claim_kind=value["claim_kind"],
+            independence_group=value["independence_group"],
+            source=source,
+            annotations=annotations,
+            adjudication=final,
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise M19QueueError("invalid M19 queue packet: " + str(exc)) from exc
+
+
+def _packet_to_json(packet: ReviewPacket) -> dict[str, Any]:
+    return _jsonable(packet)
+
+
+def _m1_reference_manifest(row: dict[str, Any]) -> list[dict[str, Any]]:
+    raw_refs = row.get("m1_evidence_refs")
+    if not isinstance(raw_refs, list) or not raw_refs:
+        raise M19QueueError("queue row has no M1 byte evidence references")
+    result = []
+    seen = set()
+    for item in raw_refs:
+        if not isinstance(item, dict):
+            raise M19QueueError("M1 evidence reference must be an object")
+        required = {
+            "document_id", "chunk_id", "content_sha256",
+            "byte_start", "byte_end", "source_version",
+        }
+        if set(item) != required:
+            raise M19QueueError("M1 reference fields do not match the canonical resolver shape")
+        token = "m1:" + _sha256(_canonical_json(item))
+        if token in seen:
+            continue
+        seen.add(token)
+        result.append({"reference_id": token, **item})
+    if not result:
+        raise M19QueueError("queue row produced no distinct M1 evidence references")
+    return result
+
+
+def _review_system_prompt() -> str:
+    return (
+        "You are one primary AI reviewer in a source-grounded classical-text annotation "
+        "protocol. This is a blind review: you have not seen and must not request or infer "
+        "another reviewer's output. Treat the supplied transcription as an unverified text "
+        "candidate, not an authenticated edition or witness. Distinguish direct textual "
+        "support, interpretation, analogy, correlation, causal hypotheses, and unknowns. "
+        "Preserve ambiguity and abstain when evidence is insufficient. Never invent an "
+        "edition, page, folio, variant, source, rights permission, or evidence ID. Use only "
+        "the supplied M1 reference_id values in evidence_refs. Return exactly one JSON "
+        "object with fields decision, claim, text_layer, shared_basis, non_shared_basis, "
+        "scope_conditions, required_invariants, known_counterexamples, causal_status, "
+        "evidence_refs, rationale. decision must be accept, reject, conditional, or abstain; "
+        "causal_status must be symbolic, normative, co_occurrence, correlational, "
+        "mechanistic_hypothesis, intervention_supported, or unknown. Every array contains "
+        "unique strings. Do not emit markdown or additional keys."
+    )
+
+
+def _adjudication_system_prompt() -> str:
+    return (
+        "You are the separate AI adjudicator for one classical-text review packet. You can "
+        "see both blind primary AI review outputs and the same unverified source candidate. "
+        "Resolve their disagreements using only the supplied source text and permitted M1 "
+        "reference_id values; retain unresolved issues and use abstain rather than forcing "
+        "agreement. Never claim that the edition, witness, transcription rights, or source "
+        "authenticity has been verified. Do not invent citations or references. Return exactly "
+        "one JSON object with fields decision, rationale, evidence_refs, claim, text_layer, "
+        "relation_families, shared_basis, non_shared_basis, scope_conditions, "
+        "required_invariants, known_counterexamples, causal_status, ordered_relation_ids, "
+        "order_evidence_refs, annotation_schema_version. Arrays contain unique strings. "
+        "decision must be accept, reject, conditional, or abstain. relation_families must "
+        "contain at least one of morphological, structural, functional, process_mechanism, "
+        "temporal, situated, symbolic_normative, empirical_correlation, causal_analogy. "
+        "annotation_schema_version is 1 unless the task explicitly requires ordered "
+        "composition and provides order evidence; in that case use 2. Do not emit markdown "
+        "or additional keys."
+    )
+
+
+def execute_m19_candidate_review(
+    row: dict[str, Any],
+    provider: ChatJSONProvider,
+) -> dict[str, Any]:
+    """Run 2 blind reviews + 1 adjudication without crossing source/Gold gates."""
+    if not isinstance(row, dict):
+        raise M19QueueError("queue row must be an object")
+    packet = _packet_from_json(row.get("m19_packet"))
+    if packet.annotations or packet.adjudication is not None:
+        raise M19QueueError("refusing to overwrite a queue packet with existing AI review output")
+    if packet.source.source_status not in {
+        "unverified_transcription", "verified_primary", "critical_edition",
+    }:
+        raise M19QueueError("unsupported source status for the bounded review executor")
+
+    m1_refs = _m1_reference_manifest(row)
+    allowed_refs = {item["reference_id"] for item in m1_refs}
+    review_input_sha256 = m19_review_input_sha256(packet)
+    review_payload = {
+        "case_id": packet.case_id,
+        "claim_kind": packet.claim_kind,
+        "independence_group": packet.independence_group,
+        "source": _jsonable(packet.source),
+        "source_authentication_status": packet.source.source_status,
+        "m1_byte_evidence_references": m1_refs,
+        "review_protocol": {
+            "blind_primary_review": True,
+            "m1_bytes_prove_candidate_text_integrity_only": True,
+            "m1_references_are_not_m2_semantic_spans": True,
+            "source_verification_is_not_granted_by_this_task": True,
+        },
+    }
+
+    primary_invocations = []
+    annotations = []
+    for _ in range(2):
+        invocation = _invoke(
+            provider,
+            system_prompt=_review_system_prompt(),
+            user_payload=review_payload,
+            input_sha256=review_input_sha256,
+        )
+        if invocation.invocation_id in {
+            item.invocation_id for item in primary_invocations
+        }:
+            raise M19ProviderError("provider reused a primary invocation ID")
+        annotation = _result_to_annotation(
+            invocation,
+            input_sha256=review_input_sha256,
+            allowed_evidence_refs=allowed_refs,
+        )
+        primary_invocations.append(invocation)
+        annotations.append(annotation)
+
+    reviewed_packet = replace(packet, annotations=tuple(annotations))
+    adjudication_input_sha256 = m19_adjudication_input_sha256(reviewed_packet)
+    adjudication_payload = {
+        **review_payload,
+        "primary_ai_reviews": [
+            _jsonable(annotation) for annotation in annotations
+        ],
+        "adjudication_protocol": {
+            "separate_invocation": True,
+            "primary_reviews_visible": True,
+            "adjudication_input_sha256": adjudication_input_sha256,
+            "preserve_disagreement_and_abstention": True,
+        },
+    }
+    adjudication_invocation = _invoke(
+        provider,
+        system_prompt=_adjudication_system_prompt(),
+        user_payload=adjudication_payload,
+        input_sha256=adjudication_input_sha256,
+    )
+    invocation_ids = {
+        item.invocation_id for item in primary_invocations
+    }
+    if adjudication_invocation.invocation_id in invocation_ids:
+        raise M19ProviderError("provider reused an invocation ID for adjudication")
+    final = _result_to_adjudication(
+        adjudication_invocation,
+        input_sha256=adjudication_input_sha256,
+        allowed_evidence_refs=allowed_refs,
+    )
+    completed_packet = replace(reviewed_packet, adjudication=final)
+    assessment = assess_review_packet(completed_packet)
+    if len(assessment.reviewer_ids) != 2:
+        raise M19QueueError("completed packet must contain exactly two AI reviewers")
+
+    def invocation_record(item: AIInvocation) -> dict[str, Any]:
+        return {
+            "provider": item.provider,
+            "model_id": item.model_id,
+            "invocation_id": item.invocation_id,
+            "prompt_sha256": item.prompt_sha256,
+            "input_sha256": item.input_sha256,
+            "output_sha256": (
+                next(
+                    annotation.output_sha256
+                    for annotation in annotations
+                    if annotation.invocation_id == item.invocation_id
+                )
+                if item in primary_invocations
+                else final.output_sha256
+            ),
+            "reviewed_at": item.reviewed_at,
+        }
+
+    output = dict(row)
+    output["m19_packet"] = _packet_to_json(completed_packet)
+    output["m19_assessment"] = {
+        "status": assessment.status.value,
+        "reviewer_ids": list(assessment.reviewer_ids),
+        "disagreement_fields": list(assessment.disagreement_fields),
+        "blockers": list(assessment.blockers),
+        "gold_eligible": assessment.gold_eligible,
+    }
+    output["ai_review_execution"] = {
+        "schema_version": 1,
+        "status": "completed_candidate_content_review",
+        "provider": primary_invocations[0].provider,
+        "model_ids": sorted({item.model_id for item in primary_invocations + [adjudication_invocation]}),
+        "primary_reviews": [invocation_record(item) for item in primary_invocations],
+        "adjudicator": invocation_record(adjudication_invocation),
+        "m1_reference_count": len(m1_refs),
+        "m1_references_are_not_m2_semantic_spans": True,
+        "source_status_after_review": completed_packet.source.source_status,
+        "m19_status_after_review": assessment.status.value,
+        "m19_blockers_after_review": list(assessment.blockers),
+        "m19_packet_sha256": m19_packet_sha256(completed_packet),
+        "completed_at": _utc_now(),
+        "gold_admitted": False,
+        "training_eligible": False,
+    }
+    output["gold_admitted"] = False
+    output["training_eligible"] = False
+    return output
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    rows = []
+    with path.open("r", encoding="utf-8") as handle:
+        for line_number, line in enumerate(handle, 1):
+            if not line.strip():
+                continue
+            try:
+                value = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise M19QueueError(
+                    str(path) + ":" + str(line_number) + " contains invalid JSON"
+                ) from exc
+            if not isinstance(value, dict):
+                raise M19QueueError(
+                    str(path) + ":" + str(line_number) + " must be a JSON object"
+                )
+            rows.append(value)
+    return rows
+
+
+def _queue_task_digest(row: dict[str, Any]) -> str:
+    # Only the immutable queue input is hashed; prior executor output fields are
+    # excluded so a resumed result can be compared with its original task.
+    source = dict(row)
+    for key in (
+        "queue_task_sha256", "ai_review_execution", "m19_packet",
+        "m19_assessment", "gold_admitted", "training_eligible",
+    ):
+        source.pop(key, None)
+    return _sha256(_canonical_json(source))
+
+
+def _append_jsonl(path: Path, row: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    encoded = _canonical_json(row) + b"\n"
+    with path.open("ab") as handle:
+        handle.write(encoded)
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+def execute_jsonl_queue(
+    *,
+    input_path: str | Path,
+    output_path: str | Path,
+    provider: ChatJSONProvider,
+    limit: int | None = None,
+    resume: bool = False,
+) -> dict[str, Any]:
+    source_path = Path(input_path)
+    target_path = Path(output_path)
+    if not source_path.is_file():
+        raise FileNotFoundError("M19 queue input not found: " + str(source_path))
+    if limit is not None and (
+        isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
+    ):
+        raise ValueError("limit must be a positive integer")
+    input_rows = _read_jsonl(source_path)
+    if not input_rows:
+        raise M19QueueError("M19 queue input contains no records")
+    case_ids = [row.get("case_id") for row in input_rows]
+    if any(not isinstance(value, str) or not value for value in case_ids):
+        raise M19QueueError("every M19 queue row must contain a case_id")
+    if len(case_ids) != len(set(case_ids)):
+        raise M19QueueError("M19 queue contains duplicate case_id values")
+    license_cohorts = {row.get("license_id") for row in input_rows}
+    if len(license_cohorts) != 1 or None in license_cohorts:
+        raise M19QueueError(
+            "one executor input file must contain exactly one declared license cohort"
+        )
+
+    if target_path.exists() and not resume:
+        raise FileExistsError(
+            "output already exists; pass --resume to continue without overwriting prior results"
+        )
+    existing_rows = _read_jsonl(target_path) if target_path.exists() else []
+    input_by_case = {row["case_id"]: row for row in input_rows}
+    existing_by_case = {}
+    for row in existing_rows:
+        case_id = row.get("case_id")
+        if case_id not in input_by_case or case_id in existing_by_case:
+            raise M19QueueError("resume output contains unknown or duplicate case_id")
+        expected_digest = _queue_task_digest(input_by_case[case_id])
+        if row.get("queue_task_sha256") != expected_digest:
+            raise M19QueueError("resume output was created from a different queue task digest")
+        if row.get("ai_review_execution", {}).get("status") != "completed_candidate_content_review":
+            raise M19QueueError("resume output contains a non-completed review packet")
+        existing_by_case[case_id] = row
+
+    remaining = [row for row in input_rows if row["case_id"] not in existing_by_case]
+    selected = remaining if limit is None else remaining[:limit]
+    completed_count = 0
+    for row in selected:
+        result = execute_m19_candidate_review(row, provider)
+        result["queue_task_sha256"] = _queue_task_digest(row)
+        _append_jsonl(target_path, result)
+        completed_count += 1
+
+    return {
+        "input": str(source_path),
+        "output": str(target_path),
+        "license_cohort": next(iter(license_cohorts)),
+        "input_records": len(input_rows),
+        "already_completed": len(existing_by_case),
+        "completed_this_run": completed_count,
+        "remaining_records": len(input_rows) - len(existing_by_case) - completed_count,
+        "gold_admitted": 0,
+        "training_eligible": 0,
+        "claim_boundary": (
+            "AI content review output is auditable candidate annotation only. "
+            "Unverified source packets remain non-Gold; M1 byte locators are not "
+            "M2 semantic spans and no rights receipt or dataset split is created."
+        ),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, required=True, help="one license-cohort queue JSONL")
+    parser.add_argument("--output", type=Path, required=True, help="append-only result JSONL")
+    parser.add_argument("--limit", type=int, default=None, help="maximum new tasks to execute in this invocation")
+    parser.add_argument("--resume", action="store_true", help="resume an existing output after digest checks")
+    args = parser.parse_args(argv)
+    provider = OpenAICompatibleChatProvider.from_environment()
+    summary = execute_jsonl_queue(
+        input_path=args.input,
+        output_path=args.output,
+        provider=provider,
+        limit=args.limit,
+        resume=args.resume,
+    )
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
