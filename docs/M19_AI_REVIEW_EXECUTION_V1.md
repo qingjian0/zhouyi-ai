@@ -26,7 +26,7 @@ The current repository variable/secret configuration is not verified by this wor
 
 The M19 workflow is intentionally **not** exposed as a generic `workflow_dispatch` button. The repository's default branch is `main`, which remains unchanged; relying on a manual-dispatch UI button for a workflow that exists only on `dev` is not a dependable dev-only control.
 
-After the workflow PR is merged to `dev`, an authorized operator creates exactly one new JSON file under `ops/m19-review-requests/`. A push to `dev` that adds that file triggers one bounded run. Editing an existing request file, pushing ordinary code, or adding no request file does not trigger provider calls.
+After the workflow PR is merged to `dev`, the repository owner `qingjian0` creates exactly one new JSON file under `ops/m19-review-requests/`. The workflow checks the authenticated push sender against the repository owner and rejects requests from other writers. A push to `dev` that adds that file triggers one bounded run. Editing an existing request file, pushing ordinary code, or adding no request file does not trigger provider calls.
 
 Example request:
 
