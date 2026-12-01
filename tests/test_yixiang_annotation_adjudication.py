@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 
 from prototype.yixiang_annotation_adjudication import *
 
@@ -69,7 +70,24 @@ def packet(**changes):
         adjudication=None,
     )
     values.update(changes)
-    return ReviewPacket(**values)
+    result = ReviewPacket(**values)
+    input_digest = m19_review_input_sha256(result)
+    result = replace(
+        result,
+        annotations=tuple(
+            replace(item, input_sha256=input_digest)
+            for item in result.annotations
+        ),
+    )
+    if result.adjudication is not None:
+        result = replace(
+            result,
+            adjudication=replace(
+                result.adjudication,
+                input_sha256=m19_adjudication_input_sha256(result),
+            ),
+        )
+    return result
 
 
 class M19Tests(unittest.TestCase):
@@ -239,9 +257,23 @@ class M19Tests(unittest.TestCase):
             assess_review_packet(packet(annotations=(bad, annotation("reviewer-b"))))
 
     def test_ai_reviewer_output_digest_must_match_structured_result(self):
-        bad = annotation(output_sha256="f" * 64)
+        bad = replace(annotation(), output_sha256="f" * 64)
         with self.assertRaisesRegex(ValueError, "does not match"):
             assess_review_packet(packet(annotations=(bad, annotation("reviewer-b"))))
+
+    def test_ai_reviewer_input_digest_must_bind_exact_source_packet(self):
+        p = packet()
+        bad = replace(p.annotations[0], input_sha256="e" * 64)
+        p = replace(p, annotations=(bad, p.annotations[1]))
+        with self.assertRaisesRegex(ValueError, "input digest does not bind"):
+            assess_review_packet(p)
+
+    def test_ai_adjudicator_input_digest_must_bind_both_primary_outputs(self):
+        p = packet(adjudication=adjudication())
+        bad = replace(p.adjudication, input_sha256="e" * 64)
+        p = replace(p, adjudication=bad)
+        with self.assertRaisesRegex(ValueError, "adjudicator input digest"):
+            assess_review_packet(p)
 
     def test_independent_ai_reviewers_need_distinct_invocations(self):
         second = annotation("reviewer-b", invocation_id="invocation-reviewer-a")
