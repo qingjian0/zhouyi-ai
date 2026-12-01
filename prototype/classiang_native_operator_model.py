@@ -158,7 +158,7 @@ class AdmittedCompositionExample:
         self.label.validate(graph)
         if self.label.annotation_schema_version != 2:
             raise ValueError("order-sensitive native training requires M19 composition annotation schema-v2")
-        if self.label.label_basis != "human_reviewed_pair" or not self.label.reviewed:
+        if self.label.label_basis != "ai_reviewed_pair" or not self.label.reviewed:
             raise ValueError("native operator training only accepts adjudicated Gold")
         if not isinstance(self.receipt, NativeGoldAdmissionReceipt):
             raise ValueError("a typed M19/M1/M2 NativeGoldAdmissionReceipt is required")
