@@ -34,8 +34,10 @@ def example(graph, example_id, order, label, split="train"):
     label_row = CompositionLabel(
         example_id=example_id, group_id="case", source_family="family",
         relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
-        label=label, reviewed=True, label_basis="human_reviewed_pair",
-        reviewer_id="reviewer", adjudication_id="adjudicator",
+        label=label, reviewed=True, label_basis="ai_reviewed_pair",
+        reviewer_id="reviewer-a", adjudication_id="adjudicator",
+        reviewer_ids=("reviewer-a", "reviewer-b"),
+        ai_review_provenance_sha256="c" * 64,
         scope="explicit-mechanism-order",
         conditions=("unconditional",), annotation_schema_version=2,
         composition_order=order, composition_order_evidence_ids=("e1", "e2"),
@@ -49,7 +51,7 @@ def example(graph, example_id, order, label, split="train"):
     )
     order_row = OrderAdjudication(
         relation_ids=order, evidence_ids=("e1", "e2"),
-        reviewer_id="reviewer", adjudicator_id="adjudicator",
+        reviewer_id="reviewer-a", adjudicator_id="adjudicator",
         scope="explicit-mechanism-order",
     )
     return AdmittedCompositionExample(label_row, receipt, order_row, ("season:spring",))
