@@ -334,3 +334,8 @@ Workflow [#46679540801](https://github.com/qingjian0/zhouyi-ai/actions/runs/4667
 ## 2026-12-01 M67 scan-evidence integration
 
 The page 9/10 acquisition artifact from workflow #46525623239 (artifact 15430260786) was downloaded and independently re-hashed. Page 9 SHA-256: 81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c; page 10 SHA-256: 69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b. The acquisition manifest, four task bindings, and source-audit note are now integrated into dev. This closes the page-image acquisition/hash subtask only; printed folio/column mapping, diplomatic transcription, transcription verification, M1/M2, rights, and Gold remain open.
+
+
+## 2026-12-01 M67 AI-review implementation boundary
+
+The M67 review-mode contract is now two distinct blind AI transcription reviewers plus a separate AI adjudicator; rights authorization remains separate and unchanged. The page images may be supplied only as optional review witnesses, never as training inputs. However, the current M19 executor constructs text-only messages and has no image content-block support. DeepSeek's official API documents image input for deepseek-flash, while the current second primary model deepseek-v4-pro is not documented as vision-capable. Therefore M67 character-level AI review is still blocked until a tested vision request adapter and a second distinct vision-capable reviewer/provider are available. No M67 review calls have been made; all four tasks remain not_reviewed. Official API references: https://api-docs.deepseek.com/guides/vision/ and https://api-docs.deepseek.com/api/create-chat-completion/.
