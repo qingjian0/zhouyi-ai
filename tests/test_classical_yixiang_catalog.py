@@ -42,8 +42,16 @@ class ClassicalYixiangCatalogTests(unittest.TestCase):
         self.assertEqual(set(laozi["title_aliases"]), {"老子", "道德经", "老子道德经"})
         witnesses = {item["witness_id"]: item for item in laozi["textual_witnesses"]}
         self.assertEqual(witnesses["received_ect_krp_kr5c0057"]["license"], "CC BY-SA 4.0")
-        self.assertEqual(witnesses["mawangdui_b"]["status"], "rights_pending_and_transcription_unverified")
+        self.assertEqual(witnesses["mawangdui_laozi_a_2014_plate_scan"]["status"], "bibliographic_metadata_verified_first_plate_page_visually_inspected")
+        self.assertEqual(witnesses["mawangdui_laozi_b_2014_plate_scan"]["status"], "bibliographic_metadata_verified_first_plate_page_visually_inspected")
+        self.assertEqual(witnesses["laozi_sibu_congkan_0532_heshanggong_song_print"]["tls_component"], "B")
+        self.assertFalse(witnesses["laozi_tls_interpretative_composite_kr5c0057"]["independent_witness"])
+        self.assertFalse(witnesses["mawangdui_laozi_a_2014_plate_scan"]["training_eligible"])
+        self.assertFalse(witnesses["mawangdui_laozi_b_2014_plate_scan"]["training_eligible"])
         self.assertEqual(witnesses["guodian_chu_slips"]["status"], "discovery_only_not_yet_acquired")
+        self.assertIn("Thesaurus Linguae Sericae", laozi["edition"])
+        self.assertIn("80/81", laozi["edition"])
+        self.assertNotIn("TLS 来源名称仍未解析", laozi["edition"])
         self.assertEqual({item["layer_id"] for item in laozi["commentary_layers"]},
                          {"heshanggong_commentary", "wangbi_commentary"})
 
