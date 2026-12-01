@@ -1,7 +1,7 @@
 import json
 import tempfile
 import unittest
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
@@ -184,6 +184,30 @@ class NativeCompositionLearningTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "reviewer_id"):
             incomplete.validate(graph)
+
+    def test_ai_reviewed_pair_requires_two_reviewers_and_packet_digest(self):
+        graph, labels = training_fixture()
+        valid = replace(
+            labels[0], label_basis="ai_reviewed_pair",
+            reviewer_ids=("ai-reviewer-a", "ai-reviewer-b"),
+            ai_review_provenance_sha256="a" * 64,
+        )
+        valid.validate(graph)
+        bad_reviewers = replace(valid, reviewer_ids=("ai-reviewer-a",))
+        with self.assertRaisesRegex(ValueError, "exactly two distinct AI reviewer IDs"):
+            bad_reviewers.validate(graph)
+        bad_digest = replace(valid, ai_review_provenance_sha256=None)
+        with self.assertRaisesRegex(ValueError, "AI provenance SHA-256"):
+            bad_digest.validate(graph)
+
+    def test_ai_reviewed_unknown_label_is_allowed_only_with_adjudication_metadata(self):
+        graph, labels = training_fixture()
+        valid = replace(
+            labels[0], label=2, label_basis="ai_reviewed_pair",
+            reviewer_ids=("ai-reviewer-a", "ai-reviewer-b"),
+            ai_review_provenance_sha256="b" * 64,
+        )
+        valid.validate(graph)
 
     def test_rejects_unreviewed_labels(self):
         graph, labels = training_fixture()
