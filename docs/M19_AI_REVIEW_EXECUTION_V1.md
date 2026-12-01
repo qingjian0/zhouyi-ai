@@ -53,6 +53,8 @@ Fields:
 
 The request file is a cost-bearing operation authorization. Only the repository owner account `qingjian0` can trigger a paid run. Do not add it unless the provider configuration, model selection, final-head merged acquisition run, cohort and call budget have been checked and the owner explicitly approves that run.
 
+Submit only one request per license cohort at a time. Wait for the current M19 run to complete before creating the next request. For a continuation batch, set `resume_run_id` to the completed prior run so its output and invocation journal are restored and revalidated. Do not launch overlapping batches for the same cohort; distinct GitHub push commits are deliberately not cancelled or silently replaced.
+
 ## Execution and outputs
 
 The workflow:
