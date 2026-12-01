@@ -157,7 +157,6 @@ def _write_tiered_fixture(root: Path) -> Path:
     ).encode("utf-8")
     rights_path.write_bytes(rights_raw)
     manifest["rights_receipts"]["sha256"] = hashlib.sha256(rights_raw).hexdigest()
-        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
     return manifest_path
 
 
