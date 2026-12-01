@@ -27,7 +27,8 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
 
     def test_audit_is_candidate_only_and_never_claims_gold(self):
         self.assertEqual(
-            self.audit["status"], "upstream_candidate_audited_not_gold"
+            self.audit["status"],
+            "transmitted_candidate_and_multiple_witness_candidates_identified_not_gold",
         )
         self.assertFalse(self.audit["decision"]["gold_admitted"])
         self.assertFalse(self.audit["decision"]["training_eligible"])
@@ -74,7 +75,8 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
         self.assertIn("王弼", catalog["entry_source_description"])
         unresolved = self.audit["unresolved"]["exact_printed_edition_or_witness"]
         self.assertIn("tls", unresolved.lower())
-        self.assertIn("zhw", unresolved.lower())
+        self.assertIn("tls component a", unresolved.lower())
+        self.assertIn("zhengtong daozang", unresolved.lower())
         self.assertIn("not established", unresolved.lower())
 
     def test_cross_corpus_packaging_is_same_source_not_an_independent_witness(self):
