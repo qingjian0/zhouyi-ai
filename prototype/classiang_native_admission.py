@@ -22,7 +22,7 @@ from prototype.m2_extraction_evaluation import ExtractionGoldCase, GoldSemanticU
 from prototype.m2_gold_evidence_verifier import verify_gold_evidence_spans
 from prototype.observation_contract import EvidenceRef, UnitKind
 from prototype.yixiang_annotation_adjudication import (
-    FinalAdjudication, IndependentAnnotation, ReviewPacket, ReviewStatus, SourceVerification, assess_review_packet,
+    FinalAdjudication, IndependentAnnotation, ReviewPacket, ReviewStatus, SourceVerification, assess_review_packet, m19_packet_sha256,
 )
 
 
@@ -54,7 +54,7 @@ def verify_native_gold_admission(
     native_evidence_map: Mapping[str, Sequence[EvidenceRef]],
     expected_split: DatasetSplit,
 ) -> NativeGoldAdmissionReceipt:
-    """Verify one pair label against independent M19 review and immutable M1 bytes.
+    """Verify one pair label against blind AI M19 review, separate adjudication and immutable M1 bytes.
 
     m19_reference_map maps each literal evidence reference appearing in the
     source verification, both independent reviews, and final adjudication to
@@ -79,14 +79,19 @@ def verify_native_gold_admission(
         )
     final = packet.adjudication
     assert final is not None
-    if label.reviewer_id not in assessment.reviewer_ids:
-        raise NativeGoldAdmissionError("native label reviewer_id must identify one of the M19 independent reviewers")
+    expected_reviewers = tuple(sorted(assessment.reviewer_ids))
+    if tuple(sorted(label.reviewer_ids)) != expected_reviewers:
+        raise NativeGoldAdmissionError("native label reviewer_ids must exactly match both M19 AI reviewers")
+    if label.reviewer_id not in expected_reviewers:
+        raise NativeGoldAdmissionError("native label reviewer_id must identify one of the M19 AI reviewers")
     if label.adjudication_id != final.adjudicator_id:
-        raise NativeGoldAdmissionError("native label adjudication_id must match the independent M19 adjudicator")
+        raise NativeGoldAdmissionError("native label adjudication_id must match the separate M19 AI adjudicator")
+    if label.ai_review_provenance_sha256 != m19_packet_sha256(packet):
+        raise NativeGoldAdmissionError("native label AI provenance digest does not match the complete M19 packet")
     if label.label not in (0, 1, 2):
         raise NativeGoldAdmissionError("native Gold label must be positive, explicit-negative, or unknown")
-    if label.label_basis != "human_reviewed_pair" or not label.reviewed:
-        raise NativeGoldAdmissionError("native learner labels must be independently adjudicated Gold")
+    if label.label_basis != "ai_reviewed_pair" or not label.reviewed:
+        raise NativeGoldAdmissionError("native learner labels must be AI-reviewed and explicitly adjudicated Gold")
     if final.decision == "abstain":
         if label.label != 2:
             raise NativeGoldAdmissionError("M19 abstention must be preserved as an unknown Gold label")
@@ -315,7 +320,7 @@ def verify_native_gold_admission_jsonl(
     m1_database: str | Path,
     expected_split: DatasetSplit,
 ) -> tuple[NativeGoldAdmissionReceipt, ...]:
-    """Verify one typed M19/M2 admission packet for every native label.
+    """Verify one typed AI-M19/M2 admission packet for every native label.
 
     JSONL is a transport format only. The M1 resolver and M2 span verifier are
     executed against the configured SQLite database; caller-supplied receipts
