@@ -1,6 +1,6 @@
 # M67 first-tranche page transcription tasks v1
 
-Status: bounded page/witness workload registered; **no transcription has been produced**.
+Status: page-image derivatives for digital pages 9/10 are acquired and SHA-256 verified; **no transcription has been produced**.
 
 ## Selection
 
@@ -25,9 +25,9 @@ The machine-readable manifest `data/m67/zhouyi_sibu_congkan_page_tasks_v1.json` 
 
 | Digital page | Layer | Work |
 |---|---|---|
-| 9 | Received base-text candidate | Human must identify exact columns and transcribe diplomatically |
+| 9 | Received base-text candidate | AI transcription workflow must identify exact columns and produce a diplomatic draft |
 | 9 | Wang Bi commentary | Keep bracketed commentary separate from received 《文言》 |
-| 10 | Received base-text candidate | Human must map exact continuation/column boundary |
+| 10 | Received base-text candidate | AI transcription workflow must map exact continuation/column boundary |
 | 10 | Wang Bi commentary | Keep explanatory text separate from received text |
 
 Page 9 is especially important because the source audit identifies Wang Bi's commentarial passage beginning with the proposition that 易者象也. Do not conflate it with the separate received 《系辞下》 sentence or treat it as pre-Qin base text. The exact text itself is intentionally **not copied** into this task manifest.
@@ -36,16 +36,16 @@ Page 9 is especially important because the source audit identifies Wang Bi's com
 
 - No Wikisource CC BY-SA page transcription is copied into the project.
 - No OCR is required or imported.
-- Scan images are optional human witnesses, not model inputs.
+- Scan images are optional AI-review witnesses for character-level verification, never training inputs.
 - The scan's PD-scan/PDM metadata does not clear rights in a separately created or transcribed text object.
 - The project-owned UTF-8 transcription and its own training-use rights must be reviewed separately.
 - Every task currently has null transcription/hash, no M1 document or EvidenceRefs, no M2 spans, no reviewer/adjudicator identities, `source_status=unverified_transcription`, `gold_admitted=false`, and `training_eligible=false`.
 
 ## Handoff to existing pipeline
 
-Once a human transcriber creates a project-owned diplomatic UTF-8 text for a task, and its edition/leaf/column/layer boundary is recorded:
+Once a project-owned diplomatic UTF-8 draft exists and its edition/leaf/column/layer boundary is recorded:
 
-1. Have two independent reviewers compare each character to the scan and register disagreements.
+1. Run two distinct blind AI transcription reviewers against the page witness; a separate AI adjudicator resolves disagreements, while unreadable characters remain unresolved.
 2. Use a separate adjudicator; never infer reviewer independence from software IDs alone.
 3. Assess rights for the exact transcription object and intended use.
 4. Ingest immutable UTF-8 bytes through the existing M1 store.
@@ -53,3 +53,8 @@ Once a human transcriber creates a project-owned diplomatic UTF-8 text for a tas
 6. Reuse M19 adjudication and M62 admission; split by source family/document lineage only after all gates pass.
 
 This manifest is a task selector and provenance scaffold, not an alternative M19 or Gold store. Tests enforce that it cannot silently become Gold or training data.
+
+
+## AI review-mode decision (2026-12-01)
+
+Content and character-level transcription review use two distinct blind AI reviewers plus a separate AI adjudicator. The page image may be supplied only as an optional verification witness for that review; it is never a training input. Record model/provider and invocation provenance, prompt/input/output digests, timestamps and unresolved glyphs. AI review does not authenticate the witness or grant transcription/training rights. Rights authorization remains under the existing authorized rights process.
