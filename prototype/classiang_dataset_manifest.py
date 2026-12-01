@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 from collections import Counter, defaultdict
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,21 @@ _GROUP_KEYS_V4 = _GROUP_KEYS_V3 | {
     "context_reviewed", "witness_verified",
 }
 _TIER_RANK = {"G1": 1, "G2": 2, "G3": 3}
+_AI_ATTESTATION_KEYS = {
+    "role", "reviewer_id", "provider", "model_id", "model_version",
+    "invocation_id", "prompt_sha256", "input_sha256", "output_sha256",
+    "reviewed_at", "prior_reviews_visible", "result",
+}
+_AI_RESULT_KEYS = {
+    "decision", "claim", "text_layer", "shared_basis", "non_shared_basis",
+    "scope_conditions", "required_invariants", "known_counterexamples",
+    "causal_status", "evidence_refs", "rationale",
+}
+_AI_DECISIONS = {"accept", "reject", "conditional", "abstain"}
+_AI_CAUSAL = {
+    "symbolic", "normative", "co_occurrence", "correlational",
+    "mechanistic_hypothesis", "intervention_supported", "unknown",
+}
 
 
 def _object(value: Any, keys: set[str], where: str) -> dict[str, Any]:
@@ -68,6 +84,96 @@ def _safe_dataset_path(manifest_dir: Path, value: Any, where: str) -> tuple[str,
     return relative, resolved
 
 
+def _canonical_sha256(value: Any) -> str:
+    raw = json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _validate_ai_result(result: Any, where: str) -> None:
+    row = _object(result, _AI_RESULT_KEYS, where)
+    for key in ("claim", "text_layer", "rationale"):
+        _text(row[key], f"{where}.{key}")
+    if row["decision"] not in _AI_DECISIONS:
+        raise ValueError(f"{where}.decision is unsupported")
+    if row["causal_status"] not in _AI_CAUSAL:
+        raise ValueError(f"{where}.causal_status is unsupported")
+    for key in (
+        "shared_basis", "non_shared_basis", "scope_conditions",
+        "required_invariants", "known_counterexamples", "evidence_refs",
+    ):
+        values = row[key]
+        if (not isinstance(values, list)
+                or any(not isinstance(value, str) or not value.strip() for value in values)
+                or len(values) != len(set(values))):
+            raise ValueError(f"{where}.{key} must be a list of unique non-empty strings")
+    if row["decision"] == "accept" and not row["shared_basis"]:
+        raise ValueError(f"{where}.accept requires shared_basis")
+    if row["decision"] == "conditional" and not row["scope_conditions"]:
+        raise ValueError(f"{where}.conditional requires scope_conditions")
+    if row["decision"] == "abstain" and len(row["rationale"].strip()) < 20:
+        raise ValueError(f"{where}.abstain requires an uncertainty rationale")
+
+
+def _validate_ai_review_attestations(
+    group: dict[str, Any], *, where: str, tier: str,
+) -> list[dict[str, Any]]:
+    attestations = group["ai_review_attestations"]
+    if not isinstance(attestations, list) or not attestations:
+        raise ValueError(f"{where}.ai_review_attestations must be a non-empty list")
+    reviewers = [row for row in attestations if isinstance(row, dict) and row.get("role") == "independent_reviewer"]
+    adjudicators = [row for row in attestations if isinstance(row, dict) and row.get("role") == "adjudicator"]
+    expected_reviewers = 1 if tier == "G1" else 2
+    expected_adjudicators = 0 if tier == "G1" else 1
+    if len(reviewers) != expected_reviewers or len(adjudicators) != expected_adjudicators:
+        raise ValueError(
+            f"{where} {tier} requires {expected_reviewers} independent AI reviewer(s) "
+            f"and {expected_adjudicators} AI adjudicator(s)"
+        )
+    if len(attestations) != len(reviewers) + len(adjudicators):
+        raise ValueError(f"{where}.ai_review_attestations contains an unknown role")
+    reviewer_ids = []
+    invocation_ids = []
+    validated = []
+    for index, raw_row in enumerate(attestations):
+        item_where = f"{where}.ai_review_attestations[{index}]"
+        row = _object(raw_row, _AI_ATTESTATION_KEYS, item_where)
+        role = row["role"]
+        if role not in {"independent_reviewer", "adjudicator"}:
+            raise ValueError(f"{item_where}.role is unsupported")
+        for key in ("reviewer_id", "provider", "model_id", "model_version", "invocation_id"):
+            _text(row[key], f"{item_where}.{key}")
+        if row["reviewer_id"] in reviewer_ids:
+            raise ValueError(f"{where} AI reviewer/adjudicator IDs must be distinct")
+        reviewer_ids.append(row["reviewer_id"])
+        if row["invocation_id"] in invocation_ids:
+            raise ValueError(f"{where} AI reviews and adjudication require distinct invocations")
+        invocation_ids.append(row["invocation_id"])
+        for key in ("prompt_sha256", "input_sha256", "output_sha256"):
+            _sha256(row[key], f"{item_where}.{key}")
+        if not isinstance(row["prior_reviews_visible"], bool):
+            raise ValueError(f"{item_where}.prior_reviews_visible must be boolean")
+        expected_visibility = role == "adjudicator"
+        if row["prior_reviews_visible"] is not expected_visibility:
+            raise ValueError(
+                f"{item_where} has invalid review visibility; primary AI reviews must be blind "
+                "and adjudication must see the completed review outputs"
+            )
+        reviewed_at = _text(row["reviewed_at"], f"{item_where}.reviewed_at")
+        try:
+            stamp = datetime.fromisoformat(reviewed_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError(f"{item_where}.reviewed_at must be ISO-8601") from exc
+        if stamp.tzinfo is None or stamp.utcoffset() is None:
+            raise ValueError(f"{item_where}.reviewed_at must include a timezone")
+        _validate_ai_result(row["result"], f"{item_where}.result")
+        if _canonical_sha256(row["result"]) != row["output_sha256"]:
+            raise ValueError(f"{item_where}.output_sha256 does not match its structured result")
+        validated.append(row)
+    return validated
+
+
 def validate_manifest(
     manifest_path: str | Path, *, required_use: str = TEXT_SPAN_TRAINING,
 ) -> dict[str, Any]:
@@ -81,11 +187,11 @@ def validate_manifest(
     if not isinstance(manifest, dict):
         raise ValueError("manifest must be a JSON object")
     schema_version = manifest.get("schema_version")
-    if isinstance(schema_version, bool) or schema_version not in {3, 4}:
-        raise ValueError("unsupported manifest schema_version; expected 3 or 4")
+    if isinstance(schema_version, bool) or schema_version not in {3, 4, 5}:
+        raise ValueError("unsupported manifest schema_version; expected 3, 4 or 5")
     _object(manifest, _TOP_KEYS if schema_version == 3 else _TIERED_TOP_KEYS, "manifest")
-    if schema_version == 4 and manifest["tier_policy"] != "classiang-gold-tiers-v1":
-        raise ValueError("schema v4 requires tier_policy classiang-gold-tiers-v1")
+    if schema_version in {4, 5} and manifest["tier_policy"] != "classiang-gold-tiers-v1":
+        raise ValueError(f"schema v{schema_version} requires tier_policy classiang-gold-tiers-v1")
     if manifest["split_policy"] != "source_family_disjoint_v2":
         raise ValueError("split_policy must be source_family_disjoint_v2")
 
@@ -217,7 +323,15 @@ def validate_manifest(
         source_bytes_by_id[source_id] = source_bytes
 
     groups: dict[str, dict[str, Any]] = {}
-    group_keys = _GROUP_KEYS_V3 if schema_version == 3 else _GROUP_KEYS_V4
+    group_keys = (
+        _GROUP_KEYS_V3 if schema_version == 3
+        else (_GROUP_KEYS_V4 if schema_version == 4 else (
+            _GROUP_KEYS_V3 | {
+                "admission_tier", "context_reviewed", "witness_verified",
+                "ai_review_attestations",
+            }
+        ))
+    )
     family_splits: dict[str, set[str]] = defaultdict(set)
     for index, item in enumerate(groups_raw):
         row = _object(item, group_keys, f"groups[{index}]")
@@ -231,39 +345,47 @@ def validate_manifest(
             raise ValueError(f"group {group_id} references unknown source_id {source_id}")
         if split not in _SPLITS:
             raise ValueError(f"group {group_id} has unsupported split {split}")
-        if status != "human_reviewed":
+        if schema_version in {3, 4} and status != "human_reviewed":
             raise ValueError(f"group {group_id} is not human_reviewed")
+        if schema_version == 5 and status != "ai_reviewed":
+            raise ValueError(f"group {group_id} is not ai_reviewed")
         tier = "legacy_v3_strict"
-        if schema_version == 4:
+        ai_attestations = None
+        if schema_version in {4, 5}:
             tier = _text(row["admission_tier"], f"group {group_id}.admission_tier")
-            reviewer_ids = row["reviewer_ids"]
-            adjudicator_id = row["adjudicator_id"]
             context_reviewed = row["context_reviewed"]
             witness_verified = row["witness_verified"]
-            if (not isinstance(reviewer_ids, list) or not reviewer_ids
-                    or any(not isinstance(value, str) or not value.strip() for value in reviewer_ids)
-                    or len(set(reviewer_ids)) != len(reviewer_ids)):
-                raise ValueError(f"group {group_id} requires distinct reviewer_ids")
             if not isinstance(context_reviewed, bool) or not isinstance(witness_verified, bool):
                 raise ValueError(f"group {group_id} review flags must be boolean")
-            if tier == "G1":
-                if len(reviewer_ids) != 1 or adjudicator_id is not None:
-                    raise ValueError(f"group {group_id} G1 requires one reviewer and no adjudicator")
+            if schema_version == 4:
+                reviewer_ids = row["reviewer_ids"]
+                adjudicator_id = row["adjudicator_id"]
+                if (not isinstance(reviewer_ids, list) or not reviewer_ids
+                        or any(not isinstance(value, str) or not value.strip() for value in reviewer_ids)
+                        or len(set(reviewer_ids)) != len(reviewer_ids)):
+                    raise ValueError(f"group {group_id} requires distinct reviewer_ids")
+                if tier == "G1":
+                    if len(reviewer_ids) != 1 or adjudicator_id is not None:
+                        raise ValueError(f"group {group_id} G1 requires one reviewer and no adjudicator")
+                else:
+                    if len(reviewer_ids) != 2:
+                        raise ValueError(f"group {group_id} {tier} requires two distinct reviewers")
+                    adjudicator = _text(adjudicator_id, f"group {group_id}.adjudicator_id")
+                    if adjudicator in reviewer_ids:
+                        raise ValueError(f"group {group_id} requires an independent adjudicator")
             else:
-                if len(reviewer_ids) != 2:
-                    raise ValueError(f"group {group_id} {tier} requires two distinct reviewers")
-                adjudicator = _text(adjudicator_id, f"group {group_id}.adjudicator_id")
-                if adjudicator in reviewer_ids:
-                    raise ValueError(f"group {group_id} requires an independent adjudicator")
-                if not context_reviewed:
-                    raise ValueError(f"group {group_id} {tier} requires full-context review")
-                if tier == "G3" and not witness_verified:
-                    raise ValueError(f"group {group_id} G3 requires source-witness verification")
+                ai_attestations = _validate_ai_review_attestations(
+                    row, where=f"group {group_id}", tier=tier,
+                )
+            if tier in {"G2", "G3"} and not context_reviewed:
+                raise ValueError(f"group {group_id} {tier} requires full-context review")
+            if tier == "G3" and not witness_verified:
+                raise ValueError(f"group {group_id} G3 requires source-witness verification")
         family = sources[source_id]["source_family_id"]
         family_splits[family].add(split)
         groups[group_id] = {
             "source_id": source_id, "split": split, "source_family_id": family,
-            "admission_tier": tier,
+            "admission_tier": tier, "ai_review_attestations": ai_attestations,
         }
 
     leaked = sorted(family for family, splits in family_splits.items() if len(splits) > 1)
@@ -274,6 +396,7 @@ def validate_manifest(
         raise ValueError("manifest must contain train, dev and locked_test groups")
 
     observed_groups: dict[str, set[str]] = {split: set() for split in _SPLITS}
+    group_examples: dict[str, list[dict[str, Any]]] = defaultdict(list)
     observed_sources: set[str] = set()
     record_counts: Counter[str] = Counter()
     for split in _SPLITS:
@@ -306,6 +429,7 @@ def validate_manifest(
             if groups[group_id]["source_id"] != source_id:
                 raise ValueError(f"group {group_id} mixes source identities")
             observed_groups[split].add(group_id)
+            group_examples[group_id].append(item)
             observed_sources.add(source_id)
             record_counts[split] += 1
 
@@ -320,6 +444,41 @@ def validate_manifest(
             raise ValueError(f"datasets.{split} contains no records")
     if observed_sources != set(sources):
         raise ValueError("manifest contains sources absent from the split datasets")
+
+    if schema_version == 5:
+        for group_id, group in groups.items():
+            source = sources[group["source_id"]]
+            review_input = {
+                "group_id": group_id,
+                "source_id": group["source_id"],
+                "split": group["split"],
+                "source_content_sha256": source["source_content_sha256"],
+                "examples": group_examples[group_id],
+            }
+            expected_input_sha256 = _canonical_sha256(review_input)
+            attestations = group["ai_review_attestations"] or []
+            primary_output_digests = [
+                row["output_sha256"] for row in attestations
+                if row["role"] == "independent_reviewer"
+            ]
+            for attestation in attestations:
+                if (attestation["role"] == "independent_reviewer"
+                        and attestation["input_sha256"] != expected_input_sha256):
+                    raise ValueError(
+                        f"group {group_id} AI reviewer input digest does not bind the exact "
+                        "source and group examples"
+                    )
+            adjudication_input_sha256 = _canonical_sha256({
+                "review_input_sha256": expected_input_sha256,
+                "primary_review_output_sha256s": primary_output_digests,
+            })
+            for attestation in attestations:
+                if (attestation["role"] == "adjudicator"
+                        and attestation["input_sha256"] != adjudication_input_sha256):
+                    raise ValueError(
+                        f"group {group_id} AI adjudicator input digest does not bind the source "
+                        "and primary AI review outputs"
+                    )
 
     # Text records are parsed by this short-lived admission process only after
     # all source objects have purpose-specific, current rights receipts.
@@ -359,12 +518,13 @@ def validate_manifest(
     ]
     minimum_training_tier = (
         min(training_tiers, key=lambda tier: _TIER_RANK.get(tier, 0))
-        if schema_version == 4 and training_tiers else "legacy_v3_strict"
+        if schema_version in {4, 5} and training_tiers else "legacy_v3_strict"
     )
     return {
         "format": "zhouyi-ai.classiang-dataset-admission-report",
         "schema_version": schema_version,
-        "tier_policy": "classiang-gold-tiers-v1" if schema_version == 4 else "legacy_v3_strict",
+        "tier_policy": "classiang-gold-tiers-v1" if schema_version in {4, 5} else "legacy_v3_strict",
+        "content_review_mode": "ai" if schema_version == 5 else "human_legacy",
         "groups_by_tier": dict(sorted(tier_counts.items())),
         "minimum_training_tier": minimum_training_tier,
         "locked_test_evaluation_grade": "benchmark" if benchmark_eligible else "exploratory_only",
@@ -389,7 +549,8 @@ def validate_manifest(
         "split_files_disjoint": True,
         "all_sources_rights_receipts_verified": True,
         
-        "all_groups_human_reviewed": True,
+        "all_groups_human_reviewed": schema_version in {3, 4},
+        "all_groups_ai_reviewed": schema_version == 5,
         "locked_test_role": "separate file; validator-only before training; evaluator-only after checkpoint sealing",
         "claim_boundary": (
             "G1 permits one recorded human review and an explicit one-reviewer "
@@ -406,7 +567,7 @@ def validate_manifest(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", help="UTF-8 JSON v3 strict or v4 tiered provenance/split manifest")
+    parser.add_argument("manifest", help="UTF-8 JSON v3/v4 legacy or v5 AI-reviewed provenance/split manifest")
     parser.add_argument("--required-use", choices=(TEXT_SPAN_TRAINING, NATIVE_GRAPH_CANDIDATE_EXPORT), default=TEXT_SPAN_TRAINING)
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     args = parser.parse_args()
