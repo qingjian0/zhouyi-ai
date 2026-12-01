@@ -218,7 +218,7 @@ jobs:
           M19_AI_REVIEWER_B_API_KEY: ${{ secrets.M19_AI_REVIEWER_B_API_KEY }}
           M19_AI_ADJUDICATOR_API_KEY: ${{ secrets.M19_AI_ADJUDICATOR_API_KEY }}
           M19_AI_REVIEWER_A_MODEL: ${{ vars.M19_AI_REVIEWER_A_MODEL }}
-          M19_AI_REVIEWER_B_MODEL: ${{ vars.M19_AI_REVIEWER_B_MODEL }}
+          M19_AI_REVIEWER_B_MODEL: ${{ vars.M19_AI_REVIEWER_B_MODEL == 'deepseek-reasoner' && 'deepseek-v4-pro' || vars.M19_AI_REVIEWER_B_MODEL }}
           M19_AI_ADJUDICATOR_MODEL: ${{ vars.M19_AI_ADJUDICATOR_MODEL }}
           M19_AI_PROVIDER: ${{ vars.M19_AI_PROVIDER || 'openai' }}
           M19_AI_BASE_URL: ${{ vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
@@ -278,7 +278,7 @@ jobs:
           M19_AI_REVIEWER_B_API_KEY: ${{ secrets.M19_AI_REVIEWER_B_API_KEY }}
           M19_AI_ADJUDICATOR_API_KEY: ${{ secrets.M19_AI_ADJUDICATOR_API_KEY }}
           M19_AI_REVIEWER_A_MODEL: ${{ vars.M19_AI_REVIEWER_A_MODEL }}
-          M19_AI_REVIEWER_B_MODEL: ${{ vars.M19_AI_REVIEWER_B_MODEL }}
+          M19_AI_REVIEWER_B_MODEL: ${{ vars.M19_AI_REVIEWER_B_MODEL == 'deepseek-reasoner' && 'deepseek-v4-pro' || vars.M19_AI_REVIEWER_B_MODEL }}
           M19_AI_ADJUDICATOR_MODEL: ${{ vars.M19_AI_ADJUDICATOR_MODEL }}
           M19_AI_PROVIDER: ${{ vars.M19_AI_PROVIDER || 'openai' }}
           M19_AI_BASE_URL: ${{ vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
