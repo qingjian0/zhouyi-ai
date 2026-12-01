@@ -148,7 +148,7 @@ def main(argv: list[str] | None = None) -> int:
         for page_number in args.pages
     ]
     manifest = build_manifest(rows)
-    if args.manifest.name == "scan_page_acquisition_manifest_v1.json" and args.manifest.exists():
+    if args.manifest.name == "scan_page_acquisition_manifest_v1.json":
         raise SystemExit("Refusing to overwrite the pinned acquisition manifest; write a run manifest instead.")
     args.manifest.parent.mkdir(parents=True, exist_ok=True)
     args.manifest.write_text(
