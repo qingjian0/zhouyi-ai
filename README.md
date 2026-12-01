@@ -47,7 +47,7 @@
 
 - [权限、授权与执行限制记录](docs/ACCESS_AND_EXECUTION_LIMITATIONS.md)
 - [M19 有界 AI 古籍审核执行手册](docs/M19_AI_REVIEW_EXECUTION_V1.md)
-- [Classiang Gold 数据准入 v2](docs/CLASSIANG_GOLD_DATASET_ADMISSION_V2.md)
+- [历史：Classiang Gold 数据准入 v2（已废弃）](docs/CLASSIANG_GOLD_DATASET_ADMISSION_V2.md)
 - [Classiang Gold 分级准入 G1/G2/G3 v1](docs/CLASSIANG_GOLD_ADMISSION_TIERS_V1.md)
 - [Classiang Gold 独立分区训练入口](prototype/classiang_gold_train.py)
 - [Classiang 原生关系组合模型与数据隔离架构](docs/CLASSIANG_NATIVE_ARCHITECTURE_V1.md)
