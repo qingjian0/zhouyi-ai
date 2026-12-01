@@ -14,7 +14,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import time
 from typing import Any, Protocol
 import urllib.error
 import urllib.request
@@ -715,10 +714,7 @@ def _queue_task_digest(row: dict[str, Any]) -> str:
     # Only the immutable queue input is hashed; prior executor output fields are
     # excluded so a resumed result can be compared with its original task.
     source = dict(row)
-    for key in (
-        "queue_task_sha256", "ai_review_execution", "m19_packet",
-        "m19_assessment", "gold_admitted", "training_eligible",
-    ):
+    for key in ("queue_task_sha256", "ai_review_execution"):
         source.pop(key, None)
     return _sha256(_canonical_json(source))
 
