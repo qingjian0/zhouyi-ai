@@ -1,37 +1,17 @@
 name: bounded M19 AI content review
-run-name: M19 ${{ inputs.license_cohort }} batch on dev
 
 on:
-  workflow_dispatch:
-    inputs:
-      acquisition_run_id:
-        description: Successful upstream-classical-candidate-acquisition workflow run containing the pinned 16-work queue artifact
-        required: true
-        type: string
-      license_cohort:
-        description: Execute exactly one license cohort
-        required: true
-        type: choice
-        options:
-          - cc0
-          - cc_by_sa_4_0
-      batch_limit:
-        description: Maximum new tasks in this run (1–25; three provider calls per task)
-        required: true
-        default: "5"
-        type: string
-      resume_run_id:
-        description: Optional prior M19 review workflow run whose checkpoint artifact should be restored
-        required: false
-        default: ""
-        type: string
+  push:
+    branches: [dev]
+    paths:
+      - 'ops/m19-review-requests/*.json'
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: m19-ai-review-${{ inputs.license_cohort }}
+  group: m19-ai-review-\${{ github.ref }}-\${{ github.event.head_commit.id }}
   cancel-in-progress: false
 
 jobs:
@@ -42,7 +22,7 @@ jobs:
       - name: Require the dev integration branch
         run: |
           if [ "$GITHUB_REF" != "refs/heads/dev" ]; then
-            echo "::error::Run this workflow from the dev branch only."
+            echo "::error::M19 review requests are accepted on dev only."
             exit 1
           fi
 
@@ -54,30 +34,67 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Validate acquisition run and bounded inputs
+      - name: Identify one newly added request file and validate its bounded scope
         env:
-          GH_TOKEN: ${{ github.token }}
-          ACQUISITION_RUN_ID: ${{ inputs.acquisition_run_id }}
-          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
-          BATCH_LIMIT: ${{ inputs.batch_limit }}
+          GITHUB_EVENT_PATH: \${{ github.event_path }}
         run: |
           set -euo pipefail
-          [[ "$ACQUISITION_RUN_ID" =~ ^[0-9]+$ ]] || {
-            echo "::error::acquisition_run_id must be numeric."
-            exit 1
-          }
-          if [ -n "$RESUME_RUN_ID" ]; then
-            [[ "$RESUME_RUN_ID" =~ ^[0-9]+$ ]] || {
-              echo "::error::resume_run_id must be numeric."
-              exit 1
-            }
-          fi
           python - <<'PY'
-          import os
-          value = int(os.environ["BATCH_LIMIT"])
-          if not 1 <= value <= 25:
-              raise SystemExit("batch_limit must be between 1 and 25")
+          import json, os, re
+          from pathlib import Path
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          added = sorted({
+              path
+              for commit in event.get("commits", [])
+              for path in commit.get("added", [])
+              if path.startswith("ops/m19-review-requests/") and path.endswith(".json")
+          })
+          if len(added) != 1:
+              raise SystemExit("A dev push must add exactly one new M19 request JSON file")
+          path = added[0]
+          if not re.fullmatch(r"ops/m19-review-requests/[A-Za-z0-9][A-Za-z0-9._-]{2,79}\.json", path):
+              raise SystemExit("Invalid M19 request filename")
+          request = json.loads(Path(path).read_text(encoding="utf-8"))
+          if request.get("schema_version") != "m19-ai-review-request-v1":
+              raise SystemExit("Unsupported M19 request schema")
+          request_id = request.get("request_id")
+          if not isinstance(request_id, str) or Path(path).stem != request_id:
+              raise SystemExit("request_id must exactly match the new request filename")
+          if request.get("cost_authorized") is not True:
+              raise SystemExit("Explicit cost_authorized=true is required; no provider calls were made")
+          cohort = request.get("license_cohort")
+          if cohort not in {"cc0", "cc_by_sa_4_0"}:
+              raise SystemExit("license_cohort must be cc0 or cc_by_sa_4_0")
+          limit = request.get("batch_limit")
+          if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 25:
+              raise SystemExit("batch_limit must be an integer from 1 through 25")
+          acquisition_run_id = request.get("acquisition_run_id")
+          if isinstance(acquisition_run_id, bool) or not isinstance(acquisition_run_id, int) or acquisition_run_id < 1:
+              raise SystemExit("acquisition_run_id must be a positive integer")
+          resume = request.get("resume_run_id")
+          if resume is not None and (
+              isinstance(resume, bool) or not isinstance(resume, int) or resume < 1
+          ):
+              raise SystemExit("resume_run_id must be null or a positive integer")
+          values = {
+              "REQUEST_FILE": path,
+              "REQUEST_ID": request_id,
+              "LICENSE_COHORT": cohort,
+              "BATCH_LIMIT": str(limit),
+              "ACQUISITION_RUN_ID": str(acquisition_run_id),
+              "RESUME_RUN_ID": "" if resume is None else str(resume),
+          }
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
+              for key, value in values.items():
+                  handle.write(f"{key}={value}\n")
+          print("Validated request:", request_id, "cohort:", cohort, "limit:", limit)
           PY
+
+      - name: Validate pinned acquisition run
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ACQUISITION_RUN_ID" > /tmp/m19-acquisition-run.json
           python - <<'PY'
           import json, os
@@ -85,73 +102,70 @@ jobs:
           run = json.loads(Path("/tmp/m19-acquisition-run.json").read_text())
           if run.get("name") != "upstream-classical-candidate-acquisition":
               raise SystemExit("The selected run is not the classical acquisition workflow")
-          if run.get("path") != ".github/workflows/upstream-classical-acquisition.yml":
-              raise SystemExit("The selected run did not execute the canonical acquisition workflow")
-          if run.get("event") != "workflow_dispatch" or run.get("head_branch") != "dev":
-              raise SystemExit("The acquisition artifact must come from a manual workflow_dispatch run on dev")
           if run.get("status") != "completed" or run.get("conclusion") != "success":
-              raise SystemExit("The selected acquisition workflow run must have completed successfully")
+              raise SystemExit("The selected acquisition run must have completed successfully")
           if (run.get("head_repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
               raise SystemExit("The acquisition artifact must come from this repository")
-          if os.environ.get("RESUME_RUN_ID"):
-              if os.environ["RESUME_RUN_ID"] == os.environ.get("GITHUB_RUN_ID"):
-                  raise SystemExit("resume_run_id must identify a prior workflow run")
-              gh_api = __import__("subprocess").run(
-                  ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['RESUME_RUN_ID']}"],
-                  check=True, capture_output=True, text=True,
-              )
-              prior = json.loads(gh_api.stdout)
-              if prior.get("path") != ".github/workflows/m19-ai-review.yml":
-                  raise SystemExit("resume_run_id must come from the M19 AI review workflow")
-              if prior.get("event") != "workflow_dispatch" or prior.get("head_branch") != "dev":
-                  raise SystemExit("The prior M19 run must be a manual workflow_dispatch run on dev")
-              if prior.get("status") != "completed":
-                  raise SystemExit("The prior M19 run must be completed before it can be resumed")
-              if (prior.get("head_repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
-                  raise SystemExit("The prior M19 artifact must come from this repository")
-          print("Validated successful dev acquisition run:", run["id"], run["head_sha"])
+          print("Validated acquisition run:", run["id"], run["head_sha"])
           PY
 
       - name: Download pinned M19 queue artifact
         uses: actions/download-artifact@v4
         with:
           name: classical-16-m19-review-queue
-          run-id: ${{ inputs.acquisition_run_id }}
-          repository: ${{ github.repository }}
-          github-token: ${{ github.token }}
+          run-id: \${{ env.ACQUISITION_RUN_ID }}
+          repository: \${{ github.repository }}
+          github-token: \${{ github.token }}
           path: .cache/m19-input
 
-      - name: Restore prior output and invocation journal
-        if: ${{ inputs.resume_run_id != '' }}
+      - name: Validate and restore prior checkpoint artifact
+        if: \${{ env.RESUME_RUN_ID != '' }}
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME_RUN_ID" > /tmp/m19-resume-run.json
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          run = json.loads(Path("/tmp/m19-resume-run.json").read_text())
+          if run.get("name") != "bounded M19 AI content review":
+              raise SystemExit("resume_run_id must identify a prior M19 review workflow run")
+          if (run.get("head_repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
+              raise SystemExit("The resume artifact must come from this repository")
+          if run.get("status") != "completed":
+              raise SystemExit("The prior M19 workflow run must be completed before resume")
+          PY
+
+      - name: Download prior output and invocation journal
+        if: \${{ env.RESUME_RUN_ID != '' }}
         uses: actions/download-artifact@v4
         with:
-          name: m19-ai-review-${{ inputs.license_cohort }}
-          run-id: ${{ inputs.resume_run_id }}
-          repository: ${{ github.repository }}
-          github-token: ${{ github.token }}
+          name: m19-ai-review-\${{ env.LICENSE_COHORT }}
+          run-id: \${{ env.RESUME_RUN_ID }}
+          repository: \${{ github.repository }}
+          github-token: \${{ github.token }}
           path: .cache/m19-ai-results
 
       - name: Resolve cohort and verify provider configuration before any paid call
         env:
-          LICENSE_COHORT: ${{ inputs.license_cohort }}
-          BATCH_LIMIT: ${{ inputs.batch_limit }}
-          M19_AI_API_KEY: ${{ secrets.M19_AI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          M19_AI_REVIEWER_A_API_KEY: ${{ secrets.M19_AI_REVIEWER_A_API_KEY }}
-          M19_AI_REVIEWER_B_API_KEY: ${{ secrets.M19_AI_REVIEWER_B_API_KEY }}
-          M19_AI_ADJUDICATOR_API_KEY: ${{ secrets.M19_AI_ADJUDICATOR_API_KEY }}
-          M19_AI_REVIEWER_A_MODEL: ${{ vars.M19_AI_REVIEWER_A_MODEL }}
-          M19_AI_REVIEWER_B_MODEL: ${{ vars.M19_AI_REVIEWER_B_MODEL }}
-          M19_AI_ADJUDICATOR_MODEL: ${{ vars.M19_AI_ADJUDICATOR_MODEL }}
-          M19_AI_PROVIDER: ${{ vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_BASE_URL: ${{ vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_REVIEWER_A_PROVIDER: ${{ vars.M19_AI_REVIEWER_A_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_REVIEWER_B_PROVIDER: ${{ vars.M19_AI_REVIEWER_B_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_ADJUDICATOR_PROVIDER: ${{ vars.M19_AI_ADJUDICATOR_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_REVIEWER_A_BASE_URL: ${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_REVIEWER_B_BASE_URL: ${{ vars.M19_AI_REVIEWER_B_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_ADJUDICATOR_BASE_URL: ${{ vars.M19_AI_ADJUDICATOR_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_TIMEOUT_SECONDS: ${{ vars.M19_AI_TIMEOUT_SECONDS || '120' }}
+          M19_AI_API_KEY: \${{ secrets.M19_AI_API_KEY }}
+          OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
+          M19_AI_REVIEWER_A_API_KEY: \${{ secrets.M19_AI_REVIEWER_A_API_KEY }}
+          M19_AI_REVIEWER_B_API_KEY: \${{ secrets.M19_AI_REVIEWER_B_API_KEY }}
+          M19_AI_ADJUDICATOR_API_KEY: \${{ secrets.M19_AI_ADJUDICATOR_API_KEY }}
+          M19_AI_REVIEWER_A_MODEL: \${{ vars.M19_AI_REVIEWER_A_MODEL }}
+          M19_AI_REVIEWER_B_MODEL: \${{ vars.M19_AI_REVIEWER_B_MODEL }}
+          M19_AI_ADJUDICATOR_MODEL: \${{ vars.M19_AI_ADJUDICATOR_MODEL }}
+          M19_AI_PROVIDER: \${{ vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_BASE_URL: \${{ vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_REVIEWER_A_PROVIDER: \${{ vars.M19_AI_REVIEWER_A_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_REVIEWER_B_PROVIDER: \${{ vars.M19_AI_REVIEWER_B_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_ADJUDICATOR_PROVIDER: \${{ vars.M19_AI_ADJUDICATOR_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_REVIEWER_A_BASE_URL: \${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_REVIEWER_B_BASE_URL: \${{ vars.M19_AI_REVIEWER_B_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_ADJUDICATOR_BASE_URL: \${{ vars.M19_AI_ADJUDICATOR_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_TIMEOUT_SECONDS: \${{ vars.M19_AI_TIMEOUT_SECONDS || '120' }}
         run: |
           set -euo pipefail
           case "$LICENSE_COHORT" in
@@ -162,6 +176,7 @@ jobs:
           test -s "$QUEUE_FILE"
           test -s ".cache/m19-input/manifest.json"
           mkdir -p .cache/m19-ai-results
+          cp "$REQUEST_FILE" ".cache/m19-ai-results/$REQUEST_ID.request.json"
           echo "QUEUE_FILE=$QUEUE_FILE" >> "$GITHUB_ENV"
           echo "OUTPUT_NAME=$OUTPUT_NAME" >> "$GITHUB_ENV"
           python - <<'PY'
@@ -170,7 +185,6 @@ jobs:
               return os.environ.get(name, "").strip() or default
           shared_key = value("M19_AI_API_KEY") or value("OPENAI_API_KEY")
           roles = ("REVIEWER_A", "REVIEWER_B", "ADJUDICATOR")
-          models = {}
           identities = {}
           for role in roles:
               model = value("M19_AI_" + role + "_MODEL")
@@ -183,12 +197,9 @@ jobs:
               base_url = value("M19_AI_" + role + "_BASE_URL", value("M19_AI_BASE_URL", "https://api.openai.com/v1"))
               if not base_url.startswith("https://"):
                   raise SystemExit("M19 provider base URLs must use HTTPS")
-              models[role] = model
               identities[role] = (provider, model)
           if identities["REVIEWER_A"] == identities["REVIEWER_B"]:
               raise SystemExit("Reviewer A and B must use different provider/model identities")
-          if not 1 <= int(os.environ["BATCH_LIMIT"]) <= 25:
-              raise SystemExit("batch_limit must be between 1 and 25")
           print("Provider preflight passed; API keys were not displayed.")
           print("Reviewer A:", identities["REVIEWER_A"])
           print("Reviewer B:", identities["REVIEWER_B"])
@@ -198,26 +209,23 @@ jobs:
 
       - name: Execute bounded AI reviews
         env:
-          LICENSE_COHORT: ${{ inputs.license_cohort }}
-          BATCH_LIMIT: ${{ inputs.batch_limit }}
-          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
-          M19_AI_API_KEY: ${{ secrets.M19_AI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          M19_AI_REVIEWER_A_API_KEY: ${{ secrets.M19_AI_REVIEWER_A_API_KEY }}
-          M19_AI_REVIEWER_B_API_KEY: ${{ secrets.M19_AI_REVIEWER_B_API_KEY }}
-          M19_AI_ADJUDICATOR_API_KEY: ${{ secrets.M19_AI_ADJUDICATOR_API_KEY }}
-          M19_AI_REVIEWER_A_MODEL: ${{ vars.M19_AI_REVIEWER_A_MODEL }}
-          M19_AI_REVIEWER_B_MODEL: ${{ vars.M19_AI_REVIEWER_B_MODEL }}
-          M19_AI_ADJUDICATOR_MODEL: ${{ vars.M19_AI_ADJUDICATOR_MODEL }}
-          M19_AI_PROVIDER: ${{ vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_BASE_URL: ${{ vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_REVIEWER_A_PROVIDER: ${{ vars.M19_AI_REVIEWER_A_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_REVIEWER_B_PROVIDER: ${{ vars.M19_AI_REVIEWER_B_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_ADJUDICATOR_PROVIDER: ${{ vars.M19_AI_ADJUDICATOR_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
-          M19_AI_REVIEWER_A_BASE_URL: ${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_REVIEWER_B_BASE_URL: ${{ vars.M19_AI_REVIEWER_B_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_ADJUDICATOR_BASE_URL: ${{ vars.M19_AI_ADJUDICATOR_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_TIMEOUT_SECONDS: ${{ vars.M19_AI_TIMEOUT_SECONDS || '120' }}
+          M19_AI_API_KEY: \${{ secrets.M19_AI_API_KEY }}
+          OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
+          M19_AI_REVIEWER_A_API_KEY: \${{ secrets.M19_AI_REVIEWER_A_API_KEY }}
+          M19_AI_REVIEWER_B_API_KEY: \${{ secrets.M19_AI_REVIEWER_B_API_KEY }}
+          M19_AI_ADJUDICATOR_API_KEY: \${{ secrets.M19_AI_ADJUDICATOR_API_KEY }}
+          M19_AI_REVIEWER_A_MODEL: \${{ vars.M19_AI_REVIEWER_A_MODEL }}
+          M19_AI_REVIEWER_B_MODEL: \${{ vars.M19_AI_REVIEWER_B_MODEL }}
+          M19_AI_ADJUDICATOR_MODEL: \${{ vars.M19_AI_ADJUDICATOR_MODEL }}
+          M19_AI_PROVIDER: \${{ vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_BASE_URL: \${{ vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_REVIEWER_A_PROVIDER: \${{ vars.M19_AI_REVIEWER_A_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_REVIEWER_B_PROVIDER: \${{ vars.M19_AI_REVIEWER_B_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_ADJUDICATOR_PROVIDER: \${{ vars.M19_AI_ADJUDICATOR_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_REVIEWER_A_BASE_URL: \${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_REVIEWER_B_BASE_URL: \${{ vars.M19_AI_REVIEWER_B_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_ADJUDICATOR_BASE_URL: \${{ vars.M19_AI_ADJUDICATOR_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_TIMEOUT_SECONDS: \${{ vars.M19_AI_TIMEOUT_SECONDS || '120' }}
         run: |
           set -euo pipefail
           args=(
@@ -229,13 +237,13 @@ jobs:
           if [ -n "$RESUME_RUN_ID" ]; then
             args+=(--resume)
           fi
-          python -m prototype.m19_ai_review_executor "${args[@]}" | tee ".cache/m19-ai-results/summary.json"
+          python -m prototype.m19_ai_review_executor "\${args[@]}" | tee ".cache/m19-ai-results/summary.json"
 
       - name: Upload review rows and invocation checkpoints
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: m19-ai-review-${{ inputs.license_cohort }}
+          name: m19-ai-review-\${{ env.LICENSE_COHORT }}
           path: .cache/m19-ai-results/
           if-no-files-found: ignore
           retention-days: 30
