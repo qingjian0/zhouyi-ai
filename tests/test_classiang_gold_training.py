@@ -187,6 +187,137 @@ def _tiered_fixture(root: Path) -> Path:
     return manifest_path
 
 
+def _canonical_sha256(value):
+    raw = json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _ai_review_fixture(root: Path) -> Path:
+    """Build an end-to-end schema-v5 training fixture with unchanged human rights approval."""
+    manifest_path = _tiered_fixture(root)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["schema_version"] = 5
+    datasets_by_split = {
+        split: json.loads((root / f"{split}.json").read_text(encoding="utf-8"))
+        for split in ("train", "dev", "locked_test")
+    }
+    source_by_id = {row["source_id"]: row for row in manifest["sources"]}
+    for group in manifest["groups"]:
+        group_id = group["group_id"]
+        source_id = group["source_id"]
+        split = group["split"]
+        tier = group["admission_tier"]
+        review_input = {
+            "group_id": group_id,
+            "source_id": source_id,
+            "split": split,
+            "source_content_sha256": source_by_id[source_id]["source_content_sha256"],
+            "examples": [
+                row for row in datasets_by_split[split]["examples"]
+                if row["group_id"] == group_id
+            ],
+        }
+        input_digest = _canonical_sha256(review_input)
+        reviewer_count = 1 if tier == "G1" else 2
+        attestations = []
+        primary_digests = []
+        for index in range(reviewer_count):
+            result = {
+                "decision": "accept",
+                "claim": f"AI reviewed {group_id}.",
+                "text_layer": "received-base-text-only",
+                "shared_basis": ["exact-source-span"],
+                "non_shared_basis": [],
+                "scope_conditions": [],
+                "required_invariants": ["UTF-8-byte-span-match"],
+                "known_counterexamples": [],
+                "causal_status": "unknown",
+                "evidence_refs": [f"source:{source_id}"],
+                "rationale": "The bounded label matches the exact, pinned source-text span.",
+            }
+            result_digest = _canonical_sha256(result)
+            primary_digests.append(result_digest)
+            attestations.append({
+                "role": "independent_reviewer",
+                "reviewer_id": f"ai-{split}-reviewer-{index + 1}",
+                "provider": "test-provider",
+                "model_id": f"test-model-{index + 1}",
+                "model_version": "v1",
+                "invocation_id": f"ai-invoke-{split}-review-{index + 1}",
+                "prompt_sha256": hashlib.sha256(b"review-prompt").hexdigest(),
+                "input_sha256": input_digest,
+                "output_sha256": result_digest,
+                "reviewed_at": "2026-12-01T06:00:00Z",
+                "prior_reviews_visible": False,
+                "result": result,
+            })
+        if tier != "G1":
+            result = {
+                "decision": "accept",
+                "claim": f"AI adjudicated {group_id}.",
+                "text_layer": "received-base-text-only",
+                "relation_families": ["functional"],
+                "shared_basis": ["exact-source-span"],
+                "non_shared_basis": [],
+                "scope_conditions": [],
+                "required_invariants": ["UTF-8-byte-span-match"],
+                "known_counterexamples": [],
+                "causal_status": "unknown",
+                "evidence_refs": [f"source:{source_id}", "ai-review-results"],
+                "rationale": "The adjudicator compared both blind AI reviews with the source-bound input.",
+                "ordered_relation_ids": [],
+                "order_evidence_refs": [],
+                "annotation_schema_version": 1,
+            }
+            adjudication_input = _canonical_sha256({
+                "review_input_sha256": input_digest,
+                "primary_review_output_sha256s": primary_digests,
+            })
+            attestations.append({
+                "role": "adjudicator",
+                "reviewer_id": f"ai-{split}-adjudicator",
+                "provider": "test-provider",
+                "model_id": "test-adjudicator-model",
+                "model_version": "v1",
+                "invocation_id": f"ai-invoke-{split}-adjudication",
+                "prompt_sha256": hashlib.sha256(b"adjudication-prompt").hexdigest(),
+                "input_sha256": adjudication_input,
+                "output_sha256": _canonical_sha256(result),
+                "reviewed_at": "2026-12-01T06:05:00Z",
+                "prior_reviews_visible": True,
+                "result": result,
+            })
+        group["annotation_status"] = "ai_reviewed"
+        group["ai_review_attestations"] = attestations
+        group.pop("reviewer_ids")
+        group.pop("adjudicator_id")
+
+    # Rightsholder authorization stays a separate human-reviewed receipt.
+    rights_path = root / "rights.jsonl"
+    receipts = [
+        json.loads(line)
+        for line in rights_path.read_text(encoding="utf-8").splitlines()
+    ]
+    for receipt in receipts:
+        source_id = receipt["source_id"]
+        if source_id == "source-train":
+            receipt["reviewer_ids"] = ["rights-reviewer-a"]
+            receipt["adjudicator_id"] = None
+        else:
+            receipt["reviewer_ids"] = ["rights-reviewer-a", "rights-reviewer-b"]
+            receipt["adjudicator_id"] = "rights-adjudicator-c"
+    raw = "".join(
+        json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n"
+        for row in receipts
+    ).encode("utf-8")
+    rights_path.write_bytes(raw)
+    manifest["rights_receipts"]["sha256"] = hashlib.sha256(raw).hexdigest()
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    return manifest_path
+
+
 class ClassiangGoldTrainingTests(unittest.TestCase):
     def test_trainer_uses_train_dev_then_separate_sealed_locked_test_evaluator(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -241,6 +372,30 @@ class ClassiangGoldTrainingTests(unittest.TestCase):
         self.assertEqual(
             report["locked_test_evaluator"]["tier_policy"],
             "classiang-gold-tiers-v1",
+        )
+
+
+    def test_ai_reviewed_v5_trains_and_keeps_human_rights_receipt_gate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = train_gold_from_manifest(
+                _ai_review_fixture(root),
+                checkpoint_path=root / "ai-reviewed-model.json",
+                report_path=root / "ai-reviewed-report.json",
+            )
+        self.assertEqual(report["content_review_mode"], "ai")
+        self.assertEqual(report["training_tier"], "G1")
+        self.assertEqual(report["groups_by_tier"], {"G1": 2, "G2": 1, "G3": 1})
+        self.assertTrue(report["benchmark_eligible"])
+        self.assertEqual(report["locked_test_evaluator"]["content_review_mode"], "ai")
+        self.assertEqual(
+            report["locked_test_evaluator"]["locked_test_evaluation_grade"],
+            "benchmark",
+        )
+        self.assertEqual(len(report["rights_receipt_ids"]), 3)
+        self.assertEqual(
+            report["locked_test_evaluator"]["rights_receipt_ids"],
+            report["rights_receipt_ids"],
         )
 
     def test_invalid_manifest_blocks_before_checkpoint_creation(self):
