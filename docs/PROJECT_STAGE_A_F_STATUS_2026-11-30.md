@@ -339,3 +339,8 @@ The page 9/10 acquisition artifact from workflow #46525623239 (artifact 15430260
 ## 2026-12-01 M67 AI-review implementation boundary
 
 The M67 review-mode contract is now two distinct blind AI transcription reviewers plus a separate AI adjudicator; rights authorization remains separate and unchanged. The page images may be supplied only as optional review witnesses, never as training inputs. However, the current M19 executor constructs text-only messages and has no image content-block support. DeepSeek's official API documents image input for deepseek-flash, while the current second primary model deepseek-v4-pro is not documented as vision-capable. Therefore M67 character-level AI review is still blocked until a tested vision request adapter and a second distinct vision-capable reviewer/provider are available. No M67 review calls have been made; all four tasks remain not_reviewed. Official API references: https://api-docs.deepseek.com/guides/vision/ and https://api-docs.deepseek.com/api/create-chat-completion/.
+
+
+## 2026-12-01 branch-integrity note
+
+Current compare: dev is 350 commits ahead of main and 3 commits behind. During this session, the batch-04 request was briefly created on main due an omitted branch argument, then deleted immediately and correctly recreated on dev. Verification confirms main's current Git tree SHA is identical to its pre-session tree SHA (be26b62c71aaa3410a20f10ed3f579659df1b03e); the request file is absent from main. Two corrective commits remain in main's history, so its commit graph advanced even though its content tree was restored. No force-push or history rewrite was performed.
