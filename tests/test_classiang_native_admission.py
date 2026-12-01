@@ -428,26 +428,65 @@ class NativeGoldAdmissionTests(unittest.TestCase):
                 "卷一/白马条", "白马，马也。",
                 (scan_ref,), ("collator-a",), "测试夹具：转录逐字绑定到 M1/M2 证据。",
             )
-            annotations = tuple(
-                IndependentAnnotation(
+            base_packet = ReviewPacket(
+                case_id, "structural_similarity", f"group-{prefix}",
+                source, (), None,
+            )
+            input_digest = m19_review_input_sha256(base_packet)
+            annotations = []
+            for reviewer_index, reviewer_id in enumerate(reviewer_ids, 1):
+                annotation = IndependentAnnotation(
                     reviewer_id, decision, claim, "main_text",
                     shared_basis, non_shared_basis, (), ("role-preservation",), (),
                     "unknown", (passage_ref,),
-                    "测试夹具的独立标注依据与范围均已明确。",
+                    "测试夹具的 AI 盲审依据与范围均已明确。",
+                    "ai_system", "openai", f"gpt-6-native-{reviewer_index}",
+                    "v1", f"native-pipeline-{prefix}-review-{reviewer_index}",
+                    "a" * 64, input_digest, "0" * 64,
+                    "2026-12-01T06:00:00Z", False,
                 )
-                for reviewer_id in reviewer_ids
-            )
-            adjudication = FinalAdjudication(
-                decision, "adjudicator-c", "测试夹具中最终裁定及证据映射已明确。",
-                (adjudication_ref, order_ref, passage_ref), claim, "main_text",
-                ("structural",), shared_basis, non_shared_basis, (),
-                ("role-preservation",), (), "unknown",
-                relation_ids, (order_ref,), 2,
-            )
-            packet = ReviewPacket(
+                annotation = replace(
+                    annotation, output_sha256=annotation_result_sha256(annotation),
+                )
+                annotations.append(annotation)
+            annotations = tuple(annotations)
+            reviewed_packet = ReviewPacket(
                 case_id, "structural_similarity", f"group-{prefix}",
-                source, annotations, adjudication,
+                source, annotations, None,
             )
+            adjudication_input = m19_adjudication_input_sha256(reviewed_packet)
+            adjudication = FinalAdjudication(
+                decision=decision,
+                adjudicator_id="adjudicator-c",
+                rationale="测试夹具中 AI 最终裁定及证据映射已明确。",
+                evidence_refs=(adjudication_ref, order_ref, passage_ref),
+                claim=claim,
+                text_layer="main_text",
+                relation_families=("structural",),
+                shared_basis=shared_basis,
+                non_shared_basis=non_shared_basis,
+                scope_conditions=(),
+                required_invariants=("role-preservation",),
+                known_counterexamples=(),
+                causal_status="unknown",
+                adjudicator_type="ai_system",
+                model_provider="openai",
+                model_id="gpt-6-native-adjudicator",
+                model_version="v1",
+                invocation_id=f"native-pipeline-{prefix}-adjudication",
+                prompt_sha256="b" * 64,
+                input_sha256=adjudication_input,
+                output_sha256="0" * 64,
+                reviewed_at="2026-12-01T06:05:00Z",
+                prior_reviews_visible=True,
+                ordered_relation_ids=relation_ids,
+                order_evidence_refs=(order_ref,),
+                annotation_schema_version=2,
+            )
+            adjudication = replace(
+                adjudication, output_sha256=adjudication_result_sha256(adjudication),
+            )
+            packet = replace(reviewed_packet, adjudication=adjudication)
 
             span = GoldUnitEvidenceSpan(
                 0, m1_ref, 0, len(token), hashlib.sha256(token).hexdigest(),
@@ -465,8 +504,11 @@ class NativeGoldAdmissionTests(unittest.TestCase):
                 example_id=f"example-{prefix}", group_id=f"group-{prefix}",
                 source_family=family, relation_ids=relation_ids,
                 evidence_ids=evidence_ids, label=label_value, reviewed=True,
-                label_basis="human_reviewed_pair", reviewer_id="reviewer-a",
-                adjudication_id="adjudicator-c", scope=claim,
+                label_basis="ai_reviewed_pair", reviewer_id="reviewer-a",
+                adjudication_id="adjudicator-c",
+                reviewer_ids=tuple(reviewer_ids),
+                ai_review_provenance_sha256=m19_packet_sha256(packet),
+                scope=claim,
                 conditions=("unconditional",), annotation_schema_version=2,
                 composition_order=relation_ids,
                 composition_order_evidence_ids=evidence_ids,
