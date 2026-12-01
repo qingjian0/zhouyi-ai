@@ -1,67 +1,83 @@
-# Classiang AI-assisted classical review and source-rights due diligence v1
+# Classiang AI content review and source-rights authorization v1
 
-**Status:** AI due-diligence sidecars only. This does not replace M19/M1/M2/M62 or the G1/G2/G3 admission contract.
+**Status:** AI content-review contracts are implemented in the M19 state machine and file-based Gold manifest schema v5. AI source-rights investigation remains a due-diligence aid only. Rights authorization remains the existing separate human-authorized process.
 
 ## Decision
 
-Move repetitive discovery and checking to AI, but keep human attestation and legal permission separate. AI may validate spans, triage claims, propose decomposition, surface counterevidence, collect public license statements and prepare source-specific rights dossiers. AI cannot be a human reviewer, adjudicator, rightsholder or legal approver.
+AI replaces mandatory human content/semantic annotation and adjudication. The original G1/G2/G3 content-review cardinality is retained as AI roles: G1 has one AI reviewer; G2/G3 have two blind AI reviews plus a separate AI adjudicator. The adjudicator sees both primary results and uses a separate invocation.
 
-## First bounded result
+This change does **not** replace source authentication, source/witness verification, or legal/rightsholder authorization. AI can collect and analyze public evidence, but it cannot grant third-party rights, issue a human rights receipt, or convert uncertainty into permission.
+
+## Existing bounded evidence
 
 - `data/classical_ai_claim_integrity_audit_v1.json`: 141/141 candidate records joined to their source record; exact quote/code-point span 141/141; UTF-8 byte offsets 141/141.
 - Existing M19 membership: 45 candidates are in the immutable 16-work queue; 96 are explicitly outside it. No extra M19 IDs were invented.
 - `data/laozi_ai_second_pass_review_v1.json`: second AI critique of 15 Laozi candidates. It recommends decomposing compound relations, holding the punctuation-dependent passage, and retaining bounded claims with counterevidence.
 - `data/classical_source_rights_ai_dossier_v1.json`: AI-collected public license evidence and risks by exact source group.
 
-This is internal span alignment and AI semantic triage, not proof that the cleaned upstream text is a diplomatic transcription or that the printed edition is authenticated. All 15 Laozi candidates remain pending human review; all sources remain without approved training receipts.
+These checks prove internal span alignment and candidate-to-queue membership only. They do not authenticate a printed edition, establish witness correspondence, or authorize training. The current 15 Laozi sidecar records remain pre-review candidates, not completed M19 review packets. Approved source-specific training rights receipts remain zero.
+
+## AI review protocol
+
+1. Bind each review to the exact source-object digest, group ID and examples. Recompute the input hash before admission.
+2. Run primary reviews as separate invocations with prior reviewer outputs hidden.
+3. Record provider, model ID/version, invocation ID, prompt hash, input hash, output hash and timestamp.
+4. Validate each structured result's schema and recompute its output digest.
+5. For G2/G3, pass both primary outputs to a distinct adjudication invocation and record the adjudicator's own prompt/input/output hashes and timestamp.
+6. Preserve disagreement, counterevidence, scope conditions and abstentions. An abstention is a valid outcome, not an error to be forced into accept/reject.
+7. Re-run deterministic text, source-span, rights, split and manifest checks before training.
+
+The M19 packet state machine requires two distinct AI reviewer identities and invocations plus a separate AI adjudicator for native M19 Gold. It rejects human masquerading as an AI identity, reviewer-output exposure during primary review, duplicate invocation IDs, stale result digests, unverified source witnesses, and source-verifier overlap. This does not claim independent model-provider execution is cryptographically proven.
 
 ## AI may perform automatically
 
-1. Check candidate quote offsets against pinned source-record text and report deterministic mismatches.
-2. Join source-record IDs to immutable M1/M19 inventories without guessing missing matches.
-3. Identify unverified edition, witness, page/leaf, column and textual-layer fields.
-4. Separate base text, commentary, editorial additions, variant witnesses and later scholarship.
-5. Critique claim scope, propose splitting compound assertions and preserve counterevidence.
-6. Search official repositories and license pages; record pinned commit, exact URL, access date, attribution, ShareAlike/NC/ND conditions and missing evidence.
-7. Build a complete review packet, with proposed issue, source snapshot, text/context, AI caveats and rights evidence.
+- Check candidate quote offsets against pinned source-record text and report deterministic mismatches.
+- Join source-record IDs to immutable M1/M19 inventories without guessing missing matches.
+- Identify unverified edition, witness, locator and textual-layer fields.
+- Separate base text, commentary, editorial additions, variant witnesses and later scholarship.
+- Critique claim scope, propose splitting compound assertions and preserve counterevidence.
+- Search official repositories and license pages; record pinned commit, exact URL, attribution, license conditions and missing evidence.
+- Prepare source-specific rights dossiers for an authorized rights decision-maker.
 
 ## AI must not do
 
-- Invent a reviewer/adjudicator ID, report a human proofread that did not happen, or sign for a rightsholder.
-- Set `annotation_status=human_reviewed`, issue a rights receipt, assign a split, or set `gold_admitted=true`.
-- Infer training permission from ancient age, public accessibility, a scan-object rights mark or a license name detached from the exact object.
-- Treat two packages of the same upstream master as independent witnesses.
-- Promote AI-generated positives or negatives directly into Gold.
+- Invent source provenance, witness verification, a rightsholder identity, or a legal permission.
+- Set a rights receipt to approved or impersonate a named rights reviewer/adjudicator.
+- Infer training permission from ancient age, public accessibility, a scan-object rights mark or a license detached from the exact object.
+- Treat two derivative packages of the same upstream master as independent witnesses.
+- Promote candidate positives/negatives into Gold without passing the AI review state machine, exact evidence, source verification, rights authorization and split-isolation gates.
+- Describe a model's self-reported invocation ID or hashes as cryptographic proof that a model actually ran.
 
-## Existing human gates remain
+## G1/G2/G3 and separate rights workflow
 
-- **G1:** one named human annotation reviewer, plus a named rights reviewer and an exact purpose/split-scoped approved receipt. Exploratory training only.
-- **G2:** two distinct human annotation reviewers, separate adjudicator and full-context review; rights review also uses two reviewers plus a separate adjudicator.
-- **G3:** G2 plus actual source-witness/edition verification. An all-G3 locked-test set is required for benchmark claims.
+- **G1:** one AI content reviewer, exact source-byte verification, no content adjudicator; exploratory training only. A separate human rights reviewer must still issue the exact purpose/split-scoped receipt under the existing contract.
+- **G2:** two blind AI content reviews, separate AI adjudicator and full-context review. Rights review remains two distinct human rights reviewers plus a separate rights adjudicator.
+- **G3:** G2 plus source-witness/edition correspondence. An all-G3 locked-test set is still required for benchmark claims. Rights review remains unchanged.
 
-The AI packet may prefill links and issues, but a real person must independently inspect the material and submit their own decision through the existing M19/rights workflow.
+For M19/M1/M2 native training, AI review and adjudication do not bypass M1 source verification, M2 byte-exact semantic spans, source-specific rights receipts, or M62 admission.
 
 ## Rights due-diligence summary
 
-- **ECT-KRP:** the upstream repository declares CC BY-SA 4.0. The deed allows sharing/adaptation, including commercial use, subject to attribution and ShareAlike. The applicability of the license to exact data extraction, AI training and outputs requires a human fact- and jurisdiction-specific decision. Preserve the pinned source commit and attribution.
+- **ECT-KRP:** the upstream repository declares CC BY-SA 4.0. Preserve the pinned source commit, attribution and ShareAlike conditions. The applicability to exact extraction, AI training and outputs remains a source-specific legal decision.
 - **TLS:** the TLS repository declares CC BY 4.0 for its XML/text layer. This is a separate TEI/composite layer; it does not clear rights in every underlying manuscript or facsimile.
-- **M67 Commons scan:** the Commons page marks the mechanical scan PD-scan/PDM. This is scan-object metadata, not a blanket license for a project transcription, modern edition, OCR or database.
-- **Wikisource transcription:** project policy explicitly prohibits copying the platform transcription into training text. Use the image as an optional witness and produce a project-owned transcript.
+- **M67 Commons scan:** the Commons page marks the mechanical scan PD-scan/PDM. This scan-object status is not a blanket license for a separate transcription, modern edition or database. Image-based acquisition is no longer part of the active pipeline.
+- **Wikisource transcription:** project policy explicitly excludes copying the platform transcription into training text.
 - **ctext.org:** exact terms for the relevant text/database objects have not been verified. Hold.
-- **Mawangdui/Guodian:** no object-specific rights package for facsimiles, images, transcriptions and database layers was verified. Hold and keep manuscript witnesses separate.
+- **Mawangdui/Guodian:** no object-specific rights package for transcriptions and database layers was verified. Hold and keep witnesses separate.
 
-Creative Commons public deeds are summaries, not legal advice or warranties. Creative Commons itself notes that AI-training copyright questions are fact- and jurisdiction-dependent. This dossier records evidence; it does not decide the legal outcome.
+Creative Commons public deeds are summaries, not legal advice or warranties. This dossier records public evidence; it does not decide the legal outcome.
 
 ## Data contract
 
 Keep these states distinct:
-- `ai_semantic_assessment`: AI-only triage.
-- `m19_human_review_status`: remains pending until a named human submits a review.
-- `rights_decision_status`: remains pending/hold until an authorized person decides.
-- `rights_receipt_id`: null until an actual approved receipt is issued by the existing schema.
-- `gold_admitted` and `training_eligible`: remain false until existing gates pass.
 
-Tests recalculate all 141 quote ranges and reject silent upgrades from AI analysis to human approval.
+- `ai_content_review_status`: pending / reviewed / adjudicated;
+- `source_verification_status`: pending / verified / hold;
+- `rights_decision_status`: pending / approved / hold / revoked under the existing rights workflow;
+- `rights_receipt_id`: null until an actual approved receipt is issued through that workflow;
+- `gold_admitted` and `training_eligible`: false until all applicable gates pass.
+
+The source-rights dossier is not a rights receipt. The 141 quote-range audit is not a Gold review. AI review approval alone does not grant training eligibility.
 
 ## Official evidence references
 
@@ -70,7 +86,6 @@ Tests recalculate all 141 quote ranges and reject silent upgrades from AI analys
 - [CC BY-SA 4.0 deed](https://creativecommons.org/licenses/by-sa/4.0/)
 - [TLS text repository](https://github.com/tls-kr/tls-texts)
 - [CC BY 4.0 deed](https://creativecommons.org/licenses/by/4.0/)
-- [M67 Commons scan object](https://commons.wikimedia.org/wiki/File:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu)
 - [Creative Commons AI licensing guidance](https://creativecommons.org/cc-license-guidance/)
 
-No reference in this list alone creates a human source review or an approved source-specific training-rights receipt.
+No reference in this list alone authorizes training or creates a source-specific rights receipt.
