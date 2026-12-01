@@ -326,6 +326,11 @@ Workflow [#46679540801](https://github.com/qingjian0/zhouyi-ai/actions/runs/4667
 ## Updated boundary and next work
 
 - CC0 M19 review queue: 535 rows total, 5 AI-pre-reviewed candidate rows, 530 remaining. CC BY-SA 4.0 remains a separate 221-row cohort and was not touched.
-- Issue [#630](https://github.com/qingjian0/zhouyi-ai/issues/630) remains open. M67 still has no project-owned diplomatic transcription, source-verified witness chain, M1/M2 admission, rights receipt, or Gold. The M67 scan acquisition PR #658 is closed unmerged; its separately retained page-image artifact can be reused as provenance evidence, but the acquisition code/manifest is not present in dev.
+- Issue [#630](https://github.com/qingjian0/zhouyi-ai/issues/630) remains open. M67 still has no project-owned diplomatic transcription, source-verified witness chain, M1/M2 admission, transcription-specific rights receipt, or Gold. PR #658 remains closed unmerged, but its verified page 9/10 artifact has now been reused: the acquisition manifest and page-task digest bindings are committed on dev (commits 725f167, 09797a5, 9706e5d). The page images themselves remain in the retained Actions artifact, not committed as model inputs.
 - Continue from the existing M67 page-task manifest and existing M1/M2/M19 infrastructure. Do not create a second queue, import Wikisource CC BY-SA transcription, or treat the five upstream AI-reviewed candidate rows as source-authenticated text.
 - dev remains the integration branch. No merge to main is authorized by this update.
+
+
+## 2026-12-01 M67 scan-evidence integration
+
+The page 9/10 acquisition artifact from workflow #46525623239 (artifact 15430260786) was downloaded and independently re-hashed. Page 9 SHA-256: 81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c; page 10 SHA-256: 69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b. The acquisition manifest, four task bindings, and source-audit note are now integrated into dev. This closes the page-image acquisition/hash subtask only; printed folio/column mapping, diplomatic transcription, transcription verification, M1/M2, rights, and Gold remain open.
