@@ -39,4 +39,6 @@ The separate 16-work M19 queue contains 756 byte-integrity-checked candidate pac
 
 ## Next admissible acceleration
 
-Use this sidecar to prioritize a fast human pass: first resolve the two hard holds, then confirm scope-caveated claims, while the source-specific transcription/rights/M2 steps are completed in parallel. Keep the three commentary claims and the modern-scholarship claim in separate corpora. A later promotion must create a new immutable version and satisfy the project's existing M19, M2 and v3 rights contracts.
+Use this sidecar to prioritize bounded M19 AI content review, not a mandatory human semantic-annotation pass. Route the source-witness, context-gap and evidence-gap holds first; then process scope-caveated and decomposition candidates against their exact M19 case IDs and M1 byte references. Preserve abstentions, counterevidence and textual-layer boundaries rather than forcing every candidate into accept/reject.
+
+The sidecar itself is only a one-pass triage result. It must not be copied into the M19 packet as if it were a blind primary review or adjudication. The active G2/G3 path requires two distinct blind AI reviewer invocations and a separate AI adjudicator. Source/witness verification remains independent, and source-specific rights authorization remains human-authorized. Keep commentary claims and modern-scholarship claims in separate corpora. Any later promotion must create a new immutable version and satisfy M19, M2 and M62 admission plus the applicable rights receipt.
