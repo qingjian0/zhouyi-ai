@@ -157,7 +157,7 @@ def _write_tiered_fixture(root: Path) -> Path:
     ).encode("utf-8")
     rights_path.write_bytes(rights_raw)
     manifest["rights_receipts"]["sha256"] = hashlib.sha256(rights_raw).hexdigest()
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
     return manifest_path
 
 
@@ -293,12 +293,12 @@ def _write_ai_review_fixture(root: Path) -> Path:
             receipt["reviewer_ids"] = ["rights-reviewer-a", "rights-reviewer-b"]
             receipt["adjudicator_id"] = "rights-adjudicator-c"
     rights_raw = "".join(
-        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\\n"
+        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
         for item in receipts
     ).encode("utf-8")
     rights_path.write_bytes(rights_raw)
     manifest["rights_receipts"]["sha256"] = hashlib.sha256(rights_raw).hexdigest()
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
     return manifest_path
 
 
