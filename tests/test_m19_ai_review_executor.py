@@ -361,7 +361,7 @@ class M19AIReviewExecutorTests(unittest.TestCase):
             output_row = _read_test_jsonl(output)[0]
             output_row["text"] = "tampered queue text while retaining claimed task digest"
             output.write_text(
-                json.dumps(output_row, ensure_ascii=False) + "\\n",
+                json.dumps(output_row, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
 
@@ -389,7 +389,7 @@ class M19AIReviewExecutorTests(unittest.TestCase):
                 _packet_from_json(output_row["m19_packet"])
             )
             output.write_text(
-                json.dumps(output_row, ensure_ascii=False) + "\\n",
+                json.dumps(output_row, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
 
