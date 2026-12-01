@@ -164,6 +164,8 @@ class AdmittedCompositionExample:
             raise ValueError("a typed M19/M1/M2 NativeGoldAdmissionReceipt is required")
         if self.receipt.example_id != self.label.example_id:
             raise ValueError("admission receipt example_id mismatch")
+        if self.receipt.ai_review_provenance_sha256 != self.label.ai_review_provenance_sha256:
+            raise ValueError("admission receipt AI provenance digest mismatch")
         if not set(self.label.evidence_ids) <= set(self.receipt.native_evidence_ids):
             raise ValueError("admission receipt does not cover all label evidence")
         if self.receipt.split not in ("train", "validation", "test", "ood_test"):
