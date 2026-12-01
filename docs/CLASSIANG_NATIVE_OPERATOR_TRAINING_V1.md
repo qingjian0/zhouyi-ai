@@ -5,11 +5,11 @@ This document describes the native relational-composition learner in
 legacy `NativeRoleBindingModel` scorer and from the older
 `prototype.classiang_native_train` manifest/export wrapper.
 
-## Connect the existing classiang text-learning path
+## Connect the existing Classiang text-learning path
 
-The repository already provides `classiang_learning_workflow`: its reviewed
+The repository already provides `classiang_learning_workflow`: its
 text-span learner emits evidence-grounded `classiang_engine.Observation`
-objects. These can now be converted into the native relational graph without
+objects. These can be converted into the native relational graph without
 creating a second text encoder:
 
 ```python
@@ -40,25 +40,24 @@ Feature nodes are observation-scoped rather than merged by equal labels, so
 their provenance cannot silently mix across samples. Shared feature labels
 remain explicit attributes for the learner; no semantic equivalence is
 asserted. The adapter does not infer semantic relations, causal links, or
-relation order. Source references are mapped to
-their M1 evidence IDs; unreviewed evidence remains candidate-only and cannot
-pass the native M19/M1/M2 Gold admission gate. Ordered composition is still
-supplied by explicit M19 schema-v2 adjudication.
+relation order. Source references are mapped to their M1 evidence IDs; evidence
+not yet admitted by M19/M1/M2 remains candidate-only. Ordered composition is
+supplied by explicit M19 schema-v2 AI adjudication.
 
-## Review queue integrity
+## AI review queue integrity
 
-Each native relation-pair queue item is now content-addressed by a canonical
+Each native relation-pair queue item is content-addressed by a canonical
 snapshot of the selected relation records, all referenced symbol fields
-(including attributes, context, version and evidence IDs), and the underlying
-evidence locators, source families and rights metadata. The human-review item
-ID therefore changes if the graph semantics or provenance changes, even when
-a symbol or relation ID is accidentally reused.
+(including attributes, context, version and evidence IDs), and underlying
+evidence locators, source families and rights metadata. The AI review item ID
+therefore changes if the graph semantics or provenance changes, even when a
+symbol or relation ID is accidentally reused.
 
 The importer verifies both the item snapshot digest and the snapshot against
-the current graph before it accepts an M19 adjudication. A changed symbol,
+the current graph before it accepts an M19 AI adjudication. A changed symbol,
 relation, evidence locator or source-family mapping invalidates the old queue
 item and requires a fresh review. The queue digest protects the queue file as a
-whole; the item digest separately binds each adjudication to the reviewed
+whole; the item digest separately binds each AI adjudication to the reviewed
 graph content. This remains a candidate-review protocol, not a Gold shortcut:
 M19/M1/M2 admission is still required.
 
@@ -69,18 +68,30 @@ The operator learner requires all of the following:
 - One schema-v1 native graph JSON containing the relations/symbols/evidence
   referenced by all three data partitions.
 - Train, calibration-validation, and locked-test JSONL labels using M19
-  annotation schema v2, including explicit `composition_order` and
+  annotation schema v2. Every native Gold label uses `ai_reviewed_pair`,
+  carries exactly two AI reviewer IDs and a SHA-256 of the complete M19 AI
+  packet, and preserves explicit `composition_order` plus
   `composition_order_evidence_ids`.
 - Separate M19/M1/M2 admission JSONL files for train, validation, and test.
 - The M1 SQLite evidence database used to re-verify immutable evidence and M2
   byte spans at execution time.
+- Separate source-specific rights receipts authorizing
+  `native_structural_model_training` for the exact source objects and split.
 
-Every label is re-admitted against the actual M19 packet, M1 SQLite references,
-and M2 byte-exact spans. The split gate rejects reuse of case IDs, source
-lineage, or M1 documents across the three partitions. Source families and
-adjudication groups must also be mutually disjoint.
+Every label is re-admitted against the actual M19 packet, including both blind
+AI reviews and the separate AI adjudication. The M19 packet digest must match
+the digest embedded in the native label and carried by the M2 admission
+receipt. M1 SQLite references and M2 byte-exact spans are re-verified. The
+split gate rejects reuse of case IDs, source lineage, or M1 documents across
+the three partitions. Source families and adjudication groups must also be
+mutually disjoint.
 
-The roles of each partition are intentionally different and are process-isolated:
+The content-review path is AI-only. Source/witness verification and rights
+authorization are separate gates: human approval remains required for the
+existing source-rights receipts, and an AI content decision cannot create or
+replace a rights receipt.
+
+The roles of each partition are intentionally different and process-isolated:
 
 - **Preflight process:** validates all three M19/M1/M2 partitions and confirms
   case, lineage, M1-document, source-family, and adjudication-group separation.
@@ -120,11 +131,11 @@ coverage, and selective test accuracy. Raw predicted classes and accepted
 decisions are reported separately. Abstentions are excluded from the selective
 confusion matrix and are never counted as predicted class 2.
 
-A successful run proves only that the supplied, independently admitted dataset
-trained, calibrated, and evaluated through this pipeline. The report records
-that the trainer did not load locked-test files, identifies the separate
-preflight/evaluation processes, and binds test evaluation to the checkpoint and
-dataset hashes. It does not by itself prove broad semantic generalization.
+A successful run proves only that the supplied, AI-adjudicated dataset trained,
+calibrated, and evaluated through this pipeline. The report records that the
+trainer did not load locked-test files, identifies the separate preflight and
+evaluation processes, and binds test evaluation to the checkpoint and dataset
+hashes. It does not by itself prove broad semantic generalization.
 
 ## Inference
 
@@ -159,7 +170,8 @@ abstention. It is not an autoregressive language model and does not yet
 constitute a general-purpose natural-language foundation model.
 
 A credible release additionally requires authorized primary-source corpus
-ingestion, independent M19 adjudication, verified M1/M2 evidence, locked
-cross-family/compositional-OOD/reversal/counterfactual evaluation, and a
-reproducible report on those held-out sets. Synthetic fixtures and unreviewed
-catalog entries are engineering tests, not historical Gold training data.
+ingestion, AI M19 review/adjudication, verified M1/M2 evidence, independent
+source-rights authorization, locked cross-family/compositional-OOD/reversal/
+counterfactual evaluation, and a reproducible report on those held-out sets.
+Synthetic fixtures and unreviewed catalog entries are engineering tests, not
+historical Gold training data.
