@@ -338,6 +338,8 @@ class NativeGoldAdmissionTests(unittest.TestCase):
             shared_basis=(),
         )
         packet = replace(packet, adjudication=final)
+        final = replace(final, output_sha256=adjudication_result_sha256(final))
+        packet = replace(packet, adjudication=final)
         refs = {
             key: self.m1_ref
             for key in ("scan:page-11", "passage:3", "adjudication:record-1")
