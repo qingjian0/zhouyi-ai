@@ -515,11 +515,16 @@ def _m1_reference_manifest(row: dict[str, Any]) -> list[dict[str, Any]]:
             raise M19QueueError("M1 reference fields do not match the canonical resolver shape")
         if item["document_id"] != document_id:
             raise M19QueueError("M1 reference belongs to a different document")
+        source_version = item["source_version"]
+        version_digest = (
+            source_version.rsplit(":", 1)[-1]
+            if isinstance(source_version, str) else ""
+        )
         if (
             not isinstance(item["chunk_id"], str) or not item["chunk_id"]
-            or not isinstance(item["source_version"], str)
-            or len(item["source_version"]) != 64
-            or any(ch not in "0123456789abcdef" for ch in item["source_version"])
+            or not isinstance(source_version, str) or not source_version
+            or len(version_digest) != 64
+            or any(ch not in "0123456789abcdef" for ch in version_digest)
             or not isinstance(item["content_sha256"], str)
             or len(item["content_sha256"]) != 64
             or any(ch not in "0123456789abcdef" for ch in item["content_sha256"])
