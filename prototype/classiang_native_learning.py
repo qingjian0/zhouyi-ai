@@ -44,6 +44,8 @@ class CompositionLabel:
     label_basis: str = "unclassified"
     reviewer_id: str | None = None
     adjudication_id: str | None = None
+    reviewer_ids: tuple[str, ...] = ()
+    ai_review_provenance_sha256: str | None = None
     scope: str | None = None
     conditions: tuple[str, ...] = ()
     annotation_schema_version: int = 1
@@ -88,24 +90,35 @@ class CompositionLabel:
                 raise ValueError("composition-order evidence must be included in label evidence_ids")
         if not isinstance(self.reviewed, bool):
             raise ValueError("reviewed must be a boolean")
-        if self.label_basis == "human_reviewed_pair":
+        if self.label_basis in {"human_reviewed_pair", "ai_reviewed_pair"}:
             if not self.reviewed:
-                raise ValueError("Gold pair annotations must be independently reviewed")
+                raise ValueError("Gold pair annotations must be reviewed and adjudicated")
             for name in ("reviewer_id", "adjudication_id", "scope"):
                 value = getattr(self, name)
                 if not isinstance(value, str) or not value.strip():
                     raise ValueError(f"Gold pair annotations require non-empty {name}")
+            if self.label_basis == "ai_reviewed_pair":
+                if (not isinstance(self.reviewer_ids, tuple) or len(self.reviewer_ids) != 2
+                        or any(not isinstance(value, str) or not value.strip() for value in self.reviewer_ids)
+                        or len(set(self.reviewer_ids)) != 2):
+                    raise ValueError("AI-reviewed Gold pairs require exactly two distinct AI reviewer IDs")
+                if self.reviewer_id not in self.reviewer_ids:
+                    raise ValueError("reviewer_id must match one of the AI reviewer IDs")
+                digest = self.ai_review_provenance_sha256
+                if (not isinstance(digest, str) or len(digest) != 64
+                        or any(char not in "0123456789abcdef" for char in digest)):
+                    raise ValueError("AI-reviewed Gold pairs require an M19 AI provenance SHA-256")
             if not isinstance(self.conditions, tuple) or not self.conditions or any(not isinstance(v, str) or not v.strip() for v in self.conditions):
                 raise ValueError("Gold pair annotations require explicit non-empty conditions (use 'unconditional' when applicable)")
         elif self.label_basis == "weak_cooccurrence_proxy":
             if self.reviewed:
                 raise ValueError("weak co-occurrence candidates cannot be marked reviewed")
             if not allow_weak:
-                raise ValueError("only independently adjudicated human_reviewed_pair labels may enter training")
+                raise ValueError("only independently adjudicated reviewed-pair labels may enter training")
         else:
-            raise ValueError("label_basis must be human_reviewed_pair or weak_cooccurrence_proxy")
-        if self.label == 2 and self.label_basis != "human_reviewed_pair":
-            raise ValueError("unknown labels must be independently reviewed Gold annotations")
+            raise ValueError("label_basis must be human_reviewed_pair, ai_reviewed_pair or weak_cooccurrence_proxy")
+        if self.label == 2 and self.label_basis not in {"human_reviewed_pair", "ai_reviewed_pair"}:
+            raise ValueError("unknown labels must be explicitly adjudicated Gold annotations")
         relation_map = {item.relation_id: item for item in graph.relations}
         evidence_map = {item.evidence_id: item for item in graph.evidence}
         if not set(self.relation_ids) <= set(relation_map):
