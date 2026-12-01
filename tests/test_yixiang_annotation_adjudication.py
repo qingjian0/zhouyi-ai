@@ -1,4 +1,5 @@
 import unittest
+from copy import deepcopy
 from dataclasses import replace
 
 from prototype.yixiang_annotation_adjudication import *
@@ -219,9 +220,18 @@ class M19Tests(unittest.TestCase):
         self.assertEqual(case["scope_conditions"], ["仅在类别谓词保持时"])
         self.assertEqual(case["relation_families"], ["structural", "functional"])
 
-    def test_export_runs_m8_validation(self):
+    def test_export_runs_m8_validation_and_preserves_ai_provenance(self):
         case = to_benchmark_case(packet(adjudication=adjudication()), split_group="test")
         self.assertEqual(case["source_status"], "critical_edition")
+        provenance = case["ai_review_provenance"]
+        self.assertEqual(provenance["schema_version"], 1)
+        self.assertEqual(len(provenance["reviewers"]), 2)
+        self.assertTrue(provenance["adjudicator"]["prior_reviews_visible"])
+        self.assertFalse(provenance["reviewers"][0]["prior_reviews_visible"])
+        bad_provenance = deepcopy(case)
+        bad_provenance["ai_review_provenance"]["adjudicator"]["output_sha256"] = "f" * 64
+        with self.assertRaisesRegex(ValueError, "output_sha256 does not match"):
+            validate_case(bad_provenance)
         bad = packet(claim_kind="not-an-m8-claim-kind", adjudication=adjudication())
         with self.assertRaises(ValueError):
             to_benchmark_case(bad, split_group="test")
