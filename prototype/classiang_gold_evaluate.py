@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from prototype.classiang_learning import TrainableTextEncoder, evaluate, load_records
+from prototype.classiang_dataset_manifest import validate_manifest
 from prototype.classiang_source_rights import TEXT_SPAN_TRAINING, validate_source_receipts
 
 
@@ -32,10 +33,16 @@ def evaluate_locked_test(
         raise ValueError("manifest changed after source-rights admission")
     manifest = json.loads(manifest_raw.decode("utf-8"))
     schema_version = manifest.get("schema_version")
-    if schema_version not in {3, 4}:
-        raise ValueError("locked-test evaluation requires a source-rights-admitted manifest v3 or tiered v4")
-    if schema_version == 4 and manifest.get("tier_policy") != "classiang-gold-tiers-v1":
+    if schema_version not in {3, 4, 5}:
+        raise ValueError("locked-test evaluation requires a source-rights-admitted manifest v3/v4/v5")
+    if schema_version in {4, 5} and manifest.get("tier_policy") != "classiang-gold-tiers-v1":
         raise ValueError("locked-test evaluation requires tier_policy classiang-gold-tiers-v1")
+    if schema_version == 5:
+        validated_admission = validate_manifest(
+            manifest_file, required_use=TEXT_SPAN_TRAINING,
+        )
+        if validated_admission.get("manifest_sha256") != manifest_digest:
+            raise ValueError("AI-reviewed manifest changed during schema-v5 validation")
     descriptor = manifest.get("rights_receipts")
     if not isinstance(descriptor, dict) or descriptor.get("sha256") != expected_rights_receipts_sha256:
         raise ValueError("manifest does not bind the expected source rights receipt digest")
@@ -61,44 +68,52 @@ def evaluate_locked_test(
             raise ValueError(f"manifest group {index} has an invalid split scope")
         expected_group_keys = (
             {"group_id", "source_id", "split", "annotation_status"}
-            if schema_version == 3 else {
-                "group_id", "source_id", "split", "annotation_status",
-                "admission_tier", "reviewer_ids", "adjudicator_id",
-                "context_reviewed", "witness_verified",
-            }
+            if schema_version == 3 else (
+                {
+                    "group_id", "source_id", "split", "annotation_status",
+                    "admission_tier", "reviewer_ids", "adjudicator_id",
+                    "context_reviewed", "witness_verified",
+                } if schema_version == 4 else {
+                    "group_id", "source_id", "split", "annotation_status",
+                    "admission_tier", "context_reviewed", "witness_verified",
+                    "ai_review_attestations",
+                }
+            )
         )
         if set(group) != expected_group_keys:
             raise ValueError(f"manifest group {index} has an invalid schema")
-        if group["annotation_status"] != "human_reviewed":
-            raise ValueError(f"manifest group {index} is not human_reviewed")
+        expected_status = "ai_reviewed" if schema_version == 5 else "human_reviewed"
+        if group["annotation_status"] != expected_status:
+            raise ValueError(f"manifest group {index} is not {expected_status}")
         if schema_version == 4:
             tier = group["admission_tier"]
-            reviewer_ids = group["reviewer_ids"]
-            adjudicator_id = group["adjudicator_id"]
             if tier not in {"G1", "G2", "G3"}:
                 raise ValueError(f"manifest group {index} has an invalid admission tier")
-            if (not isinstance(reviewer_ids, list) or not reviewer_ids
-                    or any(not isinstance(value, str) or not value.strip() for value in reviewer_ids)
-                    or len(set(reviewer_ids)) != len(reviewer_ids)):
-                raise ValueError(f"manifest group {index} requires distinct reviewer_ids")
             if not isinstance(group["context_reviewed"], bool) or not isinstance(group["witness_verified"], bool):
                 raise ValueError(f"manifest group {index} review flags must be boolean")
-            if tier == "G1":
-                if len(reviewer_ids) != 1 or adjudicator_id is not None:
-                    raise ValueError(f"manifest group {index} G1 requires one reviewer and no adjudicator")
-            else:
-                if len(reviewer_ids) != 2 or not isinstance(adjudicator_id, str) or not adjudicator_id.strip():
-                    raise ValueError(f"manifest group {index} {tier} requires two reviewers and an adjudicator")
-                if adjudicator_id in reviewer_ids:
-                    raise ValueError(f"manifest group {index} requires an independent adjudicator")
-                if not group["context_reviewed"]:
-                    raise ValueError(f"manifest group {index} {tier} requires full-context review")
-                if tier == "G3" and not group["witness_verified"]:
-                    raise ValueError(f"manifest group {index} G3 requires source-witness verification")
+            if schema_version == 4:
+                reviewer_ids = group["reviewer_ids"]
+                adjudicator_id = group["adjudicator_id"]
+                if (not isinstance(reviewer_ids, list) or not reviewer_ids
+                        or any(not isinstance(value, str) or not value.strip() for value in reviewer_ids)
+                        or len(set(reviewer_ids)) != len(reviewer_ids)):
+                    raise ValueError(f"manifest group {index} requires distinct reviewer_ids")
+                if tier == "G1":
+                    if len(reviewer_ids) != 1 or adjudicator_id is not None:
+                        raise ValueError(f"manifest group {index} G1 requires one reviewer and no adjudicator")
+                else:
+                    if len(reviewer_ids) != 2 or not isinstance(adjudicator_id, str) or not adjudicator_id.strip():
+                        raise ValueError(f"manifest group {index} {tier} requires two reviewers and an adjudicator")
+                    if adjudicator_id in reviewer_ids:
+                        raise ValueError(f"manifest group {index} requires an independent adjudicator")
+            if tier in {"G2", "G3"} and not group["context_reviewed"]:
+                raise ValueError(f"manifest group {index} {tier} requires full-context review")
+            if tier == "G3" and not group["witness_verified"]:
+                raise ValueError(f"manifest group {index} G3 requires source-witness verification")
         previous = source_scopes.setdefault(source_id, split)
         if previous != split:
             raise ValueError(f"source {source_id} cannot move between split scopes")
-        if schema_version == 4:
+        if schema_version in {4, 5}:
             tier = group.get("admission_tier")
             if tier not in {"G1", "G2", "G3"}:
                 raise ValueError(f"manifest group {index} has an invalid admission tier")
@@ -220,6 +235,7 @@ def evaluate_locked_test(
         "manifest_sha256": manifest_digest,
         "rights_required_use": TEXT_SPAN_TRAINING,
         "tier_policy": manifest.get("tier_policy", "legacy_v3_strict"),
+        "content_review_mode": "ai" if schema_version == 5 else "human_legacy",
         "locked_test_evaluation_grade": (
             "benchmark"
             if schema_version == 4 and all(
