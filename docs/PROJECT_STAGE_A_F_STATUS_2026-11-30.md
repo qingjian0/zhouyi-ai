@@ -297,3 +297,35 @@ E 阶段：
 5. **训练与科学验收：** 只有出现真实 G1+合法权利回执的数据后，才可做探索性训练；G1 结果必须标注 exploratory，不得当作 benchmark Gold。G3、source-family/object-family/context-family 隔离、多 seed、校准、消融和强基线比较仍是科学结论的必要依据。
 
 **总判断：** 工程训练入口和低门槛准入制度已经具备；当前瓶颈不是再写一个训练 CLI，而是真实来源见证落地、项目自有文本校勘、真实人工审阅及用途权利回执。下一轮优先完成这些证据链工作。
+
+
+---
+
+# 2026-12-01 M19 AI pre-review and integration CI update
+
+This addendum supersedes the earlier snapshot's statement that M19 had zero AI content reviews. It does **not** supersede source/witness verification, M2 semantic-span verification, rights authorization, or Gold-admission requirements.
+
+## Bounded CC0 pre-review execution
+
+- The initial request-detection workflow failures were fixed by identifying newly added request files from the push before/after Git tree diff with a full-history checkout. The retired deepseek-reasoner Reviewer B alias was mapped to deepseek-v4-pro; the actual primary model identities now resolve distinctly as deepseek-flash and deepseek-v4-pro.
+- Run [#46679548027](https://github.com/qingjian0/zhouyi-ai/actions/runs/46679548027) completed successfully and produced four candidate-content reviews. Run [#46681646911](https://github.com/qingjian0/zhouyi-ai/actions/runs/46681646911) resumed that artifact and completed one additional review.
+- The final artifact is m19-ai-review-cc0, artifact ID 15503829917, SHA-256 715bcff648b8f2bebb4d724971ff41650f5c43c64431ed9ba68a9e540c27d3f3. Its summary records 535 CC0 input packets, 4 previously completed rows reused, 1 new row completed in the final run, 530 remaining, and 15 invocation checkpoints.
+- Artifact-level verification found five unique cases (zhouyi#1–zhouyi#5), 15 unique invocation IDs, exactly one Reviewer A, Reviewer B and adjudicator invocation per case, and distinct primary reviewer model identities. The adjudicator used a separate invocation; its model resolved to deepseek-flash, the same model family as Reviewer A. Provider-reported identities and hashes are audit metadata, not cryptographic proof of independent model execution.
+- The 15 raw model decisions were 5 conditional, 7 abstain and 3 reject. These are role-level review outputs, not five accepted Gold labels. All five final M19 assessments remain source_unverified with blocker source_not_verified; all retain gold_admitted=false and training_eligible=false.
+- The first failed resume run (#46679282954) contributed one successfully journaled Reviewer A call; that call was reused. The subsequent successful runs added the remaining 14 calls. The previously authorized 15-call cap is now exhausted; no further paid review calls are authorized by that earlier cap.
+- No M2 semantic spans, source/witness verification, rights receipts, dataset splits, or Gold admissions were created by this AI pre-review batch.
+
+## Integration CI evidence
+
+Workflow [#46679540801](https://github.com/qingjian0/zhouyi-ai/actions/runs/46679540801) completed successfully for the dev integration commit. Unit tests, M2 candidate-store RSS benchmark, E12-A6 RSS benchmark and detect-research passed; the optional research-evaluations matrix was skipped by workflow conditions.
+
+- M2 candidate-store synthetic fixture: 100,000 records streamed; peak RSS 38,223,872 bytes; in-memory database 148,062,208 bytes. This is a fresh-process Linux synthetic benchmark, not a device/production guarantee.
+- E12-A6 synthetic fixture: 50,000 records / 150,000 events; peak RSS 28,995,584 bytes; restore throughput 9,648.89 events/s. This is likewise a hosted-runner measurement, not a hardware-independent limit.
+- The same CI run emitted four-scale and reviewed-negative Classiang smoke-training artifacts. Their data origin is synthetic; they do not establish historical-text learning or real-Gold training.
+
+## Updated boundary and next work
+
+- CC0 M19 review queue: 535 rows total, 5 AI-pre-reviewed candidate rows, 530 remaining. CC BY-SA 4.0 remains a separate 221-row cohort and was not touched.
+- Issue [#630](https://github.com/qingjian0/zhouyi-ai/issues/630) remains open. M67 still has no project-owned diplomatic transcription, source-verified witness chain, M1/M2 admission, rights receipt, or Gold. The M67 scan acquisition PR #658 is closed unmerged; its separately retained page-image artifact can be reused as provenance evidence, but the acquisition code/manifest is not present in dev.
+- Continue from the existing M67 page-task manifest and existing M1/M2/M19 infrastructure. Do not create a second queue, import Wikisource CC BY-SA transcription, or treat the five upstream AI-reviewed candidate rows as source-authenticated text.
+- dev remains the integration branch. No merge to main is authorized by this update.
