@@ -26,7 +26,7 @@ Open **Actions → bounded M19 AI content review → Run workflow** on `dev`.
 
 Inputs:
 
-- `acquisition_run_id`: a successful `upstream-classical-candidate-acquisition` run that uploaded `classical-16-m19-review-queue`. The retained 2026-11-30 acquisition is run `46331513894`.
+- `acquisition_run_id`: a successful `upstream-classical-candidate-acquisition` run that uploaded `classical-16-m19-review-queue`. You can create a fresh artifact from current `dev` using **Actions → upstream-classical-candidate-acquisition → Run workflow**. The retained 2026-11-30 acquisition is run `46331513894` and remains available until 2027-02-28.
 - `license_cohort`: `cc0` or `cc_by_sa_4_0`. Exactly one cohort is processed per run.
 - `batch_limit`: 1–25 new queue tasks. Each task makes three provider calls (reviewer A, reviewer B, adjudicator); the default is five tasks / fifteen calls.
 - `resume_run_id`: optional prior M19 review workflow run. Its cohort-specific output and append-only invocation journal are restored, then the executor validates the pinned manifest, queue tasks, packet digests and invocation bindings before resuming.
