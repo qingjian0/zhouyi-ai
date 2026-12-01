@@ -238,7 +238,7 @@ def evaluate_locked_test(
         "content_review_mode": "ai" if schema_version == 5 else "human_legacy",
         "locked_test_evaluation_grade": (
             "benchmark"
-            if schema_version == 4 and all(
+            if schema_version in {4, 5} and all(
                 group.get("admission_tier") == "G3"
                 for group in groups if group.get("split") == "locked_test"
             ) and any(group.get("split") == "locked_test" for group in groups)
