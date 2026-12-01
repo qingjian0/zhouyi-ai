@@ -7,6 +7,7 @@ from pathlib import Path
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
 from prototype.classiang_native_learning import CompositionLabel
+from prototype.classiang_native_foundation import task_annotation_provenance_sha256
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample, NativeCompositionQuery, NativeRelationalCompositionModel,
     OrderAdjudication, _load_reviewed_task_annotations, _summarize_test_predictions,
@@ -214,11 +215,22 @@ class NativeRelationalCompositionTests(unittest.TestCase):
             "reviewer_model_versions": ["v1", "v1"],
             "adjudicator_model_id": "model-c",
             "adjudicator_model_version": "v1",
+            "ai_review_provenance_sha256": "",
+            "label_basis": "ai_reviewed_task",
+            "reviewer_ids": ["task-reviewer", "task-reviewer-2"],
+            "reviewer_invocation_ids": ["task-invoke-1", "task-invoke-2"],
+            "adjudication_invocation_id": "task-adjudication-invoke",
+            "model_provider": "test-provider",
+            "reviewer_model_ids": ["model-a", "model-b"],
+            "reviewer_model_versions": ["v1", "v1"],
+            "adjudicator_model_id": "model-c",
+            "adjudicator_model_version": "v1",
             "ai_review_provenance_sha256": "a" * 64,
             "scope": "independent-task-review",
             "label_basis": "ai_reviewed_task",
             "reviewed": True,
         }
+        payload["ai_review_provenance_sha256"] = task_annotation_provenance_sha256(payload)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "task-annotations.jsonl"
             path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
@@ -246,11 +258,22 @@ class NativeRelationalCompositionTests(unittest.TestCase):
             "reviewer_model_versions": ["v1", "v1"],
             "adjudicator_model_id": "model-c",
             "adjudicator_model_version": "v1",
+            "ai_review_provenance_sha256": "",
+            "label_basis": "ai_reviewed_task",
+            "reviewer_ids": ["task-reviewer", "task-reviewer-2"],
+            "reviewer_invocation_ids": ["task-invoke-1", "task-invoke-2"],
+            "adjudication_invocation_id": "task-adjudication-invoke",
+            "model_provider": "test-provider",
+            "reviewer_model_ids": ["model-a", "model-b"],
+            "reviewer_model_versions": ["v1", "v1"],
+            "adjudicator_model_id": "model-c",
+            "adjudicator_model_version": "v1",
             "ai_review_provenance_sha256": "a" * 64,
             "scope": "independent-task-review",
             "label_basis": "ai_reviewed_task",
             "reviewed": True,
         }
+        payload["ai_review_provenance_sha256"] = task_annotation_provenance_sha256(payload)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "task-annotations.jsonl"
             path.write_text(
