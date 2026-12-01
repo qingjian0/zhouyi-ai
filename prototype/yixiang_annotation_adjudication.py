@@ -62,6 +62,37 @@ def _canonical_sha256(value) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def m19_review_input_sha256(packet) -> str:
+    """Digest the exact immutable review packet input, excluding AI outputs."""
+    source = packet.source
+    return _canonical_sha256({
+        "case_id": packet.case_id,
+        "claim_kind": packet.claim_kind,
+        "independence_group": packet.independence_group,
+        "source": {
+            "source_status": source.source_status,
+            "work_id": source.work_id,
+            "edition_id": source.edition_id,
+            "witness_id": source.witness_id,
+            "locator": source.locator,
+            "transcription": source.transcription,
+            "verification_refs": list(source.verification_refs),
+            "verified_by": list(source.verified_by),
+            "verification_note": source.verification_note,
+        },
+    })
+
+
+def m19_adjudication_input_sha256(packet) -> str:
+    """Bind adjudication input to the source packet and all primary AI outputs."""
+    return _canonical_sha256({
+        "review_input_sha256": m19_review_input_sha256(packet),
+        "primary_review_output_sha256s": [
+            annotation.output_sha256 for annotation in packet.annotations
+        ],
+    })
+
+
 def annotation_result_sha256(value) -> str:
     """Digest the structured AI annotation result, excluding model metadata."""
     material = {
@@ -385,6 +416,12 @@ def assess_review_packet(packet: ReviewPacket) -> ReviewAssessment:
     _validate_adjudication(
         packet.adjudication, set(reviewer_ids), set(reviewer_invocations),
     )
+    expected_review_input = m19_review_input_sha256(packet)
+    if any(annotation.input_sha256 != expected_review_input for annotation in packet.annotations):
+        raise ValueError("M19 AI reviewer input digest does not bind the exact source review packet")
+    if (packet.adjudication is not None
+            and packet.adjudication.input_sha256 != m19_adjudication_input_sha256(packet)):
+        raise ValueError("M19 AI adjudicator input digest does not bind the source and both AI review outputs")
     blockers = []
     if packet.source.source_status not in {"verified_primary", "critical_edition"}:
         blockers.append("source_not_verified")
