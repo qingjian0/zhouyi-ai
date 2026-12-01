@@ -140,7 +140,7 @@ class BenchmarkContractTests(unittest.TestCase):
    evaluate_predictions([make_case("a")],[{"case_id":"a","decision":[]}],allow_fixture_expected=True)
  def test_synthetic_fixture_cannot_claim_reviewers(self):
   c=make_case("a"); c["reviewers"]=["reviewer-a","reviewer-b"]
-  with self.assertRaisesRegex(ValueError,"cannot claim human adjudication"): validate_case(c)
+  with self.assertRaisesRegex(ValueError,"cannot claim reviewer identities"): validate_case(c)
  def test_adjudicated_labels_require_two_reviewers(self):
   c=make_case("a"); c["source_status"]="critical_edition"; c["label_status"]="adjudicated"; c["reviewers"]=["reviewer-a"]
   with self.assertRaisesRegex(ValueError,"two distinct reviewer IDs"): validate_case(c)
@@ -164,4 +164,6 @@ class BenchmarkContractTests(unittest.TestCase):
   rendered=json.dumps(schema)
   self.assertIn('"minContains": 1',rendered)
   self.assertIn('"minLength": 20',rendered)
+  self.assertIn("ai_review_provenance",schema["properties"])
+  self.assertIn("aiReviewRecord",schema["$defs"])
 if __name__=="__main__": unittest.main()
