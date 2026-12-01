@@ -19,6 +19,9 @@ from prototype.yixiang_annotation_adjudication import (
 
 
 def queue_row():
+    source_text = "道可道，非常道；名可名，非常名。"
+    source_digest = __import__("hashlib").sha256(source_text.encode("utf-8")).hexdigest()
+    source_bytes = len(source_text.encode("utf-8"))
     return {
         "schema_version": "classical-16-m19-review-task-v1",
         "case_id": "classical16:laozi:KR5c0057_001",
@@ -34,14 +37,14 @@ def queue_row():
         "source_review_warnings": ["edition_witness_page_locators_missing"],
         "upstream_record_id": "KR5c0057_001",
         "locator_candidate": "道经第一章",
-        "text": "道可道，非常道；名可名，非常名。",
-        "text_sha256": "a" * 64,
-        "utf8_bytes": len("道可道，非常道；名可名，非常名。".encode("utf-8")),
+        "text": source_text,
+        "text_sha256": source_digest,
+        "utf8_bytes": source_bytes,
         "m1_record_span": {
             "document_id": "doc-laozi",
             "byte_start": 0,
-            "byte_end": len("道可道，非常道；名可名，非常名。".encode("utf-8")),
-            "span_sha256": "a" * 64,
+            "byte_end": source_bytes,
+            "span_sha256": source_digest,
         },
         "m1_evidence_refs": [{
             "document_id": "doc-laozi",
@@ -61,7 +64,7 @@ def queue_row():
                 "edition_id": "pending-edition:laozi:b28fab8",
                 "witness_id": "jsonl/KR5c0057.jsonl",
                 "locator": "道经第一章",
-                "transcription": "道可道，非常道；名可名，非常名。",
+                "transcription": source_text,
                 "verification_refs": [],
                 "verified_by": [],
                 "verification_note": "候选文本，版本与见证尚未认证。",
