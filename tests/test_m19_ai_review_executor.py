@@ -121,6 +121,51 @@ def adjudication_result(evidence_ref):
     }
 
 
+def write_input_queue(directory, row):
+    source = Path(directory) / "cc0.jsonl"
+    raw = (json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8")
+    source.write_bytes(raw)
+    manifest = {
+        "schema_version": "classical-16-m19-review-queue-manifest-v1",
+        "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+        "status": "pending_ai_review_and_source_verification_not_gold",
+        "files": {
+            "cc0.jsonl": {
+                "license_id": "CC0-1.0",
+                "record_count": 1,
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "utf8_bytes": len(raw),
+                "work_ids": ["laozi"],
+            },
+        },
+        "license_cohorts": {
+            "CC0-1.0": {
+                "file": "cc0.jsonl",
+                "record_count": 1,
+                "work_count": 1,
+                "work_ids": ["laozi"],
+            },
+        },
+        "record_count": 1,
+        "m1_verified_record_count": 1,
+        "m19_pending_packet_count": 1,
+        "ai_reviews_completed": 0,
+        "ai_adjudicated_records": 0,
+        "gold_admitted": 0,
+        "training_eligible": 0,
+        "policy": {
+            "candidate_text_is_not_edition_verified": True,
+            "source_verification_remains_required": True,
+            "source_rights_authorization_remains_separate": True,
+        },
+    }
+    manifest_path = Path(directory) / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False), encoding="utf-8",
+    )
+    return source, manifest_path
+
+
 class FakeProvider:
     def __init__(self, *, duplicate_invocation_ids=False, invalid_evidence=False):
         self.calls = []
@@ -252,14 +297,10 @@ class M19AIReviewExecutorTests(unittest.TestCase):
         row = queue_row()
         provider = FakeProvider()
         with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "cc0.jsonl"
+            source, manifest = write_input_queue(directory, row)
             output = Path(directory) / "reviewed.jsonl"
-            source.write_text(
-                json.dumps(row, ensure_ascii=False) + "\n",
-                encoding="utf-8",
-            )
             first = execute_jsonl_queue(
-                input_path=source, output_path=output,
+                input_path=source, output_path=output, manifest_path=manifest,
                 provider=provider, limit=1,
             )
             self.assertEqual(first["completed_this_run"], 1)
@@ -268,12 +309,12 @@ class M19AIReviewExecutorTests(unittest.TestCase):
 
             with self.assertRaises(FileExistsError):
                 execute_jsonl_queue(
-                    input_path=source, output_path=output,
+                    input_path=source, output_path=output, manifest_path=manifest,
                     provider=provider,
                 )
 
             resumed = execute_jsonl_queue(
-                input_path=source, output_path=output,
+                input_path=source, output_path=output, manifest_path=manifest,
                 provider=provider, resume=True,
             )
             self.assertEqual(resumed["already_completed"], 1)
@@ -284,18 +325,18 @@ class M19AIReviewExecutorTests(unittest.TestCase):
         row = queue_row()
         provider = FakeProvider()
         with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "cc0.jsonl"
+            source, manifest = write_input_queue(directory, row)
             output = Path(directory) / "reviewed.jsonl"
-            source.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
             execute_jsonl_queue(
-                input_path=source, output_path=output, provider=provider,
+                input_path=source, output_path=output, manifest_path=manifest,
+                provider=provider,
             )
             changed = dict(row)
             changed["text"] = "被更改的源文本"
-            source.write_text(json.dumps(changed, ensure_ascii=False) + "\n", encoding="utf-8")
-            with self.assertRaisesRegex(M19QueueError, "different queue task digest"):
+            write_input_queue(directory, changed)
+            with self.assertRaisesRegex(M19QueueError, "different queue manifest"):
                 execute_jsonl_queue(
-                    input_path=source, output_path=output,
+                    input_path=source, output_path=output, manifest_path=manifest,
                     provider=provider, resume=True,
                 )
 
