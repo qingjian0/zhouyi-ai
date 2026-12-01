@@ -90,6 +90,8 @@ class ClassicalGoldReviewQueueTests(unittest.TestCase):
             self.assertEqual(report["m1_verified_record_count"], 2)
             self.assertEqual(report["gold_admitted"], 0)
             self.assertEqual(report["training_eligible"], 0)
+            self.assertEqual(report["ai_reviews_completed"], 0)
+            self.assertEqual(report["ai_adjudicated_records"], 0)
             self.assertEqual(report["m19_status_counts"], {"source_unverified": 2})
             self.assertEqual(report["license_cohorts"]["CC0-1.0"]["record_count"], 1)
             self.assertEqual(report["license_cohorts"]["CC BY-SA 4.0"]["record_count"], 1)
@@ -110,7 +112,7 @@ class ClassicalGoldReviewQueueTests(unittest.TestCase):
             self.assertEqual(row["m19_packet"]["annotations"], [])
             self.assertIsNone(row["m19_packet"]["adjudication"])
             self.assertFalse(row["m19_assessment"]["gold_eligible"])
-            self.assertIn("fewer_than_two_independent_reviewers", row["m19_assessment"]["blockers"])
+            self.assertIn("fewer_than_two_independent_ai_reviewers", row["m19_assessment"]["blockers"])
             self.assertEqual(len(row["m1_evidence_refs"]), 2)
             self.assertEqual(row["m1_record_span"]["byte_end"], len("乾元亨利贞".encode("utf-8")))
 
