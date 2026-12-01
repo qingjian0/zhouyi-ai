@@ -808,10 +808,74 @@ def _append_jsonl(path: Path, row: dict[str, Any]) -> None:
         os.fsync(handle.fileno())
 
 
+def _validate_queue_manifest(
+    *, manifest_path: str | Path, input_path: Path, input_rows: list[dict[str, Any]],
+) -> tuple[dict[str, Any], str]:
+    manifest_file = Path(manifest_path)
+    if not manifest_file.is_file():
+        raise FileNotFoundError("pinned M19 queue manifest not found: " + str(manifest_file))
+    try:
+        raw_manifest = manifest_file.read_bytes()
+        manifest = json.loads(raw_manifest.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise M19QueueError("pinned M19 queue manifest must be readable UTF-8 JSON") from exc
+    if not isinstance(manifest, dict):
+        raise M19QueueError("pinned M19 queue manifest must be a JSON object")
+    if manifest.get("queue_id") != "zhouyi-ai.classical-16-m19-review-queue-v1":
+        raise M19QueueError("unsupported M19 queue identity")
+    if manifest.get("status") != "pending_ai_review_and_source_verification_not_gold":
+        raise M19QueueError("input manifest is not a pending, non-Gold M19 queue")
+    policy = manifest.get("policy")
+    if (
+        not isinstance(policy, dict)
+        or policy.get("source_verification_remains_required") is not True
+        or policy.get("source_rights_authorization_remains_separate") is not True
+        or policy.get("candidate_text_is_not_edition_verified") is not True
+    ):
+        raise M19QueueError("queue manifest does not preserve source and rights admission gates")
+    files = manifest.get("files")
+    descriptor = files.get(input_path.name) if isinstance(files, dict) else None
+    if not isinstance(descriptor, dict):
+        raise M19QueueError("queue manifest does not declare this input filename")
+    try:
+        input_bytes = input_path.read_bytes()
+    except OSError as exc:
+        raise M19QueueError("queue input file cannot be read") from exc
+    if descriptor.get("sha256") != _sha256(input_bytes):
+        raise M19QueueError("queue input SHA-256 differs from the pinned manifest")
+    if descriptor.get("utf8_bytes") != len(input_bytes):
+        raise M19QueueError("queue input byte count differs from the pinned manifest")
+    if descriptor.get("record_count") != len(input_rows):
+        raise M19QueueError("queue input record count differs from the pinned manifest")
+    cohorts = manifest.get("license_cohorts")
+    cohort = cohorts.get(descriptor.get("license_id")) if isinstance(cohorts, dict) else None
+    if (
+        not isinstance(cohort, dict)
+        or cohort.get("file") != input_path.name
+        or cohort.get("record_count") != len(input_rows)
+    ):
+        raise M19QueueError("queue license cohort does not match its pinned file descriptor")
+    if not input_rows or any(row.get("license_id") != descriptor.get("license_id") for row in input_rows):
+        raise M19QueueError("input records do not match the manifest's single license cohort")
+    for field in ("record_count", "m1_verified_record_count", "m19_pending_packet_count"):
+        value = manifest.get(field)
+        if isinstance(value, bool) or not isinstance(value, int) or value < len(input_rows):
+            raise M19QueueError("queue manifest has invalid " + field)
+    if (
+        manifest.get("ai_reviews_completed") != 0
+        or manifest.get("ai_adjudicated_records") != 0
+        or manifest.get("gold_admitted") != 0
+        or manifest.get("training_eligible") != 0
+    ):
+        raise M19QueueError("executor input must be a pristine non-Gold candidate queue")
+    return manifest, _sha256(raw_manifest)
+
+
 def execute_jsonl_queue(
     *,
     input_path: str | Path,
     output_path: str | Path,
+    manifest_path: str | Path,
     provider: ChatJSONProvider,
     limit: int | None = None,
     resume: bool = False,
@@ -837,6 +901,11 @@ def execute_jsonl_queue(
         raise M19QueueError(
             "one executor input file must contain exactly one declared license cohort"
         )
+    queue_manifest, queue_manifest_sha256 = _validate_queue_manifest(
+        manifest_path=manifest_path,
+        input_path=source_path,
+        input_rows=input_rows,
+    )
 
     if target_path.exists() and not resume:
         raise FileExistsError(
@@ -852,6 +921,8 @@ def execute_jsonl_queue(
         expected_digest = _queue_task_digest(input_by_case[case_id])
         if row.get("queue_task_sha256") != expected_digest:
             raise M19QueueError("resume output was created from a different queue task digest")
+        if row.get("queue_manifest_sha256") != queue_manifest_sha256:
+            raise M19QueueError("resume output was created from a different queue manifest")
         execution = row.get("ai_review_execution")
         if not isinstance(execution, dict) or execution.get("status") != "completed_candidate_content_review":
             raise M19QueueError("resume output contains a non-completed review packet")
@@ -871,6 +942,8 @@ def execute_jsonl_queue(
     for row in selected:
         result = execute_m19_candidate_review(row, provider)
         result["queue_task_sha256"] = _queue_task_digest(row)
+        result["queue_manifest_sha256"] = queue_manifest_sha256
+        result["ai_review_execution"]["queue_manifest_sha256"] = queue_manifest_sha256
         _append_jsonl(target_path, result)
         completed_count += 1
 
@@ -878,6 +951,7 @@ def execute_jsonl_queue(
         "input": str(source_path),
         "output": str(target_path),
         "license_cohort": next(iter(license_cohorts)),
+        "queue_manifest_sha256": queue_manifest_sha256,
         "input_records": len(input_rows),
         "already_completed": len(existing_by_case),
         "completed_this_run": completed_count,
@@ -895,6 +969,7 @@ def execute_jsonl_queue(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True, help="one license-cohort queue JSONL")
+    parser.add_argument("--manifest", type=Path, required=True, help="pinned manifest.json from the same acquisition artifact")
     parser.add_argument("--output", type=Path, required=True, help="append-only result JSONL")
     parser.add_argument("--limit", type=int, required=True, help="maximum new tasks to execute in this invocation; required to bound paid API usage")
     parser.add_argument("--resume", action="store_true", help="resume an existing output after digest checks")
@@ -903,6 +978,7 @@ def main(argv: list[str] | None = None) -> int:
     summary = execute_jsonl_queue(
         input_path=args.input,
         output_path=args.output,
+        manifest_path=args.manifest,
         provider=provider,
         limit=args.limit,
         resume=args.resume,
