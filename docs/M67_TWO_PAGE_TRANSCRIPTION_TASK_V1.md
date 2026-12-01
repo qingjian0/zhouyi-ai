@@ -68,3 +68,8 @@ The existing M19 executor is text-only and cannot send these page images to revi
 ## Verified page-image acquisition (2026-12-01)
 
 The retained acquisition artifact from workflow run 46525623239 (artifact ID 15430260786; ZIP SHA-256 8cc7b9c245dcbd76110317a214979adb445f0fd9f0392b478f9c433f84e79ac4) was downloaded and re-hashed. Page 9 is 1,054,342 bytes with SHA-256 81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c. Page 10 is 1,043,948 bytes with SHA-256 69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b. The exact hashes are pinned in data/m67/scan_page_acquisition_manifest_v1.json and the four page/layer tasks.
+
+
+## Reproducible acquisition utility
+
+The repository now includes prototype/m67_scan_acquisition.py and tests/test_m67_scan_acquisition.py. The utility is restricted to the registered DJVU pages 9 and 10, validates JPEG responses and size bounds, records SHA-256 digests, and writes a separate run manifest by default. It refuses to overwrite the pinned scan_page_acquisition_manifest_v1.json. It performs no OCR, transcription, M1/M2 ingestion, review, rights clearance or Gold admission.
