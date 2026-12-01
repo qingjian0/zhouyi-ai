@@ -44,6 +44,31 @@ def _finite(value: object) -> bool:
     )
 
 
+_TASK_AI_PROVENANCE_FIELDS = (
+    "example_id", "task", "label", "source_family", "group_id",
+    "evidence_ids", "reviewer_id", "adjudication_id", "scope",
+    "reviewer_ids", "reviewer_invocation_ids", "adjudication_invocation_id",
+    "model_provider", "reviewer_model_ids", "reviewer_model_versions",
+    "adjudicator_model_id", "adjudicator_model_version", "label_basis",
+)
+
+
+def task_annotation_provenance_sha256(value) -> str:
+    """Digest the complete AI task annotation and its reviewer/model invocation metadata."""
+    sequence_fields = {
+        "evidence_ids", "reviewer_ids", "reviewer_invocation_ids",
+        "reviewer_model_ids", "reviewer_model_versions",
+    }
+    material = {}
+    for field in _TASK_AI_PROVENANCE_FIELDS:
+        item = value[field] if isinstance(value, Mapping) else getattr(value, field)
+        material[field] = list(item) if field in sequence_fields else item
+    raw = json.dumps(
+        material, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
 @dataclass(frozen=True)
 class ReviewedTaskAnnotation:
     """AI-reviewed task label bound to admitted evidence and invocation provenance."""
@@ -134,6 +159,8 @@ class ReviewedTaskAnnotation:
             or any(char not in "0123456789abcdef" for char in digest)
         ):
             raise ValueError("task annotation requires a lowercase AI review provenance SHA-256")
+        if digest != task_annotation_provenance_sha256(self):
+            raise ValueError("task annotation AI provenance digest does not match its result and invocation metadata")
 
 
 STRUCTURE_ENCODER_MODEL_TYPE = "zhouyi-classiang-native-structure-encoder-v1"
