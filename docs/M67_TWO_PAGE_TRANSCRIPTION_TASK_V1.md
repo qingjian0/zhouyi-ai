@@ -58,3 +58,8 @@ This manifest is a task selector and provenance scaffold, not an alternative M19
 ## AI review-mode decision (2026-12-01)
 
 Content and character-level transcription review use two distinct blind AI reviewers plus a separate AI adjudicator. The page image may be supplied only as an optional verification witness for that review; it is never a training input. Record model/provider and invocation provenance, prompt/input/output digests, timestamps and unresolved glyphs. AI review does not authenticate the witness or grant transcription/training rights. Rights authorization remains under the existing authorized rights process.
+
+
+## Current execution blocker
+
+The existing M19 executor is text-only and cannot send these page images to reviewers. DeepSeek documents image input for deepseek-flash, but the current second primary model deepseek-v4-pro is not documented as vision-capable. The two-distinct-AI-reviewer gate therefore remains blocked pending a tested image-input adapter and a second distinct vision-capable provider/model. No paid M67 review calls have been made.
