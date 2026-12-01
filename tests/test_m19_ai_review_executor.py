@@ -393,7 +393,7 @@ class M19AIReviewExecutorTests(unittest.TestCase):
             )
 
             resume_provider = FakeProvider()
-            with self.assertRaisesRegex(M19QueueError, "does not match the reviewer_a invocation journal"):
+            with self.assertRaisesRegex(M19QueueError, "completed output invocation sidecar does not match its journal checkpoint"):
                 execute_jsonl_queue(
                     input_path=source, output_path=output, manifest_path=manifest,
                     provider=resume_provider, limit=1, resume=True,
