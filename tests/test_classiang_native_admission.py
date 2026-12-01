@@ -29,6 +29,8 @@ from prototype.observation_contract import UnitKind
 from prototype.streaming_evidence_ingest import SQLiteEvidenceIngestor
 from prototype.yixiang_annotation_adjudication import (
     FinalAdjudication, IndependentAnnotation, ReviewPacket, SourceVerification,
+    annotation_result_sha256, adjudication_result_sha256,
+    m19_review_input_sha256, m19_adjudication_input_sha256, m19_packet_sha256,
 )
 
 
@@ -94,24 +96,35 @@ class NativeGoldAdmissionTests(unittest.TestCase):
         source = SourceVerification(
             "critical_edition", "mozi-xiaoqu", "critical-edition-1",
             "witness-a", "卷十一/小取/段3", "白马，马也。",
-            ("scan:page-11",), ("collator-1",), "影印页与转录逐字核对",
+            ("scan:page-11",), ("collator-1",), "来源文本已核验",
         )
-        def annotation(reviewer):
-            return IndependentAnnotation(
+        base = ReviewPacket("case-1", "taxonomic_similarity", "work:mozi-xiaoqu", source, (), None)
+        input_digest = m19_review_input_sha256(base)
+
+        def annotation(reviewer, index):
+            value = IndependentAnnotation(
                 reviewer, "accept", "白马属于马类。", "main_text",
                 ("category-membership",), (), (), ("predicate-preservation",),
-                (), "unknown", ("passage:3",), "依据所引文本与上下文作出标注。",
+                (), "unknown", ("passage:3",), "AI 独立评议原文与上下文。",
+                "ai_system", "openai", f"gpt-6-native-{index}", "v1",
+                f"native-admission-review-{index}", "a" * 64, input_digest,
+                "0" * 64, "2026-12-01T06:00:00Z", False,
             )
+            return replace(value, output_sha256=annotation_result_sha256(value))
+
+        annotations = (annotation("reviewer-a", 1), annotation("reviewer-b", 2))
+        reviewed = ReviewPacket("case-1", "taxonomic_similarity", "work:mozi-xiaoqu", source, annotations, None)
+        adjudication_input = m19_adjudication_input_sha256(reviewed)
         final = FinalAdjudication(
-            "accept", "adjudicator-c", "经复核原文、异文与两份独立标注，形成最终裁决。",
+            "accept", "adjudicator-c", "AI 裁决核对两份盲审结果、原文与异文。",
             ("adjudication:record-1",), "白马属于马类。", "main_text",
             ("structural",), ("category-membership",), (), (), ("predicate-preservation",),
-            (), "unknown",
+            (), "unknown", "ai_system", "openai", "gpt-6-native-adjudicator",
+            "v1", "native-admission-adjudication", "b" * 64, adjudication_input,
+            "0" * 64, "2026-12-01T06:05:00Z", True,
         )
-        return ReviewPacket(
-            "case-1", "taxonomic_similarity", "work:mozi-xiaoqu",
-            source, (annotation("reviewer-a"), annotation("reviewer-b")), final,
-        )
+        final = replace(final, output_sha256=adjudication_result_sha256(final))
+        return replace(reviewed, adjudication=final)
 
     def graph_and_label(self):
         evidence = (
@@ -128,13 +141,16 @@ class NativeGoldAdmissionTests(unittest.TestCase):
             Relation("relation-2", "has_aspect", (("subject", "subject"), ("aspect", "aspect-b")), ("native-e2",)),
         )
         graph = SymbolGraph(evidence, symbols, relations)
+        packet = self.packet()
         label = CompositionLabel(
             example_id="example-1", group_id="group-1", source_family="family-1",
             relation_ids=("relation-1", "relation-2"),
             evidence_ids=("native-e1", "native-e2"), label=1, reviewed=True,
-            label_basis="human_reviewed_pair", reviewer_id="reviewer-a",
-            adjudication_id="adjudicator-c", scope="taxonomic",
-            conditions=("unconditional",),
+            label_basis="ai_reviewed_pair", reviewer_id="reviewer-a",
+            adjudication_id="adjudicator-c",
+            reviewer_ids=("reviewer-a", "reviewer-b"),
+            ai_review_provenance_sha256=m19_packet_sha256(packet),
+            scope="taxonomic", conditions=("unconditional",),
         )
         return graph, label
 
@@ -258,11 +274,13 @@ class NativeGoldAdmissionTests(unittest.TestCase):
             order_evidence_refs=("adjudication:record-1",),
             annotation_schema_version=2,
         )
+        final = replace(final, output_sha256=adjudication_result_sha256(final))
         packet = replace(packet, adjudication=final)
         label = replace(
             label, annotation_schema_version=2,
             composition_order=("relation-1", "relation-2"),
             composition_order_evidence_ids=("native-e1", "native-e2"),
+            ai_review_provenance_sha256=m19_packet_sha256(packet),
         )
         return graph, label, packet
 
