@@ -177,7 +177,7 @@ def validate_case(c:Mapping)->None:
         raise ValueError("unknown label_status")
     if c["source_status"] == "synthetic_fixture":
         if c["label_status"] != "fixture_expected" or c["reviewers"]:
-            raise ValueError("synthetic fixtures cannot claim human adjudication")
+            raise ValueError("synthetic fixtures cannot claim reviewer identities or adjudication")
     elif c["label_status"] == "fixture_expected":
         raise ValueError("fixture_expected labels require synthetic_fixture source_status")
     if c["label_status"] == "adjudicated" and len(c["reviewers"]) < 2:
