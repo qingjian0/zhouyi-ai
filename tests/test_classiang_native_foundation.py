@@ -396,6 +396,7 @@ class NativeClassiangFoundationTests(unittest.TestCase):
             source_lineage=("w", "e", "v"), native_evidence_ids=("e1", "e2"),
             m1_reference_count=2, verified_span_count=2,
             m2_record_sha256="a" * 64, m2_verification_sha256="b" * 64,
+            ai_review_provenance_sha256="d" * 64,
         )
         example = AdmittedCompositionExample(
             example.label, validation_receipt, example.order, example.context,
