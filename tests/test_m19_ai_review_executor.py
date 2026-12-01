@@ -305,7 +305,8 @@ class M19AIReviewExecutorTests(unittest.TestCase):
 
     def test_does_not_overwrite_existing_packet_annotations(self):
         row = queue_row()
-        row["m19_packet"]["annotations"] = [{"reviewer_id": "already-reviewed"}]
+        reviewed = execute_m19_candidate_review(row, FakeProvider())
+        row["m19_packet"] = reviewed["m19_packet"]
         with self.assertRaisesRegex(M19QueueError, "refusing to overwrite"):
             execute_m19_candidate_review(row, FakeProvider())
 
@@ -350,7 +351,7 @@ class M19AIReviewExecutorTests(unittest.TestCase):
             changed = dict(row)
             changed["text"] = "被更改的源文本"
             write_input_queue(directory, changed)
-            with self.assertRaisesRegex(M19QueueError, "different queue manifest"):
+            with self.assertRaisesRegex(M19QueueError, "different queue task digest"):
                 execute_jsonl_queue(
                     input_path=source, output_path=output, manifest_path=manifest,
                     provider=provider, resume=True,

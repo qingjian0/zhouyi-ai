@@ -98,14 +98,14 @@ def _utc_now() -> str:
 class OpenAICompatibleChatProvider:
     """Small stdlib-only adapter for OpenAI-compatible chat-completions APIs.
 
-    Required environment:
-      M19_AI_API_KEY (or OPENAI_API_KEY)
-      M19_AI_MODEL
+    Required per-role model environment:
+      M19_AI_REVIEWER_A_MODEL
+      M19_AI_REVIEWER_B_MODEL
+      M19_AI_ADJUDICATOR_MODEL
 
-    Optional environment:
-      M19_AI_BASE_URL (default https://api.openai.com/v1)
-      M19_AI_PROVIDER (default openai)
-      M19_AI_TIMEOUT_SECONDS (default 120)
+    API keys can be shared through M19_AI_API_KEY / OPENAI_API_KEY or
+    overridden per role. Base URL, provider, and timeout also support
+    role-specific overrides.
     """
 
     def __init__(
