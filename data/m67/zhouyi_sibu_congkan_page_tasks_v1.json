@@ -48,7 +48,9 @@
     "review_protocol": "two_distinct_blind_ai_transcription_reviewers_plus_separate_ai_adjudicator",
     "human_content_review_required": false,
     "rights_authorization_unchanged": true,
-    "ai_review_must_preserve_unreadable_characters_as_unresolved": true
+    "ai_review_must_preserve_unreadable_characters_as_unresolved": true,
+    "images_are_training_inputs": false,
+    "images_may_be_ai_review_inputs": true
   },
   "tasks": [
     {
@@ -58,7 +60,7 @@
       "page_image_uri": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/page9-1920px-Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu.jpg",
       "layer_id": "received_wenyan_base_text_candidate",
       "layer_type": "received_base_text",
-      "region_locator_status": "needs_human_column_mapping_from_scan",
+      "region_locator_status": "needs_review_column_mapping_from_scan",
       "source_audit_note": "Existing audit identifies a received-text sequence on this page; this task requires a fresh scan-based diplomatic transcription, not reuse of the platform transcription.",
       "transcription_utf8": null,
       "transcription_sha256": null,
@@ -90,7 +92,7 @@
       "page_image_uri": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/page9-1920px-Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu.jpg",
       "layer_id": "wang_bi_commentary",
       "layer_type": "commentary",
-      "region_locator_status": "needs_human_column_mapping_from_scan",
+      "region_locator_status": "needs_review_column_mapping_from_scan",
       "source_audit_note": "Existing audit identifies a bracketed Wang Bi-commentary passage beginning with the proposition that 易者象也; it must remain separate from received 《文言》 text.",
       "transcription_utf8": null,
       "transcription_sha256": null,
@@ -122,7 +124,7 @@
       "page_image_uri": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/page10-1920px-Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu.jpg",
       "layer_id": "received_wenyan_base_text_candidate",
       "layer_type": "received_base_text",
-      "region_locator_status": "needs_human_column_mapping_from_scan",
+      "region_locator_status": "needs_review_column_mapping_from_scan",
       "source_audit_note": "Page 10 is a continuation candidate; the exact printed column and original folio boundary must be confirmed from the scan.",
       "transcription_utf8": null,
       "transcription_sha256": null,
@@ -154,7 +156,7 @@
       "page_image_uri": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu/page10-1920px-Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu.jpg",
       "layer_id": "wang_bi_commentary",
       "layer_type": "commentary",
-      "region_locator_status": "needs_human_column_mapping_from_scan",
+      "region_locator_status": "needs_review_column_mapping_from_scan",
       "source_audit_note": "A separate Wang Bi explanatory block is present on the page; transcribe and review as commentary, not as base text.",
       "transcription_utf8": null,
       "transcription_sha256": null,
