@@ -9,6 +9,7 @@ on:
 permissions:
   contents: read
   actions: read
+  pull-requests: read
 
 concurrency:
   group: m19-ai-review-${{ github.ref }}-${{ github.event.head_commit.id }}
@@ -181,8 +182,6 @@ jobs:
               raise SystemExit("The resume run must be a dev push request run")
           if (run.get("head_repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
               raise SystemExit("The resume artifact must come from this repository")
-          if run.get("event") != "push" or run.get("head_branch") != "dev":
-              raise SystemExit("The resume run must be a dev push request run")
           if run.get("status") != "completed":
               raise SystemExit("The prior M19 workflow run must be completed before resume")
           PY
