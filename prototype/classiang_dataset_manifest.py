@@ -39,6 +39,10 @@ _AI_RESULT_KEYS = {
     "scope_conditions", "required_invariants", "known_counterexamples",
     "causal_status", "evidence_refs", "rationale",
 }
+_AI_ADJUDICATION_RESULT_KEYS = _AI_RESULT_KEYS | {
+    "relation_families", "ordered_relation_ids", "order_evidence_refs",
+    "annotation_schema_version",
+}
 _AI_DECISIONS = {"accept", "reject", "conditional", "abstain"}
 _AI_CAUSAL = {
     "symbolic", "normative", "co_occurrence", "correlational",
@@ -91,8 +95,9 @@ def _canonical_sha256(value: Any) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _validate_ai_result(result: Any, where: str) -> None:
-    row = _object(result, _AI_RESULT_KEYS, where)
+def _validate_ai_result(result: Any, where: str, *, adjudicator: bool = False) -> None:
+    keys = _AI_ADJUDICATION_RESULT_KEYS if adjudicator else _AI_RESULT_KEYS
+    row = _object(result, keys, where)
     for key in ("claim", "text_layer", "rationale"):
         _text(row[key], f"{where}.{key}")
     if not isinstance(row["decision"], str) or row["decision"] not in _AI_DECISIONS:
@@ -108,6 +113,33 @@ def _validate_ai_result(result: Any, where: str) -> None:
                 or any(not isinstance(value, str) or not value.strip() for value in values)
                 or len(values) != len(set(values))):
             raise ValueError(f"{where}.{key} must be a list of unique non-empty strings")
+    if adjudicator:
+        relation_families = row["relation_families"]
+        if (not isinstance(relation_families, list) or not relation_families
+                or any(value not in {
+                    "morphological", "structural", "functional", "process_mechanism",
+                    "temporal", "situated", "symbolic_normative",
+                    "empirical_correlation", "causal_analogy",
+                } for value in relation_families)
+                or len(relation_families) != len(set(relation_families))):
+            raise ValueError(f"{where}.relation_families contains an unsupported value")
+        for key in ("ordered_relation_ids", "order_evidence_refs"):
+            values = row[key]
+            if (not isinstance(values, list)
+                    or any(not isinstance(value, str) or not value.strip() for value in values)
+                    or len(values) != len(set(values))):
+                raise ValueError(f"{where}.{key} must be a list of unique non-empty strings")
+        schema_version = row["annotation_schema_version"]
+        if isinstance(schema_version, bool) or schema_version not in (1, 2):
+            raise ValueError(f"{where}.annotation_schema_version is unsupported")
+        has_order = bool(row["ordered_relation_ids"] or row["order_evidence_refs"])
+        if schema_version == 1 and has_order:
+            raise ValueError(f"{where} schema v1 cannot include composition order")
+        if schema_version == 2:
+            if len(row["ordered_relation_ids"]) < 2 or not row["order_evidence_refs"]:
+                raise ValueError(f"{where} schema v2 requires order IDs and evidence")
+            if not set(row["order_evidence_refs"]) <= set(row["evidence_refs"]):
+                raise ValueError(f"{where} order evidence must be in evidence_refs")
     if row["decision"] == "accept" and not row["shared_basis"]:
         raise ValueError(f"{where}.accept requires shared_basis")
     if row["decision"] == "conditional" and not row["scope_conditions"]:
@@ -167,7 +199,7 @@ def _validate_ai_review_attestations(
             raise ValueError(f"{item_where}.reviewed_at must be ISO-8601") from exc
         if stamp.tzinfo is None or stamp.utcoffset() is None:
             raise ValueError(f"{item_where}.reviewed_at must include a timezone")
-        _validate_ai_result(row["result"], f"{item_where}.result")
+        _validate_ai_result(row["result"], f"{item_where}.result", adjudicator=(role == "adjudicator"))
         if _canonical_sha256(row["result"]) != row["output_sha256"]:
             raise ValueError(f"{item_where}.output_sha256 does not match its structured result")
         validated.append(row)
