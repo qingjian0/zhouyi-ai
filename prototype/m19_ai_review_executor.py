@@ -517,7 +517,9 @@ def _m1_reference_manifest(row: dict[str, Any]) -> list[dict[str, Any]]:
             raise M19QueueError("M1 reference belongs to a different document")
         if (
             not isinstance(item["chunk_id"], str) or not item["chunk_id"]
-            or not isinstance(item["source_version"], str) or not item["source_version"]
+            or not isinstance(item["source_version"], str)
+            or len(item["source_version"]) != 64
+            or any(ch not in "0123456789abcdef" for ch in item["source_version"])
             or not isinstance(item["content_sha256"], str)
             or len(item["content_sha256"]) != 64
             or any(ch not in "0123456789abcdef" for ch in item["content_sha256"])
@@ -558,14 +560,22 @@ def _validate_queue_text(row: dict[str, Any], packet: ReviewPacket) -> None:
     expected_digest = row.get("text_sha256")
     if not isinstance(expected_digest, str) or _sha256(raw) != expected_digest:
         raise M19QueueError("queue text SHA-256 does not match its pinned digest")
-    if row.get("utf8_bytes") != len(raw):
+    byte_count = row.get("utf8_bytes")
+    if (
+        isinstance(byte_count, bool) or not isinstance(byte_count, int)
+        or byte_count != len(raw)
+    ):
         raise M19QueueError("queue UTF-8 byte count does not match its text")
     span = row.get("m1_record_span")
     if not isinstance(span, dict):
         raise M19QueueError("queue row has no M1 record span")
+    start, end = span.get("byte_start"), span.get("byte_end")
     if (
-        span.get("span_sha256") != expected_digest
-        or span.get("byte_end") - span.get("byte_start") != len(raw)
+        isinstance(start, bool) or not isinstance(start, int)
+        or isinstance(end, bool) or not isinstance(end, int)
+        or start < 0 or end <= start
+        or span.get("span_sha256") != expected_digest
+        or end - start != len(raw)
     ):
         raise M19QueueError("queue text does not match its declared M1 record byte span")
     if packet.case_id != row.get("case_id"):
@@ -836,8 +846,17 @@ def execute_jsonl_queue(
         expected_digest = _queue_task_digest(input_by_case[case_id])
         if row.get("queue_task_sha256") != expected_digest:
             raise M19QueueError("resume output was created from a different queue task digest")
-        if row.get("ai_review_execution", {}).get("status") != "completed_candidate_content_review":
+        execution = row.get("ai_review_execution")
+        if not isinstance(execution, dict) or execution.get("status") != "completed_candidate_content_review":
             raise M19QueueError("resume output contains a non-completed review packet")
+        packet = _packet_from_json(row.get("m19_packet"))
+        assessment = assess_review_packet(packet)
+        if execution.get("m19_packet_sha256") != m19_packet_sha256(packet):
+            raise M19QueueError("resume output M19 packet digest does not match its content")
+        if len(packet.annotations) != 2 or packet.adjudication is None:
+            raise M19QueueError("resume output lacks two primary reviews or final adjudication")
+        if assessment.gold_eligible or row.get("gold_admitted") is not False or row.get("training_eligible") is not False:
+            raise M19QueueError("resume output improperly claims Gold or training eligibility")
         existing_by_case[case_id] = row
 
     remaining = [row for row in input_rows if row["case_id"] not in existing_by_case]
