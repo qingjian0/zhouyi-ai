@@ -660,6 +660,16 @@ def execute_m19_candidate_review(
         "independence_group": packet.independence_group,
         "source": _jsonable(packet.source),
         "source_authentication_status": packet.source.source_status,
+        "candidate_metadata": {
+            "work_title": row.get("work_title"),
+            "source_family": row.get("source_family"),
+            "upstream_record_id": row.get("upstream_record_id"),
+            "textual_layer_candidate": row.get("textual_layer_candidate"),
+            "layer_status": row.get("layer_status"),
+            "source_review_warnings": row.get("source_review_warnings", []),
+            "source_quality_audit": row.get("source_quality_audit"),
+        },
+        "immutable_queue_task_sha256": _queue_task_digest(row),
         "m1_byte_evidence_references": m1_refs,
         "review_protocol": {
             "blind_primary_review": True,
