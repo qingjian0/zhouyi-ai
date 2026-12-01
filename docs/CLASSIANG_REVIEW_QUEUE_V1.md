@@ -1,12 +1,14 @@
-# 类象主动审阅队列 v1
+# 类象主动候选队列 v1（探索阶段）
 
 ## 目的
 
-将当前监督式文本跨度模型的未审阅候选转化为**有来源、有精确字符偏移、可复核的人工审阅队列**，帮助建立真实 Gold 标注集。它是学习闭环中的数据采集工具，不是自动标注器。
+将监督式文本跨度模型的未审阅候选转化为有来源、精确字符偏移、可复核的候选队列。该队列是**探索与候选发现工具**，不是 AI 审核器，也不是 Gold 准入器。
+
+当前正式内容审核规则由 M19 AI 审核流程负责：两次相互盲审的 AI 调用、独立 AI 裁决、来源核验、M1/M2 精确证据以及独立来源权利授权缺一不可。
 
 ## 运行
 
-先用已有的类象文本数据训练并保存检查点，再生成审阅队列：
+先用已有的类象文本数据训练并保存检查点，再生成候选队列：
 
 ```bash
 python -m prototype.classiang_learning DATASET.json \
@@ -20,15 +22,16 @@ python -m prototype.classiang_review_queue DATASET.json \
   --max-per-group 10 --max-per-observation 3
 ```
 
-每个队列项目保留 observation、subject、domain、source、group、原文跨度、精确证据引用、模型建议、各类别分数、熵、分数间隔及模型检查点摘要。选择按归一化熵降序、分数间隔升序，并对领域、来源组和 observation 设置上限，避免队列被单一来源垄断。
+每个候选保留 observation、subject、domain、source、group、原文跨度、证据引用、模型建议、类别分数、熵、分数间隔和检查点摘要。选择按归一化熵降序、分数间隔升序，并对领域、来源组和 observation 设置上限。
 
-## 审阅与标签边界
+## 审核与标签边界
 
-- 队列项目初始状态固定为 `pending_review`。
-- `suggested_annotation` 仅是模型建议；不能直接写入 Gold、训练集或负例集。
-- 人工确认后，按既有 `TextRecord` / `append_reviewed_feedback` 数据协议提交完整审阅事件。
-- 只有明确审阅为负的跨度才能进入 `negative_annotations`；未审阅跨度始终是 unknown。
-- 已有精确正例和已审阅负例跨度会从队列排除；部分重叠跨度保留，以便审阅边界差异。
+- `pending_review` 是旧候选队列的状态标记，不表示内容已审核，也不要求真人标注。
+- `suggested_annotation` 只是模型建议；不能直接写入 Gold、训练集或负例集。
+- 需要进入 Gold 的候选必须升级为完整 M19 AI 审核包：两份盲审结果、独立 AI 裁决、模型/调用元数据和输入输出摘要。
+- 只有 AI 裁决、来源/见证核验、M1/M2 字节证据、独立来源权利凭证和 split 隔离全部通过，才能进入 Gold 准入。
+- 未审核候选始终是 unknown，不得自动转成负例。
+- 旧 `TextRecord` / `append_reviewed_feedback` 协议只保留历史实验兼容性；它本身不是当前 M19 AI 审核凭证，也不能绕过 Gold v5。
 
 ## 分数解释
 
@@ -36,8 +39,8 @@ python -m prototype.classiang_review_queue DATASET.json \
 
 ## 预算与复现
 
-每条记录的候选跨度数量受 `max_candidates_per_record` 约束；超限记录会被明确写入 `skipped_records`，不会静默截断。输出包含模型 SHA-256、稳定 review item ID、队列 SHA-256、候选数、选择策略和跳过原因。相同数据、模型与参数产生确定性相同的队列。
+每条记录的候选跨度数量受 `max_candidates_per_record` 约束；超限记录会明确写入 `skipped_records`。输出包含模型 SHA-256、稳定 review item ID、队列 SHA-256、候选数、选择策略和跳过原因。相同数据、模型与参数产生确定性相同的队列。
 
 ## 验收边界
 
-单元测试只验证跨度来源、偏移、确定性、多样性预算与标签隔离。真正的类象能力仍须由许可清晰、独立人工标注、来源族隔离的真实多域 Gold 集验证。
+单元测试验证跨度来源、偏移、确定性、多样性预算与候选标签隔离。真正的类象能力仍须由来源明确、证据精确、AI M19 审核通过、权利授权有效、来源族隔离的真实多域 Gold 集验证。
