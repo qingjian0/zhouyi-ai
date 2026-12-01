@@ -1,0 +1,134 @@
+{
+  "schema_version": "classical-source-rights-ai-dossier-v1",
+  "dossier_id": "zhouyi-ai.classical-source-rights-ai-dossier-v1",
+  "created_at": "2026-12-01",
+  "purpose": "AI-collected public evidence and source-specific rights risk triage",
+  "status": "ai_due_diligence_only_not_a_rights_receipt",
+  "legal_boundary": "Not legal advice; does not prove the licensor controls every relevant right, does not resolve jurisdiction-specific AI-training law, and does not authorize training. Human rights reviewer approval through the existing receipt schema is mandatory.",
+  "required_use": "classiang_text_span_training",
+  "sources": [
+    {
+      "id": "ect-krp-pinned-classical-texts",
+      "scope": "Pinned ECT-KRP candidate text records",
+      "uri": "https://github.com/direct-phonology/ect-krp",
+      "snapshot": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "license_statement": "Upstream README declares CC BY-SA 4.0 for all Kanseki Repository texts.",
+      "license_evidence": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/LICENSE",
+      "license_deed": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "status": "declared_license_evidence_found_human_decision_pending",
+      "conditions": [
+        "attribution and source/license link",
+        "indicate modifications",
+        "ShareAlike for adapted material where applicable"
+      ],
+      "risk": "CC BY-SA deed permits commercial sharing/adaptation subject to terms, but specific dataset extraction, AI training and model outputs require a fact- and jurisdiction-specific decision. Preserve exact upstream attribution and avoid claiming unconditional authorization.",
+      "lineage": "For Laozi KR5c0057, preserve the TLS/Kanripo/ECT composite lineage; packages from the same upstream are not independent witnesses.",
+      "human_decision": "pending",
+      "receipt_id": null,
+      "training_use_allowed": false
+    },
+    {
+      "id": "tls-texts-tei-layer",
+      "scope": "TLS interpretative TEI layer; separate from ECT-KRP and not a second manuscript witness",
+      "uri": "https://github.com/tls-kr/tls-texts",
+      "snapshot": "98f1486497029b79b6407294b7165b6e3851d52c",
+      "license_statement": "TLS repository README declares CC BY 4.0 for its XML/text content.",
+      "license_evidence": "https://github.com/tls-kr/tls-texts",
+      "license_deed": "https://creativecommons.org/licenses/by/4.0/",
+      "status": "declared_license_evidence_found_human_decision_pending",
+      "conditions": [
+        "attribution",
+        "source/license link",
+        "indicate modifications"
+      ],
+      "risk": "The TEI layer's license does not automatically clear underlying witnesses, facsimiles or other digital components; bind the exact TEI object and lineage.",
+      "lineage": "Composite interpretative digital layer, not independent physical witness.",
+      "human_decision": "pending",
+      "receipt_id": null,
+      "training_use_allowed": false
+    },
+    {
+      "id": "commons-sibu-congkan-scan",
+      "scope": "M67 Zhouyi scan/page images for human visual witness only",
+      "uri": "https://commons.wikimedia.org/wiki/File:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu",
+      "snapshot": "DJVU SHA-1 fc08090cca7b480ca657a82c6697ce7cd1f055f0; page derivatives tracked separately in PR #658",
+      "license_statement": "Commons file metadata marks mechanical scan PD-scan / Public Domain Mark 1.0.",
+      "license_evidence": "https://commons.wikimedia.org/wiki/File:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu",
+      "status": "scan_object_marked_human_visual_verification_only",
+      "conditions": [
+        "retain file-page metadata and access date"
+      ],
+      "risk": "Scan-object metadata does not automatically clear project transcription, modern edition, OCR, database or separate text-layer rights.",
+      "lineage": "Separate underlying Song exemplar, 1922 facsimile/reproduction and 2017 DJVU scan object; digital page suffix is not verified printed folio.",
+      "human_decision": "pending",
+      "receipt_id": null,
+      "training_use_allowed": false
+    },
+    {
+      "id": "wikisource-platform-transcription",
+      "scope": "Wikisource page transcription layer",
+      "uri": "https://zh.wikisource.org/wiki/Index:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu",
+      "license_statement": "Project source audit records CC BY-SA platform terms; the project explicitly forbids copying this transcription into training text.",
+      "license_evidence": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "status": "excluded_by_project_policy",
+      "conditions": [
+        "do not copy or ingest platform transcription"
+      ],
+      "risk": "Use page links only as navigation; create independent project-owned diplomatic transcription from the image.",
+      "lineage": "Unproofread platform transcription is not a substitute for direct scan collation.",
+      "human_decision": "excluded_by_project_policy",
+      "receipt_id": null,
+      "training_use_allowed": false
+    },
+    {
+      "id": "ctext-digital-texts",
+      "scope": "Existing short quotations in older candidate corpus",
+      "uri": "https://ctext.org/",
+      "license_statement": "Exact terms and rights for the cited text/database objects were not verified in this audit.",
+      "license_evidence": null,
+      "status": "unverified_hold",
+      "conditions": [
+        "review exact platform terms, object and database rights"
+      ],
+      "risk": "A passage URL or search result does not establish edition identity or training permission.",
+      "human_decision": "hold",
+      "receipt_id": null,
+      "training_use_allowed": false
+    },
+    {
+      "id": "mwd-guodian-witnesses",
+      "scope": "Mawangdui and Guodian manuscript images, facsimiles and scholarly transcriptions",
+      "uri": "https://www.hnmuseum.com/ ; https://www.chnmuseum.cn/",
+      "license_statement": "No exact object-level rights package for images, transcriptions, databases and training use was verified.",
+      "license_evidence": null,
+      "status": "unverified_hold",
+      "conditions": [
+        "identify exact persistent item",
+        "separate artifact/photo/facsimile/transcription/database",
+        "verify terms for each"
+      ],
+      "risk": "Ancient work status does not clear rights in modern photography, editorial transcription or database. Keep each manuscript witness separate.",
+      "human_decision": "hold",
+      "receipt_id": null,
+      "training_use_allowed": false
+    }
+  ],
+  "receipt_boundary": {
+    "existing_validator": "prototype.classiang_source_rights.py",
+    "g1": "one named human rights reviewer",
+    "g2_g3": "two distinct human rights reviewers plus a separate adjudicator",
+    "required_bindings": [
+      "exact source object path and SHA-256",
+      "source ID/family",
+      "edition/witness and textual layer",
+      "license basis and evidence URI",
+      "explicit approved use",
+      "exact split scope",
+      "human reviewer IDs and timestamps",
+      "expiry/revocation"
+    ],
+    "receipts_created": 0,
+    "approved_training_receipts": 0,
+    "ai_may_issue_receipt": false
+  }
+}
