@@ -379,11 +379,53 @@ os._exit(74)  # The durable append must terminate the process first.
         self.memory.append_lifecycle_event=original; self.memory.close(); self.memory=ZPCMMemory(self.path)
         restored=PersistentLifecycleLedger(self.memory,scope="project-a")
         self.assertEqual(restored.ledger.candidates[("rel:greater-than",1)].state,CandidateState.PROPOSED)
-    def test_stale_stream_cursor_rejects_concurrent_writer(self):
+    def test_stale_stream_cursor_rejects_unrecognized_external_event(self):
         self.store.register_candidate(candidate())
         self.memory.append_lifecycle_event(event_id="external",scope="project-a",
           payload={"schema_version":"external-v1","kind":"external","body":{}},expected_sequence=1)
-        with self.assertRaises(ZPCMError): self.store.apply(propose())
+        with self.assertRaises(LifecyclePersistenceError):
+            self.store.apply(propose())
+
+    def test_stale_adapter_replays_and_advances_from_authoritative_stream(self):
+        second_memory = ZPCMMemory(self.path)
+        second_store = PersistentLifecycleLedger(second_memory, scope="project-a")
+        try:
+            # The second adapter starts at sequence zero, before the first writer.
+            self.store.register_candidate(candidate())
+            replay = second_store.register_candidate(candidate())
+            self.assertTrue(replay.replayed)
+            self.assertEqual(second_store.snapshot()["last_sequence"], 1)
+
+            evidence_receipt = second_store.register_evidence(evidence())
+            action_receipt = second_store.apply(propose())
+            self.assertEqual((evidence_receipt.sequence, action_receipt.sequence), (2, 3))
+            self.assertEqual(second_store.snapshot()["last_sequence"], 3)
+            self.assertEqual(
+                second_store.ledger.candidates[("rel:greater-than", 1)].state,
+                CandidateState.PROPOSED,
+            )
+            # The first adapter must also refresh before exposing a snapshot.
+            self.assertEqual(self.store.snapshot()["last_sequence"], 3)
+            self.assertEqual(self.store.snapshot(), second_store.snapshot())
+        finally:
+            second_store.close()
+            second_memory.close()
+
+    def test_stale_adapter_replays_complete_candidate_bundle(self):
+        second_memory = ZPCMMemory(self.path)
+        second_store = PersistentLifecycleLedger(second_memory, scope="project-a")
+        try:
+            first = self.store.register_candidate_bundle(candidate(), [evidence()])
+            replay = second_store.register_candidate_bundle(candidate(), [evidence()])
+            self.assertFalse(first.replayed)
+            self.assertTrue(replay.replayed)
+            self.assertTrue(replay.candidate.replayed)
+            self.assertTrue(all(item.replayed for item in replay.evidence))
+            self.assertEqual(second_store.snapshot()["last_sequence"], 2)
+            self.assertEqual(self.store.snapshot(), second_store.snapshot())
+        finally:
+            second_store.close()
+            second_memory.close()
     def test_scope_isolation(self):
         self.store.register_candidate(candidate()); other=PersistentLifecycleLedger(self.memory,scope="project-b")
         self.assertEqual(other.snapshot()["candidates"],[]); self.assertEqual(len(self.store.snapshot()["candidates"]),1)

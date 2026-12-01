@@ -302,13 +302,36 @@ class PersistentLifecycleLedger:
     @property
     def ledger(self) -> LifecycleLedger:
         """Explicitly materialize an ordinary in-memory snapshot of the current ledger."""
-        with self._lock:
+        with self._lock, self._memory.lock:
+            self._refresh_if_stale()
             snapshot = LifecycleLedger()
             snapshot.candidates = dict(self._ledger.candidates.items())
             snapshot.evidence = dict(self._ledger.evidence.items())
             snapshot.actions = list(self._ledger.actions)
             snapshot._action_ids = set(self._ledger._action_ids)
             return snapshot
+
+    def _refresh_if_stale(self) -> None:
+        """Rebuild this adapter's local view whenever the durable stream advanced.
+
+        SQLite's append-only lifecycle event log is authoritative. Multiple
+        adapters can share one ZPCMMemory handle or open the same database
+        independently, so an instance-local cursor is never sufficient proof
+        that its ledger is current.
+        """
+        with self._memory.lock:
+            latest = self._memory.latest_domain_sequence(
+                event_type="e12a6_lifecycle", scope=self.scope,
+            )
+            if self._ledger is None or self._runtime_state is None or latest != self._last_sequence:
+                self._restore()
+                confirmed = self._memory.latest_domain_sequence(
+                    event_type="e12a6_lifecycle", scope=self.scope,
+                )
+                if self._last_sequence != confirmed:
+                    raise LifecyclePersistenceError(
+                        "lifecycle stream changed during adapter synchronization; retry the operation"
+                    )
 
     def close(self) -> None:
         """Release disk-backed replay state; safe after normal close or fail-closed recovery."""
@@ -665,6 +688,9 @@ class PersistentLifecycleLedger:
         if receipt.replayed:
             if self._get_event_payload(event_id)!=payload:
                 raise LifecyclePersistenceError("replayed event differs from local history")
+            # A concurrent writer may have committed this exact event after our
+            # last refresh. Rehydrate rather than leaving this instance stale.
+            self._restore()
             return receipt
         self._apply_durable_state(apply_state)
         self._last_sequence=receipt.sequence
@@ -673,7 +699,8 @@ class PersistentLifecycleLedger:
     def register_candidate(self,candidate: Candidate) -> LifecycleEventReceipt:
         eid=f"e12a6:candidate:{candidate.candidate_id}@{candidate.version}"
         payload={"schema_version":EVENT_SCHEMA,"kind":"candidate_registered","body":{"candidate":_candidate_to_dict(candidate)}}
-        with self._lock:
+        with self._lock, self._memory.lock:
+            self._refresh_if_stale()
             key=(candidate.candidate_id,candidate.version); old=self._ledger.candidates.get(key)
             if old is not None:
                 if old!=candidate or self._get_event_payload(eid)!=payload: raise LifecyclePersistenceError("candidate ID content conflict")
@@ -685,7 +712,8 @@ class PersistentLifecycleLedger:
         safe_evidence = _safe_evidence(evidence)
         eid=f"e12a6:evidence:{safe_evidence.evidence_id}"
         payload={"schema_version":EVENT_SCHEMA,"kind":"evidence_registered","body":{"evidence":_evidence_to_dict(safe_evidence)}}
-        with self._lock:
+        with self._lock, self._memory.lock:
+            self._refresh_if_stale()
             old=self._ledger.evidence.get(safe_evidence.evidence_id)
             if old is not None:
                 if old!=safe_evidence or self._get_event_payload(eid)!=payload: raise LifecyclePersistenceError("evidence ID content conflict")
@@ -822,7 +850,8 @@ class PersistentLifecycleLedger:
         if authorization_event is not None:
             events.append({"event_id": authorization_event[0], "payload": authorization_event[1]})
 
-        with self._lock:
+        with self._lock, self._memory.lock:
+            self._refresh_if_stale()
             if authorization_receipt is not None:
                 prior_use = self._get_consumed_authorization(authorization_receipt.receipt_id)
                 nonce_used = self._has_consumed_nonce(authorization_receipt.nonce)
@@ -873,8 +902,23 @@ class PersistentLifecycleLedger:
                 for raw in raw_receipts
             }
             if any(item.replayed for item in receipts.values()):
-                raise LifecyclePersistenceError(
-                    "bundle already exists in ZPCM outside this adapter; reconstruct ledger before retry"
+                # append_lifecycle_events guarantees all-or-none replay. Rebuild
+                # the local ledger from that committed bundle before returning.
+                self._restore()
+                if (self._ledger.candidates.get(key) != candidate
+                        or any(self._ledger.evidence.get(item.evidence_id) != item
+                               for item in safe_evidence)):
+                    raise LifecyclePersistenceError(
+                        "replayed bundle does not match the reconstructed lifecycle ledger"
+                    )
+                auth_receipt = (
+                    receipts[authorization_event[0]] if authorization_event is not None else None
+                )
+                return LifecycleBundleReceipt(
+                    receipts[candidate_id],
+                    tuple(receipts[event_id] for event_id, _ in evidence_events),
+                    True,
+                    auth_receipt,
                 )
             def apply_bundle_state() -> None:
                 for item in safe_evidence:
@@ -897,7 +941,8 @@ class PersistentLifecycleLedger:
     def apply(self,action: Action) -> LifecycleEventReceipt:
         eid=f"e12a6:action:{action.action_id}"
         payload={"schema_version":EVENT_SCHEMA,"kind":"action_applied","body":{"action":_action_to_dict(action)}}
-        with self._lock:
+        with self._lock, self._memory.lock:
+            self._refresh_if_stale()
             if action.action_id in self._ledger._action_ids:
                 r=self._get_event_receipt(eid)
                 if r is None or self._get_event_payload(eid)!=payload: raise LifecyclePersistenceError("action ID content conflict")
@@ -910,7 +955,8 @@ class PersistentLifecycleLedger:
         for k in ("conditions","supporting_families","input_types","evidence_ids"):
             if k in args: args[k]=tuple(args[k])
         eid=f"e12a6:revision:{candidate_id}@{version+1}"
-        with self._lock:
+        with self._lock, self._memory.lock:
+            self._refresh_if_stale()
             existing=self._ledger.candidates.get((candidate_id,version+1))
             if existing is not None:
                 recorded={"candidate_id":candidate_id,"version":version,**args}
@@ -931,7 +977,8 @@ class PersistentLifecycleLedger:
             return made,receipt
 
     def snapshot(self) -> dict[str,Any]:
-        with self._lock:
+        with self._lock, self._memory.lock:
+            self._refresh_if_stale()
             return {"schema_version":EVENT_SCHEMA,"scope":self.scope,"last_sequence":self._last_sequence,
               "candidates":[_candidate_to_dict(v) for _,v in sorted(self._ledger.candidates.items())],
               "evidence":[_evidence_to_dict(v) for _,v in sorted(self._ledger.evidence.items())],
@@ -968,6 +1015,7 @@ class PersistentLifecycleLedger:
         """Publish a bounded-page checkpoint without materializing the full ledger in Python."""
         with self._lock:
             with self._memory.lock:
+                self._refresh_if_stale()
                 sequence = self._last_sequence
                 event_count, prefix_digest = self._memory.e12a6_lifecycle_prefix_digest(
                     scope=self.scope, through_sequence=sequence,
