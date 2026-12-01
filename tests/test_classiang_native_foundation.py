@@ -8,6 +8,7 @@ from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGrap
 from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
 from prototype.classiang_native_foundation import (
     MODEL_TYPE, NativeClassiangFoundationModel, ReviewedTaskAnnotation,
+    task_annotation_provenance_sha256,
 )
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
@@ -76,21 +77,29 @@ def _example(example_id, label, context):
 
 
 def _task(example, task, label, *, reviewer="task-reviewer", adjudicator="task-adjudicator"):
-    return ReviewedTaskAnnotation(
-        example_id=example.label.example_id, task=task, label=label,
-        source_family=example.label.source_family, group_id=example.label.group_id,
-        evidence_ids=tuple(example.order.evidence_ids), reviewer_id=reviewer,
-        adjudication_id=adjudicator, scope=f"independent-review:{task}",
-        reviewer_ids=(reviewer, f"{reviewer}-blind-2"),
-        reviewer_invocation_ids=(f"{reviewer}-invocation-1", f"{reviewer}-invocation-2"),
-        adjudication_invocation_id=f"{adjudicator}-invocation",
-        model_provider="test-provider",
-        reviewer_model_ids=("test-model-a", "test-model-b"),
-        reviewer_model_versions=("v1", "v1"),
-        adjudicator_model_id="test-adjudicator-model",
-        adjudicator_model_version="v1",
-        ai_review_provenance_sha256="e" * 64,
-    )
+    values = {
+        "example_id": example.label.example_id,
+        "task": task,
+        "label": label,
+        "source_family": example.label.source_family,
+        "group_id": example.label.group_id,
+        "evidence_ids": tuple(example.order.evidence_ids),
+        "reviewer_id": reviewer,
+        "adjudication_id": adjudicator,
+        "scope": f"ai-review:{task}",
+        "reviewer_ids": (reviewer, f"{reviewer}-blind-2"),
+        "reviewer_invocation_ids": (f"{reviewer}-invocation-1", f"{reviewer}-invocation-2"),
+        "adjudication_invocation_id": f"{adjudicator}-invocation",
+        "model_provider": "test-provider",
+        "reviewer_model_ids": ("test-model-a", "test-model-b"),
+        "reviewer_model_versions": ("v1", "v1"),
+        "adjudicator_model_id": "test-adjudicator-model",
+        "adjudicator_model_version": "v1",
+        "label_basis": "ai_reviewed_task",
+        "reviewed": True,
+    }
+    values["ai_review_provenance_sha256"] = task_annotation_provenance_sha256(values)
+    return ReviewedTaskAnnotation(**values)
 
 
 def _validation_graph():
