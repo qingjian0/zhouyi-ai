@@ -72,10 +72,12 @@
       "training_eligible": false,
       "facsimile_leaf_locator": null,
       "djvu_zero_based_page_index": null,
-      "page_image_sha256": null,
-      "page_image_digest_status": "not_downloaded_or_hashed_for_this_task",
-      "page_image_access_status": "remote_image_opened_and_visually_inspected_not_downloaded",
-      "column_locator_status": "not_mapped"
+      "page_image_sha256": "81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c",
+      "page_image_digest_status": "downloaded_sha256_verified",
+      "page_image_access_status": "downloaded_and_sha256_verified",
+      "column_locator_status": "not_mapped",
+      "page_image_local_file": "m67-sibu-congkan-djvu-page-9-1920px.jpg",
+      "page_image_size_bytes": 1054342
     },
     {
       "task_id": "m67-p09-wang-bi-commentary",
@@ -102,10 +104,12 @@
       "training_eligible": false,
       "facsimile_leaf_locator": null,
       "djvu_zero_based_page_index": null,
-      "page_image_sha256": null,
-      "page_image_digest_status": "not_downloaded_or_hashed_for_this_task",
-      "page_image_access_status": "remote_image_opened_and_visually_inspected_not_downloaded",
-      "column_locator_status": "not_mapped"
+      "page_image_sha256": "81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c",
+      "page_image_digest_status": "downloaded_sha256_verified",
+      "page_image_access_status": "downloaded_and_sha256_verified",
+      "column_locator_status": "not_mapped",
+      "page_image_local_file": "m67-sibu-congkan-djvu-page-9-1920px.jpg",
+      "page_image_size_bytes": 1054342
     },
     {
       "task_id": "m67-p10-received-text",
@@ -132,10 +136,12 @@
       "training_eligible": false,
       "facsimile_leaf_locator": null,
       "djvu_zero_based_page_index": null,
-      "page_image_sha256": null,
-      "page_image_digest_status": "not_downloaded_or_hashed_for_this_task",
-      "page_image_access_status": "remote_image_opened_and_visually_inspected_not_downloaded",
-      "column_locator_status": "not_mapped"
+      "page_image_sha256": "69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b",
+      "page_image_digest_status": "downloaded_sha256_verified",
+      "page_image_access_status": "downloaded_and_sha256_verified",
+      "column_locator_status": "not_mapped",
+      "page_image_local_file": "m67-sibu-congkan-djvu-page-10-1920px.jpg",
+      "page_image_size_bytes": 1043948
     },
     {
       "task_id": "m67-p10-wang-bi-commentary",
@@ -162,10 +168,12 @@
       "training_eligible": false,
       "facsimile_leaf_locator": null,
       "djvu_zero_based_page_index": null,
-      "page_image_sha256": null,
-      "page_image_digest_status": "not_downloaded_or_hashed_for_this_task",
-      "page_image_access_status": "remote_image_opened_and_visually_inspected_not_downloaded",
-      "column_locator_status": "not_mapped"
+      "page_image_sha256": "69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b",
+      "page_image_digest_status": "downloaded_sha256_verified",
+      "page_image_access_status": "downloaded_and_sha256_verified",
+      "column_locator_status": "not_mapped",
+      "page_image_local_file": "m67-sibu-congkan-djvu-page-10-1920px.jpg",
+      "page_image_size_bytes": 1043948
     }
   ],
   "completion_gate": {
@@ -180,23 +188,31 @@
       "transcription_object_rights_review"
     ],
     "m1_then_m2": "After the UTF-8 transcription is complete and source-reviewed, ingest immutable bytes through existing M1; derive and verify exact M2 spans; attach M19 annotations and adjudication; then apply existing M62 and source-specific training-rights gate.",
-    "current_state": "metadata_only_page_task_manifest",
+    "current_state": "page_images_acquired_sha256_verified_pre_transcription",
     "independent_reviews_completed": 0,
     "adjudicated_tasks": 0,
     "gold_admitted": 0,
     "training_eligible": 0
   },
   "remote_image_review": {
-    "status": "opened_and_visually_inspected_preliminary",
+    "status": "downloaded_and_sha256_verified_preliminary_visual_review",
     "accessed_at": "2026-11-30",
     "digital_page_numbers": [
       9,
       10
     ],
-    "access_method": "Opened the 1920px page-image derivatives through the Wikisource page-image links; the rendered images were visually inspected in this session.",
+    "access_method": "1920px Commons page derivatives were downloaded by GitHub Actions; artifact was retrieved, file signatures/dimensions were checked, and SHA-256 values were recomputed locally.",
     "downloaded_to_repository": false,
-    "downloaded_or_hashed": false,
-    "page_image_sha256": null,
-    "scope": "Reachability and preliminary page-layout inspection only. No character-by-character transcription verification, original printed leaf mapping, column-boundary annotation, or collation was performed."
-  }
+    "downloaded_or_hashed": true,
+    "page_image_sha256": {
+      "9": "81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c",
+      "10": "69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b"
+    },
+    "scope": "Page-image derivatives are acquired and hashed. Original printed leaf mapping, DJVU zero-based index mapping, column mapping, character-by-character transcription verification, and collation remain uncompleted.",
+    "acquisition_manifest": "data/m67/scan_page_acquisition_manifest_v1.json",
+    "workflow_run_id": 46525623239,
+    "artifact_id": 15430260786,
+    "artifact_sha256": "8cc7b9c245dcbd76110317a214979adb445f0fd9f0392b478f9c433f84e79ac4"
+  },
+  "scan_page_acquisition_manifest": "data/m67/scan_page_acquisition_manifest_v1.json"
 }
