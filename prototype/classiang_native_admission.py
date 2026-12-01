@@ -41,6 +41,7 @@ class NativeGoldAdmissionReceipt:
     verified_span_count: int
     m2_record_sha256: str
     m2_verification_sha256: str
+    ai_review_provenance_sha256: str
 
 
 def verify_native_gold_admission(
@@ -198,6 +199,7 @@ def verify_native_gold_admission(
         verified_span_count=verification.verified_span_count,
         m2_record_sha256=verification.record_sha256,
         m2_verification_sha256=verification.verification_sha256,
+        ai_review_provenance_sha256=m19_packet_sha256(packet),
     )
 
 
