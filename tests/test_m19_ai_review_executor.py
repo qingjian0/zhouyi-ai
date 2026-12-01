@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -20,7 +21,7 @@ from prototype.yixiang_annotation_adjudication import (
 
 def queue_row():
     source_text = "道可道，非常道；名可名，非常名。"
-    source_digest = __import__("hashlib").sha256(source_text.encode("utf-8")).hexdigest()
+    source_digest = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
     source_bytes = len(source_text.encode("utf-8"))
     return {
         "schema_version": "classical-16-m19-review-task-v1",
