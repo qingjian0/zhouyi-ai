@@ -1,7 +1,7 @@
-"""Evidence-bound human review queue for native Classiang relation compositions.
+"""Evidence-bound AI review queue for native Classiang relation compositions.
 
 This queue complements the existing text-span queue: it proposes relation
-combinations for human annotation but never assigns labels or promotes model
+combinations for blind AI annotation but never assigns labels or promotes model
 outputs to Gold. Final labels must still pass M19/M1/M2 admission.
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ def _digest(value: Any) -> str:
 
 
 def native_relation_review_item_payload(graph, relation_ids: tuple[str, ...]) -> dict[str, Any]:
-    """Return the immutable graph snapshot bound to one human review item.
+    """Return the immutable graph snapshot bound to one AI review item.
 
     The digest covers the full selected relation structures, their referenced
     symbol attributes/context/provenance, and every related evidence locator.
@@ -190,10 +190,10 @@ def build_native_relation_review_queue(
                     "scope": None,
                     "conditions": [],
                     "rationale": None,
-                    "reviewer_ids": [],
-                    "adjudicator_id": None,
+                    "ai_reviewer_ids": [],
+                    "ai_adjudicator_id": None,
                 },
-                "review_status": "pending_independent_review",
+                "review_status": "pending_ai_review",
                 "gold_status": "not_gold",
             })
             if len(candidates) > max_candidates:
@@ -236,10 +236,12 @@ def build_native_relation_review_queue(
         "skipped_relations": skipped_relations,
         "items": selected,
         "gold_admission": (
-            "This queue is not a Gold source. Human decisions must be recorded "
-            "as independent M19 reviews and adjudication, mapped to immutable "
-            "M1 EvidenceRefs and byte-verified M2 spans, then admitted through "
-            "prototype.classiang_native_admission."
+            "This queue is not a Gold source. Two blind AI M19 reviews and a "
+            "separate AI adjudication must be recorded against each immutable "
+            "queue item. The complete M19 AI provenance must be bound to the "
+            "native label, mapped to immutable M1 EvidenceRefs and byte-verified "
+            "M2 spans, then admitted through prototype.classiang_native_admission. "
+            "Source-specific rights authorization remains a separate human-approved gate."
         ),
     }
     payload["queue_sha256"] = _digest(payload)

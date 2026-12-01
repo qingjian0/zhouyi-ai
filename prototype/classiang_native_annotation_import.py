@@ -1,4 +1,4 @@
-"""Import independently adjudicated M19 packets for native relation-pair Gold.
+"""Import AI-adjudicated M19 packets for native relation-pair Gold.
 
 The importer binds every annotation to an existing queue item and preserves the
 full M19/M1/M2 bundle for the existing native admission verifier. It never
@@ -15,7 +15,7 @@ from typing import Any
 from prototype.classiang_native_learning import CompositionLabel, graph_from_json
 from prototype.classiang_native_review_queue import native_relation_review_item_payload
 from prototype.classiang_native_admission import _review_packet_from_json
-from prototype.yixiang_annotation_adjudication import ReviewStatus, assess_review_packet
+from prototype.yixiang_annotation_adjudication import ReviewStatus, assess_review_packet, m19_packet_sha256
 
 
 class NativeAnnotationImportError(ValueError):
@@ -175,9 +175,11 @@ def import_adjudicated_rows(
             evidence_ids=tuple(item["evidence_ids"]),
             label=decision_to_label[final.decision],
             reviewed=True,
-            label_basis="human_reviewed_pair",
+            label_basis="ai_reviewed_pair",
             reviewer_id=reviewers[0],
             adjudication_id=final.adjudicator_id,
+            reviewer_ids=tuple(reviewers),
+            ai_review_provenance_sha256=m19_packet_sha256(packet),
             scope=final.claim,
             conditions=tuple(conditions),
             annotation_schema_version=schema_version,
@@ -198,7 +200,9 @@ def import_adjudicated_rows(
             "reviewed": label.reviewed,
             "label_basis": label.label_basis,
             "reviewer_id": label.reviewer_id,
+            "reviewer_ids": list(label.reviewer_ids),
             "adjudication_id": label.adjudication_id,
+            "ai_review_provenance_sha256": label.ai_review_provenance_sha256,
             "scope": label.scope,
             "conditions": list(label.conditions),
             "annotation_schema_version": label.annotation_schema_version,

@@ -1,0 +1,76 @@
+{
+  "schema_version": "classical-ai-candidate-integrity-audit-v1",
+  "dataset_id": "zhouyi-ai.classical-ai-candidate-integrity-audit-v1",
+  "audited_at": "2026-12-01",
+  "method": "Join candidate source_record_id to each source_records inventory (or Laozi self-contained row), compare the exact Unicode code-point slice and recompute its UTF-8 byte offsets. Queue membership is counted only when explicitly linked to the existing immutable M19 artifact.",
+  "upstream": {
+    "repository": "direct-phonology/ect-krp",
+    "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+    "declared_license": "CC BY-SA 4.0"
+  },
+  "datasets": [
+    {
+      "path": "data/laozi_ai_candidate_claims_v1.json",
+      "git_blob_sha1": "170a5dd427290ff184caa30ff2f7eb51d8d67c55",
+      "candidate_count": 15,
+      "source_record_inventory_count": 81,
+      "codepoint_quote_matches": 15,
+      "utf8_byte_ranges_match": 15,
+      "verified_existing_m19_membership": 15,
+      "outside_current_m19_queue": 0
+    },
+    {
+      "path": "data/classical_six_work_ai_candidate_claims_v1.json",
+      "git_blob_sha1": "31db1d4fbaafe1a1f77eb6b4271a9c95529f298e",
+      "candidate_count": 30,
+      "source_record_inventory_count": 24,
+      "codepoint_quote_matches": 30,
+      "utf8_byte_ranges_match": 30,
+      "verified_existing_m19_membership": 30,
+      "outside_current_m19_queue": 0
+    },
+    {
+      "path": "data/classical_twelve_work_ai_candidate_claims_v1.json",
+      "git_blob_sha1": "a680ed134563286040300be13d51b31bb8760cd3",
+      "candidate_count": 48,
+      "source_record_inventory_count": 18,
+      "codepoint_quote_matches": 48,
+      "utf8_byte_ranges_match": 48,
+      "verified_existing_m19_membership": 0,
+      "outside_current_m19_queue": 48
+    },
+    {
+      "path": "data/classical_twelve_work_ai_candidate_claims_b_v1.json",
+      "git_blob_sha1": "23e60045a73db39bb586f8a0ad618191ec0aec24",
+      "candidate_count": 48,
+      "source_record_inventory_count": 18,
+      "codepoint_quote_matches": 48,
+      "utf8_byte_ranges_match": 48,
+      "verified_existing_m19_membership": 0,
+      "outside_current_m19_queue": 48
+    }
+  ],
+  "totals": {
+    "candidate_claims": 141,
+    "source_record_joins": 141,
+    "exact_codepoint_quote_matches": 141,
+    "exact_utf8_byte_offset_matches": 141,
+    "verified_membership_in_existing_16_work_m19_queue": 45,
+    "outside_current_16_work_m19_queue": 96,
+    "missing_source_record_joins": 0,
+    "quote_mismatches": 0,
+    "byte_offset_mismatches": 0,
+    "human_reviews": 0,
+    "adjudications": 0,
+    "m2_gold_spans": 0,
+    "source_specific_rights_receipts": 0,
+    "gold_admitted": 0,
+    "training_eligible": 0
+  },
+  "limitations": [
+    "Exact offsets prove internal alignment to pinned candidate strings only; they do not authenticate the edition or prove diplomatic transcription.",
+    "M19 membership proves queue presence only, not source verification, human annotation, adjudication or Gold admission.",
+    "The 96 candidates outside the current queue remain out of scope; no new case IDs were invented.",
+    "No license decision, human review or source-witness verification is created by this audit."
+  ]
+}

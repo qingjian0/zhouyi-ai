@@ -8,6 +8,7 @@ from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGrap
 from prototype.classiang_native_admission import NativeGoldAdmissionReceipt
 from prototype.classiang_native_foundation import (
     MODEL_TYPE, NativeClassiangFoundationModel, ReviewedTaskAnnotation,
+    task_annotation_provenance_sha256,
 )
 from prototype.classiang_native_learning import CompositionLabel
 from prototype.classiang_native_operator_model import (
@@ -42,9 +43,11 @@ def _example(example_id, label, context):
         evidence_ids=("e1", "e2"),
         label=label,
         reviewed=True,
-        label_basis="human_reviewed_pair",
+        label_basis="ai_reviewed_pair",
         reviewer_id="reviewer-1",
         adjudication_id="adjudicator-1",
+        reviewer_ids=("reviewer-1", "reviewer-1b"),
+        ai_review_provenance_sha256="d" * 64,
         scope="native-foundation-smoke",
         conditions=("unconditional",),
         annotation_schema_version=2,
@@ -61,6 +64,7 @@ def _example(example_id, label, context):
         verified_span_count=2,
         m2_record_sha256="a" * 64,
         m2_verification_sha256=("b" if label == 0 else "c") * 64,
+        ai_review_provenance_sha256="d" * 64,
     )
     order = OrderAdjudication(
         relation_ids=("r1", "r2"),
@@ -73,12 +77,29 @@ def _example(example_id, label, context):
 
 
 def _task(example, task, label, *, reviewer="task-reviewer", adjudicator="task-adjudicator"):
-    return ReviewedTaskAnnotation(
-        example_id=example.label.example_id, task=task, label=label,
-        source_family=example.label.source_family, group_id=example.label.group_id,
-        evidence_ids=tuple(example.order.evidence_ids), reviewer_id=reviewer,
-        adjudication_id=adjudicator, scope=f"independent-review:{task}",
-    )
+    values = {
+        "example_id": example.label.example_id,
+        "task": task,
+        "label": label,
+        "source_family": example.label.source_family,
+        "group_id": example.label.group_id,
+        "evidence_ids": tuple(example.order.evidence_ids),
+        "reviewer_id": reviewer,
+        "adjudication_id": adjudicator,
+        "scope": f"ai-review:{task}",
+        "reviewer_ids": (reviewer, f"{reviewer}-blind-2"),
+        "reviewer_invocation_ids": (f"{reviewer}-invocation-1", f"{reviewer}-invocation-2"),
+        "adjudication_invocation_id": f"{adjudicator}-invocation",
+        "model_provider": "test-provider",
+        "reviewer_model_ids": ("test-model-a", "test-model-b"),
+        "reviewer_model_versions": ("v1", "v1"),
+        "adjudicator_model_id": "test-adjudicator-model",
+        "adjudicator_model_version": "v1",
+        "label_basis": "ai_reviewed_task",
+        "reviewed": True,
+    }
+    values["ai_review_provenance_sha256"] = task_annotation_provenance_sha256(values)
+    return ReviewedTaskAnnotation(**values)
 
 
 def _validation_graph():
@@ -107,9 +128,11 @@ def _validation_example(example_id, label, context):
         evidence_ids=("e3", "e4"),
         label=label,
         reviewed=True,
-        label_basis="human_reviewed_pair",
+        label_basis="ai_reviewed_pair",
         reviewer_id="reviewer-2",
         adjudication_id="adjudicator-2",
+        reviewer_ids=("reviewer-2", "reviewer-2b"),
+        ai_review_provenance_sha256="d" * 64,
         scope="native-foundation-validation",
         conditions=("unconditional",),
         annotation_schema_version=2,
@@ -126,6 +149,7 @@ def _validation_example(example_id, label, context):
         verified_span_count=2,
         m2_record_sha256="d" * 64,
         m2_verification_sha256=("e" if label == 0 else "f") * 64,
+        ai_review_provenance_sha256="d" * 64,
     )
     order = OrderAdjudication(
         relation_ids=("r1", "r2"),
@@ -347,6 +371,15 @@ class NativeClassiangFoundationTests(unittest.TestCase):
             source_family="family1", group_id="ex-1",
             evidence_ids=("not-admitted",), reviewer_id="reviewer",
             adjudication_id="adjudicator", scope="task-review",
+            reviewer_ids=("reviewer", "reviewer-2"),
+            reviewer_invocation_ids=("invoke-1", "invoke-2"),
+            adjudication_invocation_id="invoke-adjudicator",
+            model_provider="test-provider",
+            reviewer_model_ids=("model-a", "model-b"),
+            reviewer_model_versions=("v1", "v1"),
+            adjudicator_model_id="model-c",
+            adjudicator_model_version="v1",
+            ai_review_provenance_sha256="e" * 64,
         )
         before = model.to_dict()
         with self.assertRaisesRegex(ValueError, "admitted for its example"):
@@ -372,6 +405,7 @@ class NativeClassiangFoundationTests(unittest.TestCase):
             source_lineage=("w", "e", "v"), native_evidence_ids=("e1", "e2"),
             m1_reference_count=2, verified_span_count=2,
             m2_record_sha256="a" * 64, m2_verification_sha256="b" * 64,
+            ai_review_provenance_sha256="d" * 64,
         )
         example = AdmittedCompositionExample(
             example.label, validation_receipt, example.order, example.context,

@@ -93,9 +93,11 @@ def make_scoped_example(family, example_id, group_id, label, *, split):
         evidence_ids=(f"{family}-e1", f"{family}-e2"),
         label=label,
         reviewed=True,
-        label_basis="human_reviewed_pair",
-        reviewer_id="reviewer",
-        adjudication_id="adjudicator",
+        label_basis="ai_reviewed_pair",
+        reviewer_id="reviewer-a",
+        adjudication_id="adjudicator-c",
+        reviewer_ids=("reviewer-a", "reviewer-b"),
+        ai_review_provenance_sha256="c" * 64,
         scope="explicit-mechanism-order",
         conditions=("unconditional",),
         annotation_schema_version=2,
@@ -112,12 +114,13 @@ def make_scoped_example(family, example_id, group_id, label, *, split):
         verified_span_count=2,
         m2_record_sha256="a" * 64,
         m2_verification_sha256="b" * 64,
+        ai_review_provenance_sha256="c" * 64,
     )
     order = OrderAdjudication(
         relation_ids=item.composition_order,
         evidence_ids=item.composition_order_evidence_ids,
-        reviewer_id="reviewer",
-        adjudicator_id="adjudicator",
+        reviewer_id="reviewer-a",
+        adjudicator_id="adjudicator-c",
         scope="explicit-mechanism-order",
     )
     return AdmittedCompositionExample(item, receipt, order, ("season:spring",))
@@ -143,8 +146,10 @@ def make_example(example_id, group_id, label, context, *, source_family="family"
     item = CompositionLabel(
         example_id=example_id, group_id=group_id, source_family=source_family,
         relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
-        label=label, reviewed=True, label_basis="human_reviewed_pair",
-        reviewer_id="reviewer", adjudication_id="adjudicator",
+        label=label, reviewed=True, label_basis="ai_reviewed_pair",
+        reviewer_id="reviewer-a", adjudication_id="adjudicator-c",
+        reviewer_ids=("reviewer-a", "reviewer-b"),
+        ai_review_provenance_sha256="c" * 64,
         scope="explicit-mechanism-order", conditions=("unconditional",),
         annotation_schema_version=2, composition_order=("r1", "r2"),
         composition_order_evidence_ids=("e1", "e2"),
@@ -155,10 +160,11 @@ def make_example(example_id, group_id, label, context, *, source_family="family"
         native_evidence_ids=("e1", "e2"), m1_reference_count=2,
         verified_span_count=2, m2_record_sha256="a" * 64,
         m2_verification_sha256="b" * 64,
+        ai_review_provenance_sha256="c" * 64,
     )
     order = OrderAdjudication(
         relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
-        reviewer_id="reviewer", adjudicator_id="adjudicator",
+        reviewer_id="reviewer-a", adjudicator_id="adjudicator-c",
         scope="explicit-mechanism-order",
     )
     return AdmittedCompositionExample(item, receipt, order, context)

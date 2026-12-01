@@ -27,7 +27,8 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
 
     def test_audit_is_candidate_only_and_never_claims_gold(self):
         self.assertEqual(
-            self.audit["status"], "transmitted_candidate_and_multiple_witness_candidates_identified_not_gold"
+            self.audit["status"],
+            "transmitted_candidate_and_multiple_witness_candidates_identified_not_gold",
         )
         self.assertFalse(self.audit["decision"]["gold_admitted"])
         self.assertFalse(self.audit["decision"]["training_eligible"])
@@ -75,7 +76,8 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
         unresolved = self.audit["unresolved"]["exact_printed_edition_or_witness"]
         self.assertIn("exact physical source", unresolved.lower())
         self.assertIn("remains unresolved", unresolved.lower())
-        self.assertEqual(catalog["catalog_baseedition"], "ZHW")
+        self.assertIn("tls component a", unresolved.lower())
+        self.assertIn("zhengtong daozang", unresolved.lower())
 
     def test_cross_corpus_packaging_is_same_source_not_an_independent_witness(self):
         cross = self.audit["upstream"]["cross_corpus_check"]
@@ -94,6 +96,38 @@ class LaoziEctKrpSourceAuditTests(unittest.TestCase):
         self.assertEqual(structure["separate_b_outline_entries"], 81)
         self.assertFalse(structure["b_outline_in_ect_jsonl"])
         self.assertIn("do not merge", structure["b_outline_identity_and_relation_to_main_text"])
+
+    def test_second_pass_review_quotes_match_pinned_laozi_source_and_offsets(self):
+        source_payload = json.loads(
+            (ROOT / "data" / "laozi_ai_candidate_claims_v1.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        source_records = {
+            (row["work_id"], row["source_record_id"]): row
+            for row in source_payload["entries"]
+            if "source_record_text" in row
+        }
+        review = json.loads(
+            (ROOT / "data" / "laozi_ai_second_pass_review_v1.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(len(review["reviews"]), 15)
+        for item in review["reviews"]:
+            key = (item["work_id"], item["source_record_id"])
+            self.assertIn(key, source_records)
+            source = source_records[key]["source_record_text"]
+            start, end = item["quote_codepoint_range"]
+            self.assertEqual(source[start:end], item["quote_text"])
+            self.assertEqual(
+                len(source[:start].encode("utf-8")),
+                item["quote_utf8_byte_range"][0],
+            )
+            self.assertEqual(
+                len(source[:end].encode("utf-8")),
+                item["quote_utf8_byte_range"][1],
+            )
 
     def test_catalog_and_reuse_manifest_share_one_laozi_identity(self):
         works = self.catalog["works"]

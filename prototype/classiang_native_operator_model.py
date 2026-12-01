@@ -3,7 +3,7 @@
 The model operates on typed SymbolGraph relations, not token sequences. Each
 relation is encoded from its predicate, ordered role slots, typed symbols,
 attributes, conditions and context. A recurrent composition operator consumes
-an explicitly adjudicated relation sequence. M19/M1/M2 admission receipts are
+an AI-adjudicated relation sequence. M19/M1/M2 admission receipts are
 required for every training example. This is not yet a language foundation
 model; it is the first trainable operator core for controlled validation.
 """
@@ -158,12 +158,14 @@ class AdmittedCompositionExample:
         self.label.validate(graph)
         if self.label.annotation_schema_version != 2:
             raise ValueError("order-sensitive native training requires M19 composition annotation schema-v2")
-        if self.label.label_basis != "human_reviewed_pair" or not self.label.reviewed:
+        if self.label.label_basis != "ai_reviewed_pair" or not self.label.reviewed:
             raise ValueError("native operator training only accepts adjudicated Gold")
         if not isinstance(self.receipt, NativeGoldAdmissionReceipt):
             raise ValueError("a typed M19/M1/M2 NativeGoldAdmissionReceipt is required")
         if self.receipt.example_id != self.label.example_id:
             raise ValueError("admission receipt example_id mismatch")
+        if self.receipt.ai_review_provenance_sha256 != self.label.ai_review_provenance_sha256:
+            raise ValueError("admission receipt AI provenance digest mismatch")
         if not set(self.label.evidence_ids) <= set(self.receipt.native_evidence_ids):
             raise ValueError("admission receipt does not cover all label evidence")
         if self.receipt.split not in ("train", "validation", "test", "ood_test"):
@@ -980,6 +982,14 @@ def _load_reviewed_task_annotations(path: str | Path):
                 if not isinstance(evidence_ids, list):
                     raise ValueError("evidence_ids must be a JSON array")
                 payload["evidence_ids"] = tuple(evidence_ids)
+                for field in (
+                    "reviewer_ids", "reviewer_invocation_ids",
+                    "reviewer_model_ids", "reviewer_model_versions",
+                ):
+                    value = payload.get(field)
+                    if not isinstance(value, list):
+                        raise ValueError(f"{field} must be a JSON array")
+                    payload[field] = tuple(value)
                 annotation = ReviewedTaskAnnotation(**payload)
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise ValueError(

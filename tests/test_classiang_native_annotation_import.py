@@ -13,6 +13,8 @@ from prototype.classiang_native_annotation_import import (
 )
 from prototype.yixiang_annotation_adjudication import (
     FinalAdjudication, IndependentAnnotation, ReviewPacket, SourceVerification,
+    annotation_result_sha256, adjudication_result_sha256,
+    m19_review_input_sha256, m19_adjudication_input_sha256,
 )
 
 
@@ -45,22 +47,34 @@ class NativeAnnotationImportTests(unittest.TestCase):
             "critical_edition", "work", "edition", "witness", "卷一/段一",
             "经核验的原文", ("scan:1",), ("collator",), "已逐字核验",
         )
-        def annotation(reviewer):
-            return IndependentAnnotation(
+        base = ReviewPacket("case", "structural_similarity", "group:work", source, (), None)
+        input_digest = m19_review_input_sha256(base)
+
+        def annotation(reviewer, index):
+            value = IndependentAnnotation(
                 reviewer, "accept", "两项关系在指定范围内可组合。", "main_text",
                 ("shared invariant",), (), (), ("role preservation",), (),
-                "unknown", ("passage:1",), "独立审阅并记录依据。",
+                "unknown", ("passage:1",), "AI 独立评议并记录依据。",
+                "ai_system", "openai", f"gpt-6-review-{index}", "v1",
+                f"native-import-review-{index}", "a" * 64, input_digest,
+                "0" * 64, "2026-12-01T06:00:00Z", False,
             )
+            return replace(value, output_sha256=annotation_result_sha256(value))
+
+        annotations = (annotation("reviewer-a", 1), annotation("reviewer-b", 2))
+        reviewed = ReviewPacket("case", "structural_similarity", "group:work", source, annotations, None)
+        adjudication_input = m19_adjudication_input_sha256(reviewed)
         final = FinalAdjudication(
-            "accept", "adjudicator", "两份独立审阅一致，来源与适用范围满足要求。",
+            "accept", "adjudicator", "经复核原文、异文与两份 AI 盲审，形成最终裁决。",
             ("decision:1",), "两项关系在指定范围内可组合。", "main_text",
             ("structural",), ("shared invariant",), (), ("specified domain",),
             ("role preservation",), (), "unknown",
+            "ai_system", "openai", "gpt-6-adjudicator", "v1",
+            "native-import-adjudication", "b" * 64, adjudication_input,
+            "0" * 64, "2026-12-01T06:05:00Z", True,
         )
-        return ReviewPacket(
-            "case", "structural_similarity", "group:work", source,
-            (annotation("reviewer-a"), annotation("reviewer-b")), final,
-        )
+        final = replace(final, output_sha256=adjudication_result_sha256(final))
+        return replace(reviewed, adjudication=final)
 
     def row(self, packet=None):
         return {
@@ -88,8 +102,10 @@ class NativeAnnotationImportTests(unittest.TestCase):
         )
         self.assertEqual(len(labels), 1)
         self.assertEqual(labels[0]["label"], 1)
-        self.assertEqual(labels[0]["label_basis"], "human_reviewed_pair")
+        self.assertEqual(labels[0]["label_basis"], "ai_reviewed_pair")
         self.assertEqual(labels[0]["reviewer_id"], "reviewer-a")
+        self.assertEqual(labels[0]["reviewer_ids"], ["reviewer-a", "reviewer-b"])
+        self.assertEqual(len(labels[0]["ai_review_provenance_sha256"]), 64)
         self.assertEqual(labels[0]["adjudication_id"], "adjudicator")
         self.assertEqual(admissions[0]["m2"], self.row()["m2"])
 
@@ -102,6 +118,7 @@ class NativeAnnotationImportTests(unittest.TestCase):
             order_evidence_refs=("passage:1",),
             annotation_schema_version=2,
         )
+        final = replace(final, output_sha256=adjudication_result_sha256(final))
         ordered_packet = replace(packet, adjudication=final)
         path = self.write_rows([self.row(ordered_packet)])
         labels, _ = import_adjudicated_rows(

@@ -48,6 +48,10 @@ class NativeRelationReviewQueueTests(unittest.TestCase):
         self.assertEqual(item["evidence_ids"], ("e1", "e2"))
         self.assertEqual(item["source_family"], "family-a")
         self.assertIsNone(item["annotation"]["decision"])
+        self.assertEqual(item["annotation"]["ai_reviewer_ids"], [])
+        self.assertIsNone(item["annotation"]["ai_adjudicator_id"])
+        self.assertEqual(item["review_status"], "pending_ai_review")
+        self.assertIn("Two blind AI M19 reviews", queue["gold_admission"])
         self.assertEqual(item["gold_status"], "not_gold")
         self.assertTrue(queue["selection_policy"]["label_agnostic"])
 

@@ -215,7 +215,7 @@ class NativeDatasetBuilderTests(unittest.TestCase):
         for row in labels:
             subjects = {dict(relation_map[rid].roles)["subject"] for rid in row.relation_ids}
             self.assertEqual(len(subjects), 1 if row.label == 1 else 2)
-        with self.assertRaisesRegex(ValueError, "human_reviewed_pair"):
+        with self.assertRaisesRegex(ValueError, "independently adjudicated reviewed-pair"):
             train_and_evaluate_role_model(graph, labels, seed=7, dimension=8, epochs=30)
 
     def test_exports_dev_only_and_refuses_locked_test_export(self):
