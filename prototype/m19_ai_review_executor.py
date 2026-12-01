@@ -538,6 +538,8 @@ def _m1_reference_manifest(row: dict[str, Any]) -> list[dict[str, Any]]:
         seen.add(token)
         result.append({"reference_id": token, **item})
     result.sort(key=lambda item: (item["byte_start"], item["byte_end"], item["chunk_id"]))
+    if len({item["source_version"] for item in result}) != 1:
+        raise M19QueueError("M1 references do not share one immutable source version")
     cursor = start
     for item in result:
         overlap_start = max(start, item["byte_start"])
@@ -580,6 +582,10 @@ def _validate_queue_text(row: dict[str, Any], packet: ReviewPacket) -> None:
         raise M19QueueError("queue text does not match its declared M1 record byte span")
     if packet.case_id != row.get("case_id"):
         raise M19QueueError("queue case_id does not match its M19 packet")
+    if packet.source.work_id != row.get("work_id"):
+        raise M19QueueError("queue work_id does not match its M19 packet source")
+    if packet.source.locator != row.get("locator_candidate"):
+        raise M19QueueError("queue locator does not match its M19 packet source")
     if packet.source.transcription != text_value:
         raise M19QueueError("M19 packet transcription differs from the queue text")
 
