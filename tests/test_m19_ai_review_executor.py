@@ -19,6 +19,14 @@ from prototype.yixiang_annotation_adjudication import (
 )
 
 
+def _read_test_jsonl(path):
+    return [
+        json.loads(line)
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+
 def queue_row():
     source_text = "道可道，非常道；名可名，非常名。"
     source_digest = hashlib.sha256(source_text.encode("utf-8")).hexdigest()
@@ -337,6 +345,110 @@ class M19AIReviewExecutorTests(unittest.TestCase):
             self.assertEqual(resumed["already_completed"], 1)
             self.assertEqual(resumed["completed_this_run"], 0)
             self.assertEqual(len(provider.calls), 3)
+
+    def test_interrupted_task_resumes_from_per_invocation_checkpoints(self):
+        class FailOnceDuringAdjudication(FakeProvider):
+            def __init__(self):
+                super().__init__()
+                self.fail_once = True
+
+            def complete_json(self, *, system_prompt, user_payload):
+                if "adjudicator" in system_prompt.lower() and self.fail_once:
+                    self.fail_once = False
+                    raise M19ProviderError("simulated interruption before adjudicator response")
+                return super().complete_json(
+                    system_prompt=system_prompt,
+                    user_payload=user_payload,
+                )
+
+        row = queue_row()
+        provider = FailOnceDuringAdjudication()
+        with tempfile.TemporaryDirectory() as directory:
+            source, manifest = write_input_queue(directory, row)
+            output = Path(directory) / "reviewed.jsonl"
+            journal = Path(str(output) + ".invocations.jsonl")
+            with self.assertRaisesRegex(M19ProviderError, "simulated interruption"):
+                execute_jsonl_queue(
+                    input_path=source, output_path=output, manifest_path=manifest,
+                    provider=provider, limit=1,
+                )
+            self.assertEqual(len(provider.calls), 2)
+            self.assertFalse(output.exists())
+            self.assertTrue(journal.is_file())
+            self.assertEqual(len(journal.read_text(encoding="utf-8").splitlines()), 2)
+            self.assertFalse(Path(str(output) + ".lock").exists())
+
+            resumed = execute_jsonl_queue(
+                input_path=source, output_path=output, manifest_path=manifest,
+                provider=provider, limit=1, resume=True,
+            )
+            self.assertEqual(len(provider.calls), 3)
+            self.assertEqual(resumed["completed_this_run"], 1)
+            self.assertEqual(resumed["invocation_checkpoints"], 3)
+            self.assertEqual(len(journal.read_text(encoding="utf-8").splitlines()), 3)
+            output_row = _read_test_jsonl(output)[0]
+            self.assertEqual(
+                [item["invocation_id"] for item in output_row["ai_review_execution"]["primary_reviews"]],
+                ["call-1", "call-2"],
+            )
+            self.assertEqual(
+                output_row["ai_review_execution"]["adjudicator"]["invocation_id"],
+                "call-3",
+            )
+
+    def test_tampered_invocation_journal_fails_before_provider_call(self):
+        row = queue_row()
+        with tempfile.TemporaryDirectory() as directory:
+            source, manifest = write_input_queue(directory, row)
+            output = Path(directory) / "reviewed.jsonl"
+            journal = Path(str(output) + ".invocations.jsonl")
+
+            class FailAdjudicator(FakeProvider):
+                def complete_json(self, *, system_prompt, user_payload):
+                    if "adjudicator" in system_prompt.lower():
+                        raise M19ProviderError("stop after two reviews")
+                    return super().complete_json(
+                        system_prompt=system_prompt, user_payload=user_payload,
+                    )
+
+            interrupted = FailAdjudicator()
+            with self.assertRaisesRegex(M19ProviderError, "stop after two"):
+                execute_jsonl_queue(
+                    input_path=source, output_path=output, manifest_path=manifest,
+                    provider=interrupted, limit=1,
+                )
+            lines = journal.read_text(encoding="utf-8").splitlines()
+            value = json.loads(lines[0])
+            value["result"]["claim"] = "tampered"
+            lines[0] = json.dumps(value, ensure_ascii=False)
+            journal.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+            fresh_provider = FakeProvider()
+            with self.assertRaisesRegex(M19QueueError, "record digest mismatch"):
+                execute_jsonl_queue(
+                    input_path=source, output_path=output, manifest_path=manifest,
+                    provider=fresh_provider, limit=1, resume=True,
+                )
+            self.assertEqual(fresh_provider.calls, [])
+
+    def test_exclusive_output_lock_blocks_parallel_writer(self):
+        row = queue_row()
+        provider = FakeProvider()
+        with tempfile.TemporaryDirectory() as directory:
+            source, manifest = write_input_queue(directory, row)
+            output = Path(directory) / "reviewed.jsonl"
+            lock = Path(str(output) + ".lock")
+            lock.write_text(
+                json.dumps({"pid": 999999, "created_at": "stale"}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(FileExistsError, "locked by another process"):
+                execute_jsonl_queue(
+                    input_path=source, output_path=output, manifest_path=manifest,
+                    provider=provider, limit=1,
+                )
+            self.assertEqual(provider.calls, [])
+            self.assertTrue(lock.exists())
 
     def test_resume_rejects_changed_queue_task_digest(self):
         row = queue_row()
