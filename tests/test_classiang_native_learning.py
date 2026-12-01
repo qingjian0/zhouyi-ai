@@ -189,6 +189,7 @@ class NativeCompositionLearningTests(unittest.TestCase):
         graph, labels = training_fixture()
         valid = replace(
             labels[0], label_basis="ai_reviewed_pair",
+            reviewer_id="ai-reviewer-a",
             reviewer_ids=("ai-reviewer-a", "ai-reviewer-b"),
             ai_review_provenance_sha256="a" * 64,
         )
@@ -204,6 +205,7 @@ class NativeCompositionLearningTests(unittest.TestCase):
         graph, labels = training_fixture()
         valid = replace(
             labels[0], label=2, label_basis="ai_reviewed_pair",
+            reviewer_id="ai-reviewer-a",
             reviewer_ids=("ai-reviewer-a", "ai-reviewer-b"),
             ai_review_provenance_sha256="b" * 64,
         )
