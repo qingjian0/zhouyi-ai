@@ -62,8 +62,8 @@ jobs:
           request = json.loads(Path(path).read_text(encoding="utf-8"))
           expected_fields = {
               "schema_version", "request_id", "cost_authorized",
-              "acquisition_run_id", "license_cohort", "batch_limit",
-              "resume_run_id",
+              "acquisition_run_id", "acquisition_pr_number",
+              "license_cohort", "batch_limit", "resume_run_id",
           }
           if not isinstance(request, dict) or set(request) != expected_fields:
               raise SystemExit("M19 request must contain exactly the documented fields")
@@ -83,6 +83,9 @@ jobs:
           acquisition_run_id = request.get("acquisition_run_id")
           if isinstance(acquisition_run_id, bool) or not isinstance(acquisition_run_id, int) or acquisition_run_id < 1:
               raise SystemExit("acquisition_run_id must be a positive integer")
+          acquisition_pr_number = request.get("acquisition_pr_number")
+          if isinstance(acquisition_pr_number, bool) or not isinstance(acquisition_pr_number, int) or acquisition_pr_number < 1:
+              raise SystemExit("acquisition_pr_number must be a positive integer")
           resume = request.get("resume_run_id")
           if resume is not None and (
               isinstance(resume, bool) or not isinstance(resume, int) or resume < 1
@@ -94,6 +97,7 @@ jobs:
               "LICENSE_COHORT": cohort,
               "BATCH_LIMIT": str(limit),
               "ACQUISITION_RUN_ID": str(acquisition_run_id),
+              "ACQUISITION_PR_NUMBER": str(acquisition_pr_number),
               "RESUME_RUN_ID": "" if resume is None else str(resume),
           }
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
@@ -123,24 +127,23 @@ jobs:
               raise SystemExit("The selected acquisition run must have completed successfully")
           if (run.get("head_repository") or {}).get("full_name") != repository:
               raise SystemExit("The acquisition artifact must come from this repository")
+          pr_number = int(os.environ["ACQUISITION_PR_NUMBER"])
           associated = run.get("pull_requests") or []
-          if len(associated) != 1:
-              raise SystemExit("The acquisition run must be associated with exactly one pull request")
-          pr_ref = associated[0]
-          if (pr_ref.get("base") or {}).get("ref") != "dev":
-              raise SystemExit("The acquisition pull request must target dev")
-          if ((pr_ref.get("head") or {}).get("repo") or {}).get("full_name") != repository:
-              raise SystemExit("Fork pull requests cannot supply M19 acquisition artifacts")
-          pr_number = pr_ref.get("number")
-          if not isinstance(pr_number, int):
-              raise SystemExit("The acquisition pull request number is unavailable")
+          if associated and (
+              len(associated) != 1 or associated[0].get("number") != pr_number
+          ):
+              raise SystemExit("The acquisition run PR association does not match acquisition_pr_number")
           merged_pr = json.loads(subprocess.run(
               ["gh", "api", f"repos/{repository}/pulls/{pr_number}"],
               check=True, capture_output=True, text=True,
           ).stdout)
+          if merged_pr.get("number") != pr_number:
+              raise SystemExit("The requested acquisition PR number does not match the returned PR")
           if not merged_pr.get("merged_at") or (merged_pr.get("base") or {}).get("ref") != "dev":
               raise SystemExit("The acquisition pull request must be merged into dev before review")
-          if merged_pr.get("head", {}).get("sha") != run.get("head_sha"):
+          if run.get("head_branch") != (merged_pr.get("head") or {}).get("ref"):
+              raise SystemExit("The acquisition run branch does not match the requested PR head branch")
+          if (merged_pr.get("head") or {}).get("sha") != run.get("head_sha"):
               raise SystemExit("The acquisition artifact must come from the final PR head, not a stale earlier run")
           merge_commit = merged_pr.get("merge_commit_sha")
           if not merge_commit:
