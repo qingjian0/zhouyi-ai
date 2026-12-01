@@ -2,21 +2,152 @@
 from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from datetime import datetime
+import hashlib
+import json
 RELATIONS={"morphological","structural","functional","process_mechanism","temporal","situated","symbolic_normative","empirical_correlation","causal_analogy"}
 DECISIONS={"accept","reject","conditional","abstain"}
 CAUSAL={"symbolic","normative","co_occurrence","correlational","mechanistic_hypothesis","intervention_supported","unknown"}
 CLAIM_KINDS={"taxonomic_similarity","argumentative_analogy","action_outcome","practical_utility","symbolic_correspondence","correlative_causation"}
 SOURCE_STATUS={"verified_primary","critical_edition","unverified_transcription","secondary_quotation","research_hypothesis","synthetic_fixture"}
+OPTIONAL={"ai_review_provenance"}
 REQUIRED={"claim_kind","case_id","source_lineage","source_status","target_claim","relation_families","shared_basis","non_shared_basis","scope_conditions","required_invariants","known_counterexamples","causal_status","evidence_refs","independence_group","gold_decision","gold_rationale","label_status","reviewers","split_group"}
 def _strings(v,f,nonempty=True):
     if not isinstance(v,list) or (nonempty and not v): raise ValueError(f"{f} must be a {'non-empty ' if nonempty else ''}list")
     if any(not isinstance(x,str) or not x.strip() for x in v): raise ValueError(f"{f} entries must be non-empty strings")
     if len(v)!=len(set(v)): raise ValueError(f"{f} entries must be unique")
     return v
+AI_REVIEW_RECORD_KEYS = {
+    "reviewer_id", "provider", "model_id", "model_version", "invocation_id",
+    "prompt_sha256", "input_sha256", "output_sha256", "reviewed_at",
+    "prior_reviews_visible", "result",
+}
+AI_RESULT_KEYS = {
+    "decision", "claim", "text_layer", "shared_basis", "non_shared_basis",
+    "scope_conditions", "required_invariants", "known_counterexamples",
+    "causal_status", "evidence_refs", "rationale",
+}
+
+
+def _canonical_sha256(value):
+    raw = json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _validate_ai_review_record(row, *, adjudicator=False):
+    if not isinstance(row, Mapping) or set(row) != AI_REVIEW_RECORD_KEYS:
+        raise ValueError("AI review provenance record has an invalid schema")
+    for field in ("reviewer_id", "provider", "model_id", "model_version", "invocation_id"):
+        if not isinstance(row[field], str) or not row[field].strip():
+            raise ValueError(f"AI review provenance {field} must be non-empty")
+    for field in ("prompt_sha256", "input_sha256", "output_sha256"):
+        digest = row[field]
+        if (not isinstance(digest, str) or len(digest) != 64
+                or any(char not in "0123456789abcdef" for char in digest)):
+            raise ValueError(f"AI review provenance {field} must be lowercase SHA-256")
+    if not isinstance(row["prior_reviews_visible"], bool):
+        raise ValueError("AI review provenance prior_reviews_visible must be boolean")
+    if row["prior_reviews_visible"] is not adjudicator:
+        raise ValueError("primary AI reviews must be blind; adjudication must see prior reviews")
+    timestamp = row["reviewed_at"]
+    if not isinstance(timestamp, str) or not timestamp.strip():
+        raise ValueError("AI review provenance reviewed_at must be non-empty ISO-8601")
+    try:
+        parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("AI review provenance reviewed_at must be ISO-8601") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("AI review provenance reviewed_at must include a timezone")
+    result = row["result"]
+    if not isinstance(result, Mapping) or set(result) != AI_RESULT_KEYS:
+        raise ValueError("AI review provenance result has an invalid schema")
+    if not isinstance(result["decision"], str) or result["decision"] not in DECISIONS:
+        raise ValueError("AI review provenance result decision is unsupported")
+    if not isinstance(result["causal_status"], str) or result["causal_status"] not in CAUSAL:
+        raise ValueError("AI review provenance result causal_status is unsupported")
+    for field in ("claim", "text_layer", "rationale"):
+        if not isinstance(result[field], str) or not result[field].strip():
+            raise ValueError(f"AI review provenance result {field} must be non-empty")
+    for field in (
+        "shared_basis", "non_shared_basis", "scope_conditions",
+        "required_invariants", "known_counterexamples", "evidence_refs",
+    ):
+        _strings(result[field], f"AI result {field}", nonempty=False)
+    if result["decision"] == "accept" and not result["shared_basis"]:
+        raise ValueError("AI accept result requires shared_basis")
+    if result["decision"] == "conditional" and not result["scope_conditions"]:
+        raise ValueError("AI conditional result requires scope_conditions")
+    if result["decision"] == "abstain" and len(result["rationale"].strip()) < 20:
+        raise ValueError("AI abstain result requires an uncertainty rationale")
+    if _canonical_sha256(result) != row["output_sha256"]:
+        raise ValueError("AI review provenance output_sha256 does not match result")
+
+
+def _validate_ai_review_provenance(value, case):
+    if not isinstance(value, Mapping) or set(value) != {"schema_version", "reviewers", "adjudicator"}:
+        raise ValueError("ai_review_provenance has an invalid schema")
+    if value["schema_version"] != 1:
+        raise ValueError("unsupported ai_review_provenance schema_version")
+    reviewers = value["reviewers"]
+    if not isinstance(reviewers, list) or len(reviewers) != 2:
+        raise ValueError("M19 AI provenance requires exactly two primary reviewers")
+    for row in reviewers:
+        _validate_ai_review_record(row, adjudicator=False)
+    reviewer_ids = [row["reviewer_id"] for row in reviewers]
+    invocation_ids = [row["invocation_id"] for row in reviewers]
+    if len(set(reviewer_ids)) != 2 or len(set(invocation_ids)) != 2:
+        raise ValueError("M19 AI reviewers require distinct identities and invocations")
+    adjudicator = value["adjudicator"]
+    _validate_ai_review_record(adjudicator, adjudicator=True)
+    if adjudicator["reviewer_id"] in reviewer_ids:
+        raise ValueError("AI adjudicator must be distinct from the primary reviewers")
+    if adjudicator["invocation_id"] in invocation_ids:
+        raise ValueError("AI adjudicator requires a separate invocation")
+    if sorted(reviewer_ids) != sorted(case["reviewers"]):
+        raise ValueError("case reviewers do not match AI provenance reviewer IDs")
+    result = adjudicator["result"]
+    bindings = {
+        "decision": case["gold_decision"],
+        "claim": case["target_claim"],
+        "text_layer": case.get("text_layer", result["text_layer"]),
+        "relation_families": case["relation_families"],
+        "shared_basis": case["shared_basis"],
+        "non_shared_basis": case["non_shared_basis"],
+        "scope_conditions": case["scope_conditions"],
+        "required_invariants": case["required_invariants"],
+        "known_counterexamples": case["known_counterexamples"],
+        "causal_status": case["causal_status"],
+        "evidence_refs": case["evidence_refs"],
+        "rationale": case["gold_rationale"],
+    }
+    expected = {
+        "decision": result["decision"],
+        "claim": result["claim"],
+        "relation_families": result.get("relation_families", case["relation_families"]),
+        "shared_basis": result["shared_basis"],
+        "non_shared_basis": result["non_shared_basis"],
+        "scope_conditions": result["scope_conditions"],
+        "required_invariants": result["required_invariants"],
+        "known_counterexamples": result["known_counterexamples"],
+        "causal_status": result["causal_status"],
+        "evidence_refs": result["evidence_refs"],
+        "rationale": result["rationale"],
+    }
+    for field in ("decision", "claim", "shared_basis", "non_shared_basis",
+                  "scope_conditions", "required_invariants", "known_counterexamples",
+                  "causal_status", "rationale"):
+        if bindings[field] != expected[field]:
+            raise ValueError(f"AI adjudication provenance does not match M8 case field {field}")
+    if result["text_layer"] != adjudicator["result"]["text_layer"]:
+        raise AssertionError("unreachable AI adjudication text-layer mismatch")
+
+
 def validate_case(c:Mapping)->None:
     if not isinstance(c,Mapping): raise ValueError("benchmark case must be an object")
     if any(not isinstance(k,str) for k in c): raise ValueError("benchmark case keys must be strings")
-    missing,extra=REQUIRED-set(c),set(c)-REQUIRED
+    missing,extra=REQUIRED-set(c),set(c)-REQUIRED-OPTIONAL
     if missing: raise ValueError(f"missing fields: {', '.join(sorted(missing))}")
     if extra: raise ValueError(f"unknown fields: {', '.join(sorted(extra))}")
     if not isinstance(c["claim_kind"],str) or c["claim_kind"] not in CLAIM_KINDS: raise ValueError("unknown claim_kind")
@@ -43,6 +174,10 @@ def validate_case(c:Mapping)->None:
     if c["gold_decision"]=="conditional" and not c["scope_conditions"]: raise ValueError("conditional decision requires explicit scope_conditions")
     if c["gold_decision"]=="abstain" and len(c["gold_rationale"].strip())<20: raise ValueError("abstain rationale must explain unresolved uncertainty")
     if c["source_status"]=="synthetic_fixture" and not any(x.startswith("fixture:") for x in c["evidence_refs"]): raise ValueError("synthetic fixtures require fixture: evidence refs")
+    if "ai_review_provenance" in c:
+        if c["label_status"] != "adjudicated":
+            raise ValueError("AI review provenance requires an adjudicated M8 case")
+        _validate_ai_review_provenance(c["ai_review_provenance"], c)
 def validate_dataset(cases:Sequence[Mapping])->None:
     if not isinstance(cases,Sequence) or isinstance(cases,(str,bytes)) or not cases: raise ValueError("benchmark dataset must be a non-empty sequence")
     ids=set()
