@@ -1,0 +1,121 @@
+{
+  "schema_version": "classiang-ai-review-attestation-v1",
+  "attestation_id": "zhouyi-ai.classiang-ai-review-attestation.2026-12-01",
+  "issued_at": "2026-12-01",
+  "reviewer": {
+    "display_name": "ChatGPT GPT-6",
+    "reviewer_type": "AI system",
+    "organization": "OpenAI",
+    "identity_boundary": "This identifies the AI system that authored this review. It is not a natural person, human annotator, independent human adjudicator, attorney, law firm, publisher, archive, or rightsholder.",
+    "cryptographic_signature": null,
+    "signature_status": "non_cryptographic_model_attribution_only"
+  },
+  "authorization": {
+    "user_authorized_ai_work": true,
+    "scope": "Perform AI-assisted source research, quote-span integrity checks, semantic critique, source-rights evidence collection, and review-packet preparation for Zhouyi-AI.",
+    "does_not_grant": "No authority over third-party copyrights, source ownership, legal rights, or human-review identity."
+  },
+  "reviewed_scope": {
+    "repository": "qingjian0/zhouyi-ai",
+    "target_branch": "dev",
+    "review_branch": "feat/ai-assisted-classical-review-rights-20261201",
+    "base_commit": "eb7e331d48d036996b7750c856e57297df4c17c8",
+    "review_head_commit": "a524c5b9dd45d85f48ea4c1c9ffaf96c6ef8861d",
+    "source_candidate_snapshots": [
+      {
+        "path": "data/laozi_ai_candidate_claims_v1.json",
+        "git_blob_sha1": "170a5dd427290ff184caa30ff2f7eb51d8d67c55",
+        "candidate_records": 15
+      },
+      {
+        "path": "data/classical_six_work_ai_candidate_claims_v1.json",
+        "git_blob_sha1": "31db1d4fbaafe1a1f77eb6b4271a9c95529f298e",
+        "candidate_records": 24
+      },
+      {
+        "path": "data/classical_twelve_work_ai_candidate_claims_v1.json",
+        "git_blob_sha1": "a680ed134563286040300be13d51b31bb8760cd3",
+        "candidate_records": 51
+      },
+      {
+        "path": "data/classical_twelve_work_ai_candidate_claims_b_v1.json",
+        "git_blob_sha1": "23e60045a73db39bb586f8a0ad618191ec0aec24",
+        "candidate_records": 51
+      }
+    ],
+    "reviewed_artifacts": [
+      {
+        "path": "data/laozi_ai_second_pass_review_v1.json",
+        "git_blob_sha1": "5f4e8fcebf1f0ac427f4ba66061b9069876bd767"
+      },
+      {
+        "path": "data/classical_ai_claim_integrity_audit_v1.json",
+        "git_blob_sha1": "e3996fcb5429e7d9b6baaba71dab48cdc7b64b1a"
+      },
+      {
+        "path": "data/classical_source_rights_ai_dossier_v1.json",
+        "git_blob_sha1": "0d571e0a36a357e28181147003a976ba4800d19b"
+      }
+    ]
+  },
+  "findings": {
+    "quote_integrity": {
+      "checked": 141,
+      "exact_codepoint_spans": 141,
+      "exact_utf8_byte_offsets": 141,
+      "failures": 0,
+      "scope": "Internal alignment against pinned candidate source strings; not authentication of printed editions or diplomatic transcription."
+    },
+    "laozi_semantic_second_pass": {
+      "reviewed": 15,
+      "compound_claim_decomposition_recommended": true,
+      "punctuation_or_segmentation_hold_count": 1,
+      "source_witness_verified": 0,
+      "human_annotations": 0,
+      "adjudications": 0
+    },
+    "queue_membership": {
+      "existing_16_work_m19_queue": 45,
+      "outside_queue": 96,
+      "unverified_membership_promoted": 0
+    },
+    "source_rights": {
+      "source_groups_reviewed": 6,
+      "public_license_evidence_groups": 3,
+      "unverified_or_excluded_groups": 3,
+      "approved_source_specific_training_receipts": 0
+    }
+  },
+  "ai_review_decision": {
+    "outcome": "approved_for_pre_review_packet_only",
+    "rationale": "The quote-range audit is internally consistent and the semantic review is sufficiently explicit about decomposition, scope limits and unresolved evidence to be handed to qualified human reviewers. The rights dossier is a source-specific evidence map, not a clearance decision.",
+    "permitted_next_use": [
+      "human review preparation",
+      "source and edition investigation",
+      "rights-holder inquiry preparation",
+      "non-training research triage"
+    ],
+    "prohibited_until_existing_gates_pass": [
+      "Gold admission",
+      "training eligibility",
+      "locked-test inclusion",
+      "claims of human independent review",
+      "claims of legal approval or rightsholder authorization"
+    ]
+  },
+  "independence_and_conflicts": {
+    "independent_human_review": false,
+    "independent_human_adjudication": false,
+    "independent_model_replication": false,
+    "original_candidate_generator_identity": "not recorded in source artifact",
+    "conflict_statement": "This is a second AI critique and deterministic integrity pass authored by the same assistant session. It must not be represented as statistically independent annotation."
+  },
+  "rights_and_legal_boundary": {
+    "rightsholder_authorization_issued": false,
+    "legal_opinion_issued": false,
+    "legal_approval_issued": false,
+    "rights_receipts_created": 0,
+    "note": "User authorization permits this assistant to perform the stated AI work; it cannot grant rights owned by third parties or substitute for jurisdiction-specific legal advice."
+  },
+  "final_statement": "I, ChatGPT GPT-6, attest that I performed the AI review steps and checks described in this record and stand behind the stated AI-only conclusions within the declared scope. This is a model-authored, non-cryptographic AI attestation, not a human signature, human adjudication, rights-holder authorization, or legal approval."
+}
