@@ -982,6 +982,14 @@ def _load_reviewed_task_annotations(path: str | Path):
                 if not isinstance(evidence_ids, list):
                     raise ValueError("evidence_ids must be a JSON array")
                 payload["evidence_ids"] = tuple(evidence_ids)
+                for field in (
+                    "reviewer_ids", "reviewer_invocation_ids",
+                    "reviewer_model_ids", "reviewer_model_versions",
+                ):
+                    value = payload.get(field)
+                    if not isinstance(value, list):
+                        raise ValueError(f"{field} must be a JSON array")
+                    payload[field] = tuple(value)
                 annotation = ReviewedTaskAnnotation(**payload)
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise ValueError(
