@@ -48,6 +48,7 @@ def example(graph, example_id, order, label, split="train"):
         native_evidence_ids=("e1", "e2"), m1_reference_count=2,
         verified_span_count=2, m2_record_sha256="a" * 64,
         m2_verification_sha256="b" * 64,
+        ai_review_provenance_sha256="c" * 64,
     )
     order_row = OrderAdjudication(
         relation_ids=order, evidence_ids=("e1", "e2"),
