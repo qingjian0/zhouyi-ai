@@ -55,7 +55,7 @@ def admitted_train_example(example_id, label_value):
         example_id=example_id, group_id=f"group-{example_id}",
         source_family="family1", relation_ids=("r1", "r2"),
         evidence_ids=("e1", "e2"), label=label_value, reviewed=True,
-        label_basis="human_reviewed_pair", reviewer_id=f"reviewer-{example_id}",
+        label_basis="ai_reviewed_pair", reviewer_id=f"reviewer-{example_id}", reviewer_ids=(f"reviewer-{example_id}", "ai-reviewer-peer"), ai_review_provenance_sha256="c" * 64,
         adjudication_id=f"adjudicator-{example_id}", scope="gradient-check",
         conditions=("unconditional",), annotation_schema_version=2,
         composition_order=("r1", "r2"),
@@ -67,6 +67,7 @@ def admitted_train_example(example_id, label_value):
         native_evidence_ids=("e1", "e2"), m1_reference_count=2,
         verified_span_count=2, m2_record_sha256="a" * 64,
         m2_verification_sha256="b" * 64,
+        ai_review_provenance_sha256="c" * 64,
     )
     order = OrderAdjudication(
         relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
@@ -202,7 +203,7 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             example_id="parallel-train-1", group_id="group-1",
             source_family="family1", relation_ids=("r1", "r2"),
             evidence_ids=("e1", "e2"), label=1, reviewed=True,
-            label_basis="human_reviewed_pair", reviewer_id="reviewer-1",
+            label_basis="ai_reviewed_pair", reviewer_id="reviewer-1", reviewer_ids=("reviewer-1", "ai-reviewer-peer"), ai_review_provenance_sha256="c" * 64,
             adjudication_id="adjudicator-1", scope="ordered-mechanism",
             conditions=("unconditional",), annotation_schema_version=2,
             composition_order=("r1", "r2"),
@@ -214,6 +215,7 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             native_evidence_ids=("e1", "e2"), m1_reference_count=2,
             verified_span_count=2, m2_record_sha256="a" * 64,
             m2_verification_sha256="b" * 64,
+            ai_review_provenance_sha256="c" * 64,
         )
         order = OrderAdjudication(
             relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
@@ -225,7 +227,7 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             example_id="parallel-train-2", group_id="group-negative",
             source_family="family1", relation_ids=("r1", "r2"),
             evidence_ids=("e1", "e2"), label=0, reviewed=True,
-            label_basis="human_reviewed_pair", reviewer_id="reviewer-3",
+            label_basis="ai_reviewed_pair", reviewer_id="reviewer-3", reviewer_ids=("reviewer-3", "ai-reviewer-peer"), ai_review_provenance_sha256="c" * 64,
             adjudication_id="adjudicator-3", scope="ordered-mechanism",
             conditions=("unconditional",), annotation_schema_version=2,
             composition_order=("r1", "r2"),
@@ -237,6 +239,7 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             native_evidence_ids=("e1", "e2"), m1_reference_count=2,
             verified_span_count=2, m2_record_sha256="e" * 64,
             m2_verification_sha256="f" * 64,
+            ai_review_provenance_sha256="c" * 64,
         )
         negative_order = OrderAdjudication(
             relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
@@ -278,7 +281,7 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             example_id="parallel-validation-1", group_id="group-2",
             source_family="family1", relation_ids=("r1", "r2"),
             evidence_ids=("e1", "e2"), label=1, reviewed=True,
-            label_basis="human_reviewed_pair", reviewer_id="reviewer-2",
+            label_basis="ai_reviewed_pair", reviewer_id="reviewer-2", reviewer_ids=("reviewer-2", "ai-reviewer-peer"), ai_review_provenance_sha256="c" * 64,
             adjudication_id="adjudicator-2", scope="ordered-mechanism",
             conditions=("unconditional",), annotation_schema_version=2,
             composition_order=("r1", "r2"),
@@ -290,6 +293,7 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             native_evidence_ids=("e1", "e2"), m1_reference_count=2,
             verified_span_count=2, m2_record_sha256="c" * 64,
             m2_verification_sha256="d" * 64,
+            ai_review_provenance_sha256="c" * 64,
         )
         validation_order = OrderAdjudication(
             relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
@@ -343,7 +347,7 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
                 example_id=example_id, group_id=group_id,
                 source_family="family1", relation_ids=("r1", "r2", "r3"),
                 evidence_ids=evidence_ids, label=label_value, reviewed=True,
-                label_basis="human_reviewed_pair", reviewer_id=f"reviewer-{index}",
+                label_basis="ai_reviewed_pair", reviewer_id=f"reviewer-{index}", reviewer_ids=(f"reviewer-{index}", "ai-reviewer-peer"), ai_review_provenance_sha256="c" * 64,
                 adjudication_id=f"adjudicator-{index}", scope="three-way-mechanism",
                 conditions=("unconditional",), annotation_schema_version=2,
                 composition_order=("r1", "r2", "r3"),
@@ -356,6 +360,7 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
                 verified_span_count=3,
                 m2_record_sha256=str(index + 1) * 64,
                 m2_verification_sha256=str(index + 3) * 64,
+                ai_review_provenance_sha256="c" * 64,
             )
             order = OrderAdjudication(
                 relation_ids=("r1", "r2", "r3"), evidence_ids=evidence_ids,
@@ -431,7 +436,7 @@ class ContextInterventionEvaluationTests(unittest.TestCase):
             example_id=example_id, group_id="paired-group",
             source_family="family1", relation_ids=("r1", "r2"),
             evidence_ids=("e1", "e2"), label=label, reviewed=True,
-            label_basis="human_reviewed_pair", reviewer_id="reviewer-1",
+            label_basis="ai_reviewed_pair", reviewer_id="reviewer-1", reviewer_ids=("reviewer-1", "ai-reviewer-peer"), ai_review_provenance_sha256="c" * 64,
             adjudication_id="adjudicator-1", scope="context-intervention",
             conditions=("matched-relation-order",), annotation_schema_version=2,
             composition_order=("r1", "r2"),
@@ -443,6 +448,7 @@ class ContextInterventionEvaluationTests(unittest.TestCase):
             native_evidence_ids=("e1", "e2"), m1_reference_count=2,
             verified_span_count=2, m2_record_sha256="a" * 64,
             m2_verification_sha256="b" * 64,
+            ai_review_provenance_sha256="c" * 64,
         )
         order = OrderAdjudication(
             relation_ids=("r1", "r2"), evidence_ids=("e1", "e2"),
@@ -478,7 +484,7 @@ class ContextInterventionEvaluationTests(unittest.TestCase):
             example_id="changed-review", group_id="paired-group",
             source_family="family2", relation_ids=("r1", "r2"),
             evidence_ids=("e1", "e2"), label=1, reviewed=True,
-            label_basis="human_reviewed_pair", reviewer_id="reviewer-1",
+            label_basis="ai_reviewed_pair", reviewer_id="reviewer-1", reviewer_ids=("reviewer-1", "ai-reviewer-peer"), ai_review_provenance_sha256="c" * 64,
             adjudication_id="adjudicator-1", scope="context-intervention",
             conditions=("matched-relation-order",), annotation_schema_version=2,
             composition_order=("r1", "r2"),
