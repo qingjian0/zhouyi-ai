@@ -146,3 +146,10 @@ python -m prototype.m19_ai_review_executor \
 - [Creative Commons AI licensing guidance](https://creativecommons.org/cc-license-guidance/)
 
 No reference in this list alone authorizes training or creates a source-specific rights receipt.
+
+
+## Character-level transcription review for scan-backed source tasks
+
+For scan-backed, text-first source tasks such as M67, character-level transcription verification uses the same AI review contract: two distinct blind AI reviewers independently compare the project-owned UTF-8 transcription with the pinned optional page witness, followed by a separate AI adjudicator who receives both structured outputs. Record provider/model identity, invocation ID, prompt/input/output digests, timestamps, per-character disagreements, and unresolved glyphs. Do not infer an unreadable or damaged character from context; preserve it as unresolved with a precise locator. The AI review record is not human review and its provider-reported identity is not cryptographic proof of independent model execution.
+
+This review-mode change does not alter the source-authentication or rights boundary. The page scan/facsimile/exemplar/transcription remain separate provenance objects; page images are optional verification witnesses and never training inputs. AI cannot authenticate an unverified witness, grant transcription or training rights, issue a rights receipt, or promote Gold. Rights authorization remains under the existing authorized rights process. M1 ingestion follows a completed, reviewable project transcription; M2 spans must then be verified against immutable M1 bytes before M62/Gold admission.
