@@ -46,7 +46,7 @@ def _finite(value: object) -> bool:
 
 @dataclass(frozen=True)
 class ReviewedTaskAnnotation:
-    """Independent human-reviewed task label bound to admitted evidence."""
+    """AI-reviewed task label bound to admitted evidence and invocation provenance."""
 
     example_id: str
     task: str
@@ -57,7 +57,16 @@ class ReviewedTaskAnnotation:
     reviewer_id: str
     adjudication_id: str
     scope: str
-    label_basis: str = "human_reviewed_task"
+    reviewer_ids: tuple[str, ...]
+    reviewer_invocation_ids: tuple[str, ...]
+    adjudication_invocation_id: str
+    model_provider: str
+    reviewer_model_ids: tuple[str, ...]
+    reviewer_model_versions: tuple[str, ...]
+    adjudicator_model_id: str
+    adjudicator_model_version: str
+    ai_review_provenance_sha256: str
+    label_basis: str = "ai_reviewed_task"
     reviewed: bool = True
 
     def validate_for(
@@ -82,19 +91,49 @@ class ReviewedTaskAnnotation:
             or not set(self.evidence_ids).issubset(admitted_evidence)
         ):
             raise ValueError("task annotation evidence must be non-empty, unique and admitted for its example")
+        scalar_values = (
+            self.example_id, self.task, self.label, self.source_family,
+            self.group_id, self.reviewer_id, self.adjudication_id, self.scope,
+            self.adjudication_invocation_id, self.model_provider,
+            self.adjudicator_model_id, self.adjudicator_model_version,
+            self.label_basis,
+        )
         if (
-            not all(isinstance(value, str) for value in (
-                self.example_id, self.task, self.label, self.source_family,
-                self.group_id, self.reviewer_id, self.adjudication_id,
-                self.scope, self.label_basis,
-            ))
+            not all(isinstance(value, str) and value.strip() for value in scalar_values)
             or not self.reviewed
-            or self.label_basis != "human_reviewed_task"
-            or not self.reviewer_id.strip()
-            or not self.adjudication_id.strip()
-            or not self.scope.strip()
+            or self.label_basis != "ai_reviewed_task"
         ):
-            raise ValueError("task annotation requires independent human review and adjudication")
+            raise ValueError("task annotation requires AI review and explicit AI adjudication")
+        if (
+            not isinstance(self.reviewer_ids, tuple) or len(self.reviewer_ids) != 2
+            or any(not isinstance(value, str) or not value.strip() for value in self.reviewer_ids)
+            or len(set(self.reviewer_ids)) != 2
+            or self.reviewer_id not in self.reviewer_ids
+        ):
+            raise ValueError("task annotation requires exactly two distinct AI reviewer IDs")
+        if (
+            not isinstance(self.reviewer_invocation_ids, tuple)
+            or len(self.reviewer_invocation_ids) != 2
+            or any(not isinstance(value, str) or not value.strip() for value in self.reviewer_invocation_ids)
+            or len(set(self.reviewer_invocation_ids)) != 2
+            or self.adjudication_invocation_id in self.reviewer_invocation_ids
+        ):
+            raise ValueError("task annotation requires two blind AI invocations and a separate adjudication invocation")
+        if self.adjudication_id in self.reviewer_ids:
+            raise ValueError("task AI adjudicator must be distinct from both reviewers")
+        if (
+            not isinstance(self.reviewer_model_ids, tuple) or len(self.reviewer_model_ids) != 2
+            or not isinstance(self.reviewer_model_versions, tuple) or len(self.reviewer_model_versions) != 2
+            or any(not isinstance(value, str) or not value.strip()
+                   for value in (*self.reviewer_model_ids, *self.reviewer_model_versions))
+        ):
+            raise ValueError("task annotation must record each AI reviewer model and version")
+        digest = self.ai_review_provenance_sha256
+        if (
+            not isinstance(digest, str) or len(digest) != 64
+            or any(char not in "0123456789abcdef" for char in digest)
+        ):
+            raise ValueError("task annotation requires a lowercase AI review provenance SHA-256")
 
 
 STRUCTURE_ENCODER_MODEL_TYPE = "zhouyi-classiang-native-structure-encoder-v1"
@@ -754,7 +793,16 @@ class NativeClassiangFoundationModel(NativeStructureEncoder):
                         "group_id": annotation.group_id,
                         "evidence_ids": list(annotation.evidence_ids),
                         "reviewer_id": annotation.reviewer_id,
+                        "reviewer_ids": list(annotation.reviewer_ids),
+                        "reviewer_invocation_ids": list(annotation.reviewer_invocation_ids),
                         "adjudication_id": annotation.adjudication_id,
+                        "adjudication_invocation_id": annotation.adjudication_invocation_id,
+                        "model_provider": annotation.model_provider,
+                        "reviewer_model_ids": list(annotation.reviewer_model_ids),
+                        "reviewer_model_versions": list(annotation.reviewer_model_versions),
+                        "adjudicator_model_id": annotation.adjudicator_model_id,
+                        "adjudicator_model_version": annotation.adjudicator_model_version,
+                        "ai_review_provenance_sha256": annotation.ai_review_provenance_sha256,
                         "scope": annotation.scope,
                     }
                     for task, annotations in sorted(task_targets.items())
@@ -921,7 +969,16 @@ class NativeClassiangFoundationModel(NativeStructureEncoder):
                     "group_id": annotation.group_id,
                     "evidence_ids": list(annotation.evidence_ids),
                     "reviewer_id": annotation.reviewer_id,
+                    "reviewer_ids": list(annotation.reviewer_ids),
+                    "reviewer_invocation_ids": list(annotation.reviewer_invocation_ids),
                     "adjudication_id": annotation.adjudication_id,
+                    "adjudication_invocation_id": annotation.adjudication_invocation_id,
+                    "model_provider": annotation.model_provider,
+                    "reviewer_model_ids": list(annotation.reviewer_model_ids),
+                    "reviewer_model_versions": list(annotation.reviewer_model_versions),
+                    "adjudicator_model_id": annotation.adjudicator_model_id,
+                    "adjudicator_model_version": annotation.adjudicator_model_version,
+                    "ai_review_provenance_sha256": annotation.ai_review_provenance_sha256,
                     "scope": annotation.scope,
                 }
                 for task, annotations in sorted(task_targets.items())
