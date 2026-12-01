@@ -109,12 +109,14 @@ export M19_AI_MODEL="your-model-id"
 
 python -m prototype.m19_ai_review_executor \
   --input .cache/upstream-classical-gold/m19_review_queue/cc0.jsonl \
+  --manifest .cache/upstream-classical-gold/m19_review_queue/manifest.json \
   --output .cache/m19-ai-results/cc0.reviewed.jsonl \
   --limit 10
 
 # Continue the same cohort output after verifying the prior rows:
 python -m prototype.m19_ai_review_executor \
   --input .cache/upstream-classical-gold/m19_review_queue/cc0.jsonl \
+  --manifest .cache/upstream-classical-gold/m19_review_queue/manifest.json \
   --output .cache/m19-ai-results/cc0.reviewed.jsonl \
   --limit 10 --resume
 ```
