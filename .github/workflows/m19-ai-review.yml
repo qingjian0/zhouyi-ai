@@ -97,16 +97,44 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ACQUISITION_RUN_ID" > /tmp/m19-acquisition-run.json
           python - <<'PY'
-          import json, os
+          import json, os, subprocess
           from pathlib import Path
+          repository = os.environ["GITHUB_REPOSITORY"]
           run = json.loads(Path("/tmp/m19-acquisition-run.json").read_text())
           if run.get("name") != "upstream-classical-candidate-acquisition":
               raise SystemExit("The selected run is not the classical acquisition workflow")
+          if run.get("path") != ".github/workflows/upstream-classical-acquisition.yml":
+              raise SystemExit("The selected run did not execute the canonical acquisition workflow")
+          if run.get("event") != "pull_request":
+              raise SystemExit("The acquisition artifact must come from the dev pull-request acquisition workflow")
           if run.get("status") != "completed" or run.get("conclusion") != "success":
               raise SystemExit("The selected acquisition run must have completed successfully")
-          if (run.get("head_repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
+          if (run.get("head_repository") or {}).get("full_name") != repository:
               raise SystemExit("The acquisition artifact must come from this repository")
-          print("Validated acquisition run:", run["id"], run["head_sha"])
+          associated = run.get("pull_requests") or []
+          if len(associated) != 1:
+              raise SystemExit("The acquisition run must be associated with exactly one pull request")
+          pr_ref = associated[0]
+          if (pr_ref.get("base") or {}).get("ref") != "dev":
+              raise SystemExit("The acquisition pull request must target dev")
+          if ((pr_ref.get("head") or {}).get("repo") or {}).get("full_name") != repository:
+              raise SystemExit("Fork pull requests cannot supply M19 acquisition artifacts")
+          pr_number = pr_ref.get("number")
+          if not isinstance(pr_number, int):
+              raise SystemExit("The acquisition pull request number is unavailable")
+          merged_pr = json.loads(subprocess.run(
+              ["gh", "api", f"repos/{repository}/pulls/{pr_number}"],
+              check=True, capture_output=True, text=True,
+          ).stdout)
+          if not merged_pr.get("merged_at") or (merged_pr.get("base") or {}).get("ref") != "dev":
+              raise SystemExit("The acquisition pull request must be merged into dev before review")
+          comparison = json.loads(subprocess.run(
+              ["gh", "api", f"repos/{repository}/compare/{run['head_sha']}...dev"],
+              check=True, capture_output=True, text=True,
+          ).stdout)
+          if comparison.get("status") not in {"ahead", "identical"} or comparison.get("behind_by") != 0:
+              raise SystemExit("The acquisition run commit is not contained in the current dev branch")
+          print("Validated merged-dev acquisition run:", run["id"], run["head_sha"], "PR", pr_number)
           PY
 
       - name: Download pinned M19 queue artifact
@@ -131,6 +159,10 @@ jobs:
           run = json.loads(Path("/tmp/m19-resume-run.json").read_text())
           if run.get("name") != "bounded M19 AI content review":
               raise SystemExit("resume_run_id must identify a prior M19 review workflow run")
+          if run.get("path") != ".github/workflows/m19-ai-review.yml":
+              raise SystemExit("The resume artifact must come from the canonical M19 workflow")
+          if run.get("event") != "push" or run.get("head_branch") != "dev":
+              raise SystemExit("The resume run must be a dev push request run")
           if (run.get("head_repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
               raise SystemExit("The resume artifact must come from this repository")
           if run.get("status") != "completed":
