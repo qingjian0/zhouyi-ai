@@ -294,6 +294,209 @@ def _invoke(
     )
 
 
+class M19InvocationJournal:
+    """Append-only ledger of successful, schema-validated model invocations."""
+
+    SCHEMA_VERSION = "m19-ai-invocation-checkpoint-v1"
+    ROLES = {"reviewer_a", "reviewer_b", "adjudicator"}
+    HASH_FIELDS = ("queue_manifest_sha256", "queue_task_sha256", "prompt_sha256", "input_sha256")
+
+    def __init__(self, *, path: Path, queue_manifest_sha256: str,
+                 task_rows: list[dict[str, Any]], resume: bool) -> None:
+        self.path = Path(path)
+        self.queue_manifest_sha256 = queue_manifest_sha256
+        self.task_digests = {row["case_id"]: _queue_task_digest(row) for row in task_rows}
+        self.records: dict[tuple[str, str], dict[str, Any]] = {}
+        if self.path.exists() and not resume:
+            raise FileExistsError(
+                "invocation journal already exists; pass --resume to reuse checkpoints"
+            )
+        if self.path.exists():
+            self._load()
+
+    @property
+    def checkpoint_count(self) -> int:
+        return len(self.records)
+
+    def _load(self) -> None:
+        fields = {
+            "schema_version", "case_id", "role", "queue_manifest_sha256",
+            "queue_task_sha256", "provider", "model_id", "configured_provider",
+            "configured_model", "invocation_id", "reviewed_at", "prompt_sha256",
+            "input_sha256", "result", "record_sha256",
+        }
+        seen_ids: set[tuple[str, str]] = set()
+        for number, row in enumerate(_read_jsonl(self.path), 1):
+            if set(row) != fields or row.get("schema_version") != self.SCHEMA_VERSION:
+                raise M19QueueError("invocation journal line " + str(number) + " has an invalid schema")
+            case_id, role = row.get("case_id"), row.get("role")
+            if not isinstance(case_id, str) or case_id not in self.task_digests:
+                raise M19QueueError("invocation journal references an unknown queue case")
+            if role not in self.ROLES:
+                raise M19QueueError("invocation journal has an unknown invocation role")
+            if (case_id, role) in self.records:
+                raise M19QueueError("invocation journal contains a duplicate case/role checkpoint")
+            if row.get("queue_manifest_sha256") != self.queue_manifest_sha256:
+                raise M19QueueError("invocation journal belongs to a different queue manifest")
+            if row.get("queue_task_sha256") != self.task_digests[case_id]:
+                raise M19QueueError("invocation journal belongs to a different queue task digest")
+            for field in self.HASH_FIELDS:
+                value = row.get(field)
+                if not isinstance(value, str) or len(value) != 64 or any(
+                    ch not in "0123456789abcdef" for ch in value
+                ):
+                    raise M19QueueError("invocation journal has invalid " + field)
+            for field in (
+                "provider", "model_id", "configured_provider", "configured_model",
+                "invocation_id", "reviewed_at",
+            ):
+                if not isinstance(row.get(field), str) or not row[field].strip():
+                    raise M19QueueError("invocation journal has invalid " + field)
+            if not isinstance(row.get("result"), dict):
+                raise M19QueueError("invocation journal result must be a JSON object")
+            unsigned = dict(row)
+            claimed = unsigned.pop("record_sha256")
+            if claimed != _sha256(_canonical_json(unsigned)):
+                raise M19QueueError(
+                    "invocation journal record digest mismatch at line " + str(number)
+                )
+            invocation_key = (row["provider"], row["invocation_id"])
+            if invocation_key in seen_ids:
+                raise M19QueueError("invocation journal reuses a provider invocation ID")
+            seen_ids.add(invocation_key)
+            self.records[(case_id, role)] = row
+
+    def invoke(
+        self, *, case_id: str, role: str, row: dict[str, Any],
+        provider: ChatJSONProvider, system_prompt: str,
+        user_payload: dict[str, Any], input_sha256: str,
+        result_validator: Any,
+        distinct_from: tuple[AIInvocation, ...] = (),
+        require_distinct_model: bool = True,
+    ) -> AIInvocation:
+        if role not in self.ROLES:
+            raise ValueError("unsupported invocation role")
+        task_digest = self.task_digests.get(case_id)
+        if task_digest is None or task_digest != _queue_task_digest(row):
+            raise M19QueueError("invocation task does not match the pinned journal task")
+        prompt_sha256 = _sha256(_canonical_json({
+            "system_prompt": system_prompt, "user_payload": user_payload,
+        }))
+        cached = self.records.get((case_id, role))
+        if cached is not None:
+            if (
+                cached["queue_manifest_sha256"] != self.queue_manifest_sha256
+                or cached["queue_task_sha256"] != task_digest
+                or cached["prompt_sha256"] != prompt_sha256
+                or cached["input_sha256"] != input_sha256
+            ):
+                raise M19QueueError(
+                    "cached invocation checkpoint does not match role prompt/input/task digests"
+                )
+            configured_provider = getattr(provider, "provider", None)
+            configured_model = getattr(provider, "model", None)
+            if (
+                configured_provider is not None
+                and cached["configured_provider"] != configured_provider
+            ) or (
+                configured_model is not None
+                and cached["configured_model"] != configured_model
+            ):
+                raise M19QueueError(
+                    "cached invocation provider/model configuration differs from current configuration"
+                )
+            invocation = AIInvocation(
+                provider=cached["provider"], model_id=cached["model_id"],
+                invocation_id=cached["invocation_id"], reviewed_at=cached["reviewed_at"],
+                prompt_sha256=cached["prompt_sha256"], input_sha256=cached["input_sha256"],
+                result=cached["result"],
+            )
+            result_validator(invocation)
+            self._check_distinct(invocation, distinct_from, require_distinct_model)
+            return invocation
+
+        invocation = _invoke(
+            provider, system_prompt=system_prompt,
+            user_payload=user_payload, input_sha256=input_sha256,
+        )
+        result_validator(invocation)
+        self._check_distinct(invocation, distinct_from, require_distinct_model)
+        if any(
+            item["provider"] == invocation.provider
+            and item["invocation_id"] == invocation.invocation_id
+            for item in self.records.values()
+        ):
+            raise M19ProviderError("provider reused an invocation ID already in the checkpoint journal")
+        record = {
+            "schema_version": self.SCHEMA_VERSION,
+            "case_id": case_id, "role": role,
+            "queue_manifest_sha256": self.queue_manifest_sha256,
+            "queue_task_sha256": task_digest,
+            "provider": invocation.provider, "model_id": invocation.model_id,
+            "configured_provider": getattr(provider, "provider", invocation.provider),
+            "configured_model": getattr(provider, "model", invocation.model_id),
+            "invocation_id": invocation.invocation_id,
+            "reviewed_at": invocation.reviewed_at,
+            "prompt_sha256": invocation.prompt_sha256,
+            "input_sha256": invocation.input_sha256,
+            "result": invocation.result,
+        }
+        record["record_sha256"] = _sha256(_canonical_json(record))
+        _append_jsonl(self.path, record)
+        self.records[(case_id, role)] = record
+        return invocation
+
+    @staticmethod
+    def _check_distinct(
+        invocation: AIInvocation, prior: tuple[AIInvocation, ...],
+        require_distinct_model: bool = True,
+    ) -> None:
+        if any(invocation.invocation_id == item.invocation_id for item in prior):
+            raise M19ProviderError("provider reused an invocation ID")
+        if require_distinct_model and any(
+            (invocation.provider, invocation.model_id) == (item.provider, item.model_id)
+            for item in prior
+        ):
+            raise M19ProviderError(
+                "primary reviewers must use distinct provider/model identities"
+            )
+
+
+class _ExclusiveOutputLock:
+    """Exclusive process lock; stale locks are never removed automatically."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = Path(path)
+        self.acquired = False
+
+    def __enter__(self) -> "_ExclusiveOutputLock":
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = _canonical_json({"pid": os.getpid(), "created_at": _utc_now()}) + b"\n"
+        try:
+            descriptor = os.open(str(self.path), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            raise FileExistsError(
+                "M19 output is locked by another process or a stale lock; "
+                "verify the owner process before manually removing " + str(self.path)
+            ) from None
+        try:
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            self.acquired = True
+            return self
+        except Exception:
+            self.path.unlink(missing_ok=True)
+            raise
+
+    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> bool:
+        if self.acquired:
+            self.path.unlink(missing_ok=True)
+            self.acquired = False
+        return False
+
+
 def _string_tuple(value: Any, field: str, *, non_empty: bool = False) -> tuple[str, ...]:
     if not isinstance(value, list):
         raise M19QueueError(field + " must be a JSON string array")
@@ -658,6 +861,8 @@ def execute_m19_candidate_review(
     *,
     reviewer_b_provider: ChatJSONProvider | None = None,
     adjudicator_provider: ChatJSONProvider | None = None,
+    invocation_journal: M19InvocationJournal | None = None,
+    queue_manifest_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Run 2 blind reviews + 1 adjudication without crossing source/Gold gates."""
     if not isinstance(row, dict):
@@ -699,34 +904,41 @@ def execute_m19_candidate_review(
         },
     }
 
-    primary_invocations = []
-    annotations = []
-    reviewer_providers = (provider, reviewer_b_provider or provider)
-    for reviewer_index, reviewer_provider in enumerate(reviewer_providers, 1):
-        invocation = _invoke(
-            reviewer_provider,
-            system_prompt=_review_system_prompt(),
-            user_payload=review_payload,
-            input_sha256=review_input_sha256,
-        )
-        if invocation.invocation_id in {
-            item.invocation_id for item in primary_invocations
-        }:
-            raise M19ProviderError("provider reused a primary invocation ID")
-        if any(
-            (invocation.provider, invocation.model_id) == (prior.provider, prior.model_id)
-            for prior in primary_invocations
-        ):
-            raise M19ProviderError(
-                "primary reviewers must use distinct provider/model identities; "
-                "configure different M19_AI_REVIEWER_A_MODEL and "
-                "M19_AI_REVIEWER_B_MODEL profiles"
-            )
-        annotation = _result_to_annotation(
+    def reviewed_annotation(invocation: AIInvocation) -> IndependentAnnotation:
+        return _result_to_annotation(
             invocation,
             input_sha256=review_input_sha256,
             allowed_evidence_refs=allowed_refs,
         )
+
+    primary_invocations = []
+    annotations = []
+    reviewers = (
+        ("reviewer_a", provider),
+        ("reviewer_b", reviewer_b_provider or provider),
+    )
+    for role, reviewer_provider in reviewers:
+        if invocation_journal is None:
+            invocation = _invoke(
+                reviewer_provider,
+                system_prompt=_review_system_prompt(),
+                user_payload=review_payload,
+                input_sha256=review_input_sha256,
+            )
+            reviewed_annotation(invocation)
+            M19InvocationJournal._check_distinct(invocation, tuple(primary_invocations))
+        else:
+            if queue_manifest_sha256 is None:
+                raise M19QueueError("journalled execution requires a pinned queue manifest digest")
+            invocation = invocation_journal.invoke(
+                case_id=packet.case_id, role=role, row=row,
+                provider=reviewer_provider,
+                system_prompt=_review_system_prompt(), user_payload=review_payload,
+                input_sha256=review_input_sha256,
+                result_validator=reviewed_annotation,
+                distinct_from=tuple(primary_invocations),
+            )
+        annotation = reviewed_annotation(invocation)
         primary_invocations.append(invocation)
         annotations.append(annotation)
 
@@ -734,9 +946,7 @@ def execute_m19_candidate_review(
     adjudication_input_sha256 = m19_adjudication_input_sha256(reviewed_packet)
     adjudication_payload = {
         **review_payload,
-        "primary_ai_reviews": [
-            _jsonable(annotation) for annotation in annotations
-        ],
+        "primary_ai_reviews": [_jsonable(annotation) for annotation in annotations],
         "adjudication_protocol": {
             "separate_invocation": True,
             "primary_reviews_visible": True,
@@ -744,22 +954,40 @@ def execute_m19_candidate_review(
             "preserve_disagreement_and_abstention": True,
         },
     }
-    adjudication_invocation = _invoke(
-        adjudicator_provider or provider,
-        system_prompt=_adjudication_system_prompt(),
-        user_payload=adjudication_payload,
-        input_sha256=adjudication_input_sha256,
-    )
-    invocation_ids = {
-        item.invocation_id for item in primary_invocations
-    }
-    if adjudication_invocation.invocation_id in invocation_ids:
-        raise M19ProviderError("provider reused an invocation ID for adjudication")
-    final = _result_to_adjudication(
-        adjudication_invocation,
-        input_sha256=adjudication_input_sha256,
-        allowed_evidence_refs=allowed_refs,
-    )
+    adjudicator = adjudicator_provider or provider
+
+    def reviewed_adjudication(invocation: AIInvocation) -> FinalAdjudication:
+        return _result_to_adjudication(
+            invocation,
+            input_sha256=adjudication_input_sha256,
+            allowed_evidence_refs=allowed_refs,
+        )
+
+    if invocation_journal is None:
+        adjudication_invocation = _invoke(
+            adjudicator,
+            system_prompt=_adjudication_system_prompt(),
+            user_payload=adjudication_payload,
+            input_sha256=adjudication_input_sha256,
+        )
+        reviewed_adjudication(adjudication_invocation)
+        M19InvocationJournal._check_distinct(
+            adjudication_invocation, tuple(primary_invocations), False,
+        )
+    else:
+        if queue_manifest_sha256 is None:
+            raise M19QueueError("journalled execution requires a pinned queue manifest digest")
+        adjudication_invocation = invocation_journal.invoke(
+            case_id=packet.case_id, role="adjudicator", row=row,
+            provider=adjudicator,
+            system_prompt=_adjudication_system_prompt(),
+            user_payload=adjudication_payload,
+            input_sha256=adjudication_input_sha256,
+            result_validator=reviewed_adjudication,
+            distinct_from=tuple(primary_invocations),
+            require_distinct_model=False,
+        )
+    final = reviewed_adjudication(adjudication_invocation)
     completed_packet = replace(reviewed_packet, adjudication=final)
     assessment = assess_review_packet(completed_packet)
     if len(assessment.reviewer_ids) != 2:
@@ -774,12 +1002,10 @@ def execute_m19_candidate_review(
             "input_sha256": item.input_sha256,
             "output_sha256": (
                 next(
-                    annotation.output_sha256
-                    for annotation in annotations
+                    annotation.output_sha256 for annotation in annotations
                     if annotation.invocation_id == item.invocation_id
                 )
-                if item in primary_invocations
-                else final.output_sha256
+                if item in primary_invocations else final.output_sha256
             ),
             "reviewed_at": item.reviewed_at,
         }
@@ -935,87 +1161,104 @@ def execute_jsonl_queue(
         isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
     ):
         raise ValueError("limit must be a positive integer")
-    input_rows = _read_jsonl(source_path)
-    if not input_rows:
-        raise M19QueueError("M19 queue input contains no records")
-    case_ids = [row.get("case_id") for row in input_rows]
-    if any(not isinstance(value, str) or not value for value in case_ids):
-        raise M19QueueError("every M19 queue row must contain a case_id")
-    if len(case_ids) != len(set(case_ids)):
-        raise M19QueueError("M19 queue contains duplicate case_id values")
-    license_cohorts = {row.get("license_id") for row in input_rows}
-    if len(license_cohorts) != 1 or None in license_cohorts:
-        raise M19QueueError(
-            "one executor input file must contain exactly one declared license cohort"
-        )
-    queue_manifest, queue_manifest_sha256 = _validate_queue_manifest(
-        manifest_path=manifest_path,
-        input_path=source_path,
-        input_rows=input_rows,
-    )
 
-    if target_path.exists() and not resume:
-        raise FileExistsError(
-            "output already exists; pass --resume to continue without overwriting prior results"
+    lock_path = Path(str(target_path) + ".lock")
+    journal_path = Path(str(target_path) + ".invocations.jsonl")
+    with _ExclusiveOutputLock(lock_path):
+        input_rows = _read_jsonl(source_path)
+        if not input_rows:
+            raise M19QueueError("M19 queue input contains no records")
+        case_ids = [row.get("case_id") for row in input_rows]
+        if any(not isinstance(value, str) or not value for value in case_ids):
+            raise M19QueueError("every M19 queue row must contain a case_id")
+        if len(case_ids) != len(set(case_ids)):
+            raise M19QueueError("M19 queue contains duplicate case_id values")
+        license_cohorts = {row.get("license_id") for row in input_rows}
+        if len(license_cohorts) != 1 or None in license_cohorts:
+            raise M19QueueError(
+                "one executor input file must contain exactly one declared license cohort"
+            )
+        _, queue_manifest_sha256 = _validate_queue_manifest(
+            manifest_path=manifest_path,
+            input_path=source_path,
+            input_rows=input_rows,
         )
-    existing_rows = _read_jsonl(target_path) if target_path.exists() else []
-    input_by_case = {row["case_id"]: row for row in input_rows}
-    existing_by_case = {}
-    for row in existing_rows:
-        case_id = row.get("case_id")
-        if case_id not in input_by_case or case_id in existing_by_case:
-            raise M19QueueError("resume output contains unknown or duplicate case_id")
-        expected_digest = _queue_task_digest(input_by_case[case_id])
-        if row.get("queue_task_sha256") != expected_digest:
-            raise M19QueueError("resume output was created from a different queue task digest")
-        if row.get("queue_manifest_sha256") != queue_manifest_sha256:
-            raise M19QueueError("resume output was created from a different queue manifest")
-        execution = row.get("ai_review_execution")
-        if not isinstance(execution, dict) or execution.get("status") != "completed_candidate_content_review":
-            raise M19QueueError("resume output contains a non-completed review packet")
-        packet = _packet_from_json(row.get("m19_packet"))
-        assessment = assess_review_packet(packet)
-        if execution.get("m19_packet_sha256") != m19_packet_sha256(packet):
-            raise M19QueueError("resume output M19 packet digest does not match its content")
-        if len(packet.annotations) != 2 or packet.adjudication is None:
-            raise M19QueueError("resume output lacks two primary reviews or final adjudication")
-        if assessment.gold_eligible or row.get("gold_admitted") is not False or row.get("training_eligible") is not False:
-            raise M19QueueError("resume output improperly claims Gold or training eligibility")
-        existing_by_case[case_id] = row
 
-    remaining = [row for row in input_rows if row["case_id"] not in existing_by_case]
-    selected = remaining if limit is None else remaining[:limit]
-    completed_count = 0
-    for row in selected:
-        result = execute_m19_candidate_review(
-            row,
-            provider,
-            reviewer_b_provider=reviewer_b_provider,
-            adjudicator_provider=adjudicator_provider,
+        if target_path.exists() and not resume:
+            raise FileExistsError(
+                "output already exists; pass --resume to continue without overwriting prior results"
+            )
+        if journal_path.exists() and not resume:
+            raise FileExistsError(
+                "invocation journal already exists; pass --resume to reuse completed call checkpoints"
+            )
+
+        existing_rows = _read_jsonl(target_path) if target_path.exists() else []
+        input_by_case = {row["case_id"]: row for row in input_rows}
+        existing_by_case = {}
+        for row in existing_rows:
+            case_id = row.get("case_id")
+            if case_id not in input_by_case or case_id in existing_by_case:
+                raise M19QueueError("resume output contains unknown or duplicate case_id")
+            if row.get("queue_task_sha256") != _queue_task_digest(input_by_case[case_id]):
+                raise M19QueueError("resume output was created from a different queue task digest")
+            if row.get("queue_manifest_sha256") != queue_manifest_sha256:
+                raise M19QueueError("resume output was created from a different queue manifest")
+            execution = row.get("ai_review_execution")
+            if not isinstance(execution, dict) or execution.get("status") != "completed_candidate_content_review":
+                raise M19QueueError("resume output contains a non-completed review packet")
+            packet = _packet_from_json(row.get("m19_packet"))
+            assessment = assess_review_packet(packet)
+            if execution.get("m19_packet_sha256") != m19_packet_sha256(packet):
+                raise M19QueueError("resume output M19 packet digest does not match its content")
+            if len(packet.annotations) != 2 or packet.adjudication is None:
+                raise M19QueueError("resume output lacks two primary reviews or final adjudication")
+            if assessment.gold_eligible or row.get("gold_admitted") is not False or row.get("training_eligible") is not False:
+                raise M19QueueError("resume output improperly claims Gold or training eligibility")
+            existing_by_case[case_id] = row
+
+        journal = M19InvocationJournal(
+            path=journal_path,
+            queue_manifest_sha256=queue_manifest_sha256,
+            task_rows=input_rows,
+            resume=resume,
         )
-        result["queue_task_sha256"] = _queue_task_digest(row)
-        result["queue_manifest_sha256"] = queue_manifest_sha256
-        result["ai_review_execution"]["queue_manifest_sha256"] = queue_manifest_sha256
-        _append_jsonl(target_path, result)
-        completed_count += 1
+        remaining = [row for row in input_rows if row["case_id"] not in existing_by_case]
+        selected = remaining if limit is None else remaining[:limit]
+        completed_count = 0
+        for row in selected:
+            result = execute_m19_candidate_review(
+                row, provider,
+                reviewer_b_provider=reviewer_b_provider,
+                adjudicator_provider=adjudicator_provider,
+                invocation_journal=journal,
+                queue_manifest_sha256=queue_manifest_sha256,
+            )
+            result["queue_task_sha256"] = _queue_task_digest(row)
+            result["queue_manifest_sha256"] = queue_manifest_sha256
+            result["ai_review_execution"]["queue_manifest_sha256"] = queue_manifest_sha256
+            _append_jsonl(target_path, result)
+            completed_count += 1
 
-    return {
-        "input": str(source_path),
-        "output": str(target_path),
-        "license_cohort": next(iter(license_cohorts)),
-        "queue_manifest_sha256": queue_manifest_sha256,
-        "input_records": len(input_rows),
-        "already_completed": len(existing_by_case),
-        "completed_this_run": completed_count,
-        "remaining_records": len(input_rows) - len(existing_by_case) - completed_count,
-        "gold_admitted": 0,
-        "training_eligible": 0,
-        "claim_boundary": (
-            "AI content review output is auditable candidate annotation only. "
-            "Unverified source packets remain non-Gold; M1 byte locators are not "
-            "M2 semantic spans and no rights receipt or dataset split is created."
-        ),
-    }
+        return {
+            "input": str(source_path),
+            "output": str(target_path),
+            "invocation_journal": str(journal_path),
+            "license_cohort": next(iter(license_cohorts)),
+            "queue_manifest_sha256": queue_manifest_sha256,
+            "input_records": len(input_rows),
+            "already_completed": len(existing_by_case),
+            "completed_this_run": completed_count,
+            "remaining_records": len(input_rows) - len(existing_by_case) - completed_count,
+            "invocation_checkpoints": journal.checkpoint_count,
+            "gold_admitted": 0,
+            "training_eligible": 0,
+            "claim_boundary": (
+                "AI content review output is auditable candidate annotation only. "
+                "Unverified source packets remain non-Gold; M1 byte locators are not "
+                "M2 semantic spans and no rights receipt or dataset split is created."
+            ),
+        }
 
 
 def main(argv: list[str] | None = None) -> int:

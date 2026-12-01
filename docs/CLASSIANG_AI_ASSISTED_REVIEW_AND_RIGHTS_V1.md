@@ -79,7 +79,7 @@ Keep these states distinct:
 
 The source-rights dossier is not a rights receipt. The 141 quote-range audit is not a Gold review. AI review approval alone does not grant training eligibility.
 
-## Bounded M19 AI invocation executor (implementation on review branch)
+## Bounded M19 AI invocation executor (merged implementation)
 
 The repository now has `prototype/m19_ai_review_executor.py`, a provider-neutral queue executor with a stdlib OpenAI-compatible chat-completions adapter.
 
@@ -99,7 +99,11 @@ The adapter reads configuration only from environment variables:
 - Optional role-specific `*_BASE_URL`, `*_PROVIDER`, and `*_TIMEOUT_SECONDS` variables; they fall back to the shared `M19_AI_BASE_URL`, `M19_AI_PROVIDER`, and `M19_AI_TIMEOUT_SECONDS` settings.
 - Defaults remain `https://api.openai.com/v1`, provider `openai`, and timeout `120` seconds when the corresponding shared or role-specific value is omitted.
 
-No API key is committed to Git, emitted in an output row, or included in exception diagnostics. The CLI requires an explicit `--limit` to bound API usage. It accepts one license cohort per input file and appends each completed JSONL row with flush/fsync. `--resume` checks the immutable queue-task digest and completed M19 packet digest before skipping any prior row.
+No API key is committed to Git, emitted in an output row, or included in exception diagnostics. The CLI requires an explicit `--limit` to bound API usage. It accepts one license cohort per input file and appends each completed JSONL row with flush/fsync. It also maintains `<output>.invocations.jsonl`, an append-only SHA-256-bound journal of each successful, schema-validated reviewer/adjudicator call. Each journal record is fsynced before the executor proceeds to the next role. `--resume` verifies the pinned manifest/task, invocation record, role-specific prompt/input and completed packet digests before reusing a call; this allows completed reviewer A/B calls to be reused after a later role fails.
+
+The executor creates `<output>.lock` through exclusive file creation so two processes cannot run the same output concurrently. Locks are removed on normal exit and handled exceptions. Stale locks are never broken automatically: verify the owner process before manually removing the lock file.
+
+This is crash-resumable successful-call checkpointing, **not exactly-once billing**. A provider may complete a request while the client loses the response, or the process may stop after the response arrives but before its checkpoint is durably fsynced. Such ambiguous outcomes may require repeating a call; only successfully journaled responses are guaranteed to be reused.
 
 Example (use only after a provider key and model have been configured in the execution environment):
 
@@ -125,7 +129,7 @@ python -m prototype.m19_ai_review_executor \
 
 ### Execution and admission boundary
 
-- One task costs three provider invocations. A 756-task run would therefore require 2,268 calls; run explicit bounded batches and inspect cost, rate limits and failures before scaling.
+- One task costs three provider invocations. A 756-task run would therefore require 2,268 calls; run explicit bounded batches and inspect cost, rate limits and failures before scaling. Successfully returned role outputs are checkpointed individually; ambiguous provider/network outcomes remain an at-least-once billing risk.
 - Primary prompts are identical and contain no other review output; the two primary reviewers must resolve to distinct provider/model identities. The adjudication prompt is separate and receives both. Distinct provider response IDs are recorded, but they are not cryptographic proof of independent model execution.
 - The executor rechecks queue-text SHA-256/UTF-8 length, M1 record byte range, and contiguous M1 chunk-reference coverage before calling the provider. It does not reopen the M1 SQLite database; M1 chunk resolution and cryptographic source-text validation remain the upstream queue builder's responsibility.
 - M1 chunk references are byte locators only. They are not M2 semantic spans. The executor does not create M2 evidence, authenticate an edition/witness, populate source-verifier identities, issue rights receipts, or assign train/dev/locked-test splits.
