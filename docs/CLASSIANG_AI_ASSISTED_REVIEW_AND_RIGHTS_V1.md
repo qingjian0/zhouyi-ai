@@ -79,6 +79,55 @@ Keep these states distinct:
 
 The source-rights dossier is not a rights receipt. The 141 quote-range audit is not a Gold review. AI review approval alone does not grant training eligibility.
 
+## Bounded M19 AI invocation executor (implementation on review branch)
+
+The repository now has `prototype/m19_ai_review_executor.py`, a provider-neutral queue executor with a stdlib OpenAI-compatible chat-completions adapter.
+
+For each queue row it performs exactly three separate HTTP requests:
+1. Primary reviewer A receives the source candidate and M1 byte-reference allowlist.
+2. Primary reviewer B receives the same source-only payload; it does not receive reviewer A's result.
+3. A separate adjudicator receives the source payload and both structured primary outputs.
+
+Each returned packet records the provider-reported invocation ID/model, UTC review time, prompt/input/output SHA-256 digests, structured result, and final M19 packet digest. The executor validates that returned evidence references are in the queue row's M1 allowlist, and validates the completed packet through the canonical `assess_review_packet` state machine.
+
+### Runtime configuration
+
+The adapter reads configuration only from environment variables:
+- `M19_AI_API_KEY` or `OPENAI_API_KEY` (required);
+- `M19_AI_MODEL` (required);
+- `M19_AI_BASE_URL` (optional; default `https://api.openai.com/v1`);
+- `M19_AI_PROVIDER` (optional; default `openai`);
+- `M19_AI_TIMEOUT_SECONDS` (optional; default `120`).
+
+No API key is committed to Git, emitted in an output row, or included in exception diagnostics. The CLI requires an explicit `--limit` to bound API usage. It accepts one license cohort per input file and appends each completed JSONL row with flush/fsync. `--resume` checks the immutable queue-task digest and completed M19 packet digest before skipping any prior row.
+
+Example (use only after a provider key and model have been configured in the execution environment):
+
+```bash
+export M19_AI_API_KEY="..."
+export M19_AI_MODEL="your-model-id"
+
+python -m prototype.m19_ai_review_executor \
+  --input .cache/upstream-classical-gold/m19_review_queue/cc0.jsonl \
+  --output .cache/m19-ai-results/cc0.reviewed.jsonl \
+  --limit 10
+
+# Continue the same cohort output after verifying the prior rows:
+python -m prototype.m19_ai_review_executor \
+  --input .cache/upstream-classical-gold/m19_review_queue/cc0.jsonl \
+  --output .cache/m19-ai-results/cc0.reviewed.jsonl \
+  --limit 10 --resume
+```
+
+### Execution and admission boundary
+
+- One task costs three provider invocations. A 756-task run would therefore require 2,268 calls; run explicit bounded batches and inspect cost, rate limits and failures before scaling.
+- Primary prompts are identical and contain no other review output; the adjudication prompt is separate and receives both. Distinct provider response IDs are recorded, but they are not cryptographic proof of independent model execution.
+- The executor rechecks queue-text SHA-256/UTF-8 length, M1 record byte range, and contiguous M1 chunk-reference coverage before calling the provider. It does not reopen the M1 SQLite database; M1 chunk resolution and cryptographic source-text validation remain the upstream queue builder's responsibility.
+- M1 chunk references are byte locators only. They are not M2 semantic spans. The executor does not create M2 evidence, authenticate an edition/witness, populate source-verifier identities, issue rights receipts, or assign train/dev/locked-test splits.
+- Source status is preserved exactly. For today's 756 `source_unverified` packets, completing all three AI calls still yields `source_unverified`, a non-Gold packet with no training eligibility until the independent source, M2, rights and M62 gates pass.
+- The executor's automated tests use a fake provider; GitHub CI does not call a paid model endpoint. No provider secret is configured by this change, and no real M19 queue rows have been executed by the PR.
+
 ## Official evidence references
 
 - [ECT-KRP upstream and license statement](https://github.com/direct-phonology/ect-krp)
