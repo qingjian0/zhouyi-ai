@@ -488,8 +488,20 @@ def _packet_to_json(packet: ReviewPacket) -> dict[str, Any]:
 
 def _m1_reference_manifest(row: dict[str, Any]) -> list[dict[str, Any]]:
     raw_refs = row.get("m1_evidence_refs")
+    span = row.get("m1_record_span")
     if not isinstance(raw_refs, list) or not raw_refs:
         raise M19QueueError("queue row has no M1 byte evidence references")
+    if not isinstance(span, dict):
+        raise M19QueueError("queue row has no canonical M1 record span")
+    document_id = span.get("document_id")
+    start, end = span.get("byte_start"), span.get("byte_end")
+    if (
+        not isinstance(document_id, str) or not document_id
+        or isinstance(start, bool) or not isinstance(start, int)
+        or isinstance(end, bool) or not isinstance(end, int)
+        or start < 0 or end <= start
+    ):
+        raise M19QueueError("queue row has an invalid M1 record span")
     result = []
     seen = set()
     for item in raw_refs:
@@ -501,14 +513,65 @@ def _m1_reference_manifest(row: dict[str, Any]) -> list[dict[str, Any]]:
         }
         if set(item) != required:
             raise M19QueueError("M1 reference fields do not match the canonical resolver shape")
+        if item["document_id"] != document_id:
+            raise M19QueueError("M1 reference belongs to a different document")
+        if (
+            not isinstance(item["chunk_id"], str) or not item["chunk_id"]
+            or not isinstance(item["source_version"], str) or not item["source_version"]
+            or not isinstance(item["content_sha256"], str)
+            or len(item["content_sha256"]) != 64
+            or any(ch not in "0123456789abcdef" for ch in item["content_sha256"])
+        ):
+            raise M19QueueError("M1 reference identity or content digest is invalid")
+        chunk_start, chunk_end = item["byte_start"], item["byte_end"]
+        if (
+            isinstance(chunk_start, bool) or not isinstance(chunk_start, int)
+            or isinstance(chunk_end, bool) or not isinstance(chunk_end, int)
+            or chunk_start < 0 or chunk_end <= chunk_start
+        ):
+            raise M19QueueError("M1 reference has an invalid byte range")
         token = "m1:" + _sha256(_canonical_json(item))
         if token in seen:
             continue
         seen.add(token)
         result.append({"reference_id": token, **item})
-    if not result:
-        raise M19QueueError("queue row produced no distinct M1 evidence references")
+    result.sort(key=lambda item: (item["byte_start"], item["byte_end"], item["chunk_id"]))
+    cursor = start
+    for item in result:
+        overlap_start = max(start, item["byte_start"])
+        overlap_end = min(end, item["byte_end"])
+        if overlap_end <= overlap_start:
+            continue
+        if overlap_start != cursor:
+            raise M19QueueError("M1 references do not contiguously cover the complete candidate span")
+        cursor = overlap_end
+    if cursor != end:
+        raise M19QueueError("M1 references do not cover the complete candidate span")
     return result
+
+
+def _validate_queue_text(row: dict[str, Any], packet: ReviewPacket) -> None:
+    text_value = row.get("text")
+    if not isinstance(text_value, str) or not text_value.strip():
+        raise M19QueueError("queue row text must be non-empty UTF-8 text")
+    raw = text_value.encode("utf-8")
+    expected_digest = row.get("text_sha256")
+    if not isinstance(expected_digest, str) or _sha256(raw) != expected_digest:
+        raise M19QueueError("queue text SHA-256 does not match its pinned digest")
+    if row.get("utf8_bytes") != len(raw):
+        raise M19QueueError("queue UTF-8 byte count does not match its text")
+    span = row.get("m1_record_span")
+    if not isinstance(span, dict):
+        raise M19QueueError("queue row has no M1 record span")
+    if (
+        span.get("span_sha256") != expected_digest
+        or span.get("byte_end") - span.get("byte_start") != len(raw)
+    ):
+        raise M19QueueError("queue text does not match its declared M1 record byte span")
+    if packet.case_id != row.get("case_id"):
+        raise M19QueueError("queue case_id does not match its M19 packet")
+    if packet.source.transcription != text_value:
+        raise M19QueueError("M19 packet transcription differs from the queue text")
 
 
 def _review_system_prompt() -> str:
@@ -566,6 +629,7 @@ def execute_m19_candidate_review(
     }:
         raise M19QueueError("unsupported source status for the bounded review executor")
 
+    _validate_queue_text(row, packet)
     m1_refs = _m1_reference_manifest(row)
     allowed_refs = {item["reference_id"] for item in m1_refs}
     review_input_sha256 = m19_review_input_sha256(packet)
@@ -807,7 +871,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True, help="one license-cohort queue JSONL")
     parser.add_argument("--output", type=Path, required=True, help="append-only result JSONL")
-    parser.add_argument("--limit", type=int, default=None, help="maximum new tasks to execute in this invocation")
+    parser.add_argument("--limit", type=int, required=True, help="maximum new tasks to execute in this invocation; required to bound paid API usage")
     parser.add_argument("--resume", action="store_true", help="resume an existing output after digest checks")
     args = parser.parse_args(argv)
     provider = OpenAICompatibleChatProvider.from_environment()
