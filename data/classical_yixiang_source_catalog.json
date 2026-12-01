@@ -319,8 +319,8 @@
       "focus": "道、自然、无为、反者道之动、柔弱等概念及其类象关系；区分帛书与传世文本层次",
       "target_sections": "传世本、马王堆帛书乙本及郭店楚简等异本分别建档；经文与河上公注、王弼注分层，不得合并。",
       "ingestion_status": "metadata_reviewed",
-      "edition": "Kanripo KR5c0057 主文本候选；样本文档 BASEEDITION=tls、总目录 BASEEDITION=ZHW，具体版本与 TLS 来源名称仍未解析。ECT-KRP 清洗文本与 KR5 同源加工文本 81/81 章汉字序列一致。",
-      "locator_policy": "canonical_work_id=laozi；道德经、老子道德经为标题别名。传世本 ECT-KRP 81 条候选记录已由既有 M1/M19 管线摄取并完成 M1 UTF-8 字节完整性核对，但仍为 source_unverified；本次同源跨库比对不是独立版本见证。精确刊本、页/叶定位、外交式转录、独立审阅和仲裁未完成，M2 Gold 语义跨度为 0。马王堆帛书乙本仍为权利待核候选；郭店楚简仍为未采集研究目标。经文与河上公注、王弼注分层，不得合并。",
+      "edition": "ECT-KRP/KR5c0057 is a pinned, cleaned received-text candidate derived from the same Kanripo master; it is not a diplomatic transcription or independently authenticated printed witness. TLS is now identified as the Thesaurus Linguae Sericae interpretative TEI layer, whose KR5c0057 record is a composite of A (ZhengTong Daozang Wang Bi base text), B (Sibu Congkan Heshanggong main text), and C (Heshanggong commentary). A 93-page scan candidate now makes component B inspectable; the exact physical source for component A remains unresolved. ECT-KRP and Kanripo KR5 packaging match 81/81 chapters; ECT-KRP vs TLS TEI matches 80/81 after Han-character normalization, with the sole chapter-39 difference explicitly marked as a TLS editorial intervention.",
+      "locator_policy": "canonical_work_id=laozi；道德经、老子道德经为标题别名。传世本 ECT-KRP 81 条候选记录已由既有 M1/M19 管线摄取并完成 M1 UTF-8 字节完整性核对，但仍为 source_unverified。TLS 已解析为 Thesaurus Linguae Sericae 解释性 TEI 数字层，其 KR5c0057 为 A/B/C 复合来源，不是单一独立见证；组件 B 有河上公本扫描候选，组件 A 的具体物理底本仍未核实。ECT-KRP 与 Kanripo KR5 打包 81/81 章一致；与 TLS TEI 对比 80/81 章一致，唯一差异为 TLS 明确标注编辑介入的第39章括注“一”，不得当作独立版本异文。马王堆帛书甲、乙本分别登记为独立出土见证候选，郭店楚简仍为未采集研究目标。所有候选仍须独立转录、版本/权利核验、人工审阅与仲裁；M2 Gold spans=0。经文与河上公注、王弼注分层，不得合并。",
       "title_aliases": [
         "老子",
         "道德经",
@@ -342,13 +342,85 @@
           "processing_note": "上游预处理移除旁注、标点、空白及非汉字；不是外交式转录，须另行核验底本与文字层。"
         },
         {
-          "witness_id": "mawangdui_b",
-          "label": "马王堆帛书乙本候选",
-          "textual_layer": "excavated_witness",
-          "status": "rights_pending_and_transcription_unverified",
-          "source_reference": "cinaclassics:道藏/藏外/马王堆帛书之老子乙本.md",
+          "witness_id": "laozi_tls_interpretative_composite_kr5c0057",
+          "label": "TLS 解释性 TEI 复合数字层（非单一独立见证）",
+          "textual_layer": "interpretative_digital_composite",
+          "status": "lineage_identified_composite_not_single_witness",
+          "repository": "tls-kr/tls-texts",
+          "commit": "98f1486497029b79b6407294b7165b6e3851d52c",
+          "path": "data/tls/KR5c0057.xml",
+          "license": "CC BY-SA 4.0 (path-specific rights review still required)",
+          "components": [
+            {
+              "component": "A",
+              "description": "正统《道藏》王弼注本《老子》正文；具体物理版本/见证尚未核实。"
+            },
+            {
+              "component": "B",
+              "description": "《四部丛刊》影常熟瞿氏铁琴铜剑楼藏宋本河上公注本《老子》正文；对应已登记扫描候选。"
+            },
+            {
+              "component": "C",
+              "description": "河上公注；作为注释层独立处理。"
+            }
+          ],
+          "comparison": {
+            "ect_krp_vs_kanripo_kr5": "81/81 chapters match after normalization",
+            "ect_krp_vs_tls": "80/81 chapters match after Han-character normalization",
+            "chapter_39_difference": "TLS TEI adds （一） in a segment marked resp=#CH and modified=2024-01-04; treat as editorial intervention, not independent witness."
+          },
+          "independent_witness": false,
           "training_eligible": false,
-          "notes": "仅作独立异本候选；不得与传世本合并。底本、整理释文、图版定位及数字文本权利尚未核实。"
+          "notes": "Provenance/comparison layer only. Do not treat the composite as one authenticated printed witness or as a new independent source family."
+        },
+        {
+          "witness_id": "laozi_sibu_congkan_0532_heshanggong_song_print",
+          "label": "四部丛刊影常熟瞿氏铁琴铜剑楼藏宋刊河上公本候选",
+          "textual_layer": "received_base_text_with_separate_heshanggong_annotation",
+          "status": "bibliographic_and_scan_metadata_verified_page_16_visually_inspected",
+          "witness_type": "printed_edition_facsimile_and_digital_scan",
+          "source_reference": "https://commons.wikimedia.org/wiki/File:Sibu_Congkan0532-%E6%B2%B3%E4%B8%8A%E5%85%AC-%E8%80%81%E5%AD%90%E9%81%93%E5%BE%B7%E7%B6%93-1-1.djvu",
+          "page_count": 93,
+          "sha1_commons_metadata": "703814a09aaf6174a4eb4dc509bfe6de70d91c70",
+          "tls_component": "B",
+          "relation_to_tls": "Makes TLS composite component B inspectable; not automatically an independent second witness to the composite.",
+          "page_image_sampling": "digital page 16 remotely opened and visually inspected; original folio mapping and project-side image digest not done",
+          "transcription_status": "not_created",
+          "rights_status": "scan marked PD-scan/PDM; project transcription and model training use not cleared",
+          "source_verified": false,
+          "training_eligible": false
+        },
+        {
+          "witness_id": "mawangdui_laozi_a_2014_plate_scan",
+          "label": "马王堆帛书《老子》甲本图版候选",
+          "textual_layer": "excavated_witness",
+          "status": "bibliographic_metadata_verified_first_plate_page_visually_inspected",
+          "witness_type": "excavated_silk_manuscript_facsimile_plate_scan",
+          "plate_publication": "《长沙马王堆汉墓简帛集成》第一册，图版95–102页，中华书局2014年",
+          "source_reference": "https://commons.wikimedia.org/wiki/File:%E9%95%B7%E6%B2%99%E9%A6%AC%E7%8E%8B%E5%A0%86%E6%BC%A2%E5%A2%93%E7%B0%A1%E5%B8%9B%E9%9B%86%E6%88%90_%E7%AC%AC%E4%B8%80%E5%86%8A_%E8%80%81%E5%AD%90%E7%94%B2%E6%9C%AC_%E5%9C%96%E7%89%88.pdf",
+          "line_count_reported": 169,
+          "manuscript_order": "德经在前、道经在后；保留本见证自身顺序",
+          "relation_to_transmitted_text": "独立出土见证，不并入传世本81条M19队列",
+          "transcription_status": "not_created",
+          "rights_status": "图版标记PDM/PD-Art；训练用途与项目转录权利待核",
+          "source_verified": false,
+          "training_eligible": false
+        },
+        {
+          "witness_id": "mawangdui_laozi_b_2014_plate_scan",
+          "label": "马王堆帛书《老子》乙本图版候选",
+          "textual_layer": "excavated_witness",
+          "status": "bibliographic_metadata_verified_first_plate_page_visually_inspected",
+          "witness_type": "excavated_silk_manuscript_facsimile_plate_scan",
+          "plate_publication": "《长沙马王堆汉墓简帛集成》第一册，图版142–167页；PDF第1–8页含乙本行1–77，中华书局2014年",
+          "source_reference": "https://commons.wikimedia.org/wiki/File:%E9%95%B7%E6%B2%99%E9%A6%AC%E7%8E%8B%E5%A0%86%E6%BC%A2%E5%A2%93%E7%B0%A1%E5%B8%9B%E9%9B%86%E6%88%90_%E7%AC%AC%E4%B8%80%E5%86%8A_%E8%80%81%E5%AD%90%E4%B9%99%E6%9C%AC%E5%8F%8A%E5%8D%B7%E5%89%8D%E5%8F%A4%E4%BD%9A%E6%9B%B8%E8%A5%AF%E9%A0%81_%E5%9C%96%E7%89%88.pdf",
+          "line_count_reported": 77,
+          "manuscript_order": "德经在前、道经在后；保留本见证自身顺序",
+          "relation_to_transmitted_text": "独立出土见证，不并入传世本81条M19队列",
+          "transcription_status": "not_created",
+          "rights_status": "图版标记PDM/PD-Art；训练用途与项目转录权利待核",
+          "source_verified": false,
+          "training_eligible": false
         },
         {
           "witness_id": "guodian_chu_slips",
