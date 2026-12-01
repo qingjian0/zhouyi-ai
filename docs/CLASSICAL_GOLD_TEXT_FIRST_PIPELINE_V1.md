@@ -42,7 +42,7 @@ Evidence records prove where the SourceText came from and which exact source byt
 
 The existing M2 `EvidenceRef` and `GoldUnitEvidenceSpan` contract uses byte offsets. This is intentional: byte spans are unambiguous against immutable UTF-8 source bytes. Character offsets may be stored as a convenience, but must never replace byte offsets as the integrity anchor.
 
-A scan locator is optional when a source can be authenticated through another sufficiently reliable edition/transcription chain. When a scan exists, retain it for human review; do not feed it to the model.
+A scan locator is optional when a source can be authenticated through another sufficiently reliable edition/transcription chain. When a scan exists, retain it as an optional AI verification witness. A vision-capable AI reviewer may inspect it solely to compare a project transcription; page images are never training inputs.
 
 ### GoldAnnotation
 
@@ -53,7 +53,7 @@ Gold annotations describe scholarly judgments over SourceText:
 - positive, negative, counterexample or unresolved status;
 - conditions, scope, context and counterevidence;
 - one or more exact Evidence spans for every positive claim;
-- independent annotator identities, review decisions and final adjudication;
+- independent AI reviewer identities, review decisions and final AI adjudication;
 - split assignment and dataset version.
 
 Preserve uncertainty and competing interpretations. Do not convert a textual observation into a modern causal law or computational fact without separate evidence. Distinguish the received base text from commentarial layers and later interpretations.
@@ -65,7 +65,7 @@ Preserve uncertainty and competing interpretations. Do not convert a textual obs
 Admission gates:
 
 1. **Text identity:** exact work, edition/witness, textual layer and locator are recorded; uncertain dating/attribution stays uncertain.
-2. **Text integrity:** the ingested UTF-8 bytes match the recorded digest; each cited span resolves against immutable M1 bytes. No OCR output is accepted without human correction/review.
+2. **Text integrity:** the ingested UTF-8 bytes match the recorded digest; each cited span resolves against immutable M1 bytes. No OCR output is accepted as source text without two distinct AI transcription reviews and separate AI adjudication; unreadable characters remain unresolved.
 3. **Rights:** rights are assessed separately for the underlying historical work, modern edition, digital transcription/database, and any scan. Public-domain status of an underlying work or scan is not automatically a license for a third-party transcription.
 4. **Annotation:** positive claims have byte-exact spans; independent review and adjudication are recorded. Validation/test/OOD labels are adjudicated.
 5. **Leakage control:** split by source document/lineage and source family before chunking or candidate expansion. Do not split adjacent chunks or annotations from one source across train and evaluation.
@@ -80,7 +80,7 @@ Do not create a second Gold framework. Reuse the existing project components:
 - `prototype.m2_gold_evidence_verifier`: verify full EvidenceRefs and exact span digests against M1 bytes;
 - existing M2 adjudication/evaluation and M19/M1/M2 admission boundaries for their respective responsibilities.
 
-These components establish engineering integrity, not historical truth by themselves. Human scholarly review remains required.
+These components establish engineering integrity, not historical truth by themselves. Independent AI review and adjudication are required; source authentication and rights authorization remain separate gates.
 
 ## 5. Historical-source policy
 
@@ -92,9 +92,9 @@ These components establish engineering integrity, not historical truth by themse
 
 ## 6. Current M67 example: strict status
 
-The 四部丛刊本《周易》 source audit identifies an accessible scan witness and preliminary visual spot-checks of pages 9–10. It does not yet contain a project-reviewed diplomatic transcription, exact M1 byte spans, independent annotations, or adjudication. Therefore it remains metadata-reviewed/candidate material and is **not** text-sampled or Gold-admissible.
+The 四部丛刊本《周易》 source audit identifies an accessible scan witness for pages 9–10 with verified derivative-image hashes. It does not yet contain a project-owned diplomatic transcription, AI character-level review, exact M1 byte spans, independent annotations, or adjudication. Therefore it remains metadata-reviewed/candidate material and is **not** text-sampled or Gold-admissible.
 
-For this source, the future model input is a project-produced and reviewed UTF-8 transcription with commentary/base-text layers separated. The DJVU/page images are retained only as optional human verification witnesses. The existing Wikisource transcription is not imported as training text merely because it is associated with a public-domain scan.
+For this source, the future model input is a project-produced and reviewed UTF-8 transcription with commentary/base-text layers separated. The DJVU/page images are retained only as optional AI verification witnesses and are never training inputs. The existing Wikisource transcription is not imported as training text merely because it is associated with a public-domain scan.
 
 ## 7. Non-goals
 
