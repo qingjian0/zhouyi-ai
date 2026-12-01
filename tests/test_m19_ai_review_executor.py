@@ -1,0 +1,345 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from prototype.m19_ai_review_executor import (
+    M19ProviderError,
+    M19QueueError,
+    OpenAICompatibleChatProvider,
+    ProviderReply,
+    execute_jsonl_queue,
+    execute_m19_candidate_review,
+)
+from prototype.yixiang_annotation_adjudication import (
+    ReviewStatus,
+    assess_review_packet,
+)
+
+
+def queue_row():
+    return {
+        "schema_version": "classical-16-m19-review-task-v1",
+        "case_id": "classical16:laozi:KR5c0057_001",
+        "work_id": "laozi",
+        "work_title": "老子（道德经）",
+        "source_family": "laozi-received-candidate",
+        "upstream_commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+        "upstream_url": "https://example.test/ect-krp",
+        "upstream_source_path": "jsonl/KR5c0057.jsonl",
+        "license_id": "CC0-1.0",
+        "textual_layer_candidate": "received-text",
+        "layer_status": "candidate_layer_unreviewed",
+        "source_review_warnings": ["edition_witness_page_locators_missing"],
+        "upstream_record_id": "KR5c0057_001",
+        "locator_candidate": "道经第一章",
+        "text": "道可道，非常道；名可名，非常名。",
+        "text_sha256": "a" * 64,
+        "utf8_bytes": len("道可道，非常道；名可名，非常名。".encode("utf-8")),
+        "m1_record_span": {
+            "document_id": "doc-laozi",
+            "byte_start": 0,
+            "byte_end": len("道可道，非常道；名可名，非常名。".encode("utf-8")),
+            "span_sha256": "a" * 64,
+        },
+        "m1_evidence_refs": [{
+            "document_id": "doc-laozi",
+            "chunk_id": "chunk-laozi-1",
+            "content_sha256": "b" * 64,
+            "byte_start": 0,
+            "byte_end": 4096,
+            "source_version": "c" * 64,
+        }],
+        "m19_packet": {
+            "case_id": "classical16:laozi:KR5c0057_001",
+            "claim_kind": "pending_claim_extraction",
+            "independence_group": "work:laozi",
+            "source": {
+                "source_status": "unverified_transcription",
+                "work_id": "laozi",
+                "edition_id": "pending-edition:laozi:b28fab8",
+                "witness_id": "jsonl/KR5c0057.jsonl",
+                "locator": "道经第一章",
+                "transcription": "道可道，非常道；名可名，非常名。",
+                "verification_refs": [],
+                "verified_by": [],
+                "verification_note": "候选文本，版本与见证尚未认证。",
+            },
+            "annotations": [],
+            "adjudication": None,
+        },
+        "m19_assessment": {
+            "status": "source_unverified",
+            "reviewer_ids": [],
+            "disagreement_fields": [],
+            "blockers": ["source_not_verified", "fewer_than_two_independent_ai_reviewers"],
+            "gold_eligible": False,
+        },
+        "gold_admitted": False,
+        "training_eligible": False,
+    }
+
+
+def primary_result(evidence_ref):
+    return {
+        "decision": "accept",
+        "claim": "本章以道与名的可言说性区分常道、常名。",
+        "text_layer": "received_base_text_candidate",
+        "shared_basis": ["恒常性与言说命名之区分"],
+        "non_shared_basis": [],
+        "scope_conditions": ["仅针对当前传世本候选文字"],
+        "required_invariants": ["不得把后世注文写入经文层"],
+        "known_counterexamples": ["异本与古注可能改变断句和解释"],
+        "causal_status": "symbolic",
+        "evidence_refs": [evidence_ref],
+        "rationale": "该判断限于所给候选文字，尚不能替代版本与见证核验。",
+    }
+
+
+def adjudication_result(evidence_ref):
+    return {
+        "decision": "conditional",
+        "rationale": "两份盲审均支持有限的文本结构判断，但传世本来源身份和文字层仍待核验，因此保留条件性结论。",
+        "evidence_refs": [evidence_ref],
+        "claim": "本章以道与名的可言说性区分常道、常名。",
+        "text_layer": "received_base_text_candidate",
+        "relation_families": ["symbolic_normative", "structural"],
+        "shared_basis": ["恒常性与言说命名之区分"],
+        "non_shared_basis": [],
+        "scope_conditions": ["仅针对当前传世本候选文字"],
+        "required_invariants": ["不得把后世注文写入经文层"],
+        "known_counterexamples": ["异本与古注可能改变断句和解释"],
+        "causal_status": "symbolic",
+        "ordered_relation_ids": [],
+        "order_evidence_refs": [],
+        "annotation_schema_version": 1,
+    }
+
+
+class FakeProvider:
+    def __init__(self, *, duplicate_invocation_ids=False, invalid_evidence=False):
+        self.calls = []
+        self.duplicate_invocation_ids = duplicate_invocation_ids
+        self.invalid_evidence = invalid_evidence
+
+    def complete_json(self, *, system_prompt, user_payload):
+        index = len(self.calls)
+        self.calls.append({
+            "system_prompt": system_prompt,
+            "user_payload": user_payload,
+        })
+        m1_refs = user_payload["m1_byte_evidence_references"]
+        evidence_ref = m1_refs[0]["reference_id"]
+        if self.invalid_evidence:
+            evidence_ref = "m1:invented-reference"
+        result = (
+            adjudication_result(evidence_ref)
+            if "adjudicator" in system_prompt.lower()
+            else primary_result(evidence_ref)
+        )
+        invocation_id = "call-1" if self.duplicate_invocation_ids else "call-" + str(index + 1)
+        return ProviderReply(
+            provider="test-provider",
+            model_id="test-model-2026-12-01",
+            invocation_id=invocation_id,
+            created_at="2026-12-01T10:00:00Z",
+            result=result,
+        )
+
+
+class M19AIReviewExecutorTests(unittest.TestCase):
+    def test_runs_two_blind_reviews_and_one_separate_adjudication(self):
+        row = queue_row()
+        provider = FakeProvider()
+        result = execute_m19_candidate_review(row, provider)
+
+        self.assertEqual(len(provider.calls), 3)
+        self.assertEqual(
+            provider.calls[0]["user_payload"],
+            provider.calls[1]["user_payload"],
+        )
+        self.assertNotIn(
+            "primary_ai_reviews",
+            provider.calls[0]["user_payload"],
+        )
+        self.assertNotIn(
+            "primary_ai_reviews",
+            provider.calls[1]["user_payload"],
+        )
+        self.assertEqual(
+            len(provider.calls[2]["user_payload"]["primary_ai_reviews"]),
+            2,
+        )
+
+        packet = result["m19_packet"]
+        self.assertEqual(len(packet["annotations"]), 2)
+        self.assertIsNotNone(packet["adjudication"])
+        self.assertEqual(
+            result["m19_assessment"]["status"],
+            ReviewStatus.SOURCE_UNVERIFIED.value,
+        )
+        self.assertIn("source_not_verified", result["m19_assessment"]["blockers"])
+        self.assertFalse(result["m19_assessment"]["gold_eligible"])
+        self.assertFalse(result["gold_admitted"])
+        self.assertFalse(result["training_eligible"])
+        self.assertEqual(
+            result["ai_review_execution"]["status"],
+            "completed_candidate_content_review",
+        )
+        self.assertEqual(
+            len(result["ai_review_execution"]["primary_reviews"]),
+            2,
+        )
+        self.assertNotEqual(
+            result["ai_review_execution"]["primary_reviews"][0]["invocation_id"],
+            result["ai_review_execution"]["primary_reviews"][1]["invocation_id"],
+        )
+        self.assertNotEqual(
+            result["ai_review_execution"]["adjudicator"]["invocation_id"],
+            result["ai_review_execution"]["primary_reviews"][0]["invocation_id"],
+        )
+
+    def test_primary_review_payloads_do_not_receive_each_others_outputs(self):
+        provider = FakeProvider()
+        execute_m19_candidate_review(queue_row(), provider)
+        first, second, adjudicator = provider.calls
+        self.assertEqual(first["user_payload"], second["user_payload"])
+        self.assertNotIn("primary_ai_reviews", first["user_payload"])
+        self.assertIn("primary_ai_reviews", adjudicator["user_payload"])
+
+    def test_rejects_provider_reusing_invocation_id(self):
+        with self.assertRaisesRegex(M19ProviderError, "reused"):
+            execute_m19_candidate_review(
+                queue_row(),
+                FakeProvider(duplicate_invocation_ids=True),
+            )
+
+    def test_rejects_evidence_references_not_in_m1_allowlist(self):
+        with self.assertRaisesRegex(M19QueueError, "outside the supplied M1"):
+            execute_m19_candidate_review(
+                queue_row(),
+                FakeProvider(invalid_evidence=True),
+            )
+
+    def test_does_not_overwrite_existing_packet_annotations(self):
+        row = queue_row()
+        row["m19_packet"]["annotations"] = [{"reviewer_id": "already-reviewed"}]
+        with self.assertRaisesRegex(M19QueueError, "refusing to overwrite"):
+            execute_m19_candidate_review(row, FakeProvider())
+
+    def test_jsonl_execution_is_license_cohort_scoped_and_resumable(self):
+        row = queue_row()
+        provider = FakeProvider()
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "cc0.jsonl"
+            output = Path(directory) / "reviewed.jsonl"
+            source.write_text(
+                json.dumps(row, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            first = execute_jsonl_queue(
+                input_path=source, output_path=output,
+                provider=provider, limit=1,
+            )
+            self.assertEqual(first["completed_this_run"], 1)
+            self.assertEqual(first["remaining_records"], 0)
+            self.assertEqual(len(provider.calls), 3)
+
+            with self.assertRaises(FileExistsError):
+                execute_jsonl_queue(
+                    input_path=source, output_path=output,
+                    provider=provider,
+                )
+
+            resumed = execute_jsonl_queue(
+                input_path=source, output_path=output,
+                provider=provider, resume=True,
+            )
+            self.assertEqual(resumed["already_completed"], 1)
+            self.assertEqual(resumed["completed_this_run"], 0)
+            self.assertEqual(len(provider.calls), 3)
+
+    def test_resume_rejects_changed_queue_task_digest(self):
+        row = queue_row()
+        provider = FakeProvider()
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "cc0.jsonl"
+            output = Path(directory) / "reviewed.jsonl"
+            source.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+            execute_jsonl_queue(
+                input_path=source, output_path=output, provider=provider,
+            )
+            changed = dict(row)
+            changed["text"] = "被更改的源文本"
+            source.write_text(json.dumps(changed, ensure_ascii=False) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(M19QueueError, "different queue task digest"):
+                execute_jsonl_queue(
+                    input_path=source, output_path=output,
+                    provider=provider, resume=True,
+                )
+
+
+class OpenAICompatibleProviderTests(unittest.TestCase):
+    def test_environment_requires_secret_without_storing_it(self):
+        with patch.dict("os.environ", {
+            "M19_AI_MODEL": "test-model",
+        }, clear=True):
+            with self.assertRaisesRegex(ValueError, "M19_AI_API_KEY"):
+                OpenAICompatibleChatProvider.from_environment()
+
+    def test_http_adapter_sends_json_mode_and_returns_provider_invocation_id(self):
+        class FakeResponse:
+            def __init__(self, value):
+                self.value = value
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self):
+                return json.dumps(self.value).encode("utf-8")
+
+        response = FakeResponse({
+            "id": "chatcmpl-123",
+            "model": "test-model-snapshot",
+            "created": 1796120000,
+            "choices": [{
+                "message": {
+                    "content": json.dumps({"decision": "abstain"}),
+                },
+            }],
+        })
+        with patch(
+            "prototype.m19_ai_review_executor.urllib.request.urlopen",
+            return_value=response,
+        ) as opener:
+            provider = OpenAICompatibleChatProvider(
+                api_key="test-secret",
+                model="test-model",
+                base_url="https://api.example.test/v1",
+            )
+            reply = provider.complete_json(
+                system_prompt="return JSON",
+                user_payload={"case_id": "case-1"},
+            )
+        request = opener.call_args.args[0]
+        request_body = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(reply.invocation_id, "chatcmpl-123")
+        self.assertEqual(reply.model_id, "test-model-snapshot")
+        self.assertEqual(reply.result, {"decision": "abstain"})
+        self.assertEqual(
+            request.get_header("Authorization"),
+            "Bearer test-secret",
+        )
+        self.assertEqual(
+            request_body["response_format"],
+            {"type": "json_object"},
+        )
+        self.assertNotIn("test-secret", json.dumps(reply.__dict__))
+
+
+if __name__ == "__main__":
+    unittest.main()
