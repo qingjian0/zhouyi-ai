@@ -252,3 +252,30 @@ contract. The follow-up regression tests are included in exact-head Actions run
 [#46230939550](https://github.com/qingjian0/zhouyi-ai/actions/runs/46230939550),
 which completed successfully for unit-tests, E12-A6 RSS, M2 RSS and research
 detection; research-evaluations was skipped by path filters.
+
+## First measured CI CPU benchmark (2026-11-29)
+
+The exact PR head `118a37f0c807868afd51d1a8753d85df27354804` produced
+workflow artifact `classiang-parallel-cpu-inference-benchmark` in Actions
+[#46222272646](https://github.com/qingjian0/zhouyi-ai/actions/runs/46222272646).
+Environment: GitHub-hosted Linux x86_64, Python 3.11.18, NumPy available,
+100 timed samples per backend/configuration after 10 warmups. Values below
+are end-to-end query latency in milliseconds; speed ratio is Python median /
+NumPy median (>1 means NumPy faster).
+
+| Dimension | Relations | Python median / P95 | NumPy median / P95 | NumPy speed ratio |
+|---:|---:|---:|---:|---:|
+| 16 | 2 | 0.2218 / 0.2298 | 0.2265 / 0.2370 | 0.979x |
+| 16 | 4 | 0.3008 / 0.3102 | 0.1694 / 0.1805 | 1.776x |
+| 16 | 8 | 0.3319 / 0.3394 | 0.1928 / 0.2179 | 1.721x |
+| 32 | 2 | 0.2737 / 0.2801 | 0.2198 / 0.2291 | 1.245x |
+| 32 | 4 | 0.4141 / 0.4206 | 0.2346 / 0.2450 | 1.765x |
+| 32 | 8 | 0.6899 / 1.1577 | 0.2663 / 0.3737 | 2.591x |
+
+The measured NumPy path is **not universally faster**: at dimension 16 / two
+relations it is about 2.1% slower by median. It is 1.25–2.59x faster in the
+other five configurations on this hosted runner. This is preliminary
+microbenchmark evidence, not a stable cross-machine performance guarantee.
+It uses a deterministic synthetic graph and makes no semantic-accuracy,
+training-throughput, GPU, or multi-core claim. The artifact expires after
+30 days. Target laptop and Android measurements remain outstanding.
