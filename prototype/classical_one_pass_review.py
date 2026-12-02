@@ -79,7 +79,7 @@ def main()->int:
     ap=argparse.ArgumentParser()
     for name in ("cc0","cc-by-sa","reuse","manifest","output"): ap.add_argument("--"+name,type=Path,required=True)
     ap.add_argument("--budget-cny",type=float,default=5.0); ap.add_argument("--reserve-cny",type=float,default=.5)
-    ap.add_argument("--char-limit",type=int,default=4500); ap.add_argument("--max-output-tokens",type=int,default=160)
+    ap.add_argument("--char-limit",type=int,default=4000); ap.add_argument("--max-output-tokens",type=int,default=160)
     ap.add_argument("--model",default="deepseek-flash"); ap.add_argument("--dry-run",action="store_true")
     a=ap.parse_args()
     if a.budget_cny<=0 or a.reserve_cny<0 or a.reserve_cny>=a.budget_cny: raise SystemExit("invalid budget")
