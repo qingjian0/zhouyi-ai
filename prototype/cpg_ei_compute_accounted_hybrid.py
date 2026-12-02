@@ -268,18 +268,8 @@ def run_support_constrained_hybrid(
             columns = len(supports) + 1
             total_feature_columns += columns
             total_coefficients += columns
-            if optimizer_backend == "numpy":
-                total_feature_encodings += len(examples["train"]) * columns
-                total_development_feature_encodings += (
-                    len(examples["development"]) * columns
-                )
-            else:
-                total_feature_encodings += (
-                    fit["epochs_run"] * len(examples["train"]) * columns
-                )
-                total_development_feature_encodings += (
-                    (fit["epochs_run"] + 1) * len(examples["development"]) * columns
-                )
+            total_feature_encodings += fit["training_feature_encodings"]
+            total_development_feature_encodings += fit["development_feature_encodings"]
             total_gradient_terms += fit["epochs_run"] * len(examples["train"]) * columns
             models.append(model)
             fits.append({
