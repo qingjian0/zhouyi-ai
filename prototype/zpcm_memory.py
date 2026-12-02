@@ -318,16 +318,36 @@ class ZPCMMemory:
                 break
             selected.append(row)
             used_bytes += size
+        if not selected:
+            return []
+        # Re-read only the selected history prefix, including bodies, in one
+        # bounded query. The metadata query above has already enforced both
+        # per-event and aggregate payload-byte ceilings.
+        payload_query = (
+            "SELECT e.seq,e.event_id,e.event_type,e.scope,e.payload_json,"
+            "e.payload_digest,e.recorded_at "
+            "FROM e12a6_lifecycle_candidate_history h "
+            "JOIN memory_events e ON e.event_id=h.event_id "
+            "WHERE h.scope=? AND h.candidate_id=? AND h.sequence>? "
+        )
+        payload_args: list[Any] = [scope, candidate_id, after_sequence]
+        if candidate_version is not None:
+            payload_query += "AND h.candidate_version=? "
+            payload_args.append(candidate_version)
+        payload_query += "AND h.sequence<=? ORDER BY h.sequence LIMIT ?"
+        payload_args.extend((selected[-1]["seq"], len(selected)))
+        with self.lock:
+            payload_rows = self.db.execute(payload_query, tuple(payload_args)).fetchall()
+        if len(payload_rows) != len(selected):
+            raise ZPCMError("candidate history page changed during read")
         results = []
-        for row in selected:
-            with self.lock:
-                raw = self.db.execute(
-                    "SELECT payload_json FROM memory_events WHERE seq=? AND event_id=?",
-                    (row["seq"], row["event_id"]),
-                ).fetchone()
-            if raw is None:
-                raise ZPCMError("candidate history event disappeared during page read")
-            payload = json.loads(raw["payload_json"])
+        for metadata, row in zip(selected, payload_rows):
+            if (row["seq"], row["event_id"], row["event_type"], row["scope"],
+                    row["payload_digest"], row["recorded_at"]) != (
+                    metadata["seq"], metadata["event_id"], metadata["event_type"],
+                    metadata["scope"], metadata["payload_digest"], metadata["recorded_at"]):
+                raise ZPCMError("candidate history metadata changed during page read")
+            payload = json.loads(row["payload_json"])
             if digest(payload) != row["payload_digest"]:
                 raise ZPCMError(f"lifecycle event digest mismatch: {row['event_id']}")
             results.append({
