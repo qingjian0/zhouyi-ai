@@ -413,7 +413,7 @@ A fresh inspection of the final CC0 artifact (`15503829917`, archive SHA-256 `71
 
 Corrective changes on `dev`:
 
-- `prototype/m19_ai_review_executor.py`: include an explicit, input-hashed claim-extraction mode/instruction in the review payload; require minimal text-grounded propositions, layer separation, and abstention when no defensible proposition exists; clarify that annotation decisions do not authenticate sources, clear rights, or admit Gold.
+- `prototype/m19_ai_review_executor.py`: include an explicit claim-extraction mode/instruction in the review payload, covered by the invocation prompt digest; require minimal text-grounded propositions, layer separation, and abstention when no defensible proposition exists; clarify that annotation decisions do not authenticate sources, clear rights, or admit Gold.
 - `tests/test_m19_ai_review_executor.py`: add a regression test for extraction instructions, adjudication semantics, and preserved blind-review isolation.
 - `docs/M19_AI_REVIEW_EXECUTION_V1.md`: document the new contract and its non-Gold boundary.
 
