@@ -42,3 +42,8 @@
 ## 文本闭环效率与止损
 
 真实古籍闭环按 [Git 复用优先与 1.5× 止损规则](../docs/CLASSICAL_TEXT_FIRST_STOP_LOSS_POLICY_V1.md) 执行。先复用固定 commit 的文本、M1/M2 证据、既有候选和审核队列；同阶段单书主动处理时间超过此前已完成可比作品平均值的 1.5 倍，立即停止当前批次、保留已有成果并转向下一部。机器可读计时台账：`../ops/classical-text-stop-loss-ledger-v1.json`。
+
+
+### 2026-12-02 全库批处理审计
+
+本轮已对现有 M1/M19 artifact 执行全量字节完整性核验；16 部作品、756 条 M19 队列记录均已纳入批次盘点。详见 [全库批处理审计](../docs/CLASSICAL_BATCH_AUDIT_2026-12-02.md)。
