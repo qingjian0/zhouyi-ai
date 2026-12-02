@@ -49,9 +49,16 @@ def transcription(text):
 
 
 def adjudication(text):
+    unresolved = []
+    if "□" in text:
+        unresolved = [{
+            "location": "third column, seventh glyph",
+            "candidates": [],
+            "reason": "the scan does not resolve this character clearly",
+        }]
     return {
         "transcription": text,
-        "unresolved": [],
+        "unresolved": unresolved,
         "disagreements": ["one punctuation disagreement was resolved"],
         "notes": [],
     }
@@ -123,7 +130,7 @@ class M67VisionTranscriptionTests(unittest.TestCase):
         })
         b = FakeVisionProvider("b", "model-b", "call-b", transcription("乾卦"))
         judge = FakeVisionProvider("judge", "judge-model", "call-judge", adjudication("乾卦"))
-        with self.assertRaisesRegex(M67TranscriptionError, "placeholder"):
+        with self.assertRaisesRegex(M67TranscriptionError, "unresolved glyph record"):
             execute_m67_vision_transcription(
                 self.task, image_root=self.root, reviewer_a=a, reviewer_b=b, adjudicator=judge,
             )
