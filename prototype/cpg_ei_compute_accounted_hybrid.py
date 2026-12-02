@@ -567,6 +567,7 @@ def run_compute_accounted_comparison(
     min_delta: float = 1e-5,
     learning_rate: float = 0.1,
     l2: float = 1e-4,
+    hybrid_checkpoint_path: str | Path | None = None,
 ) -> dict[str, Any]:
     manifest = corpus["manifest"]
     if not tracemalloc.is_tracing():
@@ -647,8 +648,10 @@ def run_compute_accounted_comparison(
                     "numpy" if full_optimizer_backend == "numpy-vectorized-float64"
                     else "python"
                 ),
+                checkpoint_path=hybrid_checkpoint_path,
             )
         )
+        hybrid_checkpoint = hybrid_report.get("checkpoint")
         hybrid_quality = {
             "training": hybrid_report["training_summary"],
             "development": hybrid_report["development_summary"],
@@ -711,6 +714,7 @@ def run_compute_accounted_comparison(
                     "compute_accounting": hybrid_compute,
                     "quality": hybrid_quality,
                     "claim_boundary": hybrid_claim_boundary,
+                    "checkpoint": hybrid_checkpoint,
                 },
             },
             "resource_accounting": {
@@ -772,6 +776,7 @@ def main() -> None:
     parser.add_argument("--min-delta", type=float, default=1e-5)
     parser.add_argument("--learning-rate", type=float, default=0.1)
     parser.add_argument("--l2", type=float, default=1e-4)
+    parser.add_argument("--hybrid-checkpoint", type=Path)
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
     corpus = generate_mixed_corpus(
@@ -787,6 +792,7 @@ def main() -> None:
         min_delta=args.min_delta,
         learning_rate=args.learning_rate,
         l2=args.l2,
+        hybrid_checkpoint_path=args.hybrid_checkpoint,
     )
     if args.json:
         write_json_report(report, args.json)
