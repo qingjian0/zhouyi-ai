@@ -78,7 +78,7 @@ jobs:
               f.write(f"ACQUISITION_PR_NUMBER={request['acquisition_pr_number']}\n")
               f.write(f"REUSE_RUN_ID={request['reuse_run_id']}\n")
               f.write(f"RESUME_RUN_ID={resume or ''}\n")
-              f.write(f"PRIOR_FAILED_CASE_ID={failed or ''}\\n")
+              f.write(f"PRIOR_FAILED_CASE_ID={failed or ''}\n")
           PY
 
       - name: Validate immutable acquisition source
