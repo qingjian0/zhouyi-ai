@@ -204,6 +204,7 @@ def run_support_constrained_hybrid(
     learning_rate: float = 0.1,
     l2: float = 1e-4,
     optimizer_backend: str = "python",
+    checkpoint_path: str | Path | None = None,
 ) -> dict[str, Any]:
     if optimizer_backend not in ("python", "numpy"):
         raise ValueError("optimizer_backend must be 'python' or 'numpy'")
@@ -221,6 +222,7 @@ def run_support_constrained_hybrid(
         rows_by_family[row["family_id"]].append(row)
 
     family_results = []
+    model_bundle_families = []
     total_feature_columns = 0
     total_coefficients = 0
     total_gradient_terms = 0
@@ -281,6 +283,20 @@ def run_support_constrained_hybrid(
                 **fit,
             })
 
+        model_bundle_families.append({
+            "family_id": family["family_id"],
+            "family_split": family["family_split"],
+            "teacher_digest": rows[0]["teacher_digest"],
+            "supports_by_output": [
+                [list(support) for support in model.supports]
+                for model in models
+            ],
+            "weights_by_output": [
+                [[float(value) for value in head] for head in model.weights]
+                for model in models
+            ],
+        })
+
         prediction_rows = [
             [
                 model.predict(tuple(row["state"]))[0]
@@ -323,7 +339,7 @@ def run_support_constrained_hybrid(
         for family in family_results
         for count in family["feature_counts_by_output"]
     ]
-    return {
+    report = {
         "benchmark_id": "zhouyi-cpg-ei-symbolic-support-hybrid-v1",
         "dataset_id": manifest["dataset_id"],
         "corpus_sha256": manifest["corpus_sha256"],
@@ -392,6 +408,107 @@ def run_support_constrained_hybrid(
             "natural-language reasoning, or evidence of Transformer superiority."
         ),
     }
+    if checkpoint_path is not None:
+        checkpoint_file = Path(checkpoint_path)
+        checkpoint_file.parent.mkdir(parents=True, exist_ok=True)
+        bundle = {
+            "format": "zhouyi-ai.cpg-ei-symbolic-support-hybrid-model",
+            "schema_version": 1,
+            "dataset_id": manifest["dataset_id"],
+            "corpus_sha256": manifest["corpus_sha256"],
+            "model": report["model"],
+            "trained_family_count": len(model_bundle_families),
+            "models": model_bundle_families,
+            "training_data_profile": "deterministic_synthetic_boolean_relation_teachers",
+            "claim_boundary": (
+                "A bundle of independently supervised per-family relation models. "
+                "Each head uses train-only symbolic-support monomial features and "
+                "development-selected optimizer checkpoints. This model is trained "
+                "only on synthetic Boolean tasks, not classical text; it is not a "
+                "language model or evidence of zero-shot family transfer."
+            ),
+        }
+        canonical = json.dumps(
+            bundle, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        ).encode("utf-8")
+        bundle_digest = hashlib.sha256(canonical).hexdigest()
+        bundle["bundle_sha256"] = bundle_digest
+        checkpoint_file.write_text(
+            json.dumps(bundle, ensure_ascii=False, indent=2) + "\\n",
+            encoding="utf-8",
+        )
+        report["checkpoint"] = {
+            "path": str(checkpoint_file),
+            "sha256": hashlib.sha256(checkpoint_file.read_bytes()).hexdigest(),
+            "bundle_sha256": bundle_digest,
+            "trained_family_count": len(model_bundle_families),
+            "size_bytes": checkpoint_file.stat().st_size,
+        }
+    return report
+
+
+def load_hybrid_model_bundle(path: str | Path) -> dict[str, Any]:
+    """Load and verify the serialized support-constrained hybrid checkpoint."""
+    bundle = json.loads(Path(path).read_text(encoding="utf-8"))
+    if (not isinstance(bundle, dict)
+            or bundle.get("format") != "zhouyi-ai.cpg-ei-symbolic-support-hybrid-model"
+            or bundle.get("schema_version") != 1
+            or not isinstance(bundle.get("models"), list)):
+        raise ValueError("unsupported CPG-EI hybrid model bundle")
+    claimed = bundle.get("bundle_sha256")
+    body = dict(bundle)
+    body.pop("bundle_sha256", None)
+    canonical = json.dumps(
+        body, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")
+    if not isinstance(claimed, str) or hashlib.sha256(canonical).hexdigest() != claimed:
+        raise ValueError("CPG-EI hybrid model bundle digest mismatch")
+    if bundle.get("trained_family_count") != len(bundle["models"]):
+        raise ValueError("CPG-EI hybrid model family count mismatch")
+    return bundle
+
+
+def load_hybrid_family_models(
+    path: str | Path, family_id: str,
+) -> list[RelationalTransitionModel]:
+    """Restore all output heads for one independently trained teacher family."""
+    bundle = load_hybrid_model_bundle(path)
+    matches = [
+        row for row in bundle["models"]
+        if isinstance(row, dict) and row.get("family_id") == family_id
+    ]
+    if len(matches) != 1:
+        raise ValueError("family_id must identify exactly one model in the bundle")
+    model_row = matches[0]
+    config = bundle["model"]
+    supports_rows = model_row.get("supports_by_output")
+    weights_rows = model_row.get("weights_by_output")
+    if (not isinstance(supports_rows, list) or not isinstance(weights_rows, list)
+            or len(supports_rows) != config["output_dim"]
+            or len(weights_rows) != config["output_dim"]):
+        raise ValueError("hybrid output heads do not match declared output dimension")
+    restored = []
+    for supports_raw, weights_raw in zip(supports_rows, weights_rows):
+        supports = tuple(tuple(int(index) for index in item) for item in supports_raw)
+        if (not isinstance(weights_raw, list) or len(weights_raw) != 1
+                or len(weights_raw[0]) != len(supports) + 1
+                or any(not isinstance(value, (int, float)) for value in weights_raw[0])):
+            raise ValueError("hybrid output head weights are malformed")
+        restored.append(RelationalTransitionModel(
+            input_dim=config["input_dim"],
+            output_dim=1,
+            supports=supports,
+            weights=[[float(value) for value in weights_raw[0]]],
+        ))
+    return restored
+
+
+def predict_hybrid_family(
+    path: str | Path, family_id: str, state: tuple[int, ...],
+) -> tuple[int, ...]:
+    """Run one restored family bundle on a binary input state."""
+    models = load_hybrid_family_models(path, family_id)
+    return tuple(model.predict(state)[0] for model in models)
 
 
 def _symbolic_quality(report: dict[str, Any]) -> dict[str, Any]:
