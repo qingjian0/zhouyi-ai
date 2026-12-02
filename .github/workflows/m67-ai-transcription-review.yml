@@ -103,6 +103,27 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$M67_ACQUISITION_RUN_ID/artifacts?per_page=100" > /tmp/m67-artifacts.json
           gh api "repos/$GITHUB_REPOSITORY/pulls/658" > /tmp/m67-pr.json
           python - <<'PY'
+          import json
+          from pathlib import Path
+          run = json.loads(Path("/tmp/m67-run.json").read_text())
+          pr = json.loads(Path("/tmp/m67-pr.json").read_text())
+          run_sha = run.get("head_sha")
+          pr_sha = (pr.get("head") or {}).get("sha")
+          if not run_sha or not pr_sha:
+              raise SystemExit("Pinned M67 acquisition run or PR is missing a head SHA")
+          comparison = json.loads(__import__("subprocess").run(
+              ["gh", "api", f"repos/{__import__('os').environ['GITHUB_REPOSITORY']}/compare/{run_sha}...{pr_sha}"],
+              check=True, capture_output=True, text=True,
+          ).stdout)
+          if comparison.get("status") not in {"ahead", "identical"} or comparison.get("behind_by") != 0:
+              raise SystemExit("Pinned acquisition run commit is not an ancestor of the current PR head")
+          Path("/tmp/m67-lineage.json").write_text(json.dumps({
+              "run_head_sha": run_sha, "pr_head_sha": pr_sha,
+              "status": comparison.get("status"), "ahead_by": comparison.get("ahead_by"),
+              "behind_by": comparison.get("behind_by"),
+          }))
+          PY
+          python - <<'PY'
           import json, os
           from pathlib import Path
           run=json.loads(Path("/tmp/m67-run.json").read_text())
