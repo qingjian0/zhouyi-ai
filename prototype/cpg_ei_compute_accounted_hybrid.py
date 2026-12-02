@@ -434,7 +434,7 @@ def run_support_constrained_hybrid(
         bundle_digest = hashlib.sha256(canonical).hexdigest()
         bundle["bundle_sha256"] = bundle_digest
         checkpoint_file.write_text(
-            json.dumps(bundle, ensure_ascii=False, indent=2) + "\\n",
+            json.dumps(bundle, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
         report["checkpoint"] = {
