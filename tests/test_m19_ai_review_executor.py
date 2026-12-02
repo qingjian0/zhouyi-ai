@@ -269,6 +269,22 @@ class M19AIReviewExecutorTests(unittest.TestCase):
             result["ai_review_execution"]["primary_reviews"][0]["invocation_id"],
         )
 
+    def test_pending_claim_extraction_is_not_replaced_by_provenance_review(self):
+        provider = FakeProvider()
+        execute_m19_candidate_review(queue_row(), provider)
+        first, second, adjudicator = provider.calls
+        protocol = first["user_payload"]["review_protocol"]
+        self.assertTrue(protocol["claim_extraction_mode"])
+        self.assertIn("substantive proposition", protocol["claim_extraction_instruction"])
+        for call in (first, second):
+            prompt = call["system_prompt"]
+            self.assertIn("perform actual claim extraction", prompt)
+            self.assertIn("not describe the packet", prompt)
+            self.assertIn("source and rights gates are separate", prompt)
+        adjudication_prompt = adjudicator["system_prompt"]
+        self.assertIn("actual minimal substantive proposition", adjudication_prompt)
+        self.assertIn("never source verification or training permission", adjudication_prompt)
+
     def test_primary_review_payloads_do_not_receive_each_others_outputs(self):
         provider = FakeProvider()
         execute_m19_candidate_review(queue_row(), provider)
