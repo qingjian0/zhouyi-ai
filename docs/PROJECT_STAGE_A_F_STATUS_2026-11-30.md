@@ -336,9 +336,17 @@ Workflow [#46679540801](https://github.com/qingjian0/zhouyi-ai/actions/runs/4667
 The page 9/10 acquisition artifact from workflow #46525623239 (artifact 15430260786) was downloaded and independently re-hashed. Page 9 SHA-256: 81971df166ab20ae54fabde0f40e0403b5b36ea72f7697a201607932bbba905c; page 10 SHA-256: 69f7ea672af9d46aedb027cbe50f6e0f17fd212db48873f076346e1794d8891b. The acquisition manifest, four task bindings, and source-audit note are now integrated into dev. This closes the page-image acquisition/hash subtask only; printed folio/column mapping, diplomatic transcription, transcription verification, M1/M2, rights, and Gold remain open.
 
 
-## 2026-12-01 M67 AI-review implementation boundary
+## 2026-12-02 M67 AI-review implementation update
 
-The M67 review-mode contract is now two distinct blind AI transcription reviewers plus a separate AI adjudicator; rights authorization remains separate and unchanged. The page images may be supplied only as optional review witnesses, never as training inputs. However, the current M19 executor constructs text-only messages and has no image content-block support. DeepSeek's official API documents image input for deepseek-flash, while the current second primary model deepseek-v4-pro is not documented as vision-capable. Therefore M67 character-level AI review is still blocked until a tested vision request adapter and a second distinct vision-capable reviewer/provider are available. No M67 review calls have been made; all four tasks remain not_reviewed. Official API references: https://api-docs.deepseek.com/guides/vision/ and https://api-docs.deepseek.com/api/create-chat-completion/.
+The text-only M19 adapter was extended with digest-verified OpenAI-compatible image content blocks. A dedicated `prototype/m67_vision_transcription.py` now loads only the page image pinned by the task manifest, validates its path under a fixed image root, exact byte count, JPEG signature and SHA-256, then performs two independent blind full-layer transcriptions and a separate adjudication against the same scan. Unreadable glyphs must remain `□` with explicit unresolved-location records.
+
+Per-role responses are saved to an append-only, fsynced invocation journal after schema validation. Resume checks the manifest/task/witness/prompt digests and configured provider/model identities, and completed output records must match both the journal and saved result. This prevents ordinary workflow retries from re-billing checkpointed roles; it cannot remove the narrow external-provider-completed/local-journal-not-yet-written failure window.
+
+A new bounded workflow on `dev` accepts only a newly added owner-authored request with `cost_authorized=true`, one to four task IDs, and the pinned acquisition artifact. A fresh four-task batch is capped at 12 planned invocations. It requires repository secrets `M67_DEEPSEEK_API_KEY` and `M67_GEMINI_API_KEY`; the current GitHub connector cannot inspect or configure repository secrets, so their presence is unverified. No M67 model calls have been made.
+
+The pinned image source is the successful **M67 scan-page acquisition** job 142225912472 within tests workflow run #46525623239. The dedicated job succeeded and produced artifact 15430260786 with SHA-256 `8cc7b9c245dcbd76110317a214979adb445f0fd9f0392b478f9c433f84e79ac4`; the enclosing tests workflow was later cancelled by unrelated jobs. Both downloaded page images were independently re-hashed and matched the page-task manifest.
+
+All four M67 page/layer tasks remain `not_reviewed`. There is still no project-owned diplomatic transcription, M1 ingestion, M2 semantic span verification, transcription-specific rights receipt, Gold admission, or training eligibility. Provider capability sources: https://api-docs.deepseek.com/guides/vision/, https://api-docs.deepseek.com/quick_start/pricing/, and https://ai.google.dev/gemini-api/docs/openai.
 
 
 ## 2026-12-01 branch-integrity note
