@@ -187,13 +187,23 @@ class SQLiteEvidenceRefResolverTests(unittest.TestCase):
             return original(db, document_id)
 
         self.resolver._verified_document_version = counted
+        original_connect = self.resolver._connect
+        statements = []
+        def traced_connect():
+            db = original_connect()
+            db.set_trace_callback(statements.append)
+            return db
+        self.resolver._connect = traced_connect
         try:
             resolved = self.resolver.resolve_many([refs[0], refs[1], refs[0]])
         finally:
             self.resolver._verified_document_version = original
+            self.resolver._connect = original_connect
         self.assertEqual([item.reference for item in resolved], [refs[0], refs[1], refs[0]])
         self.assertEqual([item.text for item in resolved], [chunks[0].text, chunks[1].text, chunks[0].text])
         self.assertEqual(calls, ["doc-resolve"])
+        chunk_reads = [sql for sql in statements if "FROM evidence_chunks WHERE document_id=" in sql and "chunk_id IN" in sql]
+        self.assertEqual(len(chunk_reads), 1)
 
     def test_resolve_many_rejects_a_stale_reference_without_partial_results(self):
         chunks = self.ingest_complete()
