@@ -94,6 +94,25 @@ class TestEarlyStoppingBaseline(unittest.TestCase):
         self.assertEqual(vector["optimizer_backend"], "numpy-vectorized-float64")
 
 
+    def test_scalar_fallback_preencodes_training_and_development_once(self):
+        model = RelationalTransitionModel.create(2, 1, 1, 2)
+        training = [
+            TransitionExample((0, 0), (0,)),
+            TransitionExample((0, 1), (0,)),
+            TransitionExample((1, 0), (0,)),
+            TransitionExample((1, 1), (1,)),
+        ]
+        development = [
+            TransitionExample((0, 0), (0,)),
+            TransitionExample((1, 1), (1,)),
+        ]
+        result = fit_with_early_stopping_scalar(
+            model, training, development, max_epochs=4, patience=2,
+        )
+        feature_count = len(model.supports) + 1
+        self.assertEqual(result["training_feature_encodings"], len(training) * feature_count)
+        self.assertEqual(result["development_feature_encodings"], len(development) * feature_count)
+
     def test_optional_numpy_dependency_falls_back_to_scalar(self):
         model = RelationalTransitionModel.create(2, 1, 1, 2)
         training = [
