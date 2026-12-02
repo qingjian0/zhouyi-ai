@@ -44,7 +44,10 @@ Run [46865011373](https://github.com/qingjian0/zhouyi-ai/actions/runs/4686501137
 
 ### 7. Optimizer and feature-cache performance
 
-- Run [46865011639](https://github.com/qingjian0/zhouyi-ai/actions/runs/46865011639): scalar early-stopping optimizer 244.418 s versus NumPy float64 vectorized optimizer 1.896 s, a measured 128.90× speedup on the same corpus/settings with corpus generation excluded. All training/development/locked bit and exact-state metrics matched exactly; best epochs matched for every family; maximum best-development-loss delta was 2.22e-16. `fit_with_early_stopping` already prefers this vectorized implementation when NumPy is available and retains the stdlib scalar fallback.
+- Run [46865011639](https://github.com/qingjian0/zhouyi-ai/actions/runs/46865011639) measured the pre-cache scalar reference at 244.418 s versus NumPy float64 vectorized at 1.896 s (128.90×).
+- After scalar fallback feature caching, PR #667 run [46867903689](https://github.com/qingjian0/zhouyi-ai/actions/runs/46867903689) measured scalar at 129.182 s and NumPy vectorized at 2.463 s (52.45×). The scalar fallback itself is about 1.89× faster / 47.1% lower wall time. Training/development/locked bit and exact-state metrics, best epochs and early-stop decisions matched; maximum best-development-loss delta was 2.22e-16. Corpus generation was excluded from both measurements.
+- PR #667 (`7ab6f97abc4cf27b6952db79c41cad097a1074d4`) is merged to `dev`: scalar early stopping now pre-encodes train and development feature rows once per fit and reuses them across epochs; the NumPy vectorized implementation remains preferred when NumPy is available, and the stdlib fallback remains available without NumPy. Feature-encoding counts are now reported by each fitter rather than inferred from backend names.
+- New scalar-cache comparison artifact `15595974956`, ZIP SHA-256 `6e35a276c52da90a09ae705e3368cf26c22b670373652e3d8190fa9d63e956da`.
 - Run [46865011506](https://github.com/qingjian0/zhouyi-ai/actions/runs/46865011506): pre-encoded feature caching reduced feature encodings from 3,276,800 to 32,768 and measured 1.82× speedup; model weights were identical. Traced peak allocation rose slightly from 1,168,040 to 1,217,232 bytes, so the cache has a small memory cost.
 - Run [46865011551](https://github.com/qingjian0/zhouyi-ai/actions/runs/46865011551): paired Python/NumPy hybrid end-to-end speedup was only 1.12×. Predictions and locked metrics were identical and selected epochs matched 64/64, but exact weight digests matched only 9/64. Keep this distinct from the 128.90× isolated optimizer result; floating-point weight identity is not established for the paired hybrid path.
 
@@ -74,9 +77,16 @@ Each ZIP was downloaded from the corresponding GitHub Actions artifact and local
 | Compute-accounted hybrid | 46865011373 | 15594119342 | `9568573ae30345224c4a86039288b736832ee7a3cd224dd722411e769df7aaea` |
 | Paired NumPy hybrid | 46865011551 | 15595775574 | `eeda4cdfd1b5fe9726bc4c75b739152400ba20430d0356341dadea940631c430` |
 | Mixed-operator multi-seed v3 | 46865011555 | 15594948816 | `0691f54e2e744a59267c9cc6a25b60927af010cd2b0fa6cedc05075140232290` |
-| Vectorized optimizer speed | 46865011639 | 15594244809 | `8492057c209c05bc712b1c91534d3669e16ee1171ca6bd59964e87ab3b7efc05` |
+| Vectorized optimizer speed (pre-cache scalar reference) | 46865011639 | 15594244809 | `8492057c209c05bc712b1c91534d3669e16ee1171ca6bd59964e87ab3b7efc05` |
+| Vectorized optimizer speed (cached scalar fallback) | 46867903689 | 15595974956 | `6e35a276c52da90a09ae705e3368cf26c22b670373652e3d8190fa9d63e956da` |
 | Adaptive learning-rate schedule | 46865011588 | 15595367226 | `b806c83ea988bd90f82c140ffd63ab77a0dd2a89fdf755690a07aaaec6009fbc` |
 
 ## Decision boundary
 
 These results justify retaining the synthetic CPG-EI benchmark suite, explicit identifiability metrics, the NumPy vectorized early-stopping path, and the symbolic-support hybrid as a research candidate. They do not justify claims about Yi-Xue understanding, real Zhouyi text comprehension, causal discovery, open-world relation induction, or Transformer superiority. No artifact is admitted as Gold or training data, and no M1 source, rights, or reviewer gates are affected.
+
+## Follow-up: scalar fallback feature caching (PR #667)
+
+PR #667 ran on the same synthetic optimizer corpus and completed all required validation, including the four CPG-EI slow diagnostics, the full four-shard unit suite, compute-accounted hybrid, NumPy hybrid, paired hybrid, and all triggered CPG-EI benchmark workflows. The implementation and tests were merged to `dev` as `7ab6f97abc4cf27b6952db79c41cad097a1074d4`.
+
+The 128.90× figure is retained only as the historical pre-cache scalar comparison. The current comparison is 52.45× against the improved scalar fallback; the fallback itself now takes 129.182 s instead of 244.418 s. The feature-cache change did not alter training labels, early-stopping selection, or locked evaluation.
