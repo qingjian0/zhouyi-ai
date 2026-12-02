@@ -163,7 +163,7 @@ def main()->int:
         remaining=[r for r in selected if r["case_id"] not in completed and r["case_id"]!=cid]
         if actual+estimate(row,a.char_limit,a.max_output_tokens)+sum(estimate(r,a.char_limit,a.max_output_tokens) for r in remaining)>ceiling:
             print("budget guard stopped before "+cid,file=sys.stderr);break
-        try: result,usage,invocation=invoke(p,key,base,a.model,a.max_output_tokens)
+        try: result,usage,invocation,valid,usage_source=invoke(p,key,base,a.model,a.max_output_tokens)
         except Exception as e: print("stopped at "+cid+": "+str(e),file=sys.stderr);break
         charge=cost(usage["prompt_tokens"],usage["completion_tokens"]); actual+=charge
         out=dict(row); out["queue_manifest_sha256"]=manifest_sha; out["queue_task_sha256"]=digest(row)
