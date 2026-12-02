@@ -7,6 +7,7 @@ import unittest
 
 from prototype.m19_ai_review_executor import ProviderReply
 from prototype.m67_vision_transcription import (
+    M67InvocationJournal,
     M67TranscriptionError,
     execute_m67_vision_transcription,
     load_m67_image_witness,
@@ -46,6 +47,11 @@ class FakeVisionProvider:
 
 def transcription(text):
     return {"transcription": text, "unresolved": [], "notes": []}
+
+
+def _validate_simple_test_result(value):
+    if not isinstance(value, dict) or set(value) != {"transcription", "unresolved", "notes"}:
+        raise ValueError("invalid test transcription result")
 
 
 def adjudication(text):
@@ -114,6 +120,72 @@ class M67VisionTranscriptionTests(unittest.TestCase):
         self.assertFalse(result["m2_spans_verified"])
         self.assertFalse(result["gold_admitted"])
         self.assertFalse(result["training_eligible"])
+
+    def test_invocation_journal_resumes_all_three_validated_calls_without_rebilling(self):
+        journal_path = self.root / "m67-invocations.jsonl"
+        manifest_sha = hashlib.sha256(b"pinned-manifest").hexdigest()
+        journal = M67InvocationJournal(
+            path=journal_path,
+            manifest_sha256=manifest_sha,
+            task_rows=[self.task],
+            resume=False,
+        )
+        a = FakeVisionProvider("deepseek", "deepseek-flash", "resume-a", transcription("乾卦甲"))
+        b = FakeVisionProvider("google", "gemini-3.6-flash", "resume-b", transcription("乾卦乙"))
+        judge = FakeVisionProvider("deepseek", "deepseek-flash", "resume-judge", adjudication("乾卦□"))
+        first = execute_m67_vision_transcription(
+            self.task, image_root=self.root, reviewer_a=a, reviewer_b=b,
+            adjudicator=judge, invocation_journal=journal,
+        )
+        self.assertEqual(journal.checkpoint_count, 3)
+        self.assertEqual((len(a.payloads), len(b.payloads), len(judge.payloads)), (1, 1, 1))
+
+        restored_journal = M67InvocationJournal(
+            path=journal_path,
+            manifest_sha256=manifest_sha,
+            task_rows=[self.task],
+            resume=True,
+        )
+        a2 = FakeVisionProvider("deepseek", "deepseek-flash", "unused-a", transcription("不应再次调用"))
+        b2 = FakeVisionProvider("google", "gemini-3.6-flash", "unused-b", transcription("不应再次调用"))
+        judge2 = FakeVisionProvider("deepseek", "deepseek-flash", "unused-judge", adjudication("不应再次调用"))
+        second = execute_m67_vision_transcription(
+            self.task, image_root=self.root, reviewer_a=a2, reviewer_b=b2,
+            adjudicator=judge2, invocation_journal=restored_journal,
+        )
+        self.assertEqual((len(a2.payloads), len(b2.payloads), len(judge2.payloads)), (0, 0, 0))
+        self.assertEqual(second["transcription_sha256"], first["transcription_sha256"])
+
+    def test_invocation_journal_rejects_tampered_checkpoint(self):
+        journal_path = self.root / "m67-invocations.jsonl"
+        manifest_sha = hashlib.sha256(b"pinned-manifest").hexdigest()
+        journal = M67InvocationJournal(
+            path=journal_path, manifest_sha256=manifest_sha,
+            task_rows=[self.task], resume=False,
+        )
+        provider = FakeVisionProvider("deepseek", "deepseek-flash", "tamper-call", transcription("乾"))
+        witness = load_m67_image_witness(self.task, image_root=self.root)
+        payload = {
+            "task_id": self.task["task_id"],
+            "page_image_witness": {
+                "witness_id": witness["witness_id"],
+                "sha256": witness["sha256"],
+                "media_type": witness["media_type"],
+            },
+            "m19_vision_images": [witness],
+        }
+        journal.invoke(
+            task=self.task, role="reviewer_a", provider=provider,
+            system_prompt="transcribe", user_payload=payload,
+            result_validator=lambda value: _validate_simple_test_result(value),
+        )
+        record = journal_path.read_text(encoding="utf-8").replace('"transcription":"乾"', '"transcription":"坤"')
+        journal_path.write_text(record, encoding="utf-8")
+        with self.assertRaisesRegex(M67TranscriptionError, "record digest mismatch"):
+            M67InvocationJournal(
+                path=journal_path, manifest_sha256=manifest_sha,
+                task_rows=[self.task], resume=True,
+            )
 
     def test_duplicate_reviewer_identity_is_rejected(self):
         a = FakeVisionProvider("same", "same-model", "call-a", transcription("乾"))

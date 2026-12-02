@@ -6,14 +6,16 @@ Gold/training data.
 """
 from __future__ import annotations
 
+import argparse
 import base64
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any
 
-from prototype.m19_ai_review_executor import ChatJSONProvider, M19QueueError, ProviderReply
+from prototype.m19_ai_review_executor import ChatJSONProvider, ProviderReply
 
 
 SCHEMA_VERSION = "m67-vision-transcription-review-v1"
@@ -70,6 +72,8 @@ def load_m67_image_witness(task: dict[str, Any], *, image_root: str | Path) -> d
     if path.stat().st_size > _MAX_IMAGE_BYTES:
         raise M67TranscriptionError("page image exceeds the safe inline vision limit")
     image_bytes = path.read_bytes()
+    if len(image_bytes) != expected_size:
+        raise M67TranscriptionError("page image size changed while reading the pinned witness")
     if not image_bytes.startswith(_IMAGE_MAGIC):
         raise M67TranscriptionError("pinned M67 witness is not a JPEG image")
     actual_digest = _sha256(image_bytes)
@@ -156,6 +160,7 @@ def execute_m67_vision_transcription(
     reviewer_a: ChatJSONProvider,
     reviewer_b: ChatJSONProvider,
     adjudicator: ChatJSONProvider,
+    invocation_journal: M67InvocationJournal | None = None,
 ) -> dict[str, Any]:
     """Run two blind full-layer transcriptions and a separate image-grounded adjudication."""
     metadata = _task_metadata(task)
@@ -197,8 +202,16 @@ def execute_m67_vision_transcription(
     )
     reviewer_a_payload = dict(common_payload)
     reviewer_b_payload = dict(common_payload)
-    reply_a = reviewer_a.complete_json(system_prompt=reviewer_prompt, user_payload=reviewer_a_payload)
-    reply_b = reviewer_b.complete_json(system_prompt=reviewer_prompt, user_payload=reviewer_b_payload)
+    reply_a = _invoke_m67(
+        task=task, role="reviewer_a", provider=reviewer_a,
+        system_prompt=reviewer_prompt, user_payload=reviewer_a_payload,
+        validator=_validate_transcription_result, journal=invocation_journal,
+    )
+    reply_b = _invoke_m67(
+        task=task, role="reviewer_b", provider=reviewer_b,
+        system_prompt=reviewer_prompt, user_payload=reviewer_b_payload,
+        validator=_validate_transcription_result, journal=invocation_journal,
+    )
     result_a = _validate_transcription_result(reply_a.result)
     result_b = _validate_transcription_result(reply_b.result)
     audit_a = _reply_audit(reply_a, reviewer_prompt, reviewer_a_payload)
@@ -224,9 +237,11 @@ def execute_m67_vision_transcription(
             "reviewer_b": result_b,
         },
     }
-    adjudication_reply = adjudicator.complete_json(
-        system_prompt=adjudication_prompt,
-        user_payload=adjudication_payload,
+    adjudication_reply = _invoke_m67(
+        task=task, role="adjudicator", provider=adjudicator,
+        system_prompt=adjudication_prompt, user_payload=adjudication_payload,
+        validator=lambda value: _validate_transcription_result(value, adjudication=True),
+        journal=invocation_journal,
     )
     final_result = _validate_transcription_result(adjudication_reply.result, adjudication=True)
     audit_adjudicator = _reply_audit(adjudication_reply, adjudication_prompt, adjudication_payload)
@@ -263,8 +278,130 @@ def execute_m67_vision_transcription(
 
 
 __all__ = [
+    "M67InvocationJournal",
     "M67TranscriptionError",
     "SCHEMA_VERSION",
     "execute_m67_vision_transcription",
     "load_m67_image_witness",
 ]
+
+def _read_m67_output(path: Path, task_digests: dict[str, str]) -> dict[str, dict[str, Any]]:
+    completed: dict[str, dict[str, Any]] = {}
+    if not path.exists():
+        return completed
+    with path.open("r", encoding="utf-8") as handle:
+        for number, line in enumerate(handle, 1):
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError as exc:
+                raise M67TranscriptionError("M67 output contains invalid JSON at line " + str(number)) from exc
+            task_id = (row.get("task") or {}).get("task_id")
+            if task_id not in task_digests or task_id in completed:
+                raise M67TranscriptionError("M67 output contains an unknown or duplicate task")
+            if row.get("transcription_sha256") != _sha256(
+                str(row.get("transcription_utf8", "")).encode("utf-8")
+            ):
+                raise M67TranscriptionError("M67 output transcription digest mismatch")
+            if (
+                row.get("m1_ingested") is not False
+                or row.get("m2_spans_verified") is not False
+                or row.get("gold_admitted") is not False
+                or row.get("training_eligible") is not False
+            ):
+                raise M67TranscriptionError("M67 output improperly claims downstream admission")
+            completed[task_id] = row
+    return completed
+
+
+def main(argv: list[str] | None = None) -> int:
+    from prototype.m19_ai_review_executor import OpenAICompatibleChatProvider
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--image-root", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--journal", type=Path, required=True)
+    parser.add_argument("--task-id", action="append", required=True)
+    parser.add_argument("--limit", type=int, required=True)
+    parser.add_argument("--cost-authorized", action="store_true")
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args(argv)
+
+    if not args.cost_authorized:
+        raise SystemExit("Explicit --cost-authorized is required; no provider calls were made")
+    if isinstance(args.limit, bool) or not 1 <= args.limit <= 4:
+        raise SystemExit("--limit must be between 1 and 4")
+    if len(args.task_id) > args.limit or len(set(args.task_id)) != len(args.task_id):
+        raise SystemExit("task IDs must be unique and within the requested limit")
+
+    manifest_bytes = args.manifest.read_bytes()
+    manifest = json.loads(manifest_bytes.decode("utf-8"))
+    if manifest.get("schema_version") != "m67-page-transcription-task-manifest-v1":
+        raise M67TranscriptionError("unsupported M67 task manifest schema")
+    tasks = manifest.get("tasks")
+    if not isinstance(tasks, list):
+        raise M67TranscriptionError("M67 task manifest requires a tasks array")
+    task_by_id = {row.get("task_id"): row for row in tasks if isinstance(row, dict)}
+    if len(task_by_id) != len(tasks) or not set(args.task_id).issubset(task_by_id):
+        raise M67TranscriptionError("requested M67 task ID is not unique or not present in the manifest")
+    manifest_sha256 = _sha256(manifest_bytes)
+    output_by_task = _read_m67_output(
+        args.output,
+        {
+            task_id: _sha256(_canonical_json({
+                "task": _task_metadata(task),
+                "page_image_local_file": task.get("page_image_local_file"),
+                "page_image_sha256": task.get("page_image_sha256"),
+                "page_image_size_bytes": task.get("page_image_size_bytes"),
+            }))
+            for task_id, task in task_by_id.items()
+        },
+    )
+    if (args.output.exists() or args.journal.exists()) and not args.resume:
+        raise FileExistsError("M67 output or invocation journal exists; pass --resume to continue")
+    reviewer_a = OpenAICompatibleChatProvider.from_environment("REVIEWER_A")
+    reviewer_b = OpenAICompatibleChatProvider.from_environment("REVIEWER_B")
+    adjudicator = OpenAICompatibleChatProvider.from_environment("ADJUDICATOR")
+    if (reviewer_a.provider, reviewer_a.model) == (reviewer_b.provider, reviewer_b.model):
+        raise M67TranscriptionError("Reviewer A and Reviewer B must have distinct provider/model identities")
+
+    journal = M67InvocationJournal(
+        path=args.journal,
+        manifest_sha256=manifest_sha256,
+        task_rows=tasks,
+        resume=args.resume,
+    )
+    selected = [task_by_id[task_id] for task_id in args.task_id if task_id not in output_by_task]
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open("a", encoding="utf-8") as output:
+        for task in selected:
+            result = execute_m67_vision_transcription(
+                task,
+                image_root=args.image_root,
+                reviewer_a=reviewer_a,
+                reviewer_b=reviewer_b,
+                adjudicator=adjudicator,
+                invocation_journal=journal,
+            )
+            output.write(json.dumps(result, ensure_ascii=False, sort_keys=True) + "\n")
+            output.flush()
+            os.fsync(output.fileno())
+            output_by_task[task["task_id"]] = result
+
+    print(json.dumps({
+        "manifest_sha256": manifest_sha256,
+        "requested_tasks": len(args.task_id),
+        "already_completed": len(args.task_id) - len(selected),
+        "completed_this_run": len(selected),
+        "invocation_checkpoints": journal.checkpoint_count,
+        "remaining_selected_tasks": sum(task_id not in output_by_task for task_id in args.task_id),
+        "gold_admitted": 0,
+        "training_eligible": 0,
+    }, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
