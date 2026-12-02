@@ -434,6 +434,32 @@ class PersistentSemanticUnitCandidateStoreTests(unittest.TestCase):
         )
         self.assertEqual(calls, [2, 1])
 
+    def test_record_candidates_commits_and_replays_one_verified_batch(self):
+        candidates = [
+            self.make_candidate(record_id=f"bulk-candidate-{index}", surface=f"批量实体{index}")
+            for index in range(2)
+        ]
+        original_many = self.resolver.resolve_many
+        calls = []
+        def tracked_many(references):
+            calls.append(len(references))
+            return original_many(references)
+        self.resolver.resolve_many = tracked_many
+        try:
+            receipts = self.store.record_candidates(candidates)
+            replay = self.store.record_candidates(candidates)
+        finally:
+            self.resolver.resolve_many = original_many
+        self.assertEqual([item.sequence for item in receipts], [1, 2])
+        self.assertTrue(all(not item.replayed for item in receipts))
+        self.assertTrue(all(item.replayed for item in replay))
+        self.assertEqual([item.sequence for item in replay], [1, 2])
+        self.assertEqual(calls, [2, 2])
+        self.assertEqual(
+            [item.envelope.record_id for item in self.store.iter_candidates(page_size=2)],
+            ["bulk-candidate-0", "bulk-candidate-1"],
+        )
+
     def test_persistent_candidate_stream_feeds_bounded_trlw_packet(self):
         for index in range(3):
             self.store.record_candidate(self.make_candidate(

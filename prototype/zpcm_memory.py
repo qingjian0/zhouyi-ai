@@ -1351,6 +1351,130 @@ class ZPCMMemory:
                 self.db.execute("ROLLBACK")
                 raise
 
+    def append_domain_events(
+        self, *, event_type: str, scope: str,
+        events: Sequence[dict[str, Any]], expected_sequence: int,
+    ) -> list[dict[str, Any]]:
+        """Atomically append a bounded batch of namespaced domain events.
+
+        A batch is all-new or an exact all-existing replay. Partial replay is
+        rejected so callers cannot mistake a partially committed batch for an
+        atomic success. E12-A6 authorization events remain on their privileged
+        append path and cannot use this generic batch API.
+        """
+        if not isinstance(event_type, str) or not event_type.strip():
+            raise ZPCMError("event_type must be non-empty")
+        if not isinstance(scope, str) or not scope.strip():
+            raise ZPCMError("scope must be non-empty")
+        if isinstance(expected_sequence, bool) or not isinstance(expected_sequence, int) or expected_sequence < 0:
+            raise ZPCMError("expected_sequence must be a non-negative integer")
+        if not isinstance(events, Sequence) or isinstance(events, (str, bytes)):
+            raise ZPCMError("events must be a bounded sequence")
+        if not events:
+            return []
+        if len(events) > 256:
+            raise ZPCMError("domain event batch exceeds 256 records")
+
+        prepared = []
+        seen_ids = set()
+        total_bytes = 0
+        for item in events:
+            if not isinstance(item, dict):
+                raise ZPCMError("each domain event batch item must be an object")
+            event_id = item.get("event_id")
+            payload = item.get("payload")
+            if not isinstance(event_id, str) or not event_id.strip():
+                raise ZPCMError("event_id must be non-empty")
+            if event_id in seen_ids:
+                raise ZPCMError("duplicate event_id inside domain event batch")
+            seen_ids.add(event_id)
+            if not isinstance(payload, dict):
+                raise ZPCMError("domain event payload must be an object")
+            if event_type == "e12a6_lifecycle" or payload.get("kind") == "authorization_consumed":
+                raise ZPCMError("E12-A6 lifecycle events must use the authorized lifecycle append API")
+            raw = canonical(payload)
+            raw_bytes = raw.encode("utf-8")
+            payload_size = len(raw_bytes)
+            if payload_size > self.max_event_payload_bytes:
+                raise ZPCMError(
+                    f"event payload exceeds max_event_payload_bytes: {payload_size} > {self.max_event_payload_bytes}"
+                )
+            total_bytes += payload_size
+            if total_bytes > self.max_page_bytes:
+                raise ZPCMError(
+                    f"domain event batch exceeds max_page_bytes: {total_bytes} > {self.max_page_bytes}"
+                )
+            payload_digest = hashlib.sha256(raw_bytes).hexdigest()
+            recorded_at = datetime.now(timezone.utc).isoformat()
+            prepared.append((event_id, raw, payload_digest, recorded_at))
+
+        placeholders = ",".join("?" for _ in prepared)
+        event_ids = tuple(item[0] for item in prepared)
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                existing_rows = self.db.execute(
+                    "SELECT event_id,seq,event_type,scope,payload_digest "
+                    "FROM memory_events WHERE event_id IN (" + placeholders + ")",
+                    event_ids,
+                ).fetchall()
+                existing = {str(row["event_id"]): row for row in existing_rows}
+                if existing:
+                    if len(existing) != len(prepared):
+                        raise ZPCMError("partial domain batch replay conflict")
+                    results = []
+                    for event_id, _raw, payload_digest, _recorded_at in prepared:
+                        prior = existing[event_id]
+                        if (prior["event_type"], prior["scope"], prior["payload_digest"]) != (
+                            event_type, scope, payload_digest,
+                        ):
+                            raise ZPCMError("event ID content conflict")
+                        results.append({
+                            "sequence": prior["seq"],
+                            "payload_digest": prior["payload_digest"],
+                            "replayed": True,
+                        })
+                    self.db.execute("COMMIT")
+                    return results
+
+                current = self.db.execute(
+                    "SELECT COALESCE(MAX(seq),0) FROM memory_events WHERE event_type=? AND scope=?",
+                    (event_type, scope),
+                ).fetchone()[0]
+                if current != expected_sequence:
+                    raise ZPCMError(
+                        f"stale domain sequence for {event_type}/{scope}: "
+                        f"expected {expected_sequence}, current {current}"
+                    )
+                self.db.executemany(
+                    "INSERT INTO memory_events(event_id,event_type,scope,payload_json,payload_digest,recorded_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    [
+                        (event_id, event_type, scope, raw, payload_digest, recorded_at)
+                        for event_id, raw, payload_digest, recorded_at in prepared
+                    ],
+                )
+                inserted_rows = self.db.execute(
+                    "SELECT event_id,seq,payload_digest FROM memory_events WHERE event_id IN (" + placeholders + ")",
+                    event_ids,
+                ).fetchall()
+                inserted = {str(row["event_id"]): row for row in inserted_rows}
+                if len(inserted) != len(prepared):
+                    raise ZPCMError("domain event batch insert did not persist every event")
+                results = [
+                    {
+                        "sequence": inserted[event_id]["seq"],
+                        "payload_digest": inserted[event_id]["payload_digest"],
+                        "replayed": False,
+                    }
+                    for event_id in event_ids
+                ]
+                self.db.execute("COMMIT")
+                return results
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+
     def iter_domain_event_pages(
         self, *, event_type: str, scope: str, after_sequence: int = 0,
         page_size: int = 128,

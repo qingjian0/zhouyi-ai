@@ -56,6 +56,7 @@ def _write_fixture(memory_path: Path, evidence_path: Path, count: int, scope: st
     memory = ZPCMMemory(memory_path)
     store = PersistentSemanticUnitCandidateStore(memory, resolver, scope=scope)
     try:
+        batch = []
         for index in range(count):
             candidate = SemanticUnitCandidate(
                 envelope=RecordEnvelope(
@@ -74,7 +75,12 @@ def _write_fixture(memory_path: Path, evidence_path: Path, count: int, scope: st
                 epistemic_status=EpistemicStatus.ASSERTED,
                 truth_status=TruthStatus.UNKNOWN,
             )
-            store.record_candidate(candidate)
+            batch.append(candidate)
+            if len(batch) == 128:
+                store.record_candidates(batch)
+                batch.clear()
+        if batch:
+            store.record_candidates(batch)
     finally:
         memory.close()
 
