@@ -83,3 +83,17 @@ A failed run uploads partial output/checkpoints when present. Resume only from a
 The queue executor is an auditable AI content-review mechanism. It does not authenticate a printed edition or source witness, grant reuse rights, create M2 semantic spans, assign train/dev/locked-test splits, admit Gold, or make material training-eligible. AI review results for today's 756 `source_unverified` packets remain non-Gold until independent source verification, applicable human-authorized source-specific rights receipts, M2 evidence and M62 gates pass.
 
 CI uses fake providers and never calls live model APIs. A successful CI run therefore proves implementation tests, not that a real model reviewed any ancient-text row.
+
+## Pending-claim extraction semantics (2026-12-02)
+
+For packets whose `claim_kind` is `pending_claim_extraction`, the AI review task is now explicitly claim extraction plus review, not a provenance-only summary.
+
+- Each blind reviewer must propose one minimal substantive proposition actually expressed by the supplied passage, preferably an explicit image/relation/象类 statement. The `claim` field must not merely describe missing provenance, packet metadata, the review task, or the absence of a prior claim.
+- Reviewers distinguish 经, 彖, 象, 文言 and later commentary in `text_layer`; they do not merge layers or infer causal force unsupported by the text.
+- If a mixed, duplicated, corrupt, or otherwise unsuitable record has no defensible proposition, the reviewer must abstain and explain why rather than manufacture a claim.
+- The separate adjudicator resolves the candidate propositions under the same rule. An accept/conditional decision means only that the candidate annotation is textually supportable within scope; it never authenticates the edition/witness, clears rights, admits Gold, or grants training eligibility.
+- M1 references still establish byte-integrity provenance only; they are not M2 semantic spans.
+
+The executor now transmits an explicit `claim_extraction_mode` flag and task instruction in the hashed review payload, and both primary-review and adjudication prompts define the task boundary. A regression test asserts this contract and preserves blind-review isolation.
+
+This is a prompt/protocol correction, not a re-review of existing outputs. Previously completed rows retain their original prompt hashes and invocation journals; do not mutate or silently relabel them. Any future provider run must use a newly authorized bounded request, and the changed prompt digest will bind its new invocations. The existing five Zhouyi outputs remain historical candidate annotations, not newly validated extracted claims.
