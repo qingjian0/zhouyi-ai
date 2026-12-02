@@ -37,3 +37,8 @@
 ### AI candidate-to-M19 membership audit
 
 `classical_ai_candidate_m19_membership_audit_v1.json` binds the 141 AI candidates to the actual 16-work M19 artifact: 45 candidates resolve to 39 existing case IDs; 96 belong to additional works outside the current queue. This confirms queue membership only. All remain unreviewed and non-Gold.
+
+
+## 文本闭环效率与止损
+
+真实古籍闭环按 [Git 复用优先与 1.5× 止损规则](../docs/CLASSICAL_TEXT_FIRST_STOP_LOSS_POLICY_V1.md) 执行。先复用固定 commit 的文本、M1/M2 证据、既有候选和审核队列；同阶段单书主动处理时间超过此前已完成可比作品平均值的 1.5 倍，立即停止当前批次、保留已有成果并转向下一部。机器可读计时台账：`../ops/classical-text-stop-loss-ledger-v1.json`。
