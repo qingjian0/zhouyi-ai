@@ -124,7 +124,11 @@ def main()->int:
         for old in read_jsonl(a.output):
             cid=old.get("case_id")
             source=queue.get(cid)
-            if not source or old.get("queue_manifest_sha256") not in (None,manifest_sha) or old.get("queue_task_sha256") not in (None,digest(source)) or digest(old)!=digest(source):
+            is_m19=bool(old.get("ai_review_execution"))
+            valid_m19=is_m19 and old.get("queue_manifest_sha256")==manifest_sha and old.get("queue_task_sha256")==digest(source) if source else False
+            valid_onepass=(not is_m19 and source is not None and old.get("queue_manifest_sha256") in (None,manifest_sha)
+                and old.get("queue_task_sha256") in (None,digest(source)) and digest(old)==digest(source))
+            if not (valid_m19 or valid_onepass):
                 raise SystemExit("resume output row does not match pinned queue manifest/task")
             old["queue_manifest_sha256"]=manifest_sha; old["queue_task_sha256"]=digest(source)
             completed[cid]=old
