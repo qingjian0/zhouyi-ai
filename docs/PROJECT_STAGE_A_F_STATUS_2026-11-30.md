@@ -480,4 +480,4 @@ PR #666 对应 GitHub Actions run [#46865310062](https://github.com/qingjian0/zh
 - 四个高成本 CPG-EI 研究诊断（多 seed、归一化消融、第二 teacher family、multi-family sweep）从每次普通单元测试中分流；它们没有删除，只有在 CPG-EI 源码/测试路径变更时才由 `cpg-ei-diagnostics` 必需通道执行。此前完整分片验证 run `46863680157` 已实际运行并通过这些诊断。
 - 当前 run `46865310062` 的四个普通测试分片、security/process integration、Classiang CPU/training smoke、orchestrator、M2 RSS、E12-A6 RSS 均成功；`unit-tests` 汇总检查成功。CPG-EI diagnostics 与 research-evaluations 按本次变更路径条件跳过。
 
-本 PR 的批量写入及 CI 调度改动尚待合入 `dev`；合入前不把它们标记为 dev 已交付。无付费模型调用，无 Gold、来源认证、权利或训练准入状态变更。
+PR #666 已于 2026-12-02 squash merge 到 `dev`，集成提交 `5e2c0b785cd1b06970d8b495b13395c925d7f7fd`。批量写入 API、基准夹具批处理、并行测试分片与条件 CPG-EI 诊断调度现已进入 `dev`。无付费模型调用，无 Gold、来源认证、权利或训练准入状态变更。
