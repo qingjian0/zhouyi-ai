@@ -428,7 +428,7 @@ The five existing AI outputs were not rewritten; their original prompt/input/out
 
 ## 已提交的实现
 
-针对 100K M2 候选流历史基准中约 38.051 秒的完整扫描耗时，确认原读取路径存在逐记录 SQL 往返与逐记录证据解析开销。此次优化不改变证据准入语义：
+针对 100K M2 候选流历史基准中约 18.365 秒的完整扫描耗时，确认原读取路径存在逐记录 SQL 往返与逐记录证据解析开销。此次优化不改变证据准入语义：
 
 - ZPCM 新增 `iter_domain_event_pages`，以既有事件高水位、单事件字节上限和聚合页字节上限产出完整有界页；`iter_domain_events` 保留原接口并展平页面。
 - 正向事件页和候选历史页先选取元数据并计算字节预算，再以单次范围/关联查询批量读取已选页面正文；每条事件仍逐条校验事件身份与 payload digest。反向事件页也使用单次有界页面正文读取。
@@ -445,8 +445,39 @@ The five existing AI outputs were not rewritten; their original prompt/input/out
 ## 验证边界
 
 - 这些变更已提交到 `dev`；代码和测试已从 GitHub 重新读取核对。
-- 本轮尚未取得上述最新提交对应的完整 GitHub Actions 结果，也尚未取得优化后的 100K 基准产物。因此**不报告测试通过、不报告实际提速倍数**。
-- 基线仍采用此前精确 CI 的 100K 记录结果：完整扫描 38.051 秒、初始化约 45 微秒、索引查询约 0.879 毫秒、峰值 RSS 约 38.22 MB。新结果必须在相同 runner/fixture/page-size 下比较。
-- 若新 CI 失败，先修复批量读取、页边界或 evidence contract 回归；若通过，再以实测时间、峰值 RSS 和查询数更新性能结论。
+- 读取路径验证通过 GitHub Actions run [#46863680157](https://github.com/qingjian0/zhouyi-ai/actions/runs/46863680157)，M2 报告 artifact `15594543183`。同日同 runner 的旧基线 run [#46854160708](https://github.com/qingjian0/zhouyi-ai/actions/runs/46854160708) 为 100K 扫描 18.364791 秒、首页 14.411 毫秒、峰值 RSS 38,092,800 字节；读取优化后为 9.386439 秒、6.732 毫秒、34,304,000 字节，扫描耗时下降 48.9%。
+- 旧记录中的 38.051 秒并非这组同环境可比基线，现以 run `46854160708` 的 18.364791 秒为准，避免混用不同基准。
+- 后续批量写入与 CI 优化见下方 2026-12-02 第二阶段记录；不将不同进程负载下的 6.597 秒单次结果误归因于写入优化。
 
 本次没有调用付费模型，没有修改 Gold、来源认证、权利或训练准入状态。
+
+---
+
+# 2026-12-02 M2 批量写入与 CI 耗时优化
+
+## 原子批量写入
+
+为解决 100K RSS 基准夹具构建逐条提交导致的数分钟等待，新增：
+
+- ZPCM `append_domain_events`：单批最多 256 条，聚合 payload 字节数受 `max_page_bytes` 限制；单个 `BEGIN IMMEDIATE` 事务提交整批。
+- 完整批次重放仅在全部 event_id、event_type、scope、payload digest 一致时幂等返回；部分重放、内容冲突和 stale sequence 均 fail closed。
+- E12-A6 生命周期与 `authorization_consumed` 仍禁止走通用批量 API，必须使用原授权写入路径。
+- M2 新增 `record_candidates`：先对整批候选做 scope 检查和 M1 EvidenceRef 批量解析，再调用 ZPCM 原子批量追加。每条 EvidenceRef 的 source version、byte span、SHA-256 和 UTF-8 校验没有放宽。
+- 100K 基准夹具改为每批 128 条写入；夹具构建仍不计入子进程扫描时间或 RSS。
+
+## 实测结果
+
+PR #666 对应 GitHub Actions run [#46865310062](https://github.com/qingjian0/zhouyi-ai/actions/runs/46865310062) 全部必需检查成功：
+
+- M2 基准 job 总耗时由旧 run `46854160708` 的 251.363 秒降至 42.297 秒，下降约 83.2%。这是夹具批量写入带来的 CI 构建耗时改善。
+- 最新 100K 扫描观测为 6.5972 秒，首页 64 条 4.949 毫秒，point lookup 0.621 毫秒，peak RSS 27,934,720 字节；报告 artifact `15593904845`，ZIP SHA-256 `64b2816d3cc60a1b50e45e3e43c1e0a91c7f2d57b7d18c5b8c83b445af16e00f`。
+- 与读取优化前 18.364791 秒相比，最新单次扫描观测约低 64.1%；但上一轮读取优化 run 已测得 9.386439 秒，因此不把第二次测量中的额外差值单独归因于批量写入，保守读取优化结论仍采用 48.9%。
+
+## CI 并行化与长诊断分流
+
+- 旧 serial unit-test job：3,007 项，285.813 秒。
+- 四分片 runner 保持测试文件原子分配、确定性负载均衡；当前普通测试分片各 754 项，耗时分别为 15.965、41.558、33.812、73.890 秒。
+- 四个高成本 CPG-EI 研究诊断（多 seed、归一化消融、第二 teacher family、multi-family sweep）从每次普通单元测试中分流；它们没有删除，只有在 CPG-EI 源码/测试路径变更时才由 `cpg-ei-diagnostics` 必需通道执行。此前完整分片验证 run `46863680157` 已实际运行并通过这些诊断。
+- 当前 run `46865310062` 的四个普通测试分片、security/process integration、Classiang CPU/training smoke、orchestrator、M2 RSS、E12-A6 RSS 均成功；`unit-tests` 汇总检查成功。CPG-EI diagnostics 与 research-evaluations 按本次变更路径条件跳过。
+
+本 PR 的批量写入及 CI 调度改动尚待合入 `dev`；合入前不把它们标记为 dev 已交付。无付费模型调用，无 Gold、来源认证、权利或训练准入状态变更。
