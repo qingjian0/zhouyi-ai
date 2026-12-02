@@ -8,6 +8,8 @@ are read only from the process environment and are never written to outputs.
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 import hashlib
@@ -67,6 +69,75 @@ class ChatJSONProvider(Protocol):
         self, *, system_prompt: str, user_payload: dict[str, Any]
     ) -> ProviderReply:
         """Run one model invocation and return one structured JSON result."""
+
+
+_VISION_IMAGE_MAX_BYTES = 16 * 1024 * 1024
+_VISION_TOTAL_MAX_BYTES = 24 * 1024 * 1024
+_VISION_MAX_IMAGES = 8
+
+
+def _image_magic_matches(media_type: str, content: bytes) -> bool:
+    if media_type == "image/jpeg":
+        return content.startswith(b"\\xff\\xd8\\xff")
+    if media_type == "image/png":
+        return content.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+    if media_type == "image/gif":
+        return content.startswith((b"GIF87a", b"GIF89a"))
+    if media_type == "image/webp":
+        return len(content) >= 12 and content.startswith(b"RIFF") and content[8:12] == b"WEBP"
+    return False
+
+
+def _chat_user_content(user_payload: dict[str, Any]) -> str | list[dict[str, Any]]:
+    """Build OpenAI-compatible text/image blocks from digest-pinned inline witnesses."""
+    raw_images = user_payload.get("m19_vision_images", [])
+    if not isinstance(raw_images, list) or len(raw_images) > _VISION_MAX_IMAGES:
+        raise M19QueueError("m19_vision_images must be a bounded list")
+    text_payload = {key: value for key, value in user_payload.items() if key != "m19_vision_images"}
+    text_content = json.dumps(text_payload, ensure_ascii=False, sort_keys=True)
+    if not raw_images:
+        return text_content
+
+    content: list[dict[str, Any]] = [{"type": "text", "text": text_content}]
+    seen_ids: set[str] = set()
+    total_bytes = 0
+    required_fields = {"witness_id", "sha256", "media_type", "data_url"}
+    for index, item in enumerate(raw_images):
+        if not isinstance(item, dict) or set(item) != required_fields:
+            raise M19QueueError("vision image " + str(index) + " has an invalid schema")
+        witness_id = item["witness_id"]
+        expected_digest = item["sha256"]
+        media_type = item["media_type"]
+        data_url = item["data_url"]
+        if not isinstance(witness_id, str) or not witness_id.strip() or witness_id in seen_ids:
+            raise M19QueueError("vision witness IDs must be unique non-empty strings")
+        seen_ids.add(witness_id)
+        if (not isinstance(expected_digest, str) or len(expected_digest) != 64
+                or any(char not in "0123456789abcdef" for char in expected_digest)):
+            raise M19QueueError("vision witness SHA-256 must be lowercase hexadecimal")
+        if media_type not in {"image/jpeg", "image/png", "image/gif", "image/webp"}:
+            raise M19QueueError("unsupported vision witness media type")
+        prefix = "data:" + media_type + ";base64,"
+        if not isinstance(data_url, str) or not data_url.startswith(prefix):
+            raise M19QueueError("vision witness must use a matching base64 data URL")
+        encoded = data_url[len(prefix):]
+        if len(encoded) > ((_VISION_IMAGE_MAX_BYTES + 2) // 3) * 4 + 8:
+            raise M19QueueError("vision image exceeds the per-image byte limit")
+        try:
+            image_bytes = base64.b64decode(encoded, validate=True)
+        except (binascii.Error, ValueError):
+            raise M19QueueError("vision witness contains invalid base64 data") from None
+        if not image_bytes or len(image_bytes) > _VISION_IMAGE_MAX_BYTES:
+            raise M19QueueError("vision image is empty or exceeds the per-image byte limit")
+        total_bytes += len(image_bytes)
+        if total_bytes > _VISION_TOTAL_MAX_BYTES:
+            raise M19QueueError("combined vision images exceed the request byte budget")
+        if not _image_magic_matches(media_type, image_bytes):
+            raise M19QueueError("vision witness bytes do not match their declared media type")
+        if _sha256(image_bytes) != expected_digest:
+            raise M19QueueError("vision witness SHA-256 does not match its pinned digest")
+        content.append({"type": "image_url", "image_url": {"url": data_url}})
+    return content
 
 
 def _canonical_json(value: Any) -> bytes:
@@ -188,9 +259,7 @@ class OpenAICompatibleChatProvider:
                 {"role": "system", "content": system_prompt},
                 {
                     "role": "user",
-                    "content": json.dumps(
-                        user_payload, ensure_ascii=False, sort_keys=True,
-                    ),
+                    "content": _chat_user_content(user_payload),
                 },
             ],
         }

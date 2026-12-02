@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -597,6 +598,97 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
             {"type": "json_object"},
         )
         self.assertNotIn("test-secret", json.dumps(reply.__dict__))
+
+    def test_http_adapter_sends_sha256_verified_inline_vision_image_blocks(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "id": "chatcmpl-vision-1",
+                    "model": "vision-model-snapshot",
+                    "created": 1796120000,
+                    "choices": [{"message": {"content": json.dumps({"decision": "abstain"})}}],
+                }).encode("utf-8")
+
+        image_bytes = b"\\xff\\xd8\\xff" + b"m67-pinned-jpeg-bytes"
+        image_digest = hashlib.sha256(image_bytes).hexdigest()
+        data_url = "data:image/jpeg;base64," + base64.b64encode(image_bytes).decode("ascii")
+        with patch(
+            "prototype.m19_ai_review_executor.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ) as opener:
+            provider = OpenAICompatibleChatProvider(
+                api_key="vision-test-key",
+                model="vision-model",
+                base_url="https://api.example.test/v1",
+            )
+            reply = provider.complete_json(
+                system_prompt="inspect the pinned witness and return JSON",
+                user_payload={
+                    "case_id": "m67-page-9",
+                    "vision_witnesses": [{"witness_id": "p09", "sha256": image_digest}],
+                    "m19_vision_images": [{
+                        "witness_id": "p09",
+                        "sha256": image_digest,
+                        "media_type": "image/jpeg",
+                        "data_url": data_url,
+                    }],
+                },
+            )
+        request_body = json.loads(opener.call_args.args[0].data.decode("utf-8"))
+        user_content = request_body["messages"][1]["content"]
+        self.assertEqual(reply.invocation_id, "chatcmpl-vision-1")
+        self.assertIsInstance(user_content, list)
+        self.assertEqual(user_content[0]["type"], "text")
+        self.assertIn("p09", user_content[0]["text"])
+        self.assertNotIn("data:image", user_content[0]["text"])
+        self.assertEqual(user_content[1], {
+            "type": "image_url",
+            "image_url": {"url": data_url},
+        })
+
+    def test_vision_adapter_rejects_digest_mismatch_before_network_call(self):
+        image_bytes = b"\\xff\\xd8\\xff" + b"wrong-digest"
+        data_url = "data:image/jpeg;base64," + base64.b64encode(image_bytes).decode("ascii")
+        with patch("prototype.m19_ai_review_executor.urllib.request.urlopen") as opener:
+            provider = OpenAICompatibleChatProvider(
+                api_key="vision-test-key", model="vision-model",
+                base_url="https://api.example.test/v1",
+            )
+            with self.assertRaisesRegex(M19QueueError, "SHA-256"):
+                provider.complete_json(
+                    system_prompt="inspect",
+                    user_payload={"m19_vision_images": [{
+                        "witness_id": "p09", "sha256": "0" * 64,
+                        "media_type": "image/jpeg", "data_url": data_url,
+                    }]},
+                )
+        opener.assert_not_called()
+
+    def test_vision_adapter_rejects_mime_magic_mismatch_before_network_call(self):
+        image_bytes = b"\\x89PNG\\r\\n\\x1a\\n" + b"not-a-jpeg"
+        data_url = "data:image/jpeg;base64," + base64.b64encode(image_bytes).decode("ascii")
+        with patch("prototype.m19_ai_review_executor.urllib.request.urlopen") as opener:
+            provider = OpenAICompatibleChatProvider(
+                api_key="vision-test-key", model="vision-model",
+                base_url="https://api.example.test/v1",
+            )
+            with self.assertRaisesRegex(M19QueueError, "media type"):
+                provider.complete_json(
+                    system_prompt="inspect",
+                    user_payload={"m19_vision_images": [{
+                        "witness_id": "p09",
+                        "sha256": hashlib.sha256(image_bytes).hexdigest(),
+                        "media_type": "image/jpeg",
+                        "data_url": data_url,
+                    }]},
+                )
+        opener.assert_not_called()
 
 
 if __name__ == "__main__":
