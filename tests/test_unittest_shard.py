@@ -1,6 +1,6 @@
 import unittest
 
-from prototype.unittest_shard import partition_test_suites
+from prototype.unittest_shard import SLOW_RESEARCH_TEST_IDS, filter_test_suite, partition_test_suites
 
 
 class _ShardFixtureA(unittest.TestCase):
@@ -39,6 +39,17 @@ class UnittestShardPartitionTests(unittest.TestCase):
         self.assertEqual(sorted(actual), sorted(expected))
         self.assertEqual(len(actual), len(set(actual)))
         self.assertEqual(sum(counts), len(expected))
+
+    def test_filter_defers_only_the_explicit_slow_research_test_ids(self):
+        suite = unittest.TestSuite([
+            _ShardFixtureA("test_a"),
+            _ShardFixtureA("test_b"),
+        ])
+        excluded_id = _ShardFixtureA("test_a").id()
+        filtered, excluded_count = filter_test_suite(suite, {excluded_id})
+        self.assertEqual(excluded_count, 1)
+        self.assertEqual([case.id() for case in _iter_cases(filtered)], [_ShardFixtureA("test_b").id()])
+        self.assertEqual(len(SLOW_RESEARCH_TEST_IDS), 4)
 
     def test_partition_is_deterministic_and_keeps_module_suites_intact(self):
         suites = [
