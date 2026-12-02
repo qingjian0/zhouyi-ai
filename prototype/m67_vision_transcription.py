@@ -153,6 +153,226 @@ def _reply_audit(reply: ProviderReply, system_prompt: str, user_payload: dict[st
     }
 
 
+
+class M67InvocationJournal:
+    """Append-only, digest-bound provider checkpoints for resumable M67 tasks."""
+
+    SCHEMA_VERSION = "m67-vision-invocation-checkpoint-v1"
+    ROLES = {"reviewer_a", "reviewer_b", "adjudicator"}
+
+    def __init__(self, *, path: str | Path, manifest_sha256: str,
+                 task_rows: list[dict[str, Any]], resume: bool) -> None:
+        if (not isinstance(manifest_sha256, str) or len(manifest_sha256) != 64
+                or any(char not in "0123456789abcdef" for char in manifest_sha256)):
+            raise M67TranscriptionError("manifest SHA-256 must be lowercase hexadecimal")
+        if not isinstance(task_rows, list):
+            raise M67TranscriptionError("journal task_rows must be a list")
+        self.path = Path(path)
+        self.manifest_sha256 = manifest_sha256
+        self.task_digests: dict[str, str] = {}
+        for task in task_rows:
+            metadata = _task_metadata(task)
+            task_id = metadata["task_id"]
+            if not isinstance(task_id, str) or not task_id.strip() or task_id in self.task_digests:
+                raise M67TranscriptionError("journal task IDs must be unique non-empty strings")
+            self.task_digests[task_id] = _sha256(_canonical_json({
+                "task": metadata,
+                "page_image_local_file": task.get("page_image_local_file"),
+                "page_image_sha256": task.get("page_image_sha256"),
+                "page_image_size_bytes": task.get("page_image_size_bytes"),
+            }))
+        self.records: dict[tuple[str, str], dict[str, Any]] = {}
+        if self.path.exists() and not resume:
+            raise FileExistsError("M67 invocation journal already exists; pass --resume after source verification")
+        if self.path.exists():
+            self._load()
+
+    @property
+    def checkpoint_count(self) -> int:
+        return len(self.records)
+
+    def _load(self) -> None:
+        fields = {
+            "schema_version", "manifest_sha256", "task_id", "task_sha256",
+            "witness_sha256", "role", "provider", "model_id",
+            "configured_provider", "configured_model", "invocation_id",
+            "created_at", "prompt_sha256", "input_sha256", "result",
+            "record_sha256",
+        }
+        seen_invocations: set[tuple[str, str]] = set()
+        with self.path.open("r", encoding="utf-8") as handle:
+            for line_number, line in enumerate(handle, 1):
+                if not line.strip():
+                    continue
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    raise M67TranscriptionError(
+                        "M67 invocation journal contains invalid JSON at line " + str(line_number)
+                    ) from exc
+                if not isinstance(record, dict) or set(record) != fields:
+                    raise M67TranscriptionError("M67 invocation journal schema mismatch at line " + str(line_number))
+                if record["schema_version"] != self.SCHEMA_VERSION:
+                    raise M67TranscriptionError("M67 invocation journal version mismatch")
+                task_id, role = record["task_id"], record["role"]
+                if task_id not in self.task_digests or role not in self.ROLES:
+                    raise M67TranscriptionError("M67 invocation journal references an unknown task or role")
+                key = (task_id, role)
+                if key in self.records:
+                    raise M67TranscriptionError("M67 invocation journal has duplicate task/role checkpoints")
+                if record["manifest_sha256"] != self.manifest_sha256:
+                    raise M67TranscriptionError("M67 invocation journal belongs to a different manifest")
+                if record["task_sha256"] != self.task_digests[task_id]:
+                    raise M67TranscriptionError("M67 invocation journal belongs to a changed task/witness digest")
+                for field in ("witness_sha256", "prompt_sha256", "input_sha256"):
+                    value = record[field]
+                    if (not isinstance(value, str) or len(value) != 64
+                            or any(char not in "0123456789abcdef" for char in value)):
+                        raise M67TranscriptionError("M67 invocation journal has invalid " + field)
+                for field in ("provider", "model_id", "configured_provider",
+                              "configured_model", "invocation_id", "created_at"):
+                    if not isinstance(record[field], str) or not record[field].strip():
+                        raise M67TranscriptionError("M67 invocation journal has invalid " + field)
+                if not isinstance(record["result"], dict):
+                    raise M67TranscriptionError("M67 invocation journal result must be an object")
+                unsigned = dict(record)
+                claimed_digest = unsigned.pop("record_sha256")
+                if claimed_digest != _sha256(_canonical_json(unsigned)):
+                    raise M67TranscriptionError("M67 invocation journal record digest mismatch at line " + str(line_number))
+                identity = (record["provider"], record["invocation_id"])
+                if identity in seen_invocations:
+                    raise M67TranscriptionError("M67 invocation journal reuses a provider invocation ID")
+                seen_invocations.add(identity)
+                self.records[key] = record
+
+    @staticmethod
+    def _input_digest(user_payload: dict[str, Any]) -> str:
+        return _sha256(_canonical_json({
+            "task": {
+                key: value for key, value in user_payload.items()
+                if key != "m19_vision_images"
+            },
+            "image_sha256": [
+                item["sha256"] for item in user_payload.get("m19_vision_images", [])
+            ],
+        }))
+
+    def invoke(self, *, task: dict[str, Any], role: str,
+               provider: ChatJSONProvider, system_prompt: str,
+               user_payload: dict[str, Any], result_validator: Any) -> ProviderReply:
+        if role not in self.ROLES:
+            raise M67TranscriptionError("unsupported M67 invocation role")
+        task_id = task.get("task_id")
+        task_digest = self.task_digests.get(task_id)
+        if task_digest is None:
+            raise M67TranscriptionError("M67 invocation task is not in the pinned manifest")
+        witness = user_payload.get("page_image_witness")
+        witness_sha256 = witness.get("sha256") if isinstance(witness, dict) else None
+        if (not isinstance(witness_sha256, str) or len(witness_sha256) != 64
+                or any(char not in "0123456789abcdef" for char in witness_sha256)):
+            raise M67TranscriptionError("M67 invocation requires a pinned page image digest")
+        configured_provider = getattr(provider, "provider", None)
+        configured_model = getattr(provider, "model", None)
+        if (not isinstance(configured_provider, str) or not configured_provider.strip()
+                or not isinstance(configured_model, str) or not configured_model.strip()):
+            raise M67TranscriptionError("M67 providers must expose configured provider/model identities")
+        prompt_sha256 = _sha256(_canonical_json({
+            "system_prompt": system_prompt,
+            "user_payload": user_payload,
+        }))
+        input_sha256 = self._input_digest(user_payload)
+        key = (task_id, role)
+        cached = self.records.get(key)
+        if cached is not None:
+            if (
+                cached["manifest_sha256"] != self.manifest_sha256
+                or cached["task_sha256"] != task_digest
+                or cached["witness_sha256"] != witness_sha256
+                or cached["prompt_sha256"] != prompt_sha256
+                or cached["input_sha256"] != input_sha256
+                or cached["configured_provider"] != configured_provider
+                or cached["configured_model"] != configured_model
+            ):
+                raise M67TranscriptionError(
+                    "cached M67 invocation does not match current task, witness, prompt, or provider"
+                )
+            reply = ProviderReply(
+                provider=cached["provider"],
+                model_id=cached["model_id"],
+                invocation_id=cached["invocation_id"],
+                created_at=cached["created_at"],
+                result=cached["result"],
+            )
+            result_validator(reply.result)
+            return reply
+
+        reply = provider.complete_json(system_prompt=system_prompt, user_payload=user_payload)
+        if not isinstance(reply, ProviderReply):
+            raise M67TranscriptionError("M67 provider must return a ProviderReply")
+        for field, value in (
+            ("provider", reply.provider), ("model_id", reply.model_id),
+            ("invocation_id", reply.invocation_id), ("created_at", reply.created_at),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise M67TranscriptionError("M67 provider response has invalid " + field)
+        if not isinstance(reply.result, dict):
+            raise M67TranscriptionError("M67 provider structured result must be an object")
+        result_validator(reply.result)
+        identity = (reply.provider, reply.invocation_id)
+        if any((row["provider"], row["invocation_id"]) == identity for row in self.records.values()):
+            raise M67TranscriptionError("M67 provider reused a previously journalled invocation ID")
+
+        record = {
+            "schema_version": self.SCHEMA_VERSION,
+            "manifest_sha256": self.manifest_sha256,
+            "task_id": task_id,
+            "task_sha256": task_digest,
+            "witness_sha256": witness_sha256,
+            "role": role,
+            "provider": reply.provider,
+            "model_id": reply.model_id,
+            "configured_provider": configured_provider,
+            "configured_model": configured_model,
+            "invocation_id": reply.invocation_id,
+            "created_at": reply.created_at,
+            "prompt_sha256": prompt_sha256,
+            "input_sha256": input_sha256,
+            "result": reply.result,
+        }
+        record["record_sha256"] = _sha256(_canonical_json(record))
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        self.records[key] = record
+        return reply
+
+
+def _invoke_m67(*, task: dict[str, Any], role: str,
+                provider: ChatJSONProvider, system_prompt: str,
+                user_payload: dict[str, Any], validator: Any,
+                journal: M67InvocationJournal | None) -> ProviderReply:
+    if journal is not None:
+        return journal.invoke(
+            task=task, role=role, provider=provider,
+            system_prompt=system_prompt, user_payload=user_payload,
+            result_validator=validator,
+        )
+    reply = provider.complete_json(system_prompt=system_prompt, user_payload=user_payload)
+    if not isinstance(reply, ProviderReply):
+        raise M67TranscriptionError("M67 provider must return a ProviderReply")
+    for field, value in (
+        ("provider", reply.provider), ("model_id", reply.model_id),
+        ("invocation_id", reply.invocation_id), ("created_at", reply.created_at),
+    ):
+        if not isinstance(value, str) or not value.strip():
+            raise M67TranscriptionError("M67 provider response has invalid " + field)
+    if not isinstance(reply.result, dict):
+        raise M67TranscriptionError("M67 provider structured result must be an object")
+    validator(reply.result)
+    return reply
+
 def execute_m67_vision_transcription(
     task: dict[str, Any],
     *,
