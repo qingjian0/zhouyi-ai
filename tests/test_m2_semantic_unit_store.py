@@ -408,6 +408,32 @@ class PersistentSemanticUnitCandidateStoreTests(unittest.TestCase):
             ["candidate-1", "candidate-2"],
         )
 
+    def test_paged_iteration_batches_evidence_resolution_per_page(self):
+        for index in range(3):
+            self.store.record_candidate(self.make_candidate(
+                record_id=f"batch-candidate-{index}", surface=f"批量实体{index}",
+            ))
+        original_many = self.resolver.resolve_many
+        original_one = self.resolver.resolve
+        calls = []
+        def tracked_many(references):
+            calls.append(len(references))
+            return original_many(references)
+        def forbidden_one(reference):
+            raise AssertionError("paged iteration must not resolve evidence one reference at a time")
+        self.resolver.resolve_many = tracked_many
+        self.resolver.resolve = forbidden_one
+        try:
+            restored = list(self.store.iter_candidates(page_size=2))
+        finally:
+            self.resolver.resolve_many = original_many
+            self.resolver.resolve = original_one
+        self.assertEqual(
+            [item.envelope.record_id for item in restored],
+            ["batch-candidate-0", "batch-candidate-1", "batch-candidate-2"],
+        )
+        self.assertEqual(calls, [2, 1])
+
     def test_persistent_candidate_stream_feeds_bounded_trlw_packet(self):
         for index in range(3):
             self.store.record_candidate(self.make_candidate(
