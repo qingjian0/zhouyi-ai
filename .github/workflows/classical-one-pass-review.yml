@@ -145,7 +145,7 @@ jobs:
             --output .cache/results/classical-one-pass-reviewed.jsonl \
             --budget-cny 5 \
             --reserve-cny 0.5 \
-            --char-limit 4500 \
+            --char-limit 4000 \
             --max-output-tokens 160 \
             --model deepseek-flash | tee .cache/results/execution.log
 
