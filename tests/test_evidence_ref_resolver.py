@@ -10,6 +10,7 @@ from prototype.evidence_ref_resolver import (
     EvidenceResolutionError,
     SQLiteEvidenceRefResolver,
 )
+from prototype.observation_contract import EvidenceRef
 from prototype.streaming_evidence_ingest import SQLiteEvidenceIngestor
 
 
@@ -204,6 +205,42 @@ class SQLiteEvidenceRefResolverTests(unittest.TestCase):
         self.assertEqual(calls, ["doc-resolve"])
         chunk_reads = [sql for sql in statements if "FROM evidence_chunks WHERE document_id=" in sql and "chunk_id IN" in sql]
         self.assertEqual(len(chunk_reads), 1)
+
+    def test_resolve_many_chunks_in_portable_sql_batches(self):
+        source = ("甲" * 401).encode("utf-8")
+        result = self.store.ingest(
+            "doc-batched", "many-chunks.txt", io.BytesIO(source), chunk_bytes=4,
+        )
+        self.assertTrue(result.complete)
+        chunks = self.store.get_chunks("doc-batched", limit=500)
+        self.assertEqual(len(chunks), 401)
+        version = self.resolver.document_version("doc-batched")
+        references = [
+            EvidenceRef(
+                document_id="doc-batched", chunk_id=chunk.chunk_id,
+                content_sha256=chunk.content_sha256, byte_start=chunk.byte_start,
+                byte_end=chunk.byte_end, source_version=version,
+            )
+            for chunk in chunks
+        ]
+        original_connect = self.resolver._connect
+        statements = []
+        def traced_connect():
+            db = original_connect()
+            db.set_trace_callback(statements.append)
+            return db
+        self.resolver._connect = traced_connect
+        try:
+            resolved = self.resolver.resolve_many(references)
+        finally:
+            self.resolver._connect = original_connect
+        self.assertEqual(len(resolved), 401)
+        self.assertEqual(resolved[0].text, "甲")
+        chunk_reads = [
+            sql for sql in statements
+            if "FROM evidence_chunks WHERE document_id=" in sql and "chunk_id IN" in sql
+        ]
+        self.assertEqual(len(chunk_reads), 2)
 
     def test_resolve_many_rejects_a_stale_reference_without_partial_results(self):
         chunks = self.ingest_complete()
