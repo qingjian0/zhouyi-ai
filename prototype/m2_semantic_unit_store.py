@@ -264,21 +264,13 @@ class PersistentSemanticUnitCandidateStore:
         if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= 4096:
             raise ZPCMError("page_size must be an integer in [1, 4096]")
         try:
-            events = iter(self._memory.iter_domain_events(
+            pages = self._memory.iter_domain_event_pages(
                 event_type=EVENT_TYPE,
                 scope=self.scope,
                 after_sequence=after_sequence,
                 page_size=page_size,
-            ))
-            while True:
-                page = []
-                for _ in range(page_size):
-                    try:
-                        page.append(next(events))
-                    except StopIteration:
-                        break
-                if not page:
-                    return
+            )
+            for page in pages:
                 decoded = [
                     self._decode_event(event, verify_evidence=False)
                     for event in page
