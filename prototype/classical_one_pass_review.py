@@ -52,6 +52,32 @@ def estimate(row:dict[str,Any],limit:int,max_out:int)->float:
     # Conservative upper estimate: three tokens per Unicode character.
     return cost(3*(len(SYSTEM_PROMPT)+len(encoded)),max_out)
 
+def failed_attempt_row(row:dict[str,Any],manifest_sha:str,model:str,limit:int,max_out:int)->tuple[dict[str,Any],float]:
+    """Record a known prior paid attempt with an unusable response without retrying it."""
+    payload,truncated=payload_for(row,limit)
+    encoded=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
+    usage={"prompt_tokens":3*(len(SYSTEM_PROMPT)+len(encoded))+256,
+           "completion_tokens":max_out}
+    charge=cost(usage["prompt_tokens"],usage["completion_tokens"])
+    out=dict(row)
+    out["queue_manifest_sha256"]=manifest_sha
+    out["queue_task_sha256"]=digest(row)
+    out["single_pass_review"]={
+        "schema_version":"classical-single-pass-review-v1","status":"completed",
+        "decision":"abstain","claim":"","evidence_quote":"","layer_assessment":"",
+        "reason":"Prior API attempt returned unusable response; conservatively counted and not repeated.",
+        "flags":["provider_response_unusable"],"input_truncated":truncated,"model":model,
+        "provider":"deepseek","invocation_id":None,"usage":usage,
+        "usage_source":"conservative_estimate","cost_estimate_cny_peak":round(charge,8),
+        "provider_response_valid":False,
+        "reviewed_at_utc":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),
+        "gold_effect":"none"
+    }
+    out["gold_admitted"]=False
+    out["training_eligible"]=False
+    return out,charge
+
+
 def invoke(payload:dict[str,Any],key:str,base:str,model:str,max_out:int)->tuple[dict[str,Any],dict[str,int],str,bool,str]:
     body={"model":model,"messages":[{"role":"system","content":SYSTEM_PROMPT},
           {"role":"user","content":json.dumps(payload,ensure_ascii=False,separators=(",",":"))}],
@@ -90,7 +116,9 @@ def main()->int:
     for name in ("cc0","cc-by-sa","reuse","manifest","output"): ap.add_argument("--"+name,type=Path,required=True)
     ap.add_argument("--budget-cny",type=float,default=5.0); ap.add_argument("--reserve-cny",type=float,default=.5)
     ap.add_argument("--char-limit",type=int,default=4000); ap.add_argument("--max-output-tokens",type=int,default=160)
-    ap.add_argument("--model",default="deepseek-flash"); ap.add_argument("--prior-log",type=Path); ap.add_argument("--dry-run",action="store_true")
+    ap.add_argument("--model",default="deepseek-flash"); ap.add_argument("--prior-log",type=Path)
+    ap.add_argument("--prior-failed-case-id",action="append",default=[])
+    ap.add_argument("--dry-run",action="store_true")
     a=ap.parse_args()
     if a.budget_cny<=0 or a.reserve_cny<0 or a.reserve_cny>=a.budget_cny: raise SystemExit("invalid budget")
     rows=read_jsonl(a.cc0)+read_jsonl(a.cc_by_sa)
@@ -137,28 +165,24 @@ def main()->int:
     # Normalize legacy partial rows after verifying each against the immutable queue.
     if completed:
         a.output.write_text("".join(json.dumps(r,ensure_ascii=False,sort_keys=True)+"\n" for r in completed.values()),encoding="utf-8")
-    # A prior call that returned unusable JSON/usage is recorded as abstain and costed conservatively, not repeated.
+    # Explicit IDs cover legacy runs whose artifacts did not retain stderr. The optional
+    # prior log catches future failures now that stderr is tee'd into execution.log.
+    prior_failed_ids=set(a.prior_failed_case_id)
     if a.prior_log and a.prior_log.exists():
         import re
         log=a.prior_log.read_text(encoding="utf-8",errors="replace")
-        match=re.search(r"stopped at (.+): provider response missing valid JSON result or token usage",log)
-        if match:
-            cid=match.group(1)
-            if cid in queue and cid not in completed:
-                row=queue[cid]
-                p,truncated=payload_for(row,a.char_limit)
-                encoded=json.dumps(p,ensure_ascii=False,separators=(",",":"))
-                usage={"prompt_tokens":3*(len(SYSTEM_PROMPT)+len(encoded))+256,"completion_tokens":a.max_output_tokens}
-                charge=cost(usage["prompt_tokens"],usage["completion_tokens"]); actual+=charge
-                out=dict(row); out["queue_manifest_sha256"]=manifest_sha; out["queue_task_sha256"]=digest(row)
-                out["single_pass_review"]={"schema_version":"classical-single-pass-review-v1","status":"completed",
-                  "decision":"abstain","claim":"","evidence_quote":"","layer_assessment":"","reason":"Prior API attempt returned unusable response; counted conservatively and not repeated.",
-                  "flags":["provider_response_unusable"],"input_truncated":truncated,"model":a.model,"provider":"deepseek",
-                  "invocation_id":None,"usage":usage,"usage_source":"conservative_estimate",
-                  "cost_estimate_cny_peak":round(charge,8),"provider_response_valid":False,
-                  "reviewed_at_utc":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"gold_effect":"none"}
-                out["gold_admitted"]=False; out["training_eligible"]=False
-                append_row(a.output,out); completed[cid]=out
+        prior_failed_ids.update(re.findall(
+            r"stopped at (.+): provider response missing valid JSON result or token usage",log
+        ))
+    for cid in sorted(prior_failed_ids):
+        if cid not in queue:
+            raise SystemExit("prior failed case ID is not in the pinned queue: "+cid)
+        if cid in completed:
+            continue
+        out,charge=failed_attempt_row(queue[cid],manifest_sha,a.model,a.char_limit,a.max_output_tokens)
+        actual+=charge
+        append_row(a.output,out)
+        completed[cid]=out
     for row in targets:
         cid=row["case_id"]
         if cid in completed:continue
@@ -187,6 +211,7 @@ def main()->int:
     final=read_jsonl(a.output) if a.output.exists() else []
     summary={"target_records":len(targets),"completed_records":len(final),
       "new_api_calls":sum(1 for r in final if (r.get("single_pass_review") or {}).get("status")=="completed"),
+      "conservatively_abstained_attempts":sum(1 for r in final if "provider_response_unusable" in ((r.get("single_pass_review") or {}).get("flags") or [])),
       "reused_existing_m19":sum(1 for r in final if (r.get("single_pass_review") or {}).get("status")=="reused_stronger_existing_m19_review"),
       "accounted_cost_cny_peak_rate":round(actual,6),"hard_budget_cny":a.budget_cny,
       "gold_admitted":0,"training_eligible":0}
