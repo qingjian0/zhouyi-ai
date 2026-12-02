@@ -542,13 +542,18 @@ def _read_m67_output(path: Path, task_by_id: dict[str, dict[str, Any]]) -> dict[
                 if not isinstance(row.get(field), dict) or not isinstance(row[field].get("audit"), dict):
                     raise M67TranscriptionError("M67 output is missing a model invocation audit")
             if (
-                row.get("transcription_status") != "ai_adjudicated_candidate"
+                row.get("schema_version") != SCHEMA_VERSION
+                or row.get("transcription_status") != "ai_adjudicated_candidate"
+                or row.get("source_status") != "unverified_transcription"
+                or row.get("transcription_rights_status") != "not_yet_reviewed"
                 or row.get("m1_ingested") is not False
                 or row.get("m2_spans_verified") is not False
                 or row.get("gold_admitted") is not False
                 or row.get("training_eligible") is not False
             ):
-                raise M67TranscriptionError("M67 output improperly claims downstream admission")
+                raise M67TranscriptionError(
+                    "M67 output improperly claims source verification, rights clearance, or downstream admission"
+                )
             completed[task_id] = row
     return completed
 

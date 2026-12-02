@@ -9,7 +9,7 @@ permissions:
   actions: read
   pull-requests: read
 concurrency:
-  group: m67-ai-transcription-review-${{ github.ref }}-${{ github.event.head_commit.id }}
+  group: m67-ai-transcription-review-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   review:

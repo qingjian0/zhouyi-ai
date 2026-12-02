@@ -366,7 +366,7 @@ GitHub Actions run [46757952785](https://github.com/qingjian0/zhouyi-ai/actions/
 
 Official provider documentation confirms a viable distinct vision-model pair exists at the API-capability level: DeepSeek `deepseek-flash` accepts image inputs while `deepseek-v4-pro` does not ([DeepSeek Vision](https://api-docs.deepseek.com/guides/vision/), [model/pricing matrix](https://api-docs.deepseek.com/quick_start/pricing/)); Google's OpenAI-compatible Chat Completions endpoint documents image content blocks and `gemini-3.6-flash` ([OpenAI compatibility / image understanding](https://ai.google.dev/gemini-api/docs/openai)). A candidate configuration is DeepSeek Flash plus Gemini 3.6 Flash, with each provider returning its own invocation identity.
 
-This resolves the earlier uncertainty about whether a second distinct vision-capable provider exists. It does not mean the repository adapter, Actions variables/secrets, or end-to-end image review have been configured or tested. M67 remains pre-transcription: four page/layer tasks remain not_reviewed; no project-owned diplomatic transcription, M1/M2 admission, rights receipt, Gold, or training eligibility is claimed. Implement and test byte-pinned image loading/content-block transmission before any paid review invocation.
+This resolves the earlier uncertainty about whether a second distinct vision-capable provider exists. The byte-pinned M19 image transport and M67 blind-transcription executor are now implemented and unit-tested. This is not an end-to-end provider-call claim: no M67 model calls have been made, and the required GitHub secret presence remains unverified. All four page/layer tasks remain not_reviewed; there is no project-owned diplomatic transcription, M1/M2 admission, rights receipt, Gold, or training eligibility.
 
 
 ## 2026-12-02 M67 cost-recovery hardening and full CI
@@ -375,6 +375,13 @@ Commit `6bc46fb83ea6114800e6c2fc4859413e7c18a3aa` fixed the M67 JSONL newline an
 
 The M2 synthetic benchmark streamed 100,000 candidates with a peak RSS of 38,039,552 bytes; a 64-record first page was returned, and the full keyset scan retained one candidate at a time. This is a fresh-process Linux synthetic measurement, not a device/production guarantee. The E12-A6 synthetic restore benchmark processed 50,000 candidates / 150,000 mixed events with peak RSS 28,987,392 bytes and measured 20,491 events/s; this also is an observational hosted-runner result.
 
-A further journal recovery hardening is now being added: persist every parseable provider JSON response and fsync it before task-specific transcription schema validation. Invalid transcription payloads therefore remain recoverable without repeat billing. Final candidate text is also required to equal the adjudicator's checkpointed transcription, even if an attacker were to recompute the outer transcription digest. No M67 model calls have been made; provider secrets remain unverified.
+Commit `63178a731882b94ab61c7c9f2eb922f2696f9f5d` persists every parseable provider JSON response and fsyncs it before task-specific transcription schema validation. A response with an invalid transcription schema is therefore replayed and rejected on resume without another provider call. Final candidate text must equal the adjudicator's checkpointed transcription. The same commit series also rejects resumed output that claims source verification or transcription-rights clearance; those states must remain unverified/not-yet-reviewed until their separate gates pass. The full CI for this commit is being rerun after updating one legacy manifest assertion to the new explicit image-input semantics. No M67 model calls have been made; provider secrets remain unverified.
 
 Current branch comparison at this update: `dev` is 372 commits ahead of `main` and 3 commits behind. No merge to `main` was performed.
+
+
+## 2026-12-02 M67 resume-state hardening
+
+Resumed output validation now requires `source_status=unverified_transcription` and `transcription_rights_status=not_yet_reviewed` in addition to the existing false M1/M2/Gold/training gates. A stored candidate cannot silently promote its provenance or rights state by changing JSON metadata. The task manifest distinguishes visual review model inputs (`images_are_ai_review_model_inputs=true`) from training inputs (`images_are_training_inputs=false`).
+
+The M67 Actions concurrency group is serialized by branch ref rather than commit SHA, preventing two cost-bearing M67 requests from running simultaneously on `dev`. The workflow still requires explicit owner-submitted `cost_authorized=true` requests, and no request file is present.

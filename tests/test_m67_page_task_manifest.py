@@ -125,7 +125,8 @@ class M67PageTaskManifestTests(unittest.TestCase):
         manifest = self.manifest
         self.assertTrue(manifest["policy"]["scan_pd_mark_does_not_clear_transcription_rights"])
         self.assertFalse(manifest["policy"]["wikisource_transcription_reused"])
-        self.assertFalse(manifest["policy"]["images_are_model_inputs"])
+        self.assertTrue(manifest["policy"]["images_are_ai_review_model_inputs"])
+        self.assertFalse(manifest["policy"]["images_are_training_inputs"])
         self.assertEqual(
             manifest["completion_gate"]["current_state"],
             "page_images_acquired_sha256_verified_pre_transcription",

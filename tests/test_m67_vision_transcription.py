@@ -9,6 +9,7 @@ from prototype.m19_ai_review_executor import ProviderReply
 from prototype.m67_vision_transcription import (
     M67InvocationJournal,
     M67TranscriptionError,
+    _read_m67_output,
     _validate_m67_output_journal_bindings,
     _validate_transcription_result,
     execute_m67_vision_transcription,
@@ -286,6 +287,54 @@ class M67VisionTranscriptionTests(unittest.TestCase):
             _validate_m67_output_journal_bindings(
                 {self.task["task_id"]: tampered}, journal,
             )
+
+
+    def test_resume_output_rejects_source_or_rights_overclaims(self):
+        from prototype.m67_vision_transcription import SCHEMA_VERSION
+
+        task_metadata = {
+            "task_id": self.task["task_id"],
+            "digital_page_number": self.task["digital_page_number"],
+            "layer_id": self.task["layer_id"],
+            "layer_type": self.task["layer_type"],
+        }
+        row = {
+            "schema_version": SCHEMA_VERSION,
+            "task": task_metadata,
+            "witness": {
+                "page_image_sha256": self.task["page_image_sha256"],
+                "page_image_size_bytes": self.task["page_image_size_bytes"],
+                "page_image_local_file": self.task["page_image_local_file"],
+            },
+            "reviewer_a": {"audit": {}},
+            "reviewer_b": {"audit": {}},
+            "adjudicator": {"audit": {}},
+            "transcription_utf8": "乾",
+            "transcription_sha256": hashlib.sha256("乾".encode("utf-8")).hexdigest(),
+            "transcription_status": "ai_adjudicated_candidate",
+            "source_status": "unverified_transcription",
+            "transcription_rights_status": "not_yet_reviewed",
+            "m1_ingested": False,
+            "m2_spans_verified": False,
+            "gold_admitted": False,
+            "training_eligible": False,
+        }
+        output_path = self.root / "m67-resume-output.jsonl"
+        for field, invalid_value in (
+            ("source_status", "source_verified"),
+            ("transcription_rights_status", "authorized"),
+        ):
+            with self.subTest(field=field):
+                tampered = dict(row)
+                tampered[field] = invalid_value
+                output_path.write_text(
+                    json.dumps(tampered, ensure_ascii=False, sort_keys=True) + "\n",
+                    encoding="utf-8",
+                )
+                with self.assertRaisesRegex(M67TranscriptionError, "source verification, rights clearance"):
+                    _read_m67_output(
+                        output_path, {self.task["task_id"]: self.task},
+                    )
 
     def test_duplicate_reviewer_identity_is_rejected(self):
         a = FakeVisionProvider("same", "same-model", "call-a", transcription("乾"))
