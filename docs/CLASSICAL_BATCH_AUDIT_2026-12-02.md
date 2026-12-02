@@ -25,7 +25,7 @@
 
 - M1 SQLite：104 个文档、7,992 个 UTF-8 证据块、65,076,687 字节。
 - 104 个文档的块序、连续字节偏移、UTF-8 字节长度、chunk ID、chunk SHA-256、文档 manifest digest 和 finalized generation 均通过复核。
-- M19 队列：16 部作品、756 条记录；CC0 为 535 条 / 9 部，CC BY-SA 4.0 为 221 条 / 7 部。
+- M19 队列：16 部作品、756 条记录；CC0 为 535 条 / 9 部，CC BY-SA 4.0 为 221 条 / 7 部。两个 cohort JSONL 文件的字节数与 manifest SHA-256 均逐项匹配。
 - 756/756 条记录的原文均与 M1 固定字节跨度逐字节匹配；文本 SHA-256、M1 EvidenceRef 对应 chunk 和 chunk digest 全部通过；未发现缺失 chunk、跨度错误、文本不一致或摘要不匹配。
 - 队列当前状态仍为：756 条 `source_unverified`；AI 独立审核 0、AI 仲裁 0、Gold 0、训练资格 0。
 
