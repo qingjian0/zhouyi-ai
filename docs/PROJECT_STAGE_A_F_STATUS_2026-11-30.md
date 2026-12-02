@@ -389,3 +389,19 @@ Current branch comparison at this update: `dev` is 374 commits ahead of `main` a
 Resumed output validation now requires `source_status=unverified_transcription` and `transcription_rights_status=not_yet_reviewed` in addition to the existing false M1/M2/Gold/training gates. A stored candidate cannot silently promote its provenance or rights state by changing JSON metadata. The task manifest distinguishes visual review model inputs (`images_are_ai_review_model_inputs=true`) from training inputs (`images_are_training_inputs=false`).
 
 The M67 Actions concurrency group is serialized by branch ref rather than commit SHA, preventing two cost-bearing M67 requests from running simultaneously on `dev`. The workflow still requires explicit owner-submitted `cost_authorized=true` requests, and no request file is present.
+
+
+## 2026-12-02 M19 CC0 first-batch execution audit
+
+The first bounded M19 CC0 AI-review tranche has real provider-call evidence; this is not inferred from CI success.
+
+- Successful review runs: [#46679548027](https://github.com/qingjian0/zhouyi-ai/actions/runs/46679548027) and [#46681646911](https://github.com/qingjian0/zhouyi-ai/actions/runs/46681646911).
+- The first successful artifact reports 4 completed records, 12 invocation checkpoints, and 531 remaining CC0 records (artifact ID `15505468108`).
+- The resumed final artifact reports 4 previously completed plus 1 newly completed record, 15 total invocation checkpoints, and 530 remaining CC0 records (artifact ID `15503829917`).
+- The five reviewed cases are `zhouyi#1` through `zhouyi#5`. Primary reviewer identities were DeepSeek Flash and DeepSeek V4 Pro; the adjudicator used DeepSeek Flash. Every task has two primary invocations and one separate adjudication invocation, with provider IDs and prompt/input/output digests retained in the journal.
+- All five cases retain `source_unverified`; each remains blocked by `source_not_verified`. Gold-admitted records: 0. Training-eligible records: 0. No source-verification status, M2 semantic span, rights receipt, split assignment, or Gold admission was created by this AI run.
+- All five primary-review pairs disagreed on their decision labels. The adjudicator abstained on `zhouyi#1`, `zhouyi#2`, and `zhouyi#5`, and returned conditional decisions on `zhouyi#3` and `zhouyi#4`. These are candidate annotations, not five approvals.
+- The `zhouyi#2` output illustrates why the warnings must remain binding: reviewer B described the record as pure 坤 经 text, while the pinned transcription contains both 坤 and 屯 sections and the source audit flags a merged multi-hexagram record. The final adjudicator abstained; the record was not promoted.
+- The final artifact summary binds the queue manifest SHA-256 `8d2927917cb56b0d89838c29cb768f48849601b620fee30299844b36ebe057e3`. The downloaded ZIP SHA-256 was `715bcff648b8f2bebb4d724971ff41650f5c43c64431ed9ba68a9e540c27d3f3`; the prior four-record ZIP SHA-256 was `34d12be5100812312719b8a6c5976afeb67c3a22555d75d048d806b69aab9635`.
+
+**Next gate:** do not scale the remaining 530 CC0 rows as an undifferentiated batch. First repair or isolate the known merged/duplicate/mixed-layer Zhouyi records and decide whether pending-claim-extraction packets should be reviewed as model-proposed candidate annotations or be populated from the existing claim inventory before M19. Any additional paid run must use a new owner-authorized bounded request; this audit does not authorize additional provider spend.
