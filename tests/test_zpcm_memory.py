@@ -92,6 +92,50 @@ class Tests(unittest.TestCase):
   with self.assertRaises(ZPCMError):
    self.m.append_domain_event(event_type="m2_cognition",event_id="m2:obs:1",
        scope="project",payload={"kind":"observation","record_id":"changed"},expected_sequence=0)
+ def test_domain_event_batch_append_is_atomic_ordered_and_idempotent(self):
+  batch=[
+   {"event_id":"m2:batch:1","payload":{"kind":"candidate","n":1}},
+   {"event_id":"m2:batch:2","payload":{"kind":"candidate","n":2}},
+  ]
+  receipts=self.m.append_domain_events(
+   event_type="m2_cognition",scope="project",events=batch,expected_sequence=0)
+  self.assertEqual([item["sequence"] for item in receipts],[1,2])
+  self.assertTrue(all(not item["replayed"] for item in receipts))
+  replay=self.m.append_domain_events(
+   event_type="m2_cognition",scope="project",events=batch,expected_sequence=0)
+  self.assertEqual([item["sequence"] for item in replay],[1,2])
+  self.assertTrue(all(item["replayed"] for item in replay))
+  self.assertEqual([
+   event["event_id"] for event in self.m.iter_domain_events(
+    event_type="m2_cognition",scope="project")
+  ],["m2:batch:1","m2:batch:2"])
+
+ def test_domain_event_batch_append_rejects_partial_replay_and_stale_sequence(self):
+  self.m.append_domain_event(
+   event_type="m2_cognition",event_id="m2:existing",scope="project",
+   payload={"kind":"candidate","n":1},expected_sequence=0)
+  with self.assertRaisesRegex(ZPCMError,"partial domain batch replay conflict"):
+   self.m.append_domain_events(
+    event_type="m2_cognition",scope="project",events=[
+     {"event_id":"m2:existing","payload":{"kind":"candidate","n":1}},
+     {"event_id":"m2:new","payload":{"kind":"candidate","n":2}},
+    ],expected_sequence=1)
+  with self.assertRaisesRegex(ZPCMError,"stale domain sequence"):
+   self.m.append_domain_events(
+    event_type="m2_cognition",scope="project",events=[
+     {"event_id":"m2:stale","payload":{"kind":"candidate","n":3}},
+    ],expected_sequence=0)
+  self.assertEqual(self.m.db.execute(
+   "SELECT COUNT(*) FROM memory_events WHERE event_id IN (?,?)",
+   ("m2:new","m2:stale")).fetchone()[0],0)
+
+ def test_domain_event_batch_append_keeps_privileged_events_on_authorized_path(self):
+  with self.assertRaisesRegex(ZPCMError,"authorized lifecycle append API"):
+   self.m.append_domain_events(
+    event_type="e12a6_lifecycle",scope="project",events=[
+     {"event_id":"e12a6:batch:blocked","payload":{"kind":"candidate_registered"}},
+    ],expected_sequence=0)
+
  def test_domain_sequences_are_isolated_by_type_and_scope(self):
   self.m.append_domain_event(event_type="m2_cognition",event_id="m2:1",scope="a",payload={"n":1},expected_sequence=0)
   self.m.append_domain_event(event_type="m2_cognition",event_id="m2:2",scope="b",payload={"n":2},expected_sequence=0)
