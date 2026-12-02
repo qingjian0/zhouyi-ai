@@ -9,6 +9,7 @@ from prototype.cpg_ei_generic_learner import (
 )
 from prototype.cpg_ei_mixed_operator_data import generate_mixed_corpus
 from prototype.cpg_ei_early_stopping import (
+    _binary_cross_entropy, _binary_cross_entropy_preencoded,
     _train_preencoded_one_epoch, fit_with_early_stopping,
     run_early_stopping_baseline, write_json_report,
 )
@@ -36,6 +37,23 @@ class TestEarlyStoppingBaseline(unittest.TestCase):
         )
         self.assertEqual(reference.weights, cached.weights)
         self.assertEqual(reference_loss, cached_loss)
+
+    def test_preencoded_development_loss_matches_reference_exactly(self):
+        development = [
+            TransitionExample((0, 0, 0), (0, 1)),
+            TransitionExample((0, 1, 1), (1, 0)),
+            TransitionExample((1, 0, 1), (1, 1)),
+            TransitionExample((1, 1, 0), (0, 0)),
+        ]
+        model = RelationalTransitionModel.create(3, 2, 1, 3)
+        encoded = [
+            (encode_relations(row.state, model.supports), row.target)
+            for row in development
+        ]
+        self.assertEqual(
+            _binary_cross_entropy(model, development),
+            _binary_cross_entropy_preencoded(model, encoded),
+        )
 
     def test_checkpoint_is_selected_and_reported(self):
         corpus = generate_mixed_corpus(
