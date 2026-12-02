@@ -344,3 +344,18 @@ The M67 review-mode contract is now two distinct blind AI transcription reviewer
 ## 2026-12-01 branch-integrity note
 
 Current compare: dev is 350 commits ahead of main and 3 commits behind. During this session, the batch-04 request was briefly created on main due an omitted branch argument, then deleted immediately and correctly recreated on dev. Verification confirms main's current Git tree SHA is identical to its pre-session tree SHA (be26b62c71aaa3410a20f10ed3f579659df1b03e); the request file is absent from main. Two corrective commits remain in main's history, so its commit graph advanced even though its content tree was restored. No force-push or history rewrite was performed.
+
+
+## 2026-12-02 E12-A6 cross-instance synchronization
+
+The per-adapter lifecycle cursor could lag behind the authoritative ZPCM event stream when multiple `PersistentLifecycleLedger` instances shared one database. Commit `2b86ac4d16ff7381432c2d0021b5812b53ac1a9b` adds refresh-before-operation synchronization for candidate/evidence registration, candidate bundles, actions, revisions, snapshots, and checkpoints. Idempotent single-event and complete-bundle replays now rehydrate the receiving adapter from the authoritative event log rather than returning with a stale in-memory ledger.
+
+Regression coverage was added for independent SQLite connections: stale adapter replay followed by new event appends, snapshot convergence between adapters, and full candidate/evidence bundle replay. The stale-cursor test now expects fail-closed rejection when an unrecognized external event cannot be semantically replayed.
+
+GitHub Actions run [46757952785](https://github.com/qingjian0/zhouyi-ai/actions/runs/46757952785) completed successfully on the fix commit. The unit-test job, E12-A6 RSS benchmark, M2 RSS benchmark, and research-change detector all succeeded; the research-evaluation matrix was skipped because the commit changed no research experiment inputs. This validates the repository test/benchmark workflow, not distributed multi-writer linearizability. A write that races after the local freshness check can still receive an optimistic stale-sequence rejection and must be retried from refreshed state; no silent overwrite or automatic conflict merge is claimed.
+
+## 2026-12-02 M67 vision-provider feasibility
+
+Official provider documentation confirms a viable distinct vision-model pair exists at the API-capability level: DeepSeek `deepseek-flash` accepts image inputs while `deepseek-v4-pro` does not ([DeepSeek Vision](https://api-docs.deepseek.com/guides/vision/), [model/pricing matrix](https://api-docs.deepseek.com/quick_start/pricing/)); Google's OpenAI-compatible Chat Completions endpoint documents image content blocks and `gemini-3.6-flash` ([OpenAI compatibility / image understanding](https://ai.google.dev/gemini-api/docs/openai)). A candidate configuration is DeepSeek Flash plus Gemini 3.6 Flash, with each provider returning its own invocation identity.
+
+This resolves the earlier uncertainty about whether a second distinct vision-capable provider exists. It does not mean the repository adapter, Actions variables/secrets, or end-to-end image review have been configured or tested. M67 remains pre-transcription: four page/layer tasks remain not_reviewed; no project-owned diplomatic transcription, M1/M2 admission, rights receipt, Gold, or training eligibility is claimed. Implement and test byte-pinned image loading/content-block transmission before any paid review invocation.

@@ -37,7 +37,7 @@
   },
   "policy": {
     "text_first": true,
-    "images_are_optional_human_witnesses": true,
+    "images_are_optional_ai_review_witnesses": true,
     "images_are_model_inputs": false,
     "ocr_is_required": false,
     "wikisource_transcription_reused": false,
