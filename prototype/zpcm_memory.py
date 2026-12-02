@@ -1375,21 +1375,30 @@ class ZPCMMemory:
                 used += size
             if not selected:
                 raise ZPCMError("event page cannot make progress within max_page_bytes")
-            for row in selected:
-                with self.lock:
-                    raw = self.db.execute(
-                        "SELECT payload_json FROM memory_events WHERE seq=? AND event_id=?",
-                        (row["seq"], row["event_id"]),
-                    ).fetchone()
-                if raw is None:
-                    raise ZPCMError("event disappeared during forward keyset iteration")
-                payload = json.loads(raw["payload_json"])
+            # Fetch the already-budgeted page body in one indexed range read.
+            # Event rows are append-only and seq is globally monotonic, so no
+            # later append can appear inside this selected sequence interval.
+            with self.lock:
+                payload_rows = self.db.execute(
+                    "SELECT seq,event_id,payload_json,payload_digest,recorded_at "
+                    "FROM memory_events WHERE event_type=? AND scope=? AND seq>? AND seq<=? "
+                    "ORDER BY seq LIMIT ?",
+                    (event_type, scope, cursor, selected[-1]["seq"], len(selected)),
+                ).fetchall()
+            if len(payload_rows) != len(selected):
+                raise ZPCMError("event page changed during forward keyset iteration")
+            for metadata, row in zip(selected, payload_rows):
+                if (row["seq"], row["event_id"], row["payload_digest"]) != (
+                    metadata["seq"], metadata["event_id"], metadata["payload_digest"]
+                ):
+                    raise ZPCMError("event page metadata changed during forward keyset iteration")
+                payload = json.loads(row["payload_json"])
                 if digest(payload) != row["payload_digest"]:
                     raise ZPCMError(f"domain event digest mismatch: {row['event_id']}")
                 cursor = row["seq"]
                 yield {
                     "sequence": row["seq"], "event_id": row["event_id"],
-                    "event_type": row["event_type"], "scope": row["scope"],
+                    "event_type": event_type, "scope": scope,
                     "payload": payload, "payload_digest": row["payload_digest"],
                     "recorded_at": row["recorded_at"],
                 }
@@ -1450,21 +1459,28 @@ class ZPCMMemory:
                 used += size
             if not selected:
                 raise ZPCMError("event page cannot make progress within max_page_bytes")
-            for row in selected:
-                with self.lock:
-                    raw = self.db.execute(
-                        "SELECT payload_json FROM memory_events WHERE seq=? AND event_id=?",
-                        (row["seq"], row["event_id"]),
-                    ).fetchone()
-                if raw is None:
-                    raise ZPCMError("event disappeared during reverse keyset iteration")
-                payload = json.loads(raw["payload_json"])
+            # Fetch the already-budgeted newest-first page in one bounded read.
+            with self.lock:
+                payload_rows = self.db.execute(
+                    "SELECT seq,event_id,payload_json,payload_digest,recorded_at "
+                    "FROM memory_events WHERE event_type=? AND scope=? AND seq>=? AND seq<? AND seq<=? "
+                    "ORDER BY seq DESC LIMIT ?",
+                    (event_type, scope, selected[-1]["seq"], cursor, high_water, len(selected)),
+                ).fetchall()
+            if len(payload_rows) != len(selected):
+                raise ZPCMError("event page changed during reverse keyset iteration")
+            for metadata, row in zip(selected, payload_rows):
+                if (row["seq"], row["event_id"], row["payload_digest"]) != (
+                    metadata["seq"], metadata["event_id"], metadata["payload_digest"]
+                ):
+                    raise ZPCMError("event page metadata changed during reverse keyset iteration")
+                payload = json.loads(row["payload_json"])
                 if digest(payload) != row["payload_digest"]:
                     raise ZPCMError(f"domain event digest mismatch: {row['event_id']}")
                 cursor = row["seq"]
                 yield {
                     "sequence": row["seq"], "event_id": row["event_id"],
-                    "event_type": row["event_type"], "scope": row["scope"],
+                    "event_type": event_type, "scope": scope,
                     "payload": payload, "payload_digest": row["payload_digest"],
                     "recorded_at": row["recorded_at"],
                 }
