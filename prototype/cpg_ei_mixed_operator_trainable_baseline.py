@@ -7,6 +7,7 @@ an explicit operator classifier, or a zero-shot family-transfer experiment.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -21,6 +22,7 @@ from prototype.cpg_ei_mixed_operator_data import generate_mixed_corpus
 def run_trainable_baseline(
     corpus: dict, *, epochs: int = 120, learning_rate: float = 0.1,
     l2: float = 1e-4,
+    checkpoint_path: str | Path | None = None,
 ) -> dict[str, Any]:
     manifest = corpus["manifest"]
     input_dim = manifest["input_dim"]
@@ -30,6 +32,7 @@ def run_trainable_baseline(
         rows_by_family[row["family_id"]].append(row)
 
     family_results = []
+    model_bundle_items = []
     for family_id in sorted(rows_by_family):
         rows = rows_by_family[family_id]
         split_rows = {
@@ -51,6 +54,13 @@ def run_trainable_baseline(
             examples["train"], epochs=epochs,
             learning_rate=learning_rate, l2=l2,
         )
+        model_bundle_items.append({
+            "family_id": family_id,
+            "family_split": rows[0]["family_split"],
+            "teacher_digest": rows[0]["teacher_digest"],
+            "supports": [list(support) for support in model.supports],
+            "weights": [[float(value) for value in head] for head in model.weights],
+        })
         family_results.append({
             "family_id": family_id,
             "family_split": rows[0]["family_split"],
@@ -75,7 +85,7 @@ def run_trainable_baseline(
             ) / len(selected),
         }
 
-    return {
+    report = {
         "benchmark_id": "zhouyi-cpg-ei-trainable-polynomial-baseline-v1",
         "dataset_id": manifest["dataset_id"],
         "corpus_sha256": manifest["corpus_sha256"],
@@ -108,6 +118,81 @@ def run_trainable_baseline(
             "or demonstrate natural-language reasoning."
         ),
     }
+    if checkpoint_path is not None:
+        checkpoint = Path(checkpoint_path)
+        checkpoint.parent.mkdir(parents=True, exist_ok=True)
+        bundle = {
+            "format": "zhouyi-ai.cpg-ei-mixed-operator-model-bundle",
+            "schema_version": 1,
+            "dataset_id": manifest["dataset_id"],
+            "corpus_sha256": manifest["corpus_sha256"],
+            "seed": manifest["seed"],
+            "model": report["model"],
+            "trained_family_count": len(model_bundle_items),
+            "models": model_bundle_items,
+            "training_data_profile": "deterministic_synthetic_boolean_relation_teachers",
+            "claim_boundary": (
+                "A bundle of independently supervised per-family relational transition models. "
+                "It is a research prototype trained on synthetic Boolean relation tasks only; "
+                "it is not trained on classical texts, is not a language model, and does not "
+                "demonstrate cross-family zero-shot transfer or natural-language reasoning."
+            ),
+        }
+        canonical = json.dumps(
+            bundle, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        ).encode("utf-8")
+        bundle_digest = hashlib.sha256(canonical).hexdigest()
+        bundle["bundle_sha256"] = bundle_digest
+        checkpoint.write_text(
+            json.dumps(bundle, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        report["checkpoint"] = {
+            "path": str(checkpoint),
+            "sha256": hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+            "bundle_sha256": bundle_digest,
+            "trained_family_count": len(model_bundle_items),
+        }
+    return report
+
+
+def load_model_bundle(path: str | Path) -> dict[str, Any]:
+    """Load and digest-verify a serialized synthetic CPG-EI model bundle."""
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(payload, dict) or payload.get("format") != "zhouyi-ai.cpg-ei-mixed-operator-model-bundle":
+        raise ValueError("unsupported CPG-EI model bundle")
+    if payload.get("schema_version") != 1 or not isinstance(payload.get("models"), list):
+        raise ValueError("invalid CPG-EI model bundle schema")
+    claimed = payload.get("bundle_sha256")
+    body = dict(payload)
+    body.pop("bundle_sha256", None)
+    canonical = json.dumps(
+        body, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")
+    if not isinstance(claimed, str) or hashlib.sha256(canonical).hexdigest() != claimed:
+        raise ValueError("CPG-EI model bundle digest mismatch")
+    return payload
+
+
+def load_model_from_bundle(path: str | Path, family_id: str) -> RelationalTransitionModel:
+    """Restore one family model for local CPU inference."""
+    bundle = load_model_bundle(path)
+    matches = [row for row in bundle["models"] if row.get("family_id") == family_id]
+    if len(matches) != 1:
+        raise ValueError("family_id must identify exactly one model in the bundle")
+    item = matches[0]
+    model_cfg = bundle["model"]
+    input_dim = model_cfg["input_dim"]
+    output_dim = model_cfg["output_dim"]
+    supports = tuple(tuple(index for index in support) for support in item["supports"])
+    weights = item["weights"]
+    if (len(weights) != output_dim or any(len(head) != len(supports) + 1 for head in weights)
+            or any(not isinstance(value, (int, float)) for head in weights for value in head)):
+        raise ValueError("serialized model weights do not match the declared dimensions")
+    return RelationalTransitionModel(
+        input_dim=input_dim, output_dim=output_dim,
+        supports=supports, weights=[[float(value) for value in head] for head in weights],
+    )
 
 
 def main() -> None:
@@ -120,6 +205,7 @@ def main() -> None:
     parser.add_argument("--learning-rate", type=float, default=0.1)
     parser.add_argument("--l2", type=float, default=1e-4)
     parser.add_argument("--json", type=Path)
+    parser.add_argument("--checkpoint", type=Path, help="write the trained model bundle")
     args = parser.parse_args()
     corpus = generate_mixed_corpus(
         family_count=args.families, input_dim=args.input_dim,
@@ -128,6 +214,7 @@ def main() -> None:
     report = run_trainable_baseline(
         corpus, epochs=args.epochs,
         learning_rate=args.learning_rate, l2=args.l2,
+        checkpoint_path=args.checkpoint,
     )
     encoded = json.dumps(report, ensure_ascii=False, indent=2)
     if args.json:
