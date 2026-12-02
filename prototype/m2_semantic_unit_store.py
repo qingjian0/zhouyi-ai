@@ -109,14 +109,23 @@ class PersistentSemanticUnitCandidateStore:
             event_type=EVENT_TYPE, scope=scope,
         )
 
-    def _verify_evidence(self, candidate: SemanticUnitCandidate) -> None:
+    def _candidate_references(self, candidate: SemanticUnitCandidate) -> list:
         if candidate.envelope.scope != self.scope:
             raise SemanticUnitStoreError("candidate scope does not match the store scope")
         references = list(candidate.envelope.source_refs)
         for attribute in candidate.typed_attributes:
             references.extend(attribute.source_refs)
-        for reference in references:
-            self._resolver.resolve(reference)
+        return references
+
+    def _verify_evidence_many(self, candidates: list[SemanticUnitCandidate]) -> None:
+        references = []
+        for candidate in candidates:
+            references.extend(self._candidate_references(candidate))
+        if references:
+            self._resolver.resolve_many(references)
+
+    def _verify_evidence(self, candidate: SemanticUnitCandidate) -> None:
+        self._verify_evidence_many([candidate])
 
     @staticmethod
     def _event_payload(candidate: SemanticUnitCandidate) -> tuple[dict[str, Any], str]:
@@ -183,7 +192,9 @@ class PersistentSemanticUnitCandidateStore:
                 replayed=receipt["replayed"],
             )
 
-    def _decode_event(self, event: dict[str, Any]) -> tuple[SemanticUnitCandidate, SemanticUnitReceipt]:
+    def _decode_event(
+        self, event: dict[str, Any], *, verify_evidence: bool = True,
+    ) -> tuple[SemanticUnitCandidate, SemanticUnitReceipt]:
         """Decode one indexed event and verify its immutable body and evidence."""
         try:
             payload = event["payload"]
@@ -194,7 +205,8 @@ class PersistentSemanticUnitCandidateStore:
             if not isinstance(body, dict):
                 raise SemanticUnitStoreError("semantic candidate event body must be an object")
             candidate = _candidate_from_dict(body)
-            self._verify_evidence(candidate)
+            if verify_evidence:
+                self._verify_evidence(candidate)
             body_digest = record_digest(candidate)
             if body_digest != payload.get("body_digest"):
                 raise SemanticUnitStoreError("semantic candidate record digest mismatch")
@@ -246,17 +258,34 @@ class PersistentSemanticUnitCandidateStore:
     def iter_candidates(
         self, *, after_sequence: int = 0, page_size: int = 128,
     ) -> Iterator[SemanticUnitCandidate]:
-        """Yield verified candidates using ZPCM's bounded keyset-paged reader."""
+        """Yield verified candidates with page-batched M1 evidence resolution."""
+        if isinstance(after_sequence, bool) or not isinstance(after_sequence, int) or after_sequence < 0:
+            raise ZPCMError("after_sequence must be a non-negative integer")
+        if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= 4096:
+            raise ZPCMError("page_size must be an integer in [1, 4096]")
         try:
-            events = self._memory.iter_domain_events(
+            events = iter(self._memory.iter_domain_events(
                 event_type=EVENT_TYPE,
                 scope=self.scope,
                 after_sequence=after_sequence,
                 page_size=page_size,
-            )
-            for event in events:
-                candidate, _ = self._decode_event(event)
-                yield candidate
+            ))
+            while True:
+                page = []
+                for _ in range(page_size):
+                    try:
+                        page.append(next(events))
+                    except StopIteration:
+                        break
+                if not page:
+                    return
+                decoded = [
+                    self._decode_event(event, verify_evidence=False)
+                    for event in page
+                ]
+                self._verify_evidence_many([candidate for candidate, _ in decoded])
+                for candidate, _ in decoded:
+                    yield candidate
         except (ZPCMError, ContractError, SemanticUnitStoreError):
             raise
         except Exception as exc:
