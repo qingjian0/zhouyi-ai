@@ -1,3 +1,4 @@
+import importlib
 import unittest
 
 from prototype.unittest_shard import SLOW_RESEARCH_TEST_IDS, filter_test_suite, partition_test_suites
@@ -50,6 +51,13 @@ class UnittestShardPartitionTests(unittest.TestCase):
         self.assertEqual(excluded_count, 1)
         self.assertEqual([case.id() for case in _iter_cases(filtered)], [_ShardFixtureA("test_b").id()])
         self.assertEqual(len(SLOW_RESEARCH_TEST_IDS), 4)
+
+    def test_deferred_research_test_ids_resolve_to_real_cases(self):
+        for test_id in SLOW_RESEARCH_TEST_IDS:
+            module_name, class_name, method_name = test_id.split(".")
+            module = importlib.import_module(f"tests.{module_name}")
+            test_class = getattr(module, class_name)
+            self.assertTrue(callable(getattr(test_class, method_name)))
 
     def test_partition_is_deterministic_and_keeps_module_suites_intact(self):
         suites = [
