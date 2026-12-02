@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import json
 from threading import RLock
-from typing import Any, Iterator
+from typing import Any, Iterator, Sequence
 
 from prototype.evidence_ref_resolver import SQLiteEvidenceRefResolver
 from prototype.observation_contract import (
@@ -191,6 +191,83 @@ class PersistentSemanticUnitCandidateStore:
                 record_digest=body_digest,
                 replayed=receipt["replayed"],
             )
+
+    def record_candidates(
+        self, candidates: Sequence[SemanticUnitCandidate],
+    ) -> list[SemanticUnitReceipt]:
+        """Commit one bounded candidate batch with shared evidence verification."""
+        if not isinstance(candidates, Sequence) or isinstance(candidates, (str, bytes)):
+            raise TypeError("candidates must be a bounded sequence")
+        if not candidates:
+            return []
+        if len(candidates) > 256:
+            raise ValueError("candidate batch cannot exceed 256 records")
+        if any(not isinstance(candidate, SemanticUnitCandidate) for candidate in candidates):
+            raise TypeError("every batch item must be SemanticUnitCandidate")
+        record_ids = [candidate.envelope.record_id for candidate in candidates]
+        if len(record_ids) != len(set(record_ids)):
+            raise SemanticUnitStoreError("candidate batch contains duplicate record IDs")
+
+        with self._lock:
+            self._verify_evidence_many(list(candidates))
+            events = []
+            record_digests = []
+            for candidate in candidates:
+                payload, body_digest = self._event_payload(candidate)
+                if body_digest != record_digest(candidate):
+                    raise SemanticUnitStoreError(
+                        "canonical candidate digest changed during batch serialization"
+                    )
+                events.append({
+                    "event_id": f"m2:semantic-unit:{candidate.envelope.record_id}",
+                    "payload": payload,
+                })
+                record_digests.append(body_digest)
+
+            receipts = None
+            for attempt in range(4):
+                try:
+                    receipts = self._memory.append_domain_events(
+                        event_type=EVENT_TYPE, scope=self.scope, events=events,
+                        expected_sequence=self._last_sequence,
+                    )
+                    break
+                except ZPCMError as exc:
+                    if "event ID content conflict" in str(exc):
+                        raise SemanticUnitStoreError(
+                            "candidate record_id is immutable; use new revision IDs for changed content"
+                        ) from exc
+                    if "partial domain batch replay conflict" in str(exc):
+                        raise SemanticUnitStoreError(
+                            "candidate batch partially overlaps persisted records; replay the exact batch or use new IDs"
+                        ) from exc
+                    if "stale domain sequence" in str(exc):
+                        self._last_sequence = self._memory.latest_domain_sequence(
+                            event_type=EVENT_TYPE, scope=self.scope,
+                        )
+                        if attempt < 3:
+                            continue
+                        raise SemanticUnitStoreError(
+                            "concurrent candidate batch contention; retry the operation"
+                        ) from exc
+                    raise SemanticUnitStoreError(f"ZPCM candidate batch append failed: {exc}") from exc
+            if receipts is None or len(receipts) != len(candidates):
+                raise SemanticUnitStoreError("candidate batch append did not produce every receipt")
+            self._last_sequence = (
+                self._memory.latest_domain_sequence(event_type=EVENT_TYPE, scope=self.scope)
+                if all(item["replayed"] for item in receipts)
+                else max(item["sequence"] for item in receipts)
+            )
+            return [
+                SemanticUnitReceipt(
+                    event_id=events[index]["event_id"],
+                    sequence=item["sequence"],
+                    payload_digest=item["payload_digest"],
+                    record_digest=record_digests[index],
+                    replayed=item["replayed"],
+                )
+                for index, item in enumerate(receipts)
+            ]
 
     def _decode_event(
         self, event: dict[str, Any], *, verify_evidence: bool = True,
