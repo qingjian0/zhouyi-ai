@@ -184,7 +184,7 @@ def main()->int:
     summary={"target_records":len(targets),"completed_records":len(final),
       "new_api_calls":sum(1 for r in final if (r.get("single_pass_review") or {}).get("status")=="completed"),
       "reused_existing_m19":sum(1 for r in final if (r.get("single_pass_review") or {}).get("status")=="reused_stronger_existing_m19_review"),
-      "actual_reported_cost_cny_peak_rate":round(actual,6),"hard_budget_cny":a.budget_cny,
+      "accounted_cost_cny_peak_rate":round(actual,6),"hard_budget_cny":a.budget_cny,
       "gold_admitted":0,"training_eligible":0}
     a.output.with_suffix(".summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(summary,ensure_ascii=False))
