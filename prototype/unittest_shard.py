@@ -19,6 +19,30 @@ def _iter_cases(suite):
         yield suite
 
 
+SLOW_RESEARCH_TEST_IDS = frozenset({
+    "test_cpg_ei_structure_discovery.TestCpgEiStructureDiscovery.test_multiseed_structure_discovery_diagnostic",
+    "test_cpg_ei_structure_discovery.TestCpgEiStructureDiscovery.test_normalized_candidate_score_ablation",
+    "test_cpg_ei_structure_discovery.TestCpgEiStructureDiscovery.test_second_teacher_family_gf2_parity_structure_diagnostic",
+    "test_cpg_ei_selection_sweep.CpgEiSelectionSweepTests.test_small_multifamily_sweep_reports_separate_metrics",
+})
+
+
+def filter_test_suite(suite, excluded_test_ids):
+    """Return a fresh suite with only explicitly deferred test IDs removed."""
+    if isinstance(suite, unittest.TestSuite):
+        kept = []
+        excluded_count = 0
+        for item in suite:
+            filtered, removed = filter_test_suite(item, excluded_test_ids)
+            excluded_count += removed
+            if filtered is not None:
+                kept.append(filtered)
+        return unittest.TestSuite(kept), excluded_count
+    if suite.id() in excluded_test_ids:
+        return None, 1
+    return suite, 0
+
+
 def partition_test_suites(suites, shard_count: int):
     """Return deterministic shard suites and per-shard test counts."""
     if isinstance(shard_count, bool) or not isinstance(shard_count, int) or shard_count < 1:
@@ -61,14 +85,21 @@ def main(argv=None) -> int:
     module_suites = list(discovered)
     if not module_suites:
         parser.error("no unittest modules were discovered")
+    filtered_modules = []
+    excluded_count = 0
+    for module_suite in module_suites:
+        filtered, removed = filter_test_suite(module_suite, SLOW_RESEARCH_TEST_IDS)
+        excluded_count += removed
+        if any(_iter_cases(filtered)):
+            filtered_modules.append(filtered)
 
-    shards, counts = partition_test_suites(module_suites, args.shard_count)
+    shards, counts = partition_test_suites(filtered_modules, args.shard_count)
     selected = shards[args.shard_index]
     module_count = sum(1 for _ in selected)
     total = sum(counts)
     print(
         f"UNITTEST_SHARD index={args.shard_index} count={args.shard_count} "
-        f"modules={module_count} tests={counts[args.shard_index]} total={total}",
+        f"modules={module_count} tests={counts[args.shard_index]} total={total} excluded={excluded_count}",
         flush=True,
     )
     result = unittest.TextTestRunner(verbosity=1).run(selected)
