@@ -181,7 +181,7 @@ class M67VisionTranscriptionTests(unittest.TestCase):
         )
         record = json.loads(journal_path.read_text(encoding="utf-8"))
         record["result"]["transcription"] = "坤"
-        journal_path.write_text(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n", encoding="utf-8")
+        journal_path.write_text(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
         with self.assertRaisesRegex(M67TranscriptionError, "record digest mismatch"):
             M67InvocationJournal(
                 path=journal_path, manifest_sha256=manifest_sha,

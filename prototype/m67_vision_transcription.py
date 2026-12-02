@@ -348,6 +348,13 @@ def _validate_m67_output_journal_bindings(
             for field in ("provider", "model_id", "invocation_id", "prompt_sha256"):
                 if audit.get(field) != checkpoint.get(field):
                     raise M67TranscriptionError("completed M67 output does not match its invocation checkpoint")
+            if (
+                output[output_field].get("result") != checkpoint.get("result")
+                or output[output_field]["audit"].get("output_sha256") != _sha256(
+                    _canonical_json(checkpoint.get("result"))
+                )
+            ):
+                raise M67TranscriptionError("completed M67 model output differs from its durable invocation checkpoint")
 
 
 def main(argv: list[str] | None = None) -> int:
