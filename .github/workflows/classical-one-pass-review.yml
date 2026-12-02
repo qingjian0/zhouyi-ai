@@ -1,0 +1,159 @@
+name: bounded classical one-pass AI triage
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'ops/classical-one-pass-requests/*.json'
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: classical-one-pass-review-${{ github.ref }}-${{ github.event.head_commit.id }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Validate owner-authorized request
+        env:
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+          event=json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
+          if (event.get('sender') or {}).get('login') != 'qingjian0':
+              raise SystemExit('Only repository owner may trigger paid classical review')
+          if (event.get('repository') or {}).get('full_name') != os.environ['GITHUB_REPOSITORY']:
+              raise SystemExit('Request repository mismatch')
+          before,after=event.get('before'),event.get('after')
+          if not isinstance(before,str) or not re.fullmatch(r'[0-9a-f]{40}',before):
+              raise SystemExit('Invalid push before SHA')
+          if after != os.environ['GITHUB_SHA']:
+              raise SystemExit('Push after SHA mismatch')
+          subprocess.run(['git','cat-file','-e',f'{before}^{{commit}}'],check=True)
+          added=subprocess.run(['git','diff','--diff-filter=A','--name-only',before,after,'--','ops/classical-one-pass-requests/*.json'],check=True,capture_output=True,text=True).stdout.splitlines()
+          if len(set(added)) != 1:
+              raise SystemExit('A push must add exactly one new request file')
+          path=added[0]
+          if not re.fullmatch(r'ops/classical-one-pass-requests/[A-Za-z0-9][A-Za-z0-9._-]{2,79}\.json',path):
+              raise SystemExit('Invalid request path')
+          request=json.loads(Path(path).read_text(encoding='utf-8'))
+          required={'schema_version','request_id','cost_authorized','acquisition_run_id','acquisition_pr_number','reuse_run_id','budget_cny','work_ids'}
+          if not isinstance(request,dict) or set(request)!=required:
+              raise SystemExit('Request schema mismatch')
+          if request['schema_version']!='classical-one-pass-review-request-v1' or request['request_id']!=Path(path).stem:
+              raise SystemExit('Request ID/schema mismatch')
+          if request['cost_authorized'] is not True or request['budget_cny'] != 5:
+              raise SystemExit('Explicit five-CNY authorization is required')
+          expected={'laozi','zhouyi_jing','zhouyi_shiyi','lunyu','mengzi','zhuangzi','mozi','hanfeizi','xunzi','guan_zi'}
+          if set(request['work_ids']) != expected or len(request['work_ids']) != len(expected):
+              raise SystemExit('Work scope does not match the approved ten-work list')
+          for key in ('acquisition_run_id','acquisition_pr_number','reuse_run_id'):
+              if isinstance(request[key],bool) or not isinstance(request[key],int) or request[key]<1:
+                  raise SystemExit('Invalid '+key)
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write(f"REQUEST_FILE={path}\n")
+              f.write(f"REQUEST_ID={request['request_id']}\n")
+              f.write(f"ACQUISITION_RUN_ID={request['acquisition_run_id']}\n")
+              f.write(f"ACQUISITION_PR_NUMBER={request['acquisition_pr_number']}\n")
+              f.write(f"REUSE_RUN_ID={request['reuse_run_id']}\n")
+          PY
+
+      - name: Validate immutable acquisition source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ACQUISITION_RUN_ID" > /tmp/acquisition.json
+          python - <<'PY'
+          import json,os,subprocess
+          from pathlib import Path
+          repository=os.environ['GITHUB_REPOSITORY']
+          run=json.loads(Path('/tmp/acquisition.json').read_text())
+          if run.get('name')!='upstream-classical-candidate-acquisition' or run.get('path')!='.github/workflows/upstream-classical-acquisition.yml' or run.get('event')!='pull_request' or run.get('status')!='completed' or run.get('conclusion')!='success':
+              raise SystemExit('Pinned acquisition run is not canonical and successful')
+          if (run.get('head_repository') or {}).get('full_name')!=repository:
+              raise SystemExit('Acquisition run must originate in this repository')
+          pr=json.loads(subprocess.run(['gh','api',f"repos/{repository}/pulls/{os.environ['ACQUISITION_PR_NUMBER']}"],check=True,capture_output=True,text=True).stdout)
+          if not pr.get('merged_at') or (pr.get('base') or {}).get('ref')!='dev' or (pr.get('head') or {}).get('sha')!=run.get('head_sha'):
+              raise SystemExit('Acquisition PR is not merged to dev at the exact run head')
+          merge=pr.get('merge_commit_sha')
+          cmp=json.loads(subprocess.run(['gh','api',f'repos/{repository}/compare/{merge}...dev'],check=True,capture_output=True,text=True).stdout)
+          if cmp.get('status') not in {'ahead','identical'} or cmp.get('behind_by')!=0:
+              raise SystemExit('Acquisition merge commit is not contained in dev')
+          PY
+
+      - name: Download immutable M19 queue
+        uses: actions/download-artifact@v4
+        with:
+          name: classical-16-m19-review-queue
+          run-id: ${{ env.ACQUISITION_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: .cache/queue
+
+      - name: Validate and download stronger prior reviews
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REUSE_RUN_ID" > /tmp/reuse.json
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          r=json.loads(Path('/tmp/reuse.json').read_text())
+          if r.get('name')!='bounded M19 AI content review' or r.get('path')!='.github/workflows/m19-ai-review.yml' or r.get('event')!='push' or r.get('head_branch')!='dev' or r.get('status')!='completed' or r.get('conclusion')!='success':
+              raise SystemExit('Reuse run must be a successful canonical M19 run on dev')
+          if (r.get('head_repository') or {}).get('full_name')!=os.environ['GITHUB_REPOSITORY']:
+              raise SystemExit('Reuse run repository mismatch')
+          PY
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: m19-ai-review-cc0
+          run-id: ${{ env.REUSE_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: .cache/reuse
+
+      - name: Execute budget-bounded one-pass review
+        env:
+          M19_AI_API_KEY: ${{ secrets.M19_AI_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.M19_AI_API_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p .cache/results
+          cp "$REQUEST_FILE" .cache/results/
+          python -m prototype.classical_one_pass_review \
+            --cc0 .cache/queue/cc0.jsonl \
+            --cc-by-sa .cache/queue/cc_by_sa_4.0.jsonl \
+            --manifest .cache/queue/manifest.json \
+            --reuse .cache/reuse/cc0.reviewed.jsonl \
+            --output .cache/results/classical-one-pass-reviewed.jsonl \
+            --budget-cny 5 \
+            --reserve-cny 0.5 \
+            --char-limit 4000 \
+            --max-output-tokens 160 \
+            --model deepseek-flash | tee .cache/results/execution.log
+
+      - name: Upload complete and partial results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: classical-one-pass-review-20261202
+          path: .cache/results/
+          if-no-files-found: ignore
+          retention-days: 90
