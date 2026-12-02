@@ -7,7 +7,13 @@ on:
       - 'prototype/cpg_ei_mixed_operator_trainable_baseline.py'
       - 'prototype/cpg_ei_generic_learner.py'
       - 'prototype/cpg_ei_mixed_operator_data.py'
+      - 'prototype/cpg_ei_compute_accounted_hybrid.py'
+      - 'prototype/cpg_ei_numpy_learner.py'
+      - 'prototype/cpg_ei_mixed_operator_discovery.py'
+      - 'prototype/cpg_ei_relation_operators.py'
+      - 'prototype/cpg_ei_early_stopping.py'
       - 'tests/test_cpg_ei_mixed_operator_trainable_baseline.py'
+      - 'tests/test_cpg_ei_compute_accounted_hybrid.py'
       - '.github/workflows/cpg-ei-research-model-training.yml'
 
 permissions:
@@ -28,8 +34,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Install vectorized optimizer
+        run: python -m pip install numpy==2.3.5
       - name: Verify training and model-bundle integrity tests
-        run: python -m unittest tests.test_cpg_ei_mixed_operator_trainable_baseline -v
+        run: |
+          python -m unittest tests.test_cpg_ei_mixed_operator_trainable_baseline tests.test_cpg_ei_compute_accounted_hybrid -v
       - name: Train reproducible CPG-EI research preview
         run: |
           python -m prototype.cpg_ei_mixed_operator_trainable_baseline \
@@ -38,7 +47,15 @@ jobs:
             --learning-rate 0.1 --l2 0.0001 \
             --checkpoint artifacts/cpg-ei-research-preview.model.json \
             --json artifacts/cpg-ei-research-preview.report.json
-      - name: Verify trained checkpoint and locked metrics
+      - name: Train expanded symbolic-support CPG-EI hybrid
+        run: |
+          python -m prototype.cpg_ei_compute_accounted_hybrid \
+            --families 32 --input-dim 8 --output-dim 8 \
+            --seed 20261202 --max-epochs 400 --patience 25 \
+            --min-delta 0.00001 --learning-rate 0.1 --l2 0.0001 \
+            --hybrid-checkpoint artifacts/cpg-ei-support-hybrid.model.json \
+            --json artifacts/cpg-ei-support-hybrid.report.json
+      - name: Verify both trained checkpoints and locked metrics
         run: |
           python - <<'PY'
           import json
@@ -46,34 +63,52 @@ jobs:
           from prototype.cpg_ei_mixed_operator_trainable_baseline import (
               load_model_bundle, load_model_from_bundle,
           )
-          checkpoint = Path("artifacts/cpg-ei-research-preview.model.json")
-          report_path = Path("artifacts/cpg-ei-research-preview.report.json")
-          bundle = load_model_bundle(checkpoint)
-          report = json.loads(report_path.read_text(encoding="utf-8"))
-          assert bundle["trained_family_count"] == 16
-          assert len(bundle["models"]) == 16
-          assert report["checkpoint"]["sha256"]
-          assert report["locked_summary"]["families"] == 16
-          for item in bundle["models"]:
-              model = load_model_from_bundle(checkpoint, item["family_id"])
-              prediction = model.predict([0] * bundle["model"]["input_dim"])
-              assert len(prediction) == bundle["model"]["output_dim"]
+          from prototype.cpg_ei_compute_accounted_hybrid import (
+              load_hybrid_model_bundle, predict_hybrid_family,
+          )
+          base_checkpoint = Path("artifacts/cpg-ei-research-preview.model.json")
+          base_report = json.loads(Path("artifacts/cpg-ei-research-preview.report.json").read_text(encoding="utf-8"))
+          base_bundle = load_model_bundle(base_checkpoint)
+          assert base_bundle["trained_family_count"] == 16
+          assert base_report["checkpoint"]["sha256"]
+          for item in base_bundle["models"]:
+              model = load_model_from_bundle(base_checkpoint, item["family_id"])
+              assert len(model.predict([0] * base_bundle["model"]["input_dim"])) == base_bundle["model"]["output_dim"]
+          hybrid_checkpoint = Path("artifacts/cpg-ei-support-hybrid.model.json")
+          hybrid_report = json.loads(Path("artifacts/cpg-ei-support-hybrid.report.json").read_text(encoding="utf-8"))
+          hybrid_bundle = load_hybrid_model_bundle(hybrid_checkpoint)
+          quality = hybrid_report["methods"]["symbolic_support_constrained_hybrid"]["quality"]
+          assert hybrid_bundle["trained_family_count"] == 32
+          assert hybrid_report["dataset"]["families"] == 32
+          assert hybrid_report["methods"]["symbolic_support_constrained_hybrid"]["checkpoint"]["sha256"]
+          for item in hybrid_bundle["models"]:
+              prediction = predict_hybrid_family(hybrid_checkpoint, item["family_id"], [0] * 8)
+              assert len(prediction) == 8
           print(json.dumps({
-              "checkpoint_sha256": report["checkpoint"]["sha256"],
-              "bundle_sha256": bundle["bundle_sha256"],
-              "trained_family_count": bundle["trained_family_count"],
-              "development": report["development_summary"],
-              "locked": report["locked_summary"],
-              "all_families_loss_decreased": report["all_families_loss_decreased"],
-              "claim_boundary": bundle["claim_boundary"],
+              "baseline": {
+                  "checkpoint_sha256": base_report["checkpoint"]["sha256"],
+                  "locked": base_report["locked_summary"],
+              },
+              "hybrid": {
+                  "checkpoint_sha256": hybrid_report["methods"]["symbolic_support_constrained_hybrid"]["checkpoint"]["sha256"],
+                  "bundle_sha256": hybrid_bundle["bundle_sha256"],
+                  "trained_family_count": hybrid_bundle["trained_family_count"],
+                  "training": quality["training"],
+                  "development": quality["development"],
+                  "locked": quality["locked"],
+                  "all_outputs_reloaded_and_inferred": True,
+              },
+              "claim_boundary": hybrid_bundle["claim_boundary"],
           }, ensure_ascii=False, indent=2))
           PY
       - name: Upload trained model and evaluation report
         uses: actions/upload-artifact@v4
         with:
-          name: zhouyi-cpg-ei-research-preview-20261202
+          name: zhouyi-cpg-ei-research-preview-upgraded-20261202
           path: |
             artifacts/cpg-ei-research-preview.model.json
             artifacts/cpg-ei-research-preview.report.json
+            artifacts/cpg-ei-support-hybrid.model.json
+            artifacts/cpg-ei-support-hybrid.report.json
           if-no-files-found: error
           retention-days: 90
