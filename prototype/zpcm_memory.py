@@ -1351,11 +1351,11 @@ class ZPCMMemory:
                 self.db.execute("ROLLBACK")
                 raise
 
-    def iter_domain_events(
+    def iter_domain_event_pages(
         self, *, event_type: str, scope: str, after_sequence: int = 0,
         page_size: int = 128,
-    ) -> Iterator[dict[str, Any]]:
-        """Keyset-page a stable snapshot with count and aggregate-byte bounds."""
+    ) -> Iterator[list[dict[str, Any]]]:
+        """Yield decoded event pages bounded by count, event bytes, and aggregate bytes."""
         if not isinstance(event_type, str) or not event_type.strip():
             raise ZPCMError("event_type must be non-empty")
         if not isinstance(scope, str) or not scope.strip():
@@ -1407,6 +1407,7 @@ class ZPCMMemory:
                 ).fetchall()
             if len(payload_rows) != len(selected):
                 raise ZPCMError("event page changed during forward keyset iteration")
+            page = []
             for metadata, row in zip(selected, payload_rows):
                 if (row["seq"], row["event_id"], row["payload_digest"]) != (
                     metadata["seq"], metadata["event_id"], metadata["payload_digest"]
@@ -1416,12 +1417,24 @@ class ZPCMMemory:
                 if digest(payload) != row["payload_digest"]:
                     raise ZPCMError(f"domain event digest mismatch: {row['event_id']}")
                 cursor = row["seq"]
-                yield {
+                page.append({
                     "sequence": row["seq"], "event_id": row["event_id"],
                     "event_type": event_type, "scope": scope,
                     "payload": payload, "payload_digest": row["payload_digest"],
                     "recorded_at": row["recorded_at"],
-                }
+                })
+            yield page
+
+    def iter_domain_events(
+        self, *, event_type: str, scope: str, after_sequence: int = 0,
+        page_size: int = 128,
+    ) -> Iterator[dict[str, Any]]:
+        """Flatten the byte-bounded page reader for compatibility."""
+        for page in self.iter_domain_event_pages(
+            event_type=event_type, scope=scope,
+            after_sequence=after_sequence, page_size=page_size,
+        ):
+            yield from page
 
     def latest_domain_sequence(self, *, event_type: str, scope: str) -> int:
         """Return the current global event sequence for one typed scope stream."""
