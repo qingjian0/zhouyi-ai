@@ -104,3 +104,10 @@ This policy does not claim that the current corpus contains real Gold, that all 
 ## AI transcription-review boundary
 
 For scan-backed source tasks, two distinct blind AI reviewers may compare the project-owned UTF-8 transcription against an optional page witness, followed by a separate AI adjudicator. This is a review-only use of the image and does not make page images part of the training corpus. Unreadable glyphs remain unresolved. Provider-reported model identities and hashes are audit metadata, not cryptographic proof of independent execution. Source authentication and rights authorization remain separate gates.
+
+
+## Execution efficiency: reuse-first and 1.5× stop-loss
+
+The normative operational rule is [CLASSICAL_TEXT_FIRST_STOP_LOSS_POLICY_V1.md](CLASSICAL_TEXT_FIRST_STOP_LOSS_POLICY_V1.md). It requires reuse of existing Git-pinned UTF-8 texts, M1 EvidenceRefs, M2 spans, candidate annotations and review queues before any new acquisition or transcription. For comparable work at the same pipeline stage, a work batch is stopped immediately once its cumulative active processing time exceeds 1.5 times the arithmetic mean of previously completed comparable works. Completed artifacts are retained; the unfinished work is excluded from the mean and processing continues with the next work. The machine-readable ledger is [ops/classical-text-stop-loss-ledger-v1.json](../ops/classical-text-stop-loss-ledger-v1.json).
+
+The repository currently has no comparable per-work active-time history. Do not invent a historical mean: the first completed comparable work establishes the initial baseline, and subsequent works are measured against the rolling arithmetic mean of prior completed comparable works.
