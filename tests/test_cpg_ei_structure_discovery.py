@@ -1,7 +1,6 @@
 import itertools
 import json
 import math
-import os
 import random
 import unittest
 
@@ -72,10 +71,6 @@ class TestCpgEiStructureDiscovery(unittest.TestCase):
 
 
 
-    @unittest.skipUnless(
-        os.environ.get("RUN_CPG_EI_DIAGNOSTICS") == "1",
-        "full multi-seed CPG-EI diagnostic runs in the research validation lane",
-    )
     def test_multiseed_structure_discovery_diagnostic(self):
         """Report seed sensitivity; this is a diagnostic, not an acceptance claim."""
         true_support = {
@@ -217,10 +212,6 @@ class TestCpgEiStructureDiscovery(unittest.TestCase):
         print("CPGEI_NEGATIVE_CONTROL " + json.dumps(report, sort_keys=True))
 
 
-    @unittest.skipUnless(
-        os.environ.get("RUN_CPG_EI_DIAGNOSTICS") == "1",
-        "full multi-seed CPG-EI diagnostic runs in the research validation lane",
-    )
     def test_normalized_candidate_score_ablation(self):
         """Paired diagnostic: compare raw vs residual-norm-normalized edge ranking."""
         true_support = {
@@ -261,10 +252,6 @@ class TestCpgEiStructureDiscovery(unittest.TestCase):
         print("CPGEI_NORMALIZED_SCORE_ABLATION " + json.dumps(summary, sort_keys=True))
 
 
-    @unittest.skipUnless(
-        os.environ.get("RUN_CPG_EI_DIAGNOSTICS") == "1",
-        "full multi-seed CPG-EI diagnostic runs in the research validation lane",
-    )
     def test_second_teacher_family_gf2_parity_structure_diagnostic(self):
         """Measure recovery on a distinct deterministic parity-generating mechanism."""
         true_support = parity_teacher_support()
