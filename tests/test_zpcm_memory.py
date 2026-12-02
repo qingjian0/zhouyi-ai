@@ -308,11 +308,20 @@ class Tests(unittest.TestCase):
    "e12a6:candidate:rel:beta@1",
    {"kind":"candidate_registered","body":{"candidate":{
     "candidate_id":"rel:beta","version":1,"evidence_ids":[]}}},second["sequence"])
-  rows=self.m.iter_lifecycle_candidate_history(
-   scope="project",candidate_id="rel:alpha",candidate_version=1,limit=10)
+  statements=[]
+  self.m.db.set_trace_callback(statements.append)
+  try:
+   rows=self.m.iter_lifecycle_candidate_history(
+    scope="project",candidate_id="rel:alpha",candidate_version=1,limit=10)
+  finally:
+   self.m.db.set_trace_callback(None)
   self.assertEqual([row["event_id"] for row in rows],[
    "e12a6:candidate:rel:alpha@1","e12a6:action:act-1"])
   self.assertEqual(rows[1]["payload"]["body"]["action"]["action_id"],"act-1")
+  payload_page_reads=[sql for sql in statements if "SELECT e.seq,e.event_id,e.event_type,e.scope,e.payload_json," in sql]
+  per_event_reads=[sql for sql in statements if "SELECT payload_json FROM memory_events WHERE seq=" in sql]
+  self.assertEqual(len(payload_page_reads),1)
+  self.assertEqual(per_event_reads,[])
   plan=self.m.db.execute(
    "EXPLAIN QUERY PLAN SELECT event_id FROM e12a6_lifecycle_candidate_history "
    "WHERE scope=? AND candidate_id=? AND candidate_version=? AND sequence>? ORDER BY sequence LIMIT ?",
