@@ -52,12 +52,11 @@ class UnittestShardPartitionTests(unittest.TestCase):
         second_ids = [[case.id() for case in _iter_cases(shard)] for shard in second]
         self.assertEqual(first_ids, second_ids)
         self.assertEqual(first_counts, second_counts)
-        for shard in first:
-            module_groups = {
-                case.__class__.__module__
-                for case in _iter_cases(shard)
-            }
-            self.assertLessEqual(len(module_groups), 1)
+        class_locations = {}
+        for shard_index, shard in enumerate(first):
+            for case in _iter_cases(shard):
+                class_locations.setdefault(type(case), set()).add(shard_index)
+        self.assertTrue(all(len(locations) == 1 for locations in class_locations.values()))
 
 
 def _iter_cases(suite):
