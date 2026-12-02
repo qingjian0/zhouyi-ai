@@ -893,13 +893,29 @@ def _review_system_prompt() -> str:
         "support, interpretation, analogy, correlation, causal hypotheses, and unknowns. "
         "Preserve ambiguity and abstain when evidence is insufficient. Never invent an "
         "edition, page, folio, variant, source, rights permission, or evidence ID. Use only "
-        "the supplied M1 reference_id values in evidence_refs. Return exactly one JSON "
-        "object with fields decision, claim, text_layer, shared_basis, non_shared_basis, "
-        "scope_conditions, required_invariants, known_counterexamples, causal_status, "
-        "evidence_refs, rationale. decision must be accept, reject, conditional, or abstain; "
-        "causal_status must be symbolic, normative, co_occurrence, correlational, "
-        "mechanistic_hypothesis, intervention_supported, or unknown. Every array contains "
-        "unique strings. Do not emit markdown or additional keys."
+        "the supplied M1 reference_id values in evidence_refs. The decision evaluates the "
+        "candidate textual annotation, NOT edition authentication, witness verification, "
+        "copyright permission, or Gold eligibility; source and rights gates are separate. "
+        "When user_payload.claim_kind is pending_claim_extraction or "
+        "review_protocol.claim_extraction_mode is true, perform actual claim extraction: "
+        "identify one minimal, substantive proposition that the supplied passage itself "
+        "expresses, preferably an explicit image/relation/象类 statement. The claim field "
+        "must state that proposition, not describe the packet, missing metadata, review "
+        "task, or absence of an existing claim. Separate the base 经 text from 彖/象/文言 "
+        "and later commentary in text_layer; do not merge layers. Keep the claim bounded "
+        "to the cited wording, distinguish literal text from interpretation, and do not "
+        "invent causal force. If the record is mixed, duplicated, corrupt, or contains no "
+        "defensible substantive proposition, use abstain and say precisely why in rationale; "
+        "do not manufacture a claim merely to fill the field. A conditional/accept decision "
+        "means only that a candidate annotation is textually supportable within its stated "
+        "scope; it never verifies the source or authorizes training. Use the exact M1 "
+        "reference_id values only; M1 chunk references prove byte integrity, not M2 semantic "
+        "span localization. Return exactly one JSON object with fields decision, claim, "
+        "text_layer, shared_basis, non_shared_basis, scope_conditions, required_invariants, "
+        "known_counterexamples, causal_status, evidence_refs, rationale. decision must be "
+        "accept, reject, conditional, or abstain; causal_status must be symbolic, normative, "
+        "co_occurrence, correlational, mechanistic_hypothesis, intervention_supported, "
+        "or unknown. Every array contains unique strings. Do not emit markdown or extra keys."
     )
 
 
@@ -909,8 +925,17 @@ def _adjudication_system_prompt() -> str:
         "see both blind primary AI review outputs and the same unverified source candidate. "
         "Resolve their disagreements using only the supplied source text and permitted M1 "
         "reference_id values; retain unresolved issues and use abstain rather than forcing "
-        "agreement. Never claim that the edition, witness, transcription rights, or source "
-        "authenticity has been verified. Do not invent citations or references. Return exactly "
+        "agreement. The adjudication decision evaluates the candidate annotation, not source "
+        "authentication, rights clearance, or Gold eligibility. For pending_claim_extraction, "
+        "adjudicate an actual minimal substantive proposition expressed by the passage: do not "
+        "substitute a description of missing provenance, metadata, or the review task for the "
+        "claim. Prefer one bounded text-grounded image/relation statement; distinguish 经, 彖, "
+        "象, 文言 and later commentary, and do not merge textual layers. If the text is mixed, "
+        "duplicated, or does not support a defensible proposition, abstain and state the exact "
+        "reason. A conditional or accept result is only a candidate textual annotation, never "
+        "source verification or training permission. Never claim that the edition, witness, "
+        "transcription rights, or source authenticity has been verified. Do not invent citations "
+        "or references. Return exactly "
         "one JSON object with fields decision, rationale, evidence_refs, claim, text_layer, "
         "relation_families, shared_basis, non_shared_basis, scope_conditions, "
         "required_invariants, known_counterexamples, causal_status, ordered_relation_ids, "
@@ -970,6 +995,17 @@ def execute_m19_candidate_review(
             "m1_bytes_prove_candidate_text_integrity_only": True,
             "m1_references_are_not_m2_semantic_spans": True,
             "source_verification_is_not_granted_by_this_task": True,
+            "claim_extraction_mode": packet.claim_kind == "pending_claim_extraction",
+            "claim_extraction_instruction": (
+                "Extract one minimal substantive proposition expressed by the supplied text; "
+                "do not describe missing provenance or task metadata as the claim."
+                if packet.claim_kind == "pending_claim_extraction"
+                else "Evaluate the existing claim according to its declared claim_kind."
+            ),
+            "annotation_decision_scope": (
+                "Textual annotation support only; never source authentication, rights clearance, "
+                "Gold admission, or training eligibility."
+            ),
         },
     }
 
