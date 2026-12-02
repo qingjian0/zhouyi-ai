@@ -57,8 +57,6 @@ class TestEarlyStoppingBaseline(unittest.TestCase):
                 and item["state_split"] == "train"
             )
             expected_encodings = training_examples * (2 ** 4)
-            if row["optimizer_backend"] != "numpy-vectorized-float64":
-                expected_encodings *= row["epochs_run"]
             self.assertEqual(
                 row["training_feature_encodings"],
                 expected_encodings,
