@@ -94,6 +94,6 @@ For packets whose `claim_kind` is `pending_claim_extraction`, the AI review task
 - The separate adjudicator resolves the candidate propositions under the same rule. An accept/conditional decision means only that the candidate annotation is textually supportable within scope; it never authenticates the edition/witness, clears rights, admits Gold, or grants training eligibility.
 - M1 references still establish byte-integrity provenance only; they are not M2 semantic spans.
 
-The executor now transmits an explicit `claim_extraction_mode` flag and task instruction in the hashed review payload, and both primary-review and adjudication prompts define the task boundary. A regression test asserts this contract and preserves blind-review isolation.
+The executor now transmits an explicit `claim_extraction_mode` flag and task instruction in the review payload; the invocation prompt digest covers the complete system prompt and payload. Both primary-review and adjudication prompts define the task boundary. A regression test asserts this contract and preserves blind-review isolation.
 
 This is a prompt/protocol correction, not a re-review of existing outputs. Previously completed rows retain their original prompt hashes and invocation journals; do not mutate or silently relabel them. Any future provider run must use a newly authorized bounded request, and the changed prompt digest will bind its new invocations. The existing five Zhouyi outputs remain historical candidate annotations, not newly validated extracted claims.
