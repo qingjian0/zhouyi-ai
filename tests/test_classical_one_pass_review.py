@@ -1,7 +1,7 @@
 import unittest
 
 from prototype.classical_one_pass_review import (
-    INPUT_RATE, OUTPUT_RATE, SYSTEM_PROMPT, cost, digest, payload_for, estimate,
+    INPUT_RATE, OUTPUT_RATE, SYSTEM_PROMPT, cost, digest, payload_for, estimate, failed_attempt_row,
 )
 
 
@@ -31,6 +31,25 @@ class ClassicalOnePassReviewTests(unittest.TestCase):
         reviewed = dict(source, single_pass_review={"decision": "pass"},
                         queue_manifest_sha256="a" * 64, queue_task_sha256="b" * 64)
         self.assertEqual(digest(source), digest(reviewed))
+
+    def test_failed_prior_attempt_is_recorded_as_non_gold_abstention(self):
+        source = {
+            "case_id": "classical16:zhouyi_jing:zhouyi#12",
+            "work_id": "zhouyi_jing",
+            "text": "周易文本",
+            "gold_admitted": False,
+            "training_eligible": False,
+        }
+        recorded, charge = failed_attempt_row(source, "a" * 64, "deepseek-flash", 4000, 160)
+        review = recorded["single_pass_review"]
+        self.assertEqual(review["decision"], "abstain")
+        self.assertIsNone(review["invocation_id"])
+        self.assertEqual(review["usage_source"], "conservative_estimate")
+        self.assertIn("provider_response_unusable", review["flags"])
+        self.assertFalse(recorded["gold_admitted"])
+        self.assertFalse(recorded["training_eligible"])
+        self.assertEqual(recorded["queue_task_sha256"], digest(source))
+        self.assertGreater(charge, 0)
 
     def test_prompt_keeps_layer_and_gold_boundaries(self):
         self.assertIn("不是版本认证", SYSTEM_PROMPT)

@@ -52,7 +52,8 @@ jobs:
               raise SystemExit('Invalid request path')
           request=json.loads(Path(path).read_text(encoding='utf-8'))
           required={'schema_version','request_id','cost_authorized','acquisition_run_id','acquisition_pr_number','reuse_run_id','budget_cny','work_ids'}
-          if not isinstance(request,dict) or set(request) not in (required, required | {'resume_run_id'}):
+          allowed=[required, required | {'resume_run_id'}, required | {'resume_run_id','prior_failed_case_id'}]
+          if not isinstance(request,dict) or set(request) not in allowed:
               raise SystemExit('Request schema mismatch')
           if request['schema_version']!='classical-one-pass-review-request-v1' or request['request_id']!=Path(path).stem:
               raise SystemExit('Request ID/schema mismatch')
@@ -67,6 +68,9 @@ jobs:
           resume=request.get('resume_run_id')
           if resume is not None and (isinstance(resume,bool) or not isinstance(resume,int) or resume<1):
               raise SystemExit('Invalid resume_run_id')
+          failed=request.get('prior_failed_case_id')
+          if failed is not None and (not isinstance(failed,str) or not re.fullmatch(r'classical16:[a-z0-9_]+:[A-Za-z0-9#._-]+',failed) or resume is None):
+              raise SystemExit('Invalid prior_failed_case_id or missing resume_run_id')
           with open(os.environ['GITHUB_ENV'],'a') as f:
               f.write(f"REQUEST_FILE={path}\n")
               f.write(f"REQUEST_ID={request['request_id']}\n")
@@ -74,6 +78,7 @@ jobs:
               f.write(f"ACQUISITION_PR_NUMBER={request['acquisition_pr_number']}\n")
               f.write(f"REUSE_RUN_ID={request['reuse_run_id']}\n")
               f.write(f"RESUME_RUN_ID={resume or ''}\n")
+              f.write(f"PRIOR_FAILED_CASE_ID={failed or ''}\n")
           PY
 
       - name: Validate immutable acquisition source
@@ -171,18 +176,22 @@ jobs:
             cp .cache/resume/classical-one-pass-reviewed.jsonl .cache/results/
             cp .cache/resume/execution.log .cache/results/prior-execution.log
           fi
-          python -m prototype.classical_one_pass_review \
-            --cc0 .cache/queue/cc0.jsonl \
-            --cc-by-sa .cache/queue/cc_by_sa_4.0.jsonl \
-            --manifest .cache/queue/manifest.json \
-            --reuse .cache/reuse/cc0.reviewed.jsonl \
-            --prior-log .cache/results/prior-execution.log \
-            --output .cache/results/classical-one-pass-reviewed.jsonl \
-            --budget-cny 5 \
-            --reserve-cny 0.5 \
-            --char-limit 4000 \
-            --max-output-tokens 160 \
-            --model deepseek-flash | tee .cache/results/execution.log
+          cmd=(python -m prototype.classical_one_pass_review
+            --cc0 .cache/queue/cc0.jsonl
+            --cc-by-sa .cache/queue/cc_by_sa_4.0.jsonl
+            --manifest .cache/queue/manifest.json
+            --reuse .cache/reuse/cc0.reviewed.jsonl
+            --prior-log .cache/results/prior-execution.log
+            --output .cache/results/classical-one-pass-reviewed.jsonl
+            --budget-cny 5
+            --reserve-cny 0.5
+            --char-limit 4000
+            --max-output-tokens 160
+            --model deepseek-flash)
+          if [ -n "$PRIOR_FAILED_CASE_ID" ]; then
+            cmd+=(--prior-failed-case-id "$PRIOR_FAILED_CASE_ID")
+          fi
+          "${cmd[@]}" 2>&1 | tee .cache/results/execution.log
 
       - name: Upload complete and partial results
         if: always()

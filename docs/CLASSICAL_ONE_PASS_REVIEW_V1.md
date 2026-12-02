@@ -25,3 +25,8 @@ A `pass` is not source authentication, rights clearance, M19 adjudication, Gold 
 The workflow uses the official DeepSeek Flash price card's peak rates as the conservative estimate: CNY 2 per million input tokens and CNY 8 per million output tokens. It caps output at 160 tokens, limits each text excerpt to 4,000 characters while preserving opening and closing context, estimates input at three tokens per Unicode character, reserves CNY 0.50, and refuses to start unless the preflight estimate is at most CNY 4.50. Provider-reported usage is recorded per row when available. If a response omits usage or returns unusable JSON, the row is marked abstain and conservatively costed at the preflight estimate rather than retried. Partial outputs are digest-checked and resumable; transport/HTTP failures stop the run and preserve partial results.
 
 The model's single-call result is a triage annotation only. It does not replace the existing M19 three-stage review for higher assurance tiers.
+
+
+## Resume after a provider response failure
+
+The review workflow preserves completed rows and checks their queue-manifest/task digests before resuming. For a legacy run whose uploaded `execution.log` contains stdout only, inspect the failed GitHub Actions job log and pass the exact failed case ID as `prior_failed_case_id` together with `resume_run_id`. The executor records that known paid attempt as a conservatively costed `abstain` and will not call the provider for that case again. Future workflow runs tee both stdout and stderr into the uploaded execution log so the failure can be recovered automatically. This remains triage only: it never creates M19 adjudication, Gold admission, rights authorization, or training eligibility.
