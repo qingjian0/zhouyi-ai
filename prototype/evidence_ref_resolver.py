@@ -182,11 +182,11 @@ class SQLiteEvidenceRefResolver:
             )
 
     def resolve_many(self, references: list[EvidenceRef]) -> list[ResolvedEvidence]:
-        """Resolve references with one bounded manifest-metadata check per document.
+        """Resolve references with one manifest check and bounded chunk batches per document.
 
-        Results preserve input order. Repeated references are independently returned,
-        while each distinct document's generation metadata is checked only once.
-        Each requested chunk is still independently length/hash/UTF-8 verified.
+        Results preserve input order. Each distinct requested chunk is read once
+        per batch, then independently checked against every supplied reference.
+        SQLite IN lists are capped below the portable variable limit.
         """
         if not isinstance(references, list):
             raise EvidenceResolutionError("references must be a list")
@@ -194,46 +194,79 @@ class SQLiteEvidenceRefResolver:
             raise EvidenceResolutionError("every reference must be an EvidenceRef")
         if not references:
             return []
+
+        grouped: dict[str, list[tuple[int, EvidenceRef]]] = {}
+        for index, reference in enumerate(references):
+            grouped.setdefault(reference.document_id, []).append((index, reference))
+        resolved: list[ResolvedEvidence | None] = [None] * len(references)
+
         with self._connect() as db:
             db.execute("BEGIN")
-            versions: dict[str, str] = {}
-            resolved: list[ResolvedEvidence] = []
-            for reference in references:
-                current_version = versions.get(reference.document_id)
-                if current_version is None:
-                    current_version = self._verified_document_version(
-                        db, reference.document_id
-                    )
-                    versions[reference.document_id] = current_version
-                if current_version != reference.source_version:
+            for document_id, entries in grouped.items():
+                current_version = self._verified_document_version(db, document_id)
+                if any(reference.source_version != current_version for _, reference in entries):
                     raise EvidenceResolutionError(
                         "EvidenceRef source version is stale or does not match M1"
                     )
-                row = db.execute(
-                    """SELECT ordinal, byte_start, byte_end, text_utf8, content_sha256
-                       FROM evidence_chunks
-                       WHERE document_id = ? AND chunk_id = ?""",
-                    (reference.document_id, reference.chunk_id),
-                ).fetchone()
-                if row is None:
-                    raise EvidenceResolutionError("EvidenceRef chunk was not found")
-                ordinal, start, end, raw_blob, stored_digest = row
-                raw = bytes(raw_blob)
-                if len(raw) > self.MAX_CHUNK_BYTES:
-                    raise EvidenceResolutionError("stored evidence chunk exceeds hard chunk byte limit")
-                actual_digest = hashlib.sha256(raw).hexdigest()
-                if (int(start), int(end)) != (reference.byte_start, reference.byte_end):
-                    raise EvidenceResolutionError("EvidenceRef byte span does not match the stored chunk")
-                if stored_digest != reference.content_sha256 or actual_digest != stored_digest:
-                    raise EvidenceResolutionError("EvidenceRef content hash does not match stored source bytes")
-                if len(raw) != int(end) - int(start):
-                    raise EvidenceResolutionError("stored chunk byte length does not match its span")
-                try:
-                    decoded = raw.decode("utf-8", errors="strict")
-                except UnicodeDecodeError as exc:
-                    raise EvidenceResolutionError("stored evidence chunk is not valid UTF-8") from exc
-                resolved.append(ResolvedEvidence(reference=reference, text=decoded, ordinal=int(ordinal)))
-            return resolved
+
+                chunk_ids = list(dict.fromkeys(reference.chunk_id for _, reference in entries))
+                rows_by_chunk: dict[str, tuple] = {}
+                for offset in range(0, len(chunk_ids), 400):
+                    batch = chunk_ids[offset:offset + 400]
+                    placeholders = ",".join("?" for _ in batch)
+                    rows = db.execute(
+                        "SELECT chunk_id,ordinal,byte_start,byte_end,text_utf8,content_sha256 "
+                        "FROM evidence_chunks WHERE document_id=? AND chunk_id IN ("
+                        + placeholders + ")",
+                        (document_id, *batch),
+                    ).fetchall()
+                    rows_by_chunk.update({str(row[0]): row for row in rows})
+
+                verified_chunks: dict[str, tuple[int, int, int, str, str, str]] = {}
+                for index, reference in entries:
+                    row = rows_by_chunk.get(reference.chunk_id)
+                    if row is None:
+                        raise EvidenceResolutionError("EvidenceRef chunk was not found")
+                    cached = verified_chunks.get(reference.chunk_id)
+                    if cached is None:
+                        ordinal, start, end, raw_blob, stored_digest = row[1:]
+                        raw = bytes(raw_blob)
+                        if len(raw) > self.MAX_CHUNK_BYTES:
+                            raise EvidenceResolutionError(
+                                "stored evidence chunk exceeds hard chunk byte limit"
+                            )
+                        actual_digest = hashlib.sha256(raw).hexdigest()
+                        if len(raw) != int(end) - int(start):
+                            raise EvidenceResolutionError(
+                                "stored chunk byte length does not match its span"
+                            )
+                        try:
+                            decoded = raw.decode("utf-8", errors="strict")
+                        except UnicodeDecodeError as exc:
+                            raise EvidenceResolutionError(
+                                "stored evidence chunk is not valid UTF-8"
+                            ) from exc
+                        cached = (
+                            int(ordinal), int(start), int(end), str(stored_digest),
+                            actual_digest, decoded,
+                        )
+                        verified_chunks[reference.chunk_id] = cached
+                    ordinal, start, end, stored_digest, actual_digest, decoded = cached
+                    if (start, end) != (reference.byte_start, reference.byte_end):
+                        raise EvidenceResolutionError(
+                            "EvidenceRef byte span does not match the stored chunk"
+                        )
+                    if stored_digest != reference.content_sha256 or actual_digest != stored_digest:
+                        raise EvidenceResolutionError(
+                            "EvidenceRef content hash does not match stored source bytes"
+                        )
+                    resolved[index] = ResolvedEvidence(
+                        reference=reference, text=decoded, ordinal=ordinal,
+                    )
+
+        if any(item is None for item in resolved):
+            raise EvidenceResolutionError("batch resolution did not produce every requested reference")
+        return [item for item in resolved if item is not None]
 
     def resolve(self, reference: EvidenceRef) -> ResolvedEvidence:
         if not isinstance(reference, EvidenceRef):
