@@ -70,6 +70,22 @@ def _binary_cross_entropy(
     return total / (len(examples) * model.output_dim)
 
 
+def _binary_cross_entropy_preencoded(
+    model: RelationalTransitionModel,
+    encoded: list[tuple[tuple[float, ...], tuple[int, ...]]],
+) -> float:
+    if not encoded:
+        raise ValueError("development examples must not be empty")
+    total = 0.0
+    for features, target in encoded:
+        for head, label in zip(model.weights, target):
+            logit = sum(weight * feature for weight, feature in zip(head, features))
+            probability = model._sigmoid(logit)
+            p = min(max(probability, 1e-12), 1.0 - 1e-12)
+            total -= label * math.log(p) + (1 - label) * math.log1p(-p)
+    return total / (len(encoded) * model.output_dim)
+
+
 def fit_with_early_stopping_scalar(
     model: RelationalTransitionModel,
     training: list[TransitionExample],
@@ -91,7 +107,17 @@ def fit_with_early_stopping_scalar(
             or min_delta < 0 or learning_rate <= 0 or l2 < 0):
         raise ValueError("invalid early-stopping or optimizer configuration")
 
-    best_loss = _binary_cross_entropy(model, development)
+    for row in (*training, *development):
+        model._validate_example(row)
+    encoded_training = [
+        (encode_relations(row.state, model.supports), row.target)
+        for row in training
+    ]
+    encoded_development = [
+        (encode_relations(row.state, model.supports), row.target)
+        for row in development
+    ]
+    best_loss = _binary_cross_entropy_preencoded(model, encoded_development)
     best_epoch = 0
     best_weights = copy.deepcopy(model.weights)
     epochs_without_improvement = 0
@@ -99,12 +125,12 @@ def fit_with_early_stopping_scalar(
     epochs_run = 0
 
     for epoch in range(1, max_epochs + 1):
-        losses = model.train(
-            training, epochs=1, learning_rate=learning_rate, l2=l2
+        train_loss = _train_preencoded_one_epoch(
+            model, encoded_training, learning_rate=learning_rate, l2=l2,
         )
-        train_losses.append(losses[-1])
+        train_losses.append(train_loss)
         epochs_run = epoch
-        development_loss = _binary_cross_entropy(model, development)
+        development_loss = _binary_cross_entropy_preencoded(model, encoded_development)
         if development_loss < best_loss - min_delta:
             best_loss = development_loss
             best_epoch = epoch
@@ -128,12 +154,8 @@ def fit_with_early_stopping_scalar(
         "stopped_early": epochs_run < max_epochs,
         "selected_weights_sha256": weights_digest,
         "optimizer_backend": "stdlib-scalar-reference",
-        "training_feature_encodings": (
-            epochs_run * len(training) * (len(model.supports) + 1)
-        ),
-        "development_feature_encodings": (
-            (epochs_run + 1) * len(development) * (len(model.supports) + 1)
-        ),
+        "training_feature_encodings": len(encoded_training) * (len(model.supports) + 1),
+        "development_feature_encodings": len(encoded_development) * (len(model.supports) + 1),
     }
 
 
