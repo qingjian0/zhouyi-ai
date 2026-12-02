@@ -1,0 +1,22 @@
+{
+  "schema_version": "classical-one-pass-review-request-v1",
+  "request_id": "20261202-classical-one-pass-02",
+  "cost_authorized": true,
+  "acquisition_run_id": 46673848238,
+  "acquisition_pr_number": 665,
+  "reuse_run_id": 46679548027,
+  "resume_run_id": 46879570582,
+  "budget_cny": 5,
+  "work_ids": [
+    "laozi",
+    "zhouyi_jing",
+    "zhouyi_shiyi",
+    "lunyu",
+    "mengzi",
+    "zhuangzi",
+    "mozi",
+    "hanfeizi",
+    "xunzi",
+    "guan_zi"
+  ]
+}
