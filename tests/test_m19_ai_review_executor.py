@@ -615,7 +615,7 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
                     "choices": [{"message": {"content": json.dumps({"decision": "abstain"})}}],
                 }).encode("utf-8")
 
-        image_bytes = b"\\xff\\xd8\\xff" + b"m67-pinned-jpeg-bytes"
+        image_bytes = b"\xff\xd8\xff" + b"m67-pinned-jpeg-bytes"
         image_digest = hashlib.sha256(image_bytes).hexdigest()
         data_url = "data:image/jpeg;base64," + base64.b64encode(image_bytes).decode("ascii")
         with patch(
@@ -653,7 +653,7 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
         })
 
     def test_vision_adapter_rejects_digest_mismatch_before_network_call(self):
-        image_bytes = b"\\xff\\xd8\\xff" + b"wrong-digest"
+        image_bytes = b"\xff\xd8\xff" + b"wrong-digest"
         data_url = "data:image/jpeg;base64," + base64.b64encode(image_bytes).decode("ascii")
         with patch("prototype.m19_ai_review_executor.urllib.request.urlopen") as opener:
             provider = OpenAICompatibleChatProvider(
@@ -671,7 +671,7 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
         opener.assert_not_called()
 
     def test_vision_adapter_rejects_mime_magic_mismatch_before_network_call(self):
-        image_bytes = b"\\x89PNG\\r\\n\\x1a\\n" + b"not-a-jpeg"
+        image_bytes = b"\x89PNG\r\n\x1a\n" + b"not-a-jpeg"
         data_url = "data:image/jpeg;base64," + base64.b64encode(image_bytes).decode("ascii")
         with patch("prototype.m19_ai_review_executor.urllib.request.urlopen") as opener:
             provider = OpenAICompatibleChatProvider(

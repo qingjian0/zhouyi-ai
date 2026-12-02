@@ -71,16 +71,16 @@ class ChatJSONProvider(Protocol):
         """Run one model invocation and return one structured JSON result."""
 
 
-_VISION_IMAGE_MAX_BYTES = 16 * 1024 * 1024
-_VISION_TOTAL_MAX_BYTES = 24 * 1024 * 1024
+_VISION_IMAGE_MAX_BYTES = 8 * 1024 * 1024
+_VISION_TOTAL_MAX_BYTES = 12 * 1024 * 1024
 _VISION_MAX_IMAGES = 8
 
 
 def _image_magic_matches(media_type: str, content: bytes) -> bool:
     if media_type == "image/jpeg":
-        return content.startswith(b"\\xff\\xd8\\xff")
+        return content.startswith(b"\xff\xd8\xff")
     if media_type == "image/png":
-        return content.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+        return content.startswith(b"\x89PNG\r\n\x1a\n")
     if media_type == "image/gif":
         return content.startswith((b"GIF87a", b"GIF89a"))
     if media_type == "image/webp":
@@ -115,7 +115,7 @@ def _chat_user_content(user_payload: dict[str, Any]) -> str | list[dict[str, Any
         if (not isinstance(expected_digest, str) or len(expected_digest) != 64
                 or any(char not in "0123456789abcdef" for char in expected_digest)):
             raise M19QueueError("vision witness SHA-256 must be lowercase hexadecimal")
-        if media_type not in {"image/jpeg", "image/png", "image/gif", "image/webp"}:
+        if not isinstance(media_type, str) or media_type not in {"image/jpeg", "image/png", "image/gif", "image/webp"}:
             raise M19QueueError("unsupported vision witness media type")
         prefix = "data:" + media_type + ";base64,"
         if not isinstance(data_url, str) or not data_url.startswith(prefix):
