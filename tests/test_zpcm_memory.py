@@ -173,7 +173,7 @@ class Tests(unittest.TestCase):
       scope="project",payload={"n":2},expected_sequence=first["sequence"])
   self.assertEqual(list(iterator),[])
 
- def test_keyset_reader_decodes_payload_from_bounded_page_without_per_event_rereads(self):
+ def test_keyset_reader_fetches_payloads_once_per_bounded_page(self):
   for i in range(3):
    self.m.append_domain_event(event_type="m2_cognition",event_id=f"m2:{i+1}",
        scope="project",payload={"n":i+1},expected_sequence=i)
@@ -184,14 +184,13 @@ class Tests(unittest.TestCase):
   finally:
    self.m.db.set_trace_callback(None)
   self.assertEqual([event["payload"] for event in events],[{"n":1},{"n":2},{"n":3}])
-  page_reads=[sql for sql in statements if "FROM memory_events" in sql and "ORDER BY seq LIMIT 3" in sql]
-  payload_reads=[sql for sql in statements if "SELECT payload_json FROM memory_events WHERE seq=" in sql]
-  self.assertEqual(len(page_reads),1)
-  self.assertNotIn("SELECT payload_json",page_reads[0])
-  self.assertEqual(len(payload_reads),3)
+  payload_page_reads=[sql for sql in statements if "SELECT seq,event_id,payload_json,payload_digest,recorded_at FROM memory_events" in sql]
+  per_event_reads=[sql for sql in statements if "SELECT payload_json FROM memory_events WHERE seq=" in sql]
+  self.assertEqual(len(payload_page_reads),1)
+  self.assertEqual(per_event_reads,[])
 
 
- def test_reverse_keyset_reader_defers_payload_reads_until_after_byte_budget(self):
+ def test_reverse_keyset_reader_fetches_payloads_once_per_bounded_page(self):
   for i in range(3):
    self.m.append_domain_event(event_type="m2_cognition",event_id=f"reverse:{i+1}",
        scope="project",payload={"n":i+1},expected_sequence=i)
@@ -203,11 +202,10 @@ class Tests(unittest.TestCase):
   finally:
    self.m.db.set_trace_callback(None)
   self.assertEqual([event["payload"] for event in events],[{"n":3},{"n":2},{"n":1}])
-  page_reads=[sql for sql in statements if "FROM memory_events" in sql and "ORDER BY seq DESC LIMIT 3" in sql]
-  payload_reads=[sql for sql in statements if "SELECT payload_json FROM memory_events WHERE seq=" in sql]
-  self.assertEqual(len(page_reads),1)
-  self.assertNotIn("SELECT payload_json",page_reads[0])
-  self.assertEqual(len(payload_reads),3)
+  payload_page_reads=[sql for sql in statements if "SELECT seq,event_id,payload_json,payload_digest,recorded_at FROM memory_events" in sql]
+  per_event_reads=[sql for sql in statements if "SELECT payload_json FROM memory_events WHERE seq=" in sql]
+  self.assertEqual(len(payload_page_reads),1)
+  self.assertEqual(per_event_reads,[])
 
  def test_keyset_reader_verifies_each_page_digest(self):
   self.m.append_domain_event(event_type="m2_cognition",event_id="m2:1",
