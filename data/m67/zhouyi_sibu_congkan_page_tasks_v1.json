@@ -38,7 +38,6 @@
   "policy": {
     "text_first": true,
     "images_are_optional_ai_review_witnesses": true,
-    "images_are_model_inputs": false,
     "ocr_is_required": false,
     "wikisource_transcription_reused": false,
     "wikisource_text_license": "CC BY-SA; do not copy into the project-owned training text",
@@ -50,7 +49,7 @@
     "rights_authorization_unchanged": true,
     "ai_review_must_preserve_unreadable_characters_as_unresolved": true,
     "images_are_training_inputs": false,
-    "images_may_be_ai_review_inputs": true
+    "images_are_ai_review_model_inputs": true
   },
   "tasks": [
     {

@@ -317,7 +317,6 @@ class M67InvocationJournal:
                 raise M67TranscriptionError("M67 provider response has invalid " + field)
         if not isinstance(reply.result, dict):
             raise M67TranscriptionError("M67 provider structured result must be an object")
-        result_validator(reply.result)
         identity = (reply.provider, reply.invocation_id)
         if any((row["provider"], row["invocation_id"]) == identity for row in self.records.values()):
             raise M67TranscriptionError("M67 provider reused a previously journalled invocation ID")
@@ -346,6 +345,10 @@ class M67InvocationJournal:
             handle.flush()
             os.fsync(handle.fileno())
         self.records[key] = record
+        # Persist the provider response before task-specific validation. A malformed
+        # transcription result may still have incurred a paid call; resume must
+        # replay this durable response and fail closed without calling the provider again.
+        result_validator(reply.result)
         return reply
 
 
@@ -575,6 +578,14 @@ def _validate_m67_output_journal_bindings(
                 )
             ):
                 raise M67TranscriptionError("completed M67 model output differs from its durable invocation checkpoint")
+        adjudicator_result = output["adjudicator"].get("result")
+        if (
+            not isinstance(adjudicator_result, dict)
+            or output.get("transcription_utf8") != adjudicator_result.get("transcription")
+        ):
+            raise M67TranscriptionError(
+                "completed M67 candidate text differs from the adjudicator's checkpointed transcription"
+            )
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -9,6 +9,8 @@ from prototype.m19_ai_review_executor import ProviderReply
 from prototype.m67_vision_transcription import (
     M67InvocationJournal,
     M67TranscriptionError,
+    _validate_m67_output_journal_bindings,
+    _validate_transcription_result,
     execute_m67_vision_transcription,
     load_m67_image_witness,
 )
@@ -207,6 +209,82 @@ class M67VisionTranscriptionTests(unittest.TestCase):
             self.assertEqual(
                 result[role]["audit"]["input_sha256"],
                 journal.records[(self.task["task_id"], role)]["input_sha256"],
+            )
+
+
+    def test_provider_response_is_checkpointed_before_transcription_schema_validation(self):
+        journal_path = self.root / "m67-invalid-schema.jsonl"
+        manifest_sha = hashlib.sha256(b"pinned-manifest").hexdigest()
+        journal = M67InvocationJournal(
+            path=journal_path, manifest_sha256=manifest_sha,
+            task_rows=[self.task], resume=False,
+        )
+        witness = load_m67_image_witness(self.task, image_root=self.root)
+        payload = {
+            "task_id": self.task["task_id"],
+            "page_image_witness": {
+                "witness_id": witness["witness_id"],
+                "sha256": witness["sha256"],
+                "media_type": witness["media_type"],
+            },
+            "m19_vision_images": [witness],
+        }
+        malformed = FakeVisionProvider(
+            "deepseek", "deepseek-flash", "schema-invalid-call",
+            {"transcription": "乾", "unresolved": []},
+        )
+        with self.assertRaisesRegex(M67TranscriptionError, "invalid transcription result schema"):
+            journal.invoke(
+                task=self.task, role="reviewer_a", provider=malformed,
+                system_prompt="transcribe", user_payload=payload,
+                result_validator=_validate_transcription_result,
+            )
+        self.assertEqual(journal.checkpoint_count, 1)
+        self.assertEqual(len(malformed.payloads), 1)
+
+        restored = M67InvocationJournal(
+            path=journal_path, manifest_sha256=manifest_sha,
+            task_rows=[self.task], resume=True,
+        )
+        retry_provider = FakeVisionProvider(
+            "deepseek", "deepseek-flash", "must-not-be-called",
+            transcription("不应重新请求"),
+        )
+        with self.assertRaisesRegex(M67TranscriptionError, "invalid transcription result schema"):
+            restored.invoke(
+                task=self.task, role="reviewer_a", provider=retry_provider,
+                system_prompt="transcribe", user_payload=payload,
+                result_validator=_validate_transcription_result,
+            )
+        self.assertEqual((len(retry_provider.payloads), restored.checkpoint_count), (0, 1))
+
+    def test_candidate_text_must_match_checkpointed_adjudicator_result(self):
+        journal_path = self.root / "m67-output-binding.jsonl"
+        journal = M67InvocationJournal(
+            path=journal_path,
+            manifest_sha256=hashlib.sha256(b"pinned-manifest").hexdigest(),
+            task_rows=[self.task],
+            resume=False,
+        )
+        a = FakeVisionProvider("deepseek", "deepseek-flash", "bind-a", transcription("乾甲"))
+        b = FakeVisionProvider("google", "gemini-3.6-flash", "bind-b", transcription("乾乙"))
+        judge = FakeVisionProvider(
+            "deepseek", "deepseek-flash", "bind-judge", adjudication("乾□")
+        )
+        candidate = execute_m67_vision_transcription(
+            self.task, image_root=self.root, reviewer_a=a, reviewer_b=b,
+            adjudicator=judge, invocation_journal=journal,
+        )
+        self.assertEqual(
+            candidate["transcription_utf8"],
+            candidate["adjudicator"]["result"]["transcription"],
+        )
+        tampered = dict(candidate)
+        tampered["transcription_utf8"] = "乾坤"
+        tampered["transcription_sha256"] = hashlib.sha256("乾坤".encode("utf-8")).hexdigest()
+        with self.assertRaisesRegex(M67TranscriptionError, "differs from the adjudicator"):
+            _validate_m67_output_journal_bindings(
+                {self.task["task_id"]: tampered}, journal,
             )
 
     def test_duplicate_reviewer_identity_is_rejected(self):
