@@ -49,7 +49,7 @@ jobs:
           if len(set(added)) != 1:
               raise SystemExit("A dev push must add exactly one new M67 request JSON file")
           request_path = added[0]
-          if not re.fullmatch(r"ops/m67-review-requests/[A-Za-z0-9][A-Za-z0-9._-]{2,79}\\.json", request_path):
+          if not re.fullmatch(r"ops/m67-review-requests/[A-Za-z0-9][A-Za-z0-9._-]{2,79}\.json", request_path):
               raise SystemExit("Invalid M67 request filename")
           request = json.loads(Path(request_path).read_text(encoding="utf-8"))
           fields = {"schema_version","request_id","cost_authorized","acquisition_run_id","batch_limit","task_ids","resume_run_id"}
@@ -86,10 +86,10 @@ jobs:
           }
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
               for key, value in values.items():
-                  handle.write(f"{key}={value}\\n")
-              handle.write("M67_TASK_IDS<<M67_TASK_IDS_EOF\\n")
-              handle.write("\\n".join(task_ids) + "\\n")
-              handle.write("M67_TASK_IDS_EOF\\n")
+                  handle.write(f"{key}={value}\n")
+              handle.write("M67_TASK_IDS<<M67_TASK_IDS_EOF\n")
+              handle.write("\n".join(task_ids) + "\n")
+              handle.write("M67_TASK_IDS_EOF\n")
           print("Validated request:", request_id, "task_count:", len(task_ids), "max_new_calls:", 3 * len(task_ids))
           PY
       - name: Validate pinned M67 acquisition job and artifact
@@ -235,7 +235,7 @@ jobs:
           if [ -n "$M67_RESUME_RUN_ID" ]; then
             args+=(--resume)
           fi
-          python -m prototype.m67_vision_transcription ${args[@]} | tee .cache/m67-output/summary.json
+          python -m prototype.m67_vision_transcription "${args[@]}" | tee .cache/m67-output/summary.json
       - name: Upload M67 result candidates and invocation checkpoints
         if: always()
         uses: actions/upload-artifact@v4
