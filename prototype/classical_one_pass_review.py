@@ -23,7 +23,7 @@ def read_jsonl(path:Path)->list[dict[str,Any]]:
     return out
 
 def digest(row:dict[str,Any])->str:
-    source=dict(row); source.pop("queue_task_sha256",None); source.pop("ai_review_execution",None)
+    source=dict(row); source.pop("queue_task_sha256",None); source.pop("queue_manifest_sha256",None); source.pop("ai_review_execution",None); source.pop("single_pass_review",None)
     raw=json.dumps(source,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()
     return hashlib.sha256(raw).hexdigest()
 
@@ -124,16 +124,20 @@ def main()->int:
         for old in read_jsonl(a.output):
             cid=old.get("case_id")
             source=queue.get(cid)
-            if not source or old.get("queue_manifest_sha256")!=manifest_sha or old.get("queue_task_sha256")!=digest(source):
+            if not source or old.get("queue_manifest_sha256") not in (None,manifest_sha) or old.get("queue_task_sha256") not in (None,digest(source)) or digest(old)!=digest(source):
                 raise SystemExit("resume output row does not match pinned queue manifest/task")
+            old["queue_manifest_sha256"]=manifest_sha; old["queue_task_sha256"]=digest(source)
             completed[cid]=old
             rev=old.get("single_pass_review") or {}
             if rev.get("status")=="completed": actual+=float(rev.get("cost_estimate_cny_peak",0))
+    # Normalize legacy partial rows after verifying each against the immutable queue.
+    if completed:
+        a.output.write_text("".join(json.dumps(r,ensure_ascii=False,sort_keys=True)+"\n" for r in completed.values()),encoding="utf-8")
     # A prior call that returned unusable JSON/usage is recorded as abstain and costed conservatively, not repeated.
     if a.prior_log and a.prior_log.exists():
         import re
         log=a.prior_log.read_text(encoding="utf-8",errors="replace")
-        match=re.search(r"stopped at ([^:]+): provider response missing valid JSON result or token usage",log)
+        match=re.search(r"stopped at (.+): provider response missing valid JSON result or token usage",log)
         if match:
             cid=match.group(1)
             if cid in queue and cid not in completed:
