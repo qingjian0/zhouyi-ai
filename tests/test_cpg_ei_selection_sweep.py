@@ -1,4 +1,4 @@
-import math, unittest
+import math, os, unittest
 from prototype.cpg_ei_selection_sweep import RULE_FAMILIES, partition_states, run_sweep
 
 class CpgEiSelectionSweepTests(unittest.TestCase):
@@ -11,6 +11,10 @@ class CpgEiSelectionSweepTests(unittest.TestCase):
             for j in range(i + 1, 3):
                 self.assertFalse(sets[i] & sets[j])
 
+    @unittest.skipUnless(
+        os.environ.get("RUN_CPG_EI_DIAGNOSTICS") == "1",
+        "full multi-family CPG-EI sweep runs in the research validation lane",
+    )
     def test_small_multifamily_sweep_reports_separate_metrics(self):
         report = run_sweep(seeds=(11,), epochs=2, max_motifs=1)
         self.assertEqual(len(report['records']), 2 * len(RULE_FAMILIES))
