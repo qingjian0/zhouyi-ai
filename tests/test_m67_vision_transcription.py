@@ -188,6 +188,26 @@ class M67VisionTranscriptionTests(unittest.TestCase):
                 task_rows=[self.task], resume=True,
             )
 
+    def test_invocation_journal_input_digest_matches_result_audit(self):
+        journal_path = self.root / "m67-input-digest.jsonl"
+        manifest_sha = hashlib.sha256(b"pinned-manifest").hexdigest()
+        journal = M67InvocationJournal(
+            path=journal_path, manifest_sha256=manifest_sha,
+            task_rows=[self.task], resume=False,
+        )
+        a = FakeVisionProvider("deepseek", "deepseek-flash", "input-a", transcription("乾"))
+        b = FakeVisionProvider("google", "gemini-3.6-flash", "input-b", transcription("坤"))
+        judge = FakeVisionProvider("deepseek", "deepseek-flash", "input-judge", adjudication("乾□"))
+        result = execute_m67_vision_transcription(
+            self.task, image_root=self.root, reviewer_a=a, reviewer_b=b,
+            adjudicator=judge, invocation_journal=journal,
+        )
+        for role in ("reviewer_a", "reviewer_b", "adjudicator"):
+            self.assertEqual(
+                result[role]["audit"]["input_sha256"],
+                journal.records[(self.task["task_id"], role)]["input_sha256"],
+            )
+
     def test_duplicate_reviewer_identity_is_rejected(self):
         a = FakeVisionProvider("same", "same-model", "call-a", transcription("乾"))
         b = FakeVisionProvider("same", "same-model", "call-b", transcription("乾"))

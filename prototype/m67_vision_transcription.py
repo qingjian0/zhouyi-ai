@@ -565,7 +565,7 @@ def _validate_m67_output_journal_bindings(
             audit = output[output_field]["audit"]
             if checkpoint is None:
                 raise M67TranscriptionError("completed M67 output has no matching invocation checkpoint")
-            for field in ("provider", "model_id", "invocation_id", "prompt_sha256"):
+            for field in ("provider", "model_id", "invocation_id", "prompt_sha256", "input_sha256"):
                 if audit.get(field) != checkpoint.get(field):
                     raise M67TranscriptionError("completed M67 output does not match its invocation checkpoint")
             if (
