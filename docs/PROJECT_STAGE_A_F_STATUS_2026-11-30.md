@@ -420,3 +420,33 @@ Corrective changes on `dev`:
 Commits: `8679695fcd6a6fb81e7792ac3815e35f422a0d8c` (executor), `0799dfe3bdbc6eccf6f8676bd4e86e5be73b4992` (test), `c77600ef8d1e10655adfaeb894d35e9dcb3e308b` (execution protocol).
 
 The five existing AI outputs were not rewritten; their original prompt/input/output digests and invocation journals remain historical evidence. No new provider calls were made. Existing rows cannot be represented as newly corrected extraction results. The new contract passed GitHub Actions run [#46854160708](https://github.com/qingjian0/zhouyi-ai/actions/runs/46854160708): `unit-tests`, M2 candidate-store RSS benchmark, E12-A6 OS RSS benchmark, and research detection all succeeded; research-evaluations was skipped by workflow conditions. The unit-test job also completed the paired Classiang scalar/NumPy CPU inference benchmark, four-scale synthetic training, reviewed-negative contrastive training, and orchestrator CLI plan successfully. Any future paid M19 run still requires a separate owner-authorized bounded request. Gold-admitted and training-eligible counts remain zero.
+
+
+---
+
+# 2026-12-02 M1/M2/ZPCM 扫描性能优化记录
+
+## 已提交的实现
+
+针对 100K M2 候选流历史基准中约 38.051 秒的完整扫描耗时，确认原读取路径存在逐记录 SQL 往返与逐记录证据解析开销。此次优化不改变证据准入语义：
+
+- ZPCM 新增 `iter_domain_event_pages`，以既有事件高水位、单事件字节上限和聚合页字节上限产出完整有界页；`iter_domain_events` 保留原接口并展平页面。
+- 正向事件页和候选历史页先选取元数据并计算字节预算，再以单次范围/关联查询批量读取已选页面正文；每条事件仍逐条校验事件身份与 payload digest。反向事件页也使用单次有界页面正文读取。
+- M1 `resolve_many` 按 document 分组，先逐文档验证已完成 manifest 元数据，再按每批最多 400 个 chunk ID 查询；重复 chunk 在当前调用内只读取、哈希和解码一次。每条 EvidenceRef 仍单独校验 source version、字节跨度和内容摘要。
+- M2 `iter_candidates` 直接消费 ZPCM 的字节有界页，先解码页内候选，再一次性批量验证该页的全部 M1 EvidenceRef；不跨页缓存来源证据，不跳过哈希校验。
+- 回归测试覆盖正向/反向页批量读取、候选历史批量读取、聚合字节边界、M1 400-ID SQL 分批边界，以及 M2 每页批量证据解析。
+
+主要提交：
+- ZPCM 页正文批量读取：`30f041d3384536447d05ca49e42333477702409f`
+- M1/M2 证据解析与页面批处理：`6db2c89c85cee8ebe9f383ae5321a8767816e1e8`、`9b2a54fc4320458f9fb3308cd52d9f072dfebc31`
+- 显式有界事件页接口：`c69cfd907f31f072d1b34f2299659a75665a3abf`
+- 边界与批处理回归测试：`0224cf6354b722a3b5e566cf2fe2ff8455bb1de5`、`bbf5901fbcc12fbdfee0dc4612c9f18a9fbd4f18`
+
+## 验证边界
+
+- 这些变更已提交到 `dev`；代码和测试已从 GitHub 重新读取核对。
+- 本轮尚未取得上述最新提交对应的完整 GitHub Actions 结果，也尚未取得优化后的 100K 基准产物。因此**不报告测试通过、不报告实际提速倍数**。
+- 基线仍采用此前精确 CI 的 100K 记录结果：完整扫描 38.051 秒、初始化约 45 微秒、索引查询约 0.879 毫秒、峰值 RSS 约 38.22 MB。新结果必须在相同 runner/fixture/page-size 下比较。
+- 若新 CI 失败，先修复批量读取、页边界或 evidence contract 回归；若通过，再以实测时间、峰值 RSS 和查询数更新性能结论。
+
+本次没有调用付费模型，没有修改 Gold、来源认证、权利或训练准入状态。
