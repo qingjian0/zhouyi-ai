@@ -23,7 +23,7 @@ def read_jsonl(path:Path)->list[dict[str,Any]]:
     return out
 
 def digest(row:dict[str,Any])->str:
-    source=dict(row); source.pop("queue_task_sha256",None); source.pop("ai_review_execution",None)
+    source=dict(row); source.pop("queue_task_sha256",None); source.pop("queue_manifest_sha256",None); source.pop("ai_review_execution",None); source.pop("single_pass_review",None)
     raw=json.dumps(source,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()
     return hashlib.sha256(raw).hexdigest()
 
@@ -52,7 +52,7 @@ def estimate(row:dict[str,Any],limit:int,max_out:int)->float:
     # Conservative upper estimate: three tokens per Unicode character.
     return cost(3*(len(SYSTEM_PROMPT)+len(encoded)),max_out)
 
-def invoke(payload:dict[str,Any],key:str,base:str,model:str,max_out:int)->tuple[dict[str,Any],dict[str,int],str]:
+def invoke(payload:dict[str,Any],key:str,base:str,model:str,max_out:int)->tuple[dict[str,Any],dict[str,int],str,bool,str]:
     body={"model":model,"messages":[{"role":"system","content":SYSTEM_PROMPT},
           {"role":"user","content":json.dumps(payload,ensure_ascii=False,separators=(",",":"))}],
           "temperature":0,"max_tokens":max_out,"thinking":{"type":"disabled"},
@@ -63,24 +63,34 @@ def invoke(payload:dict[str,Any],key:str,base:str,model:str,max_out:int)->tuple[
         with urlopen(req,timeout=120) as response: data=json.loads(response.read().decode("utf-8"))
     except HTTPError as e: raise RuntimeError(f"provider HTTP {e.code}") from None
     except (URLError,TimeoutError,OSError) as e: raise RuntimeError(f"provider transport error: {type(e).__name__}") from None
+    invocation=str(data.get("id") or "") or "unavailable"
     try:
-        result=json.loads(data["choices"][0]["message"]["content"])
-        usage={"prompt_tokens":int(data["usage"]["prompt_tokens"]),
-               "completion_tokens":int(data["usage"]["completion_tokens"])}
-        invocation=str(data["id"])
-        if not isinstance(result,dict) or not invocation or min(usage.values())<0: raise ValueError()
+        usage_data=data.get("usage") or {}
+        usage={"prompt_tokens":int(usage_data["prompt_tokens"]),
+               "completion_tokens":int(usage_data["completion_tokens"])}
+        if min(usage.values())<0: raise ValueError()
+        usage_source="provider_reported"
+    except (KeyError,TypeError,ValueError):
+        encoded=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
+        usage={"prompt_tokens":3*(len(SYSTEM_PROMPT)+len(encoded))+256,"completion_tokens":max_out}
+        usage_source="conservative_estimate"
+    valid=False
+    try:
+        content=data["choices"][0]["message"]["content"]
+        result=json.loads(content)
+        if not isinstance(result,dict) or result.get("decision") not in {"pass","conditional","reject","abstain"}:
+            raise ValueError()
+        valid=True
     except (KeyError,IndexError,TypeError,ValueError,json.JSONDecodeError):
-        raise RuntimeError("provider response missing valid JSON result or token usage") from None
-    if result.get("decision") not in {"pass","conditional","reject","abstain"}:
-        raise RuntimeError("unsupported decision; stopped safely")
-    return result,usage,invocation
+        result={"decision":"abstain","reason":"provider_response_unusable; conservatively counted","claim":"","evidence_quote":"","layer_assessment":"","flags":["provider_response_unusable"]}
+    return result,usage,invocation,valid,usage_source
 
 def main()->int:
     ap=argparse.ArgumentParser()
     for name in ("cc0","cc-by-sa","reuse","manifest","output"): ap.add_argument("--"+name,type=Path,required=True)
     ap.add_argument("--budget-cny",type=float,default=5.0); ap.add_argument("--reserve-cny",type=float,default=.5)
     ap.add_argument("--char-limit",type=int,default=4000); ap.add_argument("--max-output-tokens",type=int,default=160)
-    ap.add_argument("--model",default="deepseek-flash"); ap.add_argument("--dry-run",action="store_true")
+    ap.add_argument("--model",default="deepseek-flash"); ap.add_argument("--prior-log",type=Path); ap.add_argument("--dry-run",action="store_true")
     a=ap.parse_args()
     if a.budget_cny<=0 or a.reserve_cny<0 or a.reserve_cny>=a.budget_cny: raise SystemExit("invalid budget")
     rows=read_jsonl(a.cc0)+read_jsonl(a.cc_by_sa)
@@ -111,10 +121,44 @@ def main()->int:
     completed={}
     actual=0.0
     if a.output.exists():
-        completed={r.get("case_id"):r for r in read_jsonl(a.output) if r.get("case_id")}
-        for old in completed.values():
+        for old in read_jsonl(a.output):
+            cid=old.get("case_id")
+            source=queue.get(cid)
+            is_m19=bool(old.get("ai_review_execution"))
+            valid_m19=is_m19 and old.get("queue_manifest_sha256")==manifest_sha and old.get("queue_task_sha256")==digest(source) if source else False
+            valid_onepass=(not is_m19 and source is not None and old.get("queue_manifest_sha256") in (None,manifest_sha)
+                and old.get("queue_task_sha256") in (None,digest(source)) and digest(old)==digest(source))
+            if not (valid_m19 or valid_onepass):
+                raise SystemExit("resume output row does not match pinned queue manifest/task")
+            old["queue_manifest_sha256"]=manifest_sha; old["queue_task_sha256"]=digest(source)
+            completed[cid]=old
             rev=old.get("single_pass_review") or {}
             if rev.get("status")=="completed": actual+=float(rev.get("cost_estimate_cny_peak",0))
+    # Normalize legacy partial rows after verifying each against the immutable queue.
+    if completed:
+        a.output.write_text("".join(json.dumps(r,ensure_ascii=False,sort_keys=True)+"\n" for r in completed.values()),encoding="utf-8")
+    # A prior call that returned unusable JSON/usage is recorded as abstain and costed conservatively, not repeated.
+    if a.prior_log and a.prior_log.exists():
+        import re
+        log=a.prior_log.read_text(encoding="utf-8",errors="replace")
+        match=re.search(r"stopped at (.+): provider response missing valid JSON result or token usage",log)
+        if match:
+            cid=match.group(1)
+            if cid in queue and cid not in completed:
+                row=queue[cid]
+                p,truncated=payload_for(row,a.char_limit)
+                encoded=json.dumps(p,ensure_ascii=False,separators=(",",":"))
+                usage={"prompt_tokens":3*(len(SYSTEM_PROMPT)+len(encoded))+256,"completion_tokens":a.max_output_tokens}
+                charge=cost(usage["prompt_tokens"],usage["completion_tokens"]); actual+=charge
+                out=dict(row); out["queue_manifest_sha256"]=manifest_sha; out["queue_task_sha256"]=digest(row)
+                out["single_pass_review"]={"schema_version":"classical-single-pass-review-v1","status":"completed",
+                  "decision":"abstain","claim":"","evidence_quote":"","layer_assessment":"","reason":"Prior API attempt returned unusable response; counted conservatively and not repeated.",
+                  "flags":["provider_response_unusable"],"input_truncated":truncated,"model":a.model,"provider":"deepseek",
+                  "invocation_id":None,"usage":usage,"usage_source":"conservative_estimate",
+                  "cost_estimate_cny_peak":round(charge,8),"provider_response_valid":False,
+                  "reviewed_at_utc":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"gold_effect":"none"}
+                out["gold_admitted"]=False; out["training_eligible"]=False
+                append_row(a.output,out); completed[cid]=out
     for row in targets:
         cid=row["case_id"]
         if cid in completed:continue
@@ -127,14 +171,15 @@ def main()->int:
         remaining=[r for r in selected if r["case_id"] not in completed and r["case_id"]!=cid]
         if actual+estimate(row,a.char_limit,a.max_output_tokens)+sum(estimate(r,a.char_limit,a.max_output_tokens) for r in remaining)>ceiling:
             print("budget guard stopped before "+cid,file=sys.stderr);break
-        try: result,usage,invocation=invoke(p,key,base,a.model,a.max_output_tokens)
+        try: result,usage,invocation,valid,usage_source=invoke(p,key,base,a.model,a.max_output_tokens)
         except Exception as e: print("stopped at "+cid+": "+str(e),file=sys.stderr);break
         charge=cost(usage["prompt_tokens"],usage["completion_tokens"]); actual+=charge
-        out=dict(row); out["single_pass_review"]={"schema_version":"classical-single-pass-review-v1","status":"completed",
+        out=dict(row); out["queue_manifest_sha256"]=manifest_sha; out["queue_task_sha256"]=digest(row)
+        out["single_pass_review"]={"schema_version":"classical-single-pass-review-v1","status":"completed",
           "decision":result["decision"],"claim":result.get("claim",""),"evidence_quote":result.get("evidence_quote",""),
           "layer_assessment":result.get("layer_assessment",""),"reason":result.get("reason",""),"flags":result.get("flags",[]),
           "input_truncated":truncated,"model":a.model,"provider":"deepseek","invocation_id":invocation,
-          "usage":usage,"cost_estimate_cny_peak":round(charge,8),
+          "usage":usage,"usage_source":usage_source,"provider_response_valid":valid,"cost_estimate_cny_peak":round(charge,8),
           "reviewed_at_utc":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),"gold_effect":"none"}
         out["gold_admitted"]=False;out["training_eligible"]=False
         append_row(a.output,out);completed[cid]=out
@@ -143,7 +188,7 @@ def main()->int:
     summary={"target_records":len(targets),"completed_records":len(final),
       "new_api_calls":sum(1 for r in final if (r.get("single_pass_review") or {}).get("status")=="completed"),
       "reused_existing_m19":sum(1 for r in final if (r.get("single_pass_review") or {}).get("status")=="reused_stronger_existing_m19_review"),
-      "actual_reported_cost_cny_peak_rate":round(actual,6),"hard_budget_cny":a.budget_cny,
+      "accounted_cost_cny_peak_rate":round(actual,6),"hard_budget_cny":a.budget_cny,
       "gold_admitted":0,"training_eligible":0}
     a.output.with_suffix(".summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(summary,ensure_ascii=False))
