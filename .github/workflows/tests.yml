@@ -32,8 +32,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  unit-tests:
+  unit-test-shards:
+    name: Unit tests shard ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install E09 verification dependency
+        run: python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+      - name: Run deterministic module-preserving unittest shard
+        run: python -m prototype.unittest_shard --shard-index "${{ matrix.shard }}" --shard-count 4
+
+  security-integration:
+    name: Security and process integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -56,8 +76,18 @@ jobs:
       - name: Run M2 cross-process writer race tests
         timeout-minutes: 2
         run: python -m unittest tests.test_m2_semantic_unit_store.PersistentSemanticUnitCandidateStoreTests.test_real_process_distinct_writers_reconcile_stale_sequence tests.test_m2_semantic_unit_store.PersistentSemanticUnitCandidateStoreTests.test_real_process_identical_writers_commit_one_event tests.test_m2_semantic_unit_store.PersistentSemanticUnitCandidateStoreTests.test_real_process_conflicting_same_id_writer_fails_closed -v
-      - name: Run unit tests
-        run: python -m unittest discover -s tests -v
+
+  model-smoke:
+    name: Classiang CPU and training smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install E09 verification dependency
+        run: python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
       - name: Run paired Classiang scalar and NumPy CPU inference benchmark
         timeout-minutes: 3
         run: python -m benchmarks.benchmark_classiang_parallel --dimensions 16,32 --orders 2,4,8 --warmup 10 --repeats 100 --output classiang-parallel-cpu-benchmark.json
@@ -95,9 +125,42 @@ jobs:
             classiang-contrastive-training-report.json
           if-no-files-found: ignore
           retention-days: 30
+
+  orchestrator-smoke:
+    name: Orchestrator CLI smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install E09 verification dependency
+        run: python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
       - name: Run orchestrator CLI plan
         run: python -m orchestrator.cli orchestrator/examples/quickstart.json --plan
 
+  unit-tests:
+    name: unit-tests
+    needs: [unit-test-shards, security-integration, model-smoke, orchestrator-smoke]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every validation lane to pass
+        env:
+          UNIT_SHARDS_RESULT: ${{ needs.unit-test-shards.result }}
+          SECURITY_RESULT: ${{ needs.security-integration.result }}
+          MODEL_RESULT: ${{ needs.model-smoke.result }}
+          ORCHESTRATOR_RESULT: ${{ needs.orchestrator-smoke.result }}
+        run: |
+          set -euo pipefail
+          for result in "$UNIT_SHARDS_RESULT" "$SECURITY_RESULT" "$MODEL_RESULT" "$ORCHESTRATOR_RESULT"; do
+            if [[ "$result" != "success" ]]; then
+              echo "Required validation lane did not succeed: $result" >&2
+              exit 1
+            fi
+          done
+          echo "All unit, security, model, and orchestration validation lanes passed."
   e12a6-rss-benchmark:
     name: E12-A6 OS RSS scaling benchmark
     runs-on: ubuntu-latest
