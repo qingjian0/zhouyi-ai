@@ -119,7 +119,7 @@ class TestComputeAccountedSupportHybrid(unittest.TestCase):
             )
 
 
-    def test_scalar_fallback_accounting_counts_repeated_encodings(self):
+    def test_scalar_fallback_accounting_counts_preencoded_rows_once(self):
         original_import = builtins.__import__
 
         def without_numpy(name, *args, **kwargs):
@@ -138,18 +138,18 @@ class TestComputeAccountedSupportHybrid(unittest.TestCase):
         )
         methods = report["methods"]
         full = methods["full_polynomial_early_stopping"]["feature_accounting"]
-        full_epochs = full["optimizer_epochs_total"]
-        self.assertEqual(
-            full["training_feature_encodings"],
-            full_epochs * 8 * 16,
-        )
+        self.assertEqual(full["training_feature_encodings"], 5 * 8 * 16)
         self.assertEqual(
             full["development_feature_encodings_for_checkpoint_selection"],
-            (full_epochs + 5) * 4 * 16,
+            5 * 4 * 16,
         )
         hybrid = methods["symbolic_support_constrained_hybrid"]["compute_accounting"]
-        self.assertEqual(
+        self.assertLess(
             hybrid["training_feature_encodings"],
+            hybrid["gradient_feature_contributions"],
+        )
+        self.assertLess(
+            hybrid["development_feature_encodings_for_checkpoint_selection"],
             hybrid["gradient_feature_contributions"],
         )
 

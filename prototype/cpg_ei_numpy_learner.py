@@ -124,4 +124,6 @@ def fit_with_early_stopping_numpy(
         "optimizer_backend": "numpy-float64-cached-full-batch",
         "training_feature_rows_encoded": len(training),
         "development_feature_rows_encoded": len(development),
+        "training_feature_encodings": int(x_train.size),
+        "development_feature_encodings": int(x_development.size)
     }
