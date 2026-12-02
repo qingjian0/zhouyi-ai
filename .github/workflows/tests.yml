@@ -275,8 +275,6 @@ jobs:
     if: needs.detect-research.outputs.cpg_ei == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      RUN_CPG_EI_DIAGNOSTICS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
