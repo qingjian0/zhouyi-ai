@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "policy_id": "zhouyi-ai.classical-text-first-stop-loss-v1",
+  "status": "baseline_not_established",
+  "branch": "dev",
+  "time_unit": "active_seconds",
+  "threshold_multiplier": 1.5,
+  "average_method": "arithmetic_mean_of_prior_completed_comparable_works",
+  "comparison_scope": "same_pipeline_stage_and_work_unit",
+  "active_time_includes": [
+    "source_research",
+    "text_reuse_and_verification",
+    "text_processing",
+    "layer_separation",
+    "M1_ingest",
+    "M2_span_work",
+    "candidate_review_preparation",
+    "hands_on_debugging"
+  ],
+  "active_time_excludes": [
+    "external_queue_wait",
+    "CI_wait",
+    "provider_response_wait",
+    "unattended_external_service_wait"
+  ],
+  "stop_action": "stop_current_work_batch_preserve_completed_artifacts_and_continue_next_work",
+  "abandoned_work_in_average": false,
+  "first_comparable_completed_work": "establishes_initial_baseline",
+  "historical_durations_available": false,
+  "historical_mean_seconds": null,
+  "gold_admitted_count": 0,
+  "training_eligible_count": 0,
+  "work_records": []
+}
