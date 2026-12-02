@@ -1,0 +1,79 @@
+name: CPG-EI research model training
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'prototype/cpg_ei_mixed_operator_trainable_baseline.py'
+      - 'prototype/cpg_ei_generic_learner.py'
+      - 'prototype/cpg_ei_mixed_operator_data.py'
+      - 'tests/test_cpg_ei_mixed_operator_trainable_baseline.py'
+      - '.github/workflows/cpg-ei-research-model-training.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpg-ei-research-model-training-dev
+  cancel-in-progress: false
+
+jobs:
+  train-research-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify training and model-bundle integrity tests
+        run: python -m unittest tests.test_cpg_ei_mixed_operator_trainable_baseline -v
+      - name: Train reproducible CPG-EI research preview
+        run: |
+          python -m prototype.cpg_ei_mixed_operator_trainable_baseline \
+            --families 16 --input-dim 6 --output-dim 8 \
+            --seed 20261202 --epochs 180 \
+            --learning-rate 0.1 --l2 0.0001 \
+            --checkpoint artifacts/cpg-ei-research-preview.model.json \
+            --json artifacts/cpg-ei-research-preview.report.json
+      - name: Verify trained checkpoint and locked metrics
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from prototype.cpg_ei_mixed_operator_trainable_baseline import (
+              load_model_bundle, load_model_from_bundle,
+          )
+          checkpoint = Path("artifacts/cpg-ei-research-preview.model.json")
+          report_path = Path("artifacts/cpg-ei-research-preview.report.json")
+          bundle = load_model_bundle(checkpoint)
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          assert bundle["trained_family_count"] == 16
+          assert len(bundle["models"]) == 16
+          assert report["checkpoint"]["sha256"]
+          assert report["locked_summary"]["families"] == 16
+          for item in bundle["models"]:
+              model = load_model_from_bundle(checkpoint, item["family_id"])
+              prediction = model.predict([0] * bundle["model"]["input_dim"])
+              assert len(prediction) == bundle["model"]["output_dim"]
+          print(json.dumps({
+              "checkpoint_sha256": report["checkpoint"]["sha256"],
+              "bundle_sha256": bundle["bundle_sha256"],
+              "trained_family_count": bundle["trained_family_count"],
+              "development": report["development_summary"],
+              "locked": report["locked_summary"],
+              "all_families_loss_decreased": report["all_families_loss_decreased"],
+              "claim_boundary": bundle["claim_boundary"],
+          }, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload trained model and evaluation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhouyi-cpg-ei-research-preview-20261202
+          path: |
+            artifacts/cpg-ei-research-preview.model.json
+            artifacts/cpg-ei-research-preview.report.json
+          if-no-files-found: error
+          retention-days: 90
