@@ -64,10 +64,11 @@ def main(argv=None) -> int:
 
     shards, counts = partition_test_suites(module_suites, args.shard_count)
     selected = shards[args.shard_index]
+    module_count = sum(1 for _ in selected)
     total = sum(counts)
     print(
         f"UNITTEST_SHARD index={args.shard_index} count={args.shard_count} "
-        f"modules={len(selected)} tests={counts[args.shard_index]} total={total}",
+        f"modules={module_count} tests={counts[args.shard_index]} total={total}",
         flush=True,
     )
     result = unittest.TextTestRunner(verbosity=1).run(selected)
