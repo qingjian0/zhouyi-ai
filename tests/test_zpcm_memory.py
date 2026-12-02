@@ -251,7 +251,13 @@ class Tests(unittest.TestCase):
     m.append_domain_event(event_type="x",event_id=f"e{i}",scope="s",
         payload={"text":"x"*70,"i":i},expected_sequence=i)
    forward=list(m.iter_domain_events(event_type="x",scope="s",page_size=10))
+   pages=list(m.iter_domain_event_pages(event_type="x",scope="s",page_size=10))
    reverse=list(m.iter_domain_events_reverse(event_type="x",scope="s",page_size=10))
+   self.assertEqual(sum(len(page) for page in pages),3)
+   self.assertTrue(all(
+    sum(len(canonical(event["payload"]).encode("utf-8")) for event in page) <= 130
+    for page in pages
+   ))
    self.assertEqual([x["event_id"] for x in forward],["e0","e1","e2"])
    self.assertEqual([x["event_id"] for x in reverse],["e2","e1","e0"])
    payload_sizes=[len(canonical({"text":"x"*70,"i":i}).encode("utf-8")) for i in range(3)]
