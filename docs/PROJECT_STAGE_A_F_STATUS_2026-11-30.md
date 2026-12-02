@@ -405,3 +405,18 @@ The first bounded M19 CC0 AI-review tranche has real provider-call evidence; thi
 - The final artifact summary binds the queue manifest SHA-256 `8d2927917cb56b0d89838c29cb768f48849601b620fee30299844b36ebe057e3`. The downloaded ZIP SHA-256 was `715bcff648b8f2bebb4d724971ff41650f5c43c64431ed9ba68a9e540c27d3f3`; the prior four-record ZIP SHA-256 was `34d12be5100812312719b8a6c5976afeb67c3a22555d75d048d806b69aab9635`.
 
 **Next gate:** do not scale the remaining 530 CC0 rows as an undifferentiated batch. First repair or isolate the known merged/duplicate/mixed-layer Zhouyi records and decide whether pending-claim-extraction packets should be reviewed as model-proposed candidate annotations or be populated from the existing claim inventory before M19. Any additional paid run must use a new owner-authorized bounded request; this audit does not authorize additional provider spend.
+
+
+## 2026-12-02 M19 pending-claim extraction correction
+
+A fresh inspection of the final CC0 artifact (`15503829917`, archive SHA-256 `715bcff648b8f2bebb4d724971ff41650f5c43c64431ed9ba68a9e540c27d3f3`) found a task-semantics defect in the first five Zhouyi outputs: because `claim_kind=pending_claim_extraction` was not operationally defined in the model prompts, the generated `claim` fields often summarized source/provenance limitations instead of extracting a substantive textual proposition. This is distinct from the still-valid source-unverified gate.
+
+Corrective changes on `dev`:
+
+- `prototype/m19_ai_review_executor.py`: include an explicit, input-hashed claim-extraction mode/instruction in the review payload; require minimal text-grounded propositions, layer separation, and abstention when no defensible proposition exists; clarify that annotation decisions do not authenticate sources, clear rights, or admit Gold.
+- `tests/test_m19_ai_review_executor.py`: add a regression test for extraction instructions, adjudication semantics, and preserved blind-review isolation.
+- `docs/M19_AI_REVIEW_EXECUTION_V1.md`: document the new contract and its non-Gold boundary.
+
+Commits: `8679695fcd6a6fb81e7792ac3815e35f422a0d8c` (executor), `0799dfe3bdbc6eccf6f8676bd4e86e5be73b4992` (test), `c77600ef8d1e10655adfaeb894d35e9dcb3e308b` (execution protocol).
+
+The five existing AI outputs were not rewritten; their original prompt/input/output digests and invocation journals remain historical evidence. No new provider calls were made. Existing rows cannot be represented as newly corrected extraction results. The new contract must pass CI and any future paid run requires a separate owner-authorized bounded request. Gold-admitted and training-eligible counts remain zero.
