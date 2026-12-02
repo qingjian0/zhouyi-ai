@@ -1,7 +1,7 @@
 import unittest
 
 from prototype.classical_one_pass_review import (
-    INPUT_RATE, OUTPUT_RATE, SYSTEM_PROMPT, cost, payload_for, estimate,
+    INPUT_RATE, OUTPUT_RATE, SYSTEM_PROMPT, cost, digest, payload_for, estimate,
 )
 
 
@@ -25,6 +25,12 @@ class ClassicalOnePassReviewTests(unittest.TestCase):
         row = {"work_id": "laozi", "text": "道可道，非常道。"}
         value = estimate(row, 4500, 160)
         self.assertGreater(value, cost(0, 160))
+
+    def test_task_digest_ignores_review_output_metadata(self):
+        source = {"case_id": "x", "text": "原文", "gold_admitted": False}
+        reviewed = dict(source, single_pass_review={"decision": "pass"},
+                        queue_manifest_sha256="a" * 64, queue_task_sha256="b" * 64)
+        self.assertEqual(digest(source), digest(reviewed))
 
     def test_prompt_keeps_layer_and_gold_boundaries(self):
         self.assertIn("不是版本认证", SYSTEM_PROMPT)
