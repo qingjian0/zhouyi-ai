@@ -179,8 +179,9 @@ class M67VisionTranscriptionTests(unittest.TestCase):
             system_prompt="transcribe", user_payload=payload,
             result_validator=lambda value: _validate_simple_test_result(value),
         )
-        record = journal_path.read_text(encoding="utf-8").replace('"transcription":"乾"', '"transcription":"坤"')
-        journal_path.write_text(record, encoding="utf-8")
+        record = json.loads(journal_path.read_text(encoding="utf-8"))
+        record["result"]["transcription"] = "坤"
+        journal_path.write_text(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n", encoding="utf-8")
         with self.assertRaisesRegex(M67TranscriptionError, "record digest mismatch"):
             M67InvocationJournal(
                 path=journal_path, manifest_sha256=manifest_sha,

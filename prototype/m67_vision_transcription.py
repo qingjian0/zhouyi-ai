@@ -285,7 +285,7 @@ __all__ = [
     "load_m67_image_witness",
 ]
 
-def _read_m67_output(path: Path, task_digests: dict[str, str]) -> dict[str, dict[str, Any]]:
+def _read_m67_output(path: Path, task_by_id: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     completed: dict[str, dict[str, Any]] = {}
     if not path.exists():
         return completed
@@ -298,14 +298,29 @@ def _read_m67_output(path: Path, task_digests: dict[str, str]) -> dict[str, dict
             except json.JSONDecodeError as exc:
                 raise M67TranscriptionError("M67 output contains invalid JSON at line " + str(number)) from exc
             task_id = (row.get("task") or {}).get("task_id")
-            if task_id not in task_digests or task_id in completed:
+            expected_task = task_by_id.get(task_id)
+            if expected_task is None or task_id in completed:
                 raise M67TranscriptionError("M67 output contains an unknown or duplicate task")
-            if row.get("transcription_sha256") != _sha256(
-                str(row.get("transcription_utf8", "")).encode("utf-8")
+            if _task_metadata(row.get("task", {})) != _task_metadata(expected_task):
+                raise M67TranscriptionError("M67 output task/layer identity differs from the pinned manifest")
+            witness = row.get("witness")
+            if not isinstance(witness, dict) or (
+                witness.get("page_image_sha256") != expected_task.get("page_image_sha256")
+                or witness.get("page_image_size_bytes") != expected_task.get("page_image_size_bytes")
+                or witness.get("page_image_local_file") != expected_task.get("page_image_local_file")
+            ):
+                raise M67TranscriptionError("M67 output witness does not match the pinned manifest")
+            transcription = row.get("transcription_utf8")
+            if not isinstance(transcription, str) or row.get("transcription_sha256") != _sha256(
+                transcription.encode("utf-8")
             ):
                 raise M67TranscriptionError("M67 output transcription digest mismatch")
+            for field in ("reviewer_a", "reviewer_b", "adjudicator"):
+                if not isinstance(row.get(field), dict) or not isinstance(row[field].get("audit"), dict):
+                    raise M67TranscriptionError("M67 output is missing a model invocation audit")
             if (
-                row.get("m1_ingested") is not False
+                row.get("transcription_status") != "ai_adjudicated_candidate"
+                or row.get("m1_ingested") is not False
                 or row.get("m2_spans_verified") is not False
                 or row.get("gold_admitted") is not False
                 or row.get("training_eligible") is not False
@@ -313,6 +328,26 @@ def _read_m67_output(path: Path, task_digests: dict[str, str]) -> dict[str, dict
                 raise M67TranscriptionError("M67 output improperly claims downstream admission")
             completed[task_id] = row
     return completed
+
+
+def _validate_m67_output_journal_bindings(
+    completed: dict[str, dict[str, Any]],
+    journal: M67InvocationJournal,
+) -> None:
+    role_fields = {
+        "reviewer_a": "reviewer_a",
+        "reviewer_b": "reviewer_b",
+        "adjudicator": "adjudicator",
+    }
+    for task_id, output in completed.items():
+        for role, output_field in role_fields.items():
+            checkpoint = journal.records.get((task_id, role))
+            audit = output[output_field]["audit"]
+            if checkpoint is None:
+                raise M67TranscriptionError("completed M67 output has no matching invocation checkpoint")
+            for field in ("provider", "model_id", "invocation_id", "prompt_sha256"):
+                if audit.get(field) != checkpoint.get(field):
+                    raise M67TranscriptionError("completed M67 output does not match its invocation checkpoint")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -347,18 +382,7 @@ def main(argv: list[str] | None = None) -> int:
     if len(task_by_id) != len(tasks) or not set(args.task_id).issubset(task_by_id):
         raise M67TranscriptionError("requested M67 task ID is not unique or not present in the manifest")
     manifest_sha256 = _sha256(manifest_bytes)
-    output_by_task = _read_m67_output(
-        args.output,
-        {
-            task_id: _sha256(_canonical_json({
-                "task": _task_metadata(task),
-                "page_image_local_file": task.get("page_image_local_file"),
-                "page_image_sha256": task.get("page_image_sha256"),
-                "page_image_size_bytes": task.get("page_image_size_bytes"),
-            }))
-            for task_id, task in task_by_id.items()
-        },
-    )
+    output_by_task = _read_m67_output(args.output, task_by_id)
     if (args.output.exists() or args.journal.exists()) and not args.resume:
         raise FileExistsError("M67 output or invocation journal exists; pass --resume to continue")
     reviewer_a = OpenAICompatibleChatProvider.from_environment("REVIEWER_A")
@@ -373,6 +397,7 @@ def main(argv: list[str] | None = None) -> int:
         task_rows=tasks,
         resume=args.resume,
     )
+    _validate_m67_output_journal_bindings(output_by_task, journal)
     selected = [task_by_id[task_id] for task_id in args.task_id if task_id not in output_by_task]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("a", encoding="utf-8") as output:
