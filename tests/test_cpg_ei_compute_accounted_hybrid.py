@@ -8,6 +8,9 @@ from unittest.mock import patch
 
 from prototype.cpg_ei_compute_accounted_hybrid import (
     derive_train_only_support_features,
+    load_hybrid_family_models,
+    load_hybrid_model_bundle,
+    predict_hybrid_family,
     run_compute_accounted_comparison,
     run_support_constrained_hybrid,
     write_json_report,
@@ -161,6 +164,28 @@ class TestComputeAccountedSupportHybrid(unittest.TestCase):
             run_support_constrained_hybrid(
                 changed, max_epochs=2, patience=1
             )
+
+    def test_hybrid_checkpoint_round_trips_and_detects_tampering(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "hybrid-model.json"
+            report = run_support_constrained_hybrid(
+                self.corpus, max_epochs=10, patience=3,
+                optimizer_backend="numpy", checkpoint_path=path,
+            )
+            bundle = load_hybrid_model_bundle(path)
+            self.assertEqual(bundle["trained_family_count"], 5)
+            self.assertEqual(bundle["corpus_sha256"], self.corpus["manifest"]["corpus_sha256"])
+            self.assertEqual(report["checkpoint"]["bundle_sha256"], bundle["bundle_sha256"])
+            family_id = bundle["models"][0]["family_id"]
+            models = load_hybrid_family_models(path, family_id)
+            self.assertEqual(len(models), 7)
+            prediction = predict_hybrid_family(path, family_id, (0, 0, 0, 0))
+            self.assertEqual(len(prediction), 7)
+            self.assertTrue(all(value in (0, 1) for value in prediction))
+            bundle["models"][0]["weights_by_output"][0][0][0] += 0.1
+            path.write_text(json.dumps(bundle), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                load_hybrid_model_bundle(path)
 
     def test_report_writer_emits_parseable_json_with_newline(self):
         with tempfile.TemporaryDirectory() as directory:
