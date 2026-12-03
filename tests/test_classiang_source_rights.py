@@ -34,8 +34,8 @@ def _fixture(root: Path, **changes):
         "allowed_uses": [TEXT_SPAN_TRAINING],
         "rights_basis": "Explicit test fixture permission",
         "evidence_uris": ["https://example.test/rights/source-a"],
-        "reviewer_ids": ["reviewer-a", "reviewer-b"],
-        "adjudicator_id": "adjudicator-c",
+        "reviewer_ids": ["ai:provider:model:reviewer-a", "ai:provider:model:reviewer-b"],
+        "adjudicator_id": "ai:provider:model:adjudicator-c",
         "reviewed_at": "2026-11-28T00:00:00Z",
         "expires_at": None,
         "revoked_at": None,
@@ -66,7 +66,7 @@ class ClassiangSourceRightsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source, rights_path, _ = _fixture(
-                root, reviewer_ids=["reviewer-a"], adjudicator_id=None,
+                root, reviewer_ids=["ai:openai:gpt-6:rights-reviewer"], adjudicator_id=None,
             )
             digest = hashlib.sha256(rights_path.read_bytes()).hexdigest()
             report = validate_source_receipts(
@@ -81,7 +81,7 @@ class ClassiangSourceRightsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source, rights_path, digest = _fixture(
-                root, reviewer_ids=["reviewer-a"], adjudicator_id=None,
+                root, reviewer_ids=["ai:provider:model:reviewer-a"], adjudicator_id=None,
             )
             with self.assertRaisesRegex(ValueError, "G3 requires two distinct reviewers"):
                 validate_source_receipts(
@@ -90,6 +90,18 @@ class ClassiangSourceRightsTests(unittest.TestCase):
                     base_dir=root,
                 )
 
+    def test_rejects_human_identity_in_ai_rights_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source, rights_path, digest = _fixture(
+                root, reviewer_ids=["human-reviewer", "ai:provider:model:reviewer-b"],
+            )
+            with self.assertRaisesRegex(ValueError, "ai: prefix"):
+                validate_source_receipts(
+                    sources=[source], receipts_path=rights_path,
+                    expected_sha256=digest, required_use=TEXT_SPAN_TRAINING,
+                    base_dir=root,
+                )
     def test_rejects_receipt_scoped_to_a_different_split(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -190,7 +202,7 @@ class ClassiangSourceRightsTests(unittest.TestCase):
     def test_rejects_non_independent_adjudicator(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source, rights_path, digest = _fixture(root, adjudicator_id="reviewer-a")
+            source, rights_path, digest = _fixture(root, adjudicator_id="ai:provider:model:reviewer-a")
             with self.assertRaisesRegex(ValueError, "independent adjudicator"):
                 validate_source_receipts(
                     sources=[source], receipts_path=rights_path,
