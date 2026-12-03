@@ -40,6 +40,25 @@ from prototype.yixiang_annotation_adjudication import (
 class M19ProviderError(RuntimeError):
     """A provider request failed or returned an invalid response."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        invocation_id: str | None = None,
+        model_id: str | None = None,
+        usage: dict[str, int] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.invocation_id = invocation_id if isinstance(invocation_id, str) and invocation_id.strip() else None
+        self.model_id = model_id if isinstance(model_id, str) and model_id.strip() else None
+        safe_usage = {}
+        if isinstance(usage, dict):
+            for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+                value = usage.get(key)
+                if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                    safe_usage[key] = value
+        self.usage = safe_usage or None
+
 
 class M19QueueError(ValueError):
     """An input queue row or AI structured result failed validation."""
@@ -360,14 +379,24 @@ class OpenAICompatibleChatProvider:
                 "AI provider response missing valid id/model/nonblank JSON content; "
                 + "finish_reason=" + str(finish_reason or "unknown")[:48]
                 + "; content_chars=" + str(len(message) if isinstance(message, str) else 0)
-                + "; usage=" + json.dumps(safe_usage, sort_keys=True, separators=(",", ":"))
+                + "; usage=" + json.dumps(safe_usage, sort_keys=True, separators=(",", ":")),
+                invocation_id=invocation_id,
+                model_id=model_id,
+                usage=safe_usage,
             )
         try:
             result = json.loads(message)
         except json.JSONDecodeError as exc:
             raise M19ProviderError(
                 "AI provider content was not parseable JSON at character "
-                + str(exc.pos) + "; content_chars=" + str(len(message))
+                + str(exc.pos) + "; content_chars=" + str(len(message)),
+                invocation_id=invocation_id,
+                model_id=model_id,
+                usage={
+                    key: value for key, value in usage.items()
+                    if key in {"prompt_tokens", "completion_tokens", "total_tokens"}
+                    and isinstance(value, int) and not isinstance(value, bool) and value >= 0
+                },
             ) from None
         if not isinstance(result, dict):
             raise M19ProviderError("AI provider assistant JSON content is not an object")
