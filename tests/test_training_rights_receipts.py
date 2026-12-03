@@ -86,6 +86,53 @@ class TrainingRightsReceiptTests(unittest.TestCase):
             self._verify(_receipt(
                 reviewer_ids=["human-reviewer-a", "ai:provider:model:rights-reviewer-b"],
             ))
+    def test_persisted_g1_ai_receipts_bind_exact_m1_documents(self):
+        root = Path(__file__).resolve().parents[1]
+        rights_path = root / "data" / "classical_m1_ai_rights_receipts_g1_2026-12-03.jsonl"
+        required = {
+            "upstream-candidate:gujilab-ten-wings:zhouyi_shiyi:shuogua:455687b5201f1573": (
+                "manifest-sha256:3c4b6880023c66a4360d6a6d35e7a6deac52c321604939b6a6ae9b7817e3d83e",
+                ("zhouyi_shiyi", "pending-edition:zhouyi_shiyi:09a6873e46760f20027e20bf48814f5c5cc05d66",
+                 ".cache/upstream-classical-gold/upstream_raw/gujilab/zhouyi.json"),
+            ),
+            "upstream-candidate:gujilab-ten-wings:zhouyi_shiyi:xici_lower:13682277d1a6a5ba": (
+                "manifest-sha256:a669e44e019cb85d8726ebea35488f0a51d7f371d46c77379579ab1c6f69ff49",
+                ("zhouyi_shiyi", "pending-edition:zhouyi_shiyi:09a6873e46760f20027e20bf48814f5c5cc05d66",
+                 ".cache/upstream-classical-gold/upstream_raw/gujilab/zhouyi.json"),
+            ),
+            "upstream-candidate:ect-krp:mozi:1327ebcc73d6f7f8": (
+                "manifest-sha256:e7f812a64aefb49bbb46ae9e6c9107f2a48b2594a51953a15866319bdf81fd42",
+                ("mozi", "pending-edition:mozi:b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+                 ".cache/upstream-classical-gold/upstream_raw/ect_krp/KR3j0002.jsonl"),
+            ),
+            "upstream-candidate:ect-krp:xunzi:ece9ea6485737152": (
+                "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715",
+                ("xunzi", "pending-edition:xunzi:b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+                 ".cache/upstream-classical-gold/upstream_raw/ect_krp/KR3a0002.jsonl"),
+            ),
+            "upstream-candidate:ect-krp:lvshi_chunqiu:2bbb1c1412386fbb": (
+                "manifest-sha256:53d4537adf24d921ee830fb832a812062742694da1613ddfe65de0c201f13e90",
+                ("lvshi_chunqiu", "pending-edition:lvshi_chunqiu:b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+                 ".cache/upstream-classical-gold/upstream_raw/ect_krp/KR3j0009.jsonl"),
+            ),
+            "upstream-candidate:ect-krp:guan_zi:d6702b854d1b1bdb": (
+                "manifest-sha256:1590e0be1c52ee048640b22ce46582b9fe5542a52854c82cc59376384c53034c",
+                ("guan_zi", "pending-edition:guan_zi:b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+                 ".cache/upstream-classical-gold/upstream_raw/ect_krp/KR3c0001.jsonl"),
+            ),
+            "upstream-candidate:ect-krp:zhuangzi:961d67a5e498f831": (
+                "manifest-sha256:c8f79f5c7ae78582042274b4a813f59d98c2c372360ba0e0e993b47d0cb1ed57",
+                ("zhuangzi", "pending-edition:zhuangzi:b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+                 ".cache/upstream-classical-gold/upstream_raw/ect_krp/KR5c0126.jsonl"),
+            ),
+        }
+        receipts = verify_training_rights_receipts(
+            rights_path, required_documents=required, required_use="classiang_text_span_training",
+        )
+        self.assertEqual(len(receipts), 7)
+        self.assertTrue(all(item.review_tier == "G1" for item in receipts))
+        self.assertTrue(all(len(item.reviewer_ids) == 1 and item.adjudicator_id is None for item in receipts))
+        self.assertTrue(all(item.reviewer_ids[0].startswith("ai:") for item in receipts))
     def test_language_permission_does_not_imply_structural_training_permission(self):
         with self.assertRaisesRegex(TrainingRightsError, "does not explicitly permit native_structural_model_training"):
             self._verify(
