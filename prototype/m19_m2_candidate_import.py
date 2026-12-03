@@ -234,11 +234,7 @@ def build_candidate(
         *invocation_refs,
     )))
 
-    recorded_at = (
-        execution.get("completed_at")
-        or adjudicator.get("reviewed_at")
-        or primary[-1].get("reviewed_at")
-    )
+    recorded_at = adjudication.reviewed_at
     candidate = SemanticUnitCandidate(
         envelope=RecordEnvelope(
             schema_version="m2-semantic-unit-candidate-v1",
