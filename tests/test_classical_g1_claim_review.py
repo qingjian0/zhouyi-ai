@@ -22,7 +22,6 @@ def sha(raw: bytes) -> str:
 
 
 def fixture_data():
-    suggestion_ids = [item for _, ids in GROUPS for item in ids]
     by_group = {}
     for group_id, ids in GROUPS:
         case_id = {
@@ -217,6 +216,13 @@ class ClassicalG1ClaimReviewTests(unittest.TestCase):
         suggestions, queue = fixture_data()
         suggestions[0]["m1_quote_span"]["span_sha256"] = "0" * 64
         with self.assertRaisesRegex(ValueError, "quote SHA-256 mismatch"):
+            build_review_units(suggestions=suggestions, queue_rows=queue)
+
+    def test_rejects_quote_offsets_that_do_not_select_the_same_m1_bytes(self):
+        suggestions, queue = fixture_data()
+        suggestions[0]["m1_quote_span"]["byte_start"] += 1
+        suggestions[0]["m1_quote_span"]["byte_end"] += 1
+        with self.assertRaisesRegex(ValueError, "absolute byte offsets"):
             build_review_units(suggestions=suggestions, queue_rows=queue)
 
     def test_one_reviewer_per_group_produces_v5_g1_attestations_and_resumes_without_calls(self):
