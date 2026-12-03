@@ -555,13 +555,45 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
             "M19_AI_REVIEWER_A_MODEL": "model-a",
             "M19_AI_REVIEWER_B_MODEL": "model-b",
             "M19_AI_ADJUDICATOR_MODEL": "model-judge",
+            "M19_AI_MAX_OUTPUT_TOKENS": "256",
         }, clear=True):
             a = OpenAICompatibleChatProvider.from_environment("REVIEWER_A")
             b = OpenAICompatibleChatProvider.from_environment("REVIEWER_B")
             judge = OpenAICompatibleChatProvider.from_environment("ADJUDICATOR")
         self.assertEqual((a.model, b.model, judge.model), ("model-a", "model-b", "model-judge"))
+        self.assertEqual((a.max_output_tokens, b.max_output_tokens, judge.max_output_tokens), (256, 256, 256))
         self.assertEqual(a.base_url, b.base_url)
         self.assertEqual(a.provider, b.provider)
+
+    def test_http_adapter_applies_explicit_max_output_token_bound(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "id": "chatcmpl-bounded",
+                    "model": "test-model-snapshot",
+                    "created": 1796120000,
+                    "choices": [{"message": {"content": json.dumps({"decision": "abstain"})}}],
+                }).encode("utf-8")
+
+        with patch(
+            "prototype.m19_ai_review_executor.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ) as opener:
+            provider = OpenAICompatibleChatProvider(
+                api_key="test-secret",
+                model="test-model",
+                base_url="https://api.example.test/v1",
+                max_output_tokens=256,
+            )
+            provider.complete_json(system_prompt="return JSON", user_payload={"case_id": "case-1"})
+        request_body = json.loads(opener.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(request_body["max_tokens"], 256)
 
     def test_http_adapter_sends_json_mode_and_returns_provider_invocation_id(self):
         class FakeResponse:

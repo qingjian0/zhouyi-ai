@@ -1,0 +1,219 @@
+name: bounded G1 classical claim review
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'ops/classical-g1-review-requests/*.json'
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: classical-g1-claim-review-${{ github.ref }}-${{ github.event.head_commit.id }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Require the dev integration branch
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/dev" ]; then
+            echo "::error::G1 review requests are accepted on dev only."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate one owner-authorized bounded request
+        env:
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          if (event.get("sender") or {}).get("login") != "qingjian0":
+              raise SystemExit("Only the repository owner may authorize G1 model calls")
+          if (event.get("repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
+              raise SystemExit("Request event repository mismatch")
+          before, after = event.get("before"), event.get("after")
+          if not isinstance(before, str) or not re.fullmatch(r"[0-9a-f]{40}", before):
+              raise SystemExit("Push event has no valid before commit")
+          if not isinstance(after, str) or after != os.environ["GITHUB_SHA"]:
+              raise SystemExit("Push event after commit mismatch")
+          subprocess.run(["git", "cat-file", "-e", f"{before}^{{commit}}"], check=True)
+          changed = subprocess.run(
+              ["git", "diff", "--diff-filter=A", "--name-only", before, after, "--", "ops/classical-g1-review-requests/*.json"],
+              check=True, capture_output=True, text=True,
+          ).stdout.splitlines()
+          added = sorted(set(changed))
+          if len(added) != 1:
+              raise SystemExit("A push must add exactly one new G1 request JSON file")
+          path = added[0]
+          if not re.fullmatch(r"ops/classical-g1-review-requests/[A-Za-z0-9][A-Za-z0-9._-]{2,79}\.json", path):
+              raise SystemExit("Invalid G1 request filename")
+          request = json.loads(Path(path).read_text(encoding="utf-8"))
+          required = {
+              "schema_version", "request_id", "cost_authorized",
+              "acquisition_run_id", "acquisition_pr_number", "budget_cny",
+              "max_output_tokens",
+          }
+          if not isinstance(request, dict) or set(request) != required:
+              raise SystemExit("G1 request schema mismatch")
+          if request["schema_version"] != "classical-g1-claim-review-request-v1":
+              raise SystemExit("Unsupported G1 request schema")
+          if request["request_id"] != Path(path).stem:
+              raise SystemExit("request_id must match the filename")
+          if request["cost_authorized"] is not True:
+              raise SystemExit("Explicit cost_authorized=true is required")
+          budget = request["budget_cny"]
+          if isinstance(budget, bool) or not isinstance(budget, (int, float)) or not 0 < budget <= 5:
+              raise SystemExit("G1 hard budget must be greater than zero and no more than CNY 5")
+          limit = request["max_output_tokens"]
+          if isinstance(limit, bool) or not isinstance(limit, int) or not 128 <= limit <= 1024:
+              raise SystemExit("max_output_tokens must be between 128 and 1024")
+          run_id, pr_number = request["acquisition_run_id"], request["acquisition_pr_number"]
+          if isinstance(run_id, bool) or not isinstance(run_id, int) or run_id < 1:
+              raise SystemExit("Invalid acquisition_run_id")
+          if isinstance(pr_number, bool) or not isinstance(pr_number, int) or pr_number < 1:
+              raise SystemExit("Invalid acquisition_pr_number")
+          values = {
+              "REQUEST_FILE": path,
+              "REQUEST_ID": request["request_id"],
+              "BUDGET_CNY": str(budget),
+              "MAX_OUTPUT_TOKENS": str(limit),
+              "ACQUISITION_RUN_ID": str(run_id),
+              "ACQUISITION_PR_NUMBER": str(pr_number),
+          }
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
+              for key, value in values.items():
+                  handle.write(f"{key}={value}\n")
+          print("Validated G1 request:", request["request_id"], "budget CNY", budget, "max tokens", limit)
+          PY
+
+      - name: Validate the immutable merged-dev acquisition run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ACQUISITION_RUN_ID" > /tmp/g1-acquisition-run.json
+          python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          repository = os.environ["GITHUB_REPOSITORY"]
+          run = json.loads(Path("/tmp/g1-acquisition-run.json").read_text())
+          if run.get("name") != "upstream-classical-candidate-acquisition":
+              raise SystemExit("Selected run is not the canonical classical acquisition workflow")
+          if run.get("path") != ".github/workflows/upstream-classical-acquisition.yml":
+              raise SystemExit("Selected run workflow path mismatch")
+          if run.get("event") != "pull_request" or run.get("status") != "completed" or run.get("conclusion") != "success":
+              raise SystemExit("Acquisition run must be a completed successful PR run")
+          if (run.get("head_repository") or {}).get("full_name") != repository:
+              raise SystemExit("Acquisition run must originate from this repository")
+          pr_number = int(os.environ["ACQUISITION_PR_NUMBER"])
+          pr = json.loads(subprocess.run(
+              ["gh", "api", f"repos/{repository}/pulls/{pr_number}"],
+              check=True, capture_output=True, text=True,
+          ).stdout)
+          if pr.get("number") != pr_number or not pr.get("merged_at") or (pr.get("base") or {}).get("ref") != "dev":
+              raise SystemExit("Acquisition PR must be merged into dev")
+          if ((pr.get("head") or {}).get("repo") or {}).get("full_name") != repository:
+              raise SystemExit("Fork acquisition pull requests are not accepted")
+          if run.get("head_branch") != (pr.get("head") or {}).get("ref") or run.get("head_sha") != (pr.get("head") or {}).get("sha"):
+              raise SystemExit("Acquisition run must use the exact final PR head")
+          merge_commit = pr.get("merge_commit_sha")
+          if not merge_commit:
+              raise SystemExit("Acquisition PR merge commit is missing")
+          comparison = json.loads(subprocess.run(
+              ["gh", "api", f"repos/{repository}/compare/{merge_commit}...dev"],
+              check=True, capture_output=True, text=True,
+          ).stdout)
+          if comparison.get("status") not in {"ahead", "identical"} or comparison.get("behind_by") != 0:
+              raise SystemExit("Acquisition merge commit is not contained in current dev")
+          print("Pinned acquisition run and merged PR verified:", run["id"], "PR", pr_number)
+          PY
+
+      - name: Download the pinned candidate queue and existing claim suggestions
+        uses: actions/download-artifact@v4
+        with:
+          name: classical-16-m19-review-queue
+          run-id: ${{ env.ACQUISITION_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: .cache/g1-input
+
+      - name: Verify DeepSeek Flash provider configuration before paid calls
+        env:
+          M19_AI_API_KEY: ${{ secrets.M19_AI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          M19_AI_REVIEWER_A_API_KEY: ${{ secrets.M19_AI_REVIEWER_A_API_KEY }}
+          M19_AI_REVIEWER_A_MODEL: ${{ vars.M19_AI_REVIEWER_A_MODEL == 'deepseek-chat' && 'deepseek-flash' || vars.M19_AI_REVIEWER_A_MODEL }}
+          M19_AI_REVIEWER_A_PROVIDER: ${{ vars.M19_AI_REVIEWER_A_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_REVIEWER_A_BASE_URL: ${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          provider = os.environ.get("M19_AI_REVIEWER_A_PROVIDER", "").strip()
+          model = os.environ.get("M19_AI_REVIEWER_A_MODEL", "").strip()
+          base = os.environ.get("M19_AI_REVIEWER_A_BASE_URL", "").strip()
+          key = (
+              os.environ.get("M19_AI_REVIEWER_A_API_KEY")
+              or os.environ.get("M19_AI_API_KEY")
+              or os.environ.get("OPENAI_API_KEY")
+          )
+          if provider != "deepseek" or model != "deepseek-flash":
+              raise SystemExit("G1 cost profile requires the previously verified deepseek/deepseek-flash model")
+          if not base.startswith("https://") or not key:
+              raise SystemExit("G1 provider HTTPS endpoint or secret is unavailable")
+          print("G1 provider preflight passed: deepseek/deepseek-flash; key is configured and was not displayed.")
+          PY
+
+      - name: Execute 13 deduplicated G1 claim reviews within the hard budget
+        env:
+          M19_AI_API_KEY: ${{ secrets.M19_AI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          M19_AI_REVIEWER_A_API_KEY: ${{ secrets.M19_AI_REVIEWER_A_API_KEY }}
+          M19_AI_REVIEWER_A_MODEL: ${{ vars.M19_AI_REVIEWER_A_MODEL == 'deepseek-chat' && 'deepseek-flash' || vars.M19_AI_REVIEWER_A_MODEL }}
+          M19_AI_REVIEWER_A_PROVIDER: ${{ vars.M19_AI_REVIEWER_A_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
+          M19_AI_REVIEWER_A_BASE_URL: ${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_TIMEOUT_SECONDS: ${{ vars.M19_AI_TIMEOUT_SECONDS || '120' }}
+          M19_AI_MAX_OUTPUT_TOKENS: ${{ env.MAX_OUTPUT_TOKENS }}
+        run: |
+          set -euo pipefail
+          export M19_AI_MAX_OUTPUT_TOKENS="$MAX_OUTPUT_TOKENS"
+          mkdir -p .cache/g1-results
+          cp "$REQUEST_FILE" ".cache/g1-results/$REQUEST_ID.request.json"
+          python -m prototype.classical_g1_claim_review \
+            --suggestions .cache/g1-input/existing_claim_suggestions.jsonl \
+            --cc0 .cache/g1-input/cc0.jsonl \
+            --cc-by-sa .cache/g1-input/cc_by_sa_4.0.jsonl \
+            --manifest .cache/g1-input/manifest.json \
+            --output .cache/g1-results/g1-reviewed.jsonl \
+            --journal .cache/g1-results/g1-invocations.jsonl \
+            --units-output .cache/g1-results/g1-review-units.jsonl \
+            --summary .cache/g1-results/summary.json \
+            --budget-cny "$BUDGET_CNY" \
+            --max-output-tokens "$MAX_OUTPUT_TOKENS"
+
+      - name: Upload G1 outputs and invocation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: classical-g1-review-${{ env.REQUEST_ID }}
+          path: .cache/g1-results/
+          if-no-files-found: ignore
+          retention-days: 90
