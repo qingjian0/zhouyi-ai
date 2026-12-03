@@ -102,8 +102,8 @@ As of this policy change:
 - AI source-use decisions are recorded for the eligible Gujilab CC0 scope and the ECT-KRP CC BY-SA cohort.
 - No new source-rights receipt has been issued by this document.
 - The four current-queue ctext exceptions and the two out-of-queue ctext records remain held.
-- The 21 completed M19 packets remain `source_unverified`; this policy does not alter their state.
+- A separate exact-source audit now matches all 21 completed M19 record texts to their pinned upstream digital records. The 9 Xunzi records have a G1 AI rights receipt; the 12 Zhouyi records remain rights-held because their M1 document is mixed with ctext records. The original M19 packet states remain `source_unverified` until an external-verification re-assessment path is applied.
 - Formal Gold-admitted records: **0**.
 - Training-eligible records: **0**.
 
-The next implementation step is to issue receipts for the remaining eligible source documents, split the two mixed CC0 documents without mutating historical M1 objects, and complete the source/transcription and M2 evidence-span gates. The seven issued receipts do not make the 13 unresolved M2 candidates Gold or training-eligible.
+The next implementation step is to apply the 21-record digital verification evidence without changing the original blind-review digests, issue receipts for remaining eligible source documents, split the two mixed CC0 documents without mutating historical M1 objects, and complete the M2 evidence-span gates. The seven issued receipts do not make the 13 unresolved M2 candidates Gold or training-eligible.
