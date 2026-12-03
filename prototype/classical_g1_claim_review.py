@@ -69,14 +69,21 @@ G1_SYSTEM_PROMPT = (
     "The decision concerns textual support only. It does NOT authenticate a physical edition or "
     "witness, verify transcription against scans, determine copyright ownership, grant rights, "
     "create an M2 semantic span, admit Gold, or authorize training. "
-    "Return exactly one JSON object with fields: decision, claim, text_layer, shared_basis, "
-    "non_shared_basis, scope_conditions, required_invariants, known_counterexamples, causal_status, "
-    "evidence_refs, rationale. decision must be accept, reject, conditional, or abstain. "
-    "causal_status must be symbolic, normative, co_occurrence, correlational, "
-    "mechanistic_hypothesis, intervention_supported, or unknown. Every array must contain unique "
-    "strings. accept requires direct textual support in shared_basis; conditional requires explicit "
-    "scope_conditions; abstain requires a specific uncertainty rationale of at least 20 characters. "
-    "Never invent sources, folios, variants, evidence IDs, or rights permissions. No markdown."
+    "Return exactly one strict json object. The word json is required because the API is in JSON "
+    "Output mode. Use this exact JSON shape and replace the example values with your assessment: "
+    '{"decision":"conditional","claim":"谨慎的一句话命题","text_layer":"传文或未知",'
+    '"shared_basis":["直接支持该命题的原文关系"],"non_shared_basis":[],'
+    '"scope_conditions":["仅限所引语境"],"required_invariants":["不超出原文"],'
+    '"known_counterexamples":[],"causal_status":"unknown",'
+    '"evidence_refs":["M1_REFERENCE_ID"],"rationale":"说明支持范围和不确定性。"} '
+    "The required fields are decision, claim, text_layer, shared_basis, non_shared_basis, "
+    "scope_conditions, required_invariants, known_counterexamples, causal_status, evidence_refs, "
+    "rationale. decision must be accept, reject, conditional, or abstain. causal_status must be "
+    "symbolic, normative, co_occurrence, correlational, mechanistic_hypothesis, "
+    "intervention_supported, or unknown. Every array must contain unique strings. accept requires "
+    "direct textual support in shared_basis; conditional requires explicit scope_conditions; "
+    "abstain requires a specific uncertainty rationale of at least 20 characters. Never invent "
+    "sources, folios, variants, evidence IDs, or rights permissions. Do not return markdown."
 )
 
 
@@ -481,6 +488,7 @@ def execute_g1_claim_reviews(
     provider: OpenAICompatibleChatProvider,
     budget_cny: float,
     max_output_tokens: int,
+    unit_limit: int = 13,
     resume: bool = False,
 ) -> dict[str, Any]:
     """Run one bounded G1 reviewer call per deduplicated claim-evidence group."""
@@ -499,6 +507,8 @@ def execute_g1_claim_reviews(
         raise G1ClaimReviewError("G1 max_output_tokens must be between 128 and 1024")
     if len(units) != 13:
         raise G1ClaimReviewError("G1 batch must contain exactly 13 deduplicated evidence groups")
+    if isinstance(unit_limit, bool) or not isinstance(unit_limit, int) or not 1 <= unit_limit <= len(units):
+        raise G1ClaimReviewError("unit_limit must be an integer from 1 through 13")
 
     estimated = [_estimate_unit_cost(unit, max_output_tokens) for unit in units]
     total_upper = sum(item[2] for item in estimated)
@@ -538,6 +548,8 @@ def execute_g1_claim_reviews(
     )
     results = dict(existing)
     for index, unit in enumerate(units):
+        if index >= unit_limit:
+            break
         case_id = unit["case_id"]
         if case_id in results:
             continue
@@ -656,8 +668,12 @@ def execute_g1_claim_reviews(
     cost_total = sum(float(row.get("cost_estimate_cny_peak", 0)) for row in results.values())
     summary = {
         "schema_version": "classical-g1-claim-review-summary-v1",
-        "review_units": len(units),
+        "total_review_units": len(units),
+        "unit_limit_this_run": unit_limit,
+        "review_units_with_results": len(results),
         "candidate_suggestions": sum(len(unit["candidate_suggestion_ids"]) for unit in units),
+        "provider_attempt_results": len(results),
+        "valid_provider_invocations": journal.checkpoint_count,
         "completed_g1_reviews": sum(row.get("status") == "g1_ai_content_review_completed" for row in results.values()),
         "invalid_or_failed_reviews": sum(row.get("status") != "g1_ai_content_review_completed" for row in results.values()),
         "decisions": dict(sorted(decisions.items())),
@@ -688,7 +704,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary", type=Path, required=True)
     parser.add_argument("--units-output", type=Path)
     parser.add_argument("--budget-cny", type=float, required=True)
-    parser.add_argument("--max-output-tokens", type=int, default=512)
+    parser.add_argument("--max-output-tokens", type=int, default=768)
+    parser.add_argument("--unit-limit", type=int, default=13)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args(argv)
 
@@ -723,11 +740,13 @@ def main(argv: list[str] | None = None) -> int:
         provider=provider,
         budget_cny=args.budget_cny,
         max_output_tokens=args.max_output_tokens,
+        unit_limit=args.unit_limit,
         resume=args.resume,
     )
     summary["acquisition_manifest_sha256"] = acquisition_manifest_sha256
     summary["suggestion_count"] = len(suggestions_raw)
     summary["request_file"] = "pinned-by-workflow"
+    summary["unit_limit_this_run"] = args.unit_limit
     args.summary.parent.mkdir(parents=True, exist_ok=True)
     args.summary.write_text(
         json.dumps(summary, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
