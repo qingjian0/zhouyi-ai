@@ -465,6 +465,11 @@ def assess_review_packet(packet: ReviewPacket) -> ReviewAssessment:
     if packet.adjudication is not None and status == ReviewStatus.ADJUDICATED:
         if not packet.adjudication.rationale.strip():
             blockers.append("missing_ai_adjudication_rationale")
+        if (
+            any(annotation.decision != "accept" for annotation in packet.annotations)
+            or packet.adjudication.decision != "accept"
+        ):
+            blockers.append("ai_content_decisions_not_all_accept")
     return ReviewAssessment(
         packet.case_id, status, reviewer_ids, disagreements,
         tuple(blockers), status == ReviewStatus.ADJUDICATED and not blockers,
