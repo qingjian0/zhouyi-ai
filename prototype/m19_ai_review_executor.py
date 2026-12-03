@@ -492,25 +492,43 @@ class OpenAICompatibleChatProvider:
             },
             method="POST",
         )
-        try:
-            with urllib.request.urlopen(
-                request, timeout=self.timeout_seconds,
-            ) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            # Do not include the HTTP body or request headers: providers may echo
-            # sensitive payloads or credentials in diagnostic responses.
-            raise M19ProviderError(
-                "AI provider returned HTTP " + str(exc.code)
-            ) from None
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise M19ProviderError(
-                "AI provider request failed: " + type(exc).__name__
-            ) from None
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise M19ProviderError(
-                "AI provider returned invalid UTF-8 JSON: " + type(exc).__name__
-            ) from None
+        payload = None
+        retryable_http = {408, 429, 500, 502, 503, 504}
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(
+                    request, timeout=self.timeout_seconds,
+                ) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as exc:
+                # Do not include the HTTP body or request headers: providers may
+                # echo sensitive payloads or credentials in diagnostic responses.
+                if exc.code in retryable_http and attempt < 2:
+                    retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                    try:
+                        delay = float(retry_after) if retry_after is not None else float(2 ** attempt)
+                    except (TypeError, ValueError):
+                        delay = float(2 ** attempt)
+                    time.sleep(min(max(delay, 0.0), 30.0))
+                    continue
+                raise M19ProviderError(
+                    "AI provider returned HTTP " + str(exc.code)
+                    + " after " + str(attempt + 1) + " attempt(s)"
+                ) from None
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                if attempt < 2:
+                    time.sleep(float(2 ** attempt))
+                    continue
+                raise M19ProviderError(
+                    "AI provider request failed after 3 attempts: " + type(exc).__name__
+                ) from None
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise M19ProviderError(
+                    "AI provider returned invalid UTF-8 JSON: " + type(exc).__name__
+                ) from None
+        if payload is None:
+            raise M19ProviderError("AI provider returned no payload after retries")
 
         if not isinstance(payload, dict):
             raise M19ProviderError("AI provider response root is not a JSON object")
@@ -1658,7 +1676,7 @@ def execute_jsonl_queue(
     adjudicator_provider: ChatJSONProvider | None = None,
     limit: int | None = None,
     resume: bool = False,
-    max_workers: int = 8,
+    max_workers: int = 4,
 ) -> dict[str, Any]:
     source_path = Path(input_path)
     target_path = Path(output_path)
@@ -1800,7 +1818,7 @@ def execute_jsonl_queue(
                     persist_result(row, result)
             if failures:
                 details = ", ".join(
-                    case_id + ":" + type(exc).__name__
+                    case_id + ":" + type(exc).__name__ + ":" + str(exc)[:120]
                     for case_id, exc in failures[:8]
                 )
                 raise M19QueueError(
@@ -1842,7 +1860,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, required=True, help="maximum new tasks to execute in this invocation; required to bound paid API usage")
     parser.add_argument("--resume", action="store_true", help="resume an existing output after digest checks")
     parser.add_argument(
-        "--workers", type=int, default=8,
+        "--workers", type=int, default=4,
         help="maximum concurrent queue tasks (1-16); each task still runs its 3 model calls in order",
     )
     args = parser.parse_args(argv)
