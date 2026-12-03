@@ -167,11 +167,15 @@ class M19Tests(unittest.TestCase):
                 annotation("reviewer-b"),
             )))
 
-    def test_final_abstain_can_be_ai_adjudicated(self):
-        case = to_benchmark_case(
-            packet(adjudication=adjudication(decision="abstain")), split_group="holdout",
-        )
+    def test_final_abstain_can_be_ai_adjudicated_as_reviewed_unknown(self):
+        reviewed = packet(adjudication=adjudication(decision="abstain"))
+        assessment = assess_review_packet(reviewed)
+        self.assertEqual(assessment.status, ReviewStatus.ADJUDICATED)
+        self.assertTrue(assessment.gold_eligible)
+        case = to_benchmark_case(reviewed, split_group="holdout")
         self.assertEqual(case["gold_decision"], "abstain")
+
+
 
     def test_ai_reviewer_disagreement_can_be_resolved_by_separate_ai_adjudicator(self):
         p = packet(
@@ -309,6 +313,27 @@ class M19Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             to_benchmark_case(packet(adjudication=adjudication()), split_group=[])
 
+
+    def test_abstain_allows_empty_claim_and_text_layer(self):
+        annotations = (
+            annotation(
+                decision="abstain", claim="", text_layer="",
+                rationale="The mixed passage does not support a defensible proposition.",
+            ),
+            annotation(
+                "reviewer-b", decision="abstain", claim="", text_layer="",
+                rationale="The mixed passage does not support a defensible proposition.",
+            ),
+        )
+        final = adjudication(
+            decision="abstain", claim="", text_layer="",
+            rationale="The primary reviewers agree that the mixed passage cannot support one bounded proposition.",
+        )
+        result = assess_review_packet(packet(
+            annotations=annotations, adjudication=final,
+        ))
+        self.assertEqual(result.status, ReviewStatus.ADJUDICATED)
+        self.assertTrue(result.gold_eligible)
 
 if __name__ == "__main__":
     unittest.main()

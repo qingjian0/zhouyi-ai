@@ -811,5 +811,68 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
         opener.assert_not_called()
 
 
+    def test_abstain_may_leave_claim_and_text_layer_empty(self):
+        class AbstainProvider(FakeProvider):
+            def complete_json(self, *, system_prompt, user_payload):
+                reply = super().complete_json(
+                    system_prompt=system_prompt, user_payload=user_payload,
+                )
+                result = dict(reply.result)
+                result.update({
+                    "decision": "abstain",
+                    "claim": "",
+                    "text_layer": "",
+                    "shared_basis": [],
+                    "scope_conditions": [],
+                    "causal_status": "unknown",
+                    "rationale": "The mixed or uncertain passage does not support one defensible proposition.",
+                })
+                return ProviderReply(
+                    provider=reply.provider, model_id=reply.model_id,
+                    invocation_id=reply.invocation_id, created_at=reply.created_at,
+                    result=result,
+                )
+
+        result = execute_m19_candidate_review(queue_row(), AbstainProvider())
+        self.assertEqual(result["m19_packet"]["annotations"][0]["decision"], "abstain")
+        self.assertEqual(result["m19_packet"]["annotations"][0]["claim"], "")
+        self.assertEqual(result["m19_packet"]["adjudication"]["decision"], "abstain")
+        self.assertEqual(result["m19_packet"]["adjudication"]["claim"], "")
+        self.assertFalse(result["gold_admitted"])
+        self.assertFalse(result["training_eligible"])
+
+    def test_out_of_schema_causal_label_is_conservatively_normalized_and_audited(self):
+        class DescriptiveAdjudicatorProvider(FakeProvider):
+            def complete_json(self, *, system_prompt, user_payload):
+                reply = super().complete_json(
+                    system_prompt=system_prompt, user_payload=user_payload,
+                )
+                if "adjudicator" not in system_prompt.lower():
+                    return reply
+                result = dict(reply.result)
+                result["causal_status"] = "descriptive"
+                return ProviderReply(
+                    provider=reply.provider, model_id=reply.model_id,
+                    invocation_id=reply.invocation_id, created_at=reply.created_at,
+                    result=result,
+                )
+
+        result = execute_m19_candidate_review(
+            queue_row(), DescriptiveAdjudicatorProvider(),
+        )
+        self.assertEqual(
+            result["m19_packet"]["adjudication"]["causal_status"], "unknown",
+        )
+        self.assertEqual(
+            result["ai_review_execution"]["result_normalizations"],
+            [{
+                "role": "adjudicator",
+                "field": "causal_status",
+                "original_value": "descriptive",
+                "normalized_value": "unknown",
+                "reason": "value is outside the M19 causal-status enum; conservatively mapped to unknown",
+            }],
+        )
+
 if __name__ == "__main__":
     unittest.main()

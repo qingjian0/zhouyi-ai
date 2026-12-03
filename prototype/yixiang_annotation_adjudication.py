@@ -295,7 +295,14 @@ def _validate_annotation(annotation):
     if not isinstance(annotation.decision, str) or annotation.decision not in DECISIONS:
         raise ValueError("unknown annotation decision")
     for field in ("claim", "text_layer", "rationale"):
-        _text(getattr(annotation, field), field)
+        value = getattr(annotation, field)
+        if annotation.decision == "abstain" and field in {"claim", "text_layer"}:
+            if not isinstance(value, str):
+                raise ValueError(f"{field} must be a string for abstain")
+        else:
+            _text(value, field)
+    if annotation.decision == "abstain" and len(annotation.rationale.strip()) < 20:
+        raise ValueError("AI reviewer abstain rationale must explain unresolved uncertainty")
     for field in (
         "shared_basis", "non_shared_basis", "scope_conditions",
         "required_invariants", "known_counterexamples", "evidence_refs",
@@ -331,8 +338,12 @@ def _validate_adjudication(adjudication, reviewers, reviewer_invocations):
         raise ValueError("unknown final adjudication decision")
     _text(adjudication.adjudicator_id, "adjudicator_id")
     _text(adjudication.rationale, "adjudication rationale")
-    _text(adjudication.claim, "adjudicated claim")
-    _text(adjudication.text_layer, "adjudicated text_layer")
+    if adjudication.decision == "abstain":
+        if not isinstance(adjudication.claim, str) or not isinstance(adjudication.text_layer, str):
+            raise ValueError("abstain claim and text_layer must be strings")
+    else:
+        _text(adjudication.claim, "adjudicated claim")
+        _text(adjudication.text_layer, "adjudicated text_layer")
     _tuple(adjudication.evidence_refs, "adjudication evidence_refs", allow_empty=False)
     for field in (
         "relation_families", "shared_basis", "non_shared_basis",
