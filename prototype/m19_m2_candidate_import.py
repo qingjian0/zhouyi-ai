@@ -42,6 +42,7 @@ from prototype.yixiang_annotation_adjudication import (
     m19_packet_sha256,
 )
 from prototype.zpcm_memory import ZPCMMemory
+from prototype.training_rights_receipts import load_training_rights_receipts
 
 
 def _assessment_to_json(assessment: Any) -> dict[str, Any]:
@@ -54,6 +55,31 @@ def _assessment_to_json(assessment: Any) -> dict[str, Any]:
         "gold_eligible": assessment.gold_eligible,
     }
 
+
+
+def _matching_rights_receipt(
+    receipts_by_document: dict[str, Any],
+    input_row: dict[str, Any],
+    source_version: str,
+) -> Any | None:
+    """Bind an approved training-use receipt to the exact M1 document version."""
+    span = input_row.get("m1_record_span")
+    if not isinstance(span, dict):
+        raise M19M2ImportError("M19 queue row has no M1 record span for rights binding")
+    document_id = span.get("document_id")
+    receipt = receipts_by_document.get(document_id)
+    if receipt is None:
+        return None
+    work_id = input_row.get("work_id")
+    upstream_commit = input_row.get("upstream_commit")
+    expected_edition_lineage = f"pending-edition:{work_id}:{upstream_commit}"
+    if receipt.document_id != document_id or receipt.source_version != source_version:
+        raise M19M2ImportError(f"{input_row.get('case_id')}: rights receipt does not bind the exact M1 document version")
+    if receipt.source_lineage[0] != work_id or receipt.source_lineage[1] != expected_edition_lineage:
+        raise M19M2ImportError(f"{input_row.get('case_id')}: rights receipt source lineage does not match the pinned upstream task")
+    if receipt.decision != "approved" or "classiang_text_span_training" not in receipt.allowed_uses:
+        raise M19M2ImportError(f"{input_row.get('case_id')}: rights receipt does not authorize text-span training")
+    return receipt
 
 class M19M2ImportError(ValueError):
     """An M19 artifact cannot be safely imported into the M2 candidate stream."""
@@ -193,6 +219,8 @@ def build_candidate(
     *, output_row: dict[str, Any], input_row: dict[str, Any],
     packet, execution: dict[str, Any], reference_objects: dict[str, EvidenceRef],
     run_id: int, request_id: str,
+    rights_receipt: Any | None = None,
+    rights_receipt_file_sha256: str | None = None,
 ) -> tuple[SemanticUnitCandidate, dict[str, Any]]:
     case_id = output_row["case_id"]
     adjudication = packet.adjudication
@@ -246,6 +274,15 @@ def build_candidate(
         *(f"m1-claim-reference:{key}" for key in sorted(set(claim_reference_ids))),
         *invocation_refs,
     )))
+
+    if rights_receipt is not None:
+        if not rights_receipt_file_sha256:
+            raise M19M2ImportError(f"{case_id}: rights receipt file digest is missing")
+        derivation_refs = tuple(dict.fromkeys((
+            *derivation_refs,
+            f"m1-rights-receipt:{rights_receipt.receipt_id}",
+            f"m1-rights-receipt-file-sha256:{rights_receipt_file_sha256}",
+        )))
 
     recorded_at = adjudication.reviewed_at
     candidate = SemanticUnitCandidate(
@@ -319,7 +356,13 @@ def build_candidate(
         "claim_level_quote_span_verified": False,
         "gold_unit_evidence_span_count": 0,
         "witness_verified": False,
-        "rights_receipt_present": False,
+        "rights_receipt_present": rights_receipt is not None,
+        "rights_receipt_id": rights_receipt.receipt_id if rights_receipt is not None else None,
+        "rights_receipt_source_version": rights_receipt.source_version if rights_receipt is not None else None,
+        "rights_receipt_license_id": rights_receipt.license_id if rights_receipt is not None else None,
+        "rights_receipt_review_tier": rights_receipt.review_tier if rights_receipt is not None else None,
+        "rights_receipt_allowed_uses": list(rights_receipt.allowed_uses) if rights_receipt is not None else [],
+        "rights_receipt_file_sha256": rights_receipt_file_sha256 if rights_receipt is not None else None,
         "gold_admitted": False,
         "training_eligible": False,
     }
@@ -333,6 +376,7 @@ def import_m19_candidates(
     cc0_run_id: int, cc0_request_id: str,
     cc_by_sa_run_id: int, cc_by_sa_request_id: str,
     acquisition_run_id: int, acquisition_pr_number: int,
+    rights_receipts_path: Path | None = None,
 ) -> dict[str, Any]:
     if not m1_database.is_file():
         raise FileNotFoundError("M1 SQLite database is missing")
@@ -365,6 +409,12 @@ def import_m19_candidates(
         },
     )
 
+    rights_path = rights_receipts_path or (
+        Path(__file__).resolve().parents[1] / "data" / "classical_m1_ai_rights_receipts_g1_2026-12-03.jsonl"
+    )
+    rights_receipts_by_document = load_training_rights_receipts(rights_path)
+    rights_receipts_file_sha256 = sha(rights_path.read_bytes())
+
     output_dir.mkdir(parents=True, exist_ok=True)
     resolver = SQLiteEvidenceRefResolver(m1_database)
     db = sqlite3.connect(f"file:{m1_database}?mode=ro", uri=True)
@@ -375,6 +425,9 @@ def import_m19_candidates(
     skipped: list[dict[str, Any]] = []
     validated_rows = 0
     invocation_count = 0
+    rights_receipt_ids: set[str] = set()
+    rights_receipt_document_ids: set[str] = set()
+    candidate_rights_receipt_count = 0
     decision_counts: Counter[str] = Counter()
     m19_case_ids: set[str] = set()
 
@@ -455,6 +508,13 @@ def import_m19_candidates(
                     row=input_row, resolver=resolver, db=db,
                     verified_versions=verified_versions,
                 )
+                document_id = input_row["m1_record_span"]["document_id"]
+                rights_receipt = _matching_rights_receipt(
+                    rights_receipts_by_document, input_row, verified_versions[document_id],
+                )
+                if rights_receipt is not None:
+                    rights_receipt_ids.add(rights_receipt.receipt_id)
+                    rights_receipt_document_ids.add(rights_receipt.document_id)
                 validated_rows += 1
                 decision = packet.adjudication.decision if packet.adjudication else "missing"
                 decision_counts[decision] += 1
@@ -478,7 +538,11 @@ def import_m19_candidates(
                     reference_objects=reference_objects,
                     run_id=cohort["run_id"],
                     request_id=cohort["request_id"],
+                    rights_receipt=rights_receipt,
+                    rights_receipt_file_sha256=rights_receipts_file_sha256,
                 )
+                if rights_receipt is not None:
+                    candidate_rights_receipt_count += 1
                 candidates.append(candidate)
                 sidecars.append(sidecar)
     finally:
@@ -550,7 +614,11 @@ def import_m19_candidates(
         "m2_claim_level_gold_spans_admitted": 0,
         "gold_admitted": 0,
         "training_eligible": 0,
-        "rights_receipts_present": 0,
+        "rights_receipts_present": len(rights_receipt_ids),
+        "rights_receipt_documents_verified": len(rights_receipt_document_ids),
+        "m2_candidates_with_rights_receipt": candidate_rights_receipt_count,
+        "rights_receipt_ids": sorted(rights_receipt_ids),
+        "rights_receipt_file_sha256": rights_receipts_file_sha256,
         "physical_witnesses_verified": 0,
         "surface_form_policy": "complete_exact_m1_record_not_claim_level_quote",
         "source_verification_remains_required": True,
@@ -574,6 +642,7 @@ def import_m19_candidates(
     for name in ("manifest.json", "cc0.jsonl", "cc_by_sa_4.0.jsonl"):
         (output_dir / name).write_bytes((queue_dir / name).read_bytes())
     (output_dir / "m1-evidence.sqlite3").write_bytes(m1_database.read_bytes())
+    (output_dir / "classical_m1_ai_rights_receipts_g1_2026-12-03.jsonl").write_bytes(rights_path.read_bytes())
     for cohort in cohorts:
         for name in (
             cohort["output_file"],
@@ -597,9 +666,10 @@ def import_m19_candidates(
         "carries the adjudicator's M1 chunk references. This is deliberately not a "
         "claim-level GoldUnitEvidenceSpan. All candidates remain kind UNKNOWN, grounding "
         "UNRESOLVED, epistemic UNKNOWN, truth UNKNOWN.\n\n"
-        "Source witness authentication, textual-layer/edition verification, source-specific "
-        "rights receipts, claim-level quote spans, formal Gold admission and training eligibility "
-        "remain separate gates.\n",
+        "Source-specific training-rights receipts are bound to candidate derivation refs when "
+        "the exact M1 document/version, work and pinned upstream commit match. Rights clearance "
+        "does not authenticate the edition or witness. Textual-layer/edition verification, "
+        "claim-level quote spans, formal Gold admission and training eligibility remain separate gates.\n",
         encoding="utf-8",
     )
     return summary
@@ -618,6 +688,11 @@ def main() -> int:
     parser.add_argument("--cc-by-sa-request-id", required=True)
     parser.add_argument("--acquisition-run-id", required=True, type=int)
     parser.add_argument("--acquisition-pr-number", required=True, type=int)
+    parser.add_argument(
+        "--rights-receipts-path",
+        type=Path,
+        default=Path(__file__).resolve().parents[1] / "data" / "classical_m1_ai_rights_receipts_g1_2026-12-03.jsonl",
+    )
     args = parser.parse_args()
     summary = import_m19_candidates(
         queue_dir=args.queue_dir,
@@ -631,6 +706,7 @@ def main() -> int:
         cc_by_sa_request_id=args.cc_by_sa_request_id,
         acquisition_run_id=args.acquisition_run_id,
         acquisition_pr_number=args.acquisition_pr_number,
+        rights_receipts_path=args.rights_receipts_path,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2, sort_keys=True))
     return 0
