@@ -148,6 +148,8 @@ jobs:
             if [ "$cohort" = "cc0" ]; then run_id="$CC0_RUN_ID"; expected_artifact="m19-ai-review-cc0"; else run_id="$CC_BY_SA_RUN_ID"; expected_artifact="m19-ai-review-cc_by_sa_4_0"; fi
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" > "/tmp/$cohort-run.json"
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" > "/tmp/$cohort-artifacts.json"
+            run_head=$(python -c "import json; print(json.load(open('/tmp/$cohort-run.json'))['head_sha'])")
+            gh api "repos/$GITHUB_REPOSITORY/compare/$run_head...dev" > "/tmp/$cohort-compare.json"
             python - "$cohort" "$expected_artifact" <<'PY'
           import json, os, sys
           from pathlib import Path
@@ -160,8 +162,13 @@ jobs:
               raise SystemExit(f"{cohort}: workflow path mismatch")
           if run.get("event") != "push" or run.get("status") != "completed" or run.get("head_branch") != "dev":
               raise SystemExit(f"{cohort}: M19 run must be a completed dev push")
+          if run.get("conclusion") not in {"success", "failure"}:
+              raise SystemExit(f"{cohort}: M19 run conclusion is not an importable completed result")
           if (run.get("head_repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
               raise SystemExit(f"{cohort}: M19 run repository mismatch")
+          comparison = json.loads(Path(f"/tmp/{cohort}-compare.json").read_text())
+          if comparison.get("status") not in {"ahead", "identical"} or comparison.get("behind_by") != 0:
+              raise SystemExit(f"{cohort}: M19 run commit is not contained in current dev")
           matches = [a for a in artifacts if a.get("name") == expected_artifact and not a.get("expired")]
           if len(matches) != 1:
               raise SystemExit(f"{cohort}: expected unique unexpired output artifact {expected_artifact}")
