@@ -71,7 +71,8 @@ jobs:
               "acquisition_run_id", "acquisition_pr_number", "budget_cny",
               "max_output_tokens",
           }
-          if not isinstance(request, dict) or set(request) != required:
+          optional = {"review_unit_limit", "resume_run_id", "resume_request_id"}
+          if not isinstance(request, dict) or not required.issubset(request) or set(request) - required - optional:
               raise SystemExit("G1 request schema mismatch")
           if request["schema_version"] != "classical-g1-claim-review-request-v1":
               raise SystemExit("Unsupported G1 request schema")
@@ -85,6 +86,22 @@ jobs:
           limit = request["max_output_tokens"]
           if isinstance(limit, bool) or not isinstance(limit, int) or not 128 <= limit <= 1024:
               raise SystemExit("max_output_tokens must be between 128 and 1024")
+          unit_limit = request.get("review_unit_limit", 13)
+          if isinstance(unit_limit, bool) or not isinstance(unit_limit, int) or not 1 <= unit_limit <= 13:
+              raise SystemExit("review_unit_limit must be an integer from 1 through 13")
+          resume_run_id = request.get("resume_run_id")
+          resume_request_id = request.get("resume_request_id")
+          if (resume_run_id is None) != (resume_request_id is None):
+              raise SystemExit("resume_run_id and resume_request_id must be supplied together")
+          if resume_run_id is not None:
+              if isinstance(resume_run_id, bool) or not isinstance(resume_run_id, int) or resume_run_id < 1:
+                  raise SystemExit("Invalid resume_run_id")
+              if not isinstance(resume_request_id, str) or not re.fullmatch(
+                  r"[A-Za-z0-9][A-Za-z0-9._-]{2,79}", resume_request_id
+              ):
+                  raise SystemExit("Invalid resume_request_id")
+              if resume_request_id == request["request_id"]:
+                  raise SystemExit("A resumed G1 request must have a new request_id")
           run_id, pr_number = request["acquisition_run_id"], request["acquisition_pr_number"]
           if isinstance(run_id, bool) or not isinstance(run_id, int) or run_id < 1:
               raise SystemExit("Invalid acquisition_run_id")
@@ -95,8 +112,11 @@ jobs:
               "REQUEST_ID": request["request_id"],
               "BUDGET_CNY": str(budget),
               "MAX_OUTPUT_TOKENS": str(limit),
+              "REVIEW_UNIT_LIMIT": str(unit_limit),
               "ACQUISITION_RUN_ID": str(run_id),
               "ACQUISITION_PR_NUMBER": str(pr_number),
+              "RESUME_RUN_ID": str(resume_run_id or ""),
+              "RESUME_REQUEST_ID": str(resume_request_id or ""),
           }
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
               for key, value in values.items():
@@ -155,6 +175,89 @@ jobs:
           github-token: ${{ github.token }}
           path: .cache/g1-input
 
+      - name: Validate the prior successful G1 probe run
+        if: env.RESUME_RUN_ID != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME_RUN_ID" > /tmp/g1-resume-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME_RUN_ID/artifacts" > /tmp/g1-resume-artifacts.json
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          repository = os.environ["GITHUB_REPOSITORY"]
+          run = json.loads(Path("/tmp/g1-resume-run.json").read_text())
+          expected_name = "classical-g1-review-" + os.environ["RESUME_REQUEST_ID"]
+          if run.get("name") != "bounded G1 classical claim review":
+              raise SystemExit("Resume source is not the canonical G1 workflow")
+          if run.get("path") != ".github/workflows/classical-g1-claim-review.yml":
+              raise SystemExit("Resume source workflow path mismatch")
+          if run.get("event") != "push" or run.get("status") != "completed" or run.get("conclusion") != "success":
+              raise SystemExit("Resume source run must be a completed successful dev push")
+          if run.get("head_branch") != "dev" or (run.get("head_repository") or {}).get("full_name") != repository:
+              raise SystemExit("Resume source run is not from this repository's dev branch")
+          artifacts = json.loads(Path("/tmp/g1-resume-artifacts.json").read_text()).get("artifacts", [])
+          matches = [item for item in artifacts if item.get("name") == expected_name and not item.get("expired")]
+          if len(matches) != 1:
+              raise SystemExit("Resume source has no unique, unexpired G1 result artifact")
+          print("Prior G1 probe run and artifact are available:", run["id"], expected_name)
+          PY
+
+      - name: Download prior successful G1 probe checkpoint
+        if: env.RESUME_RUN_ID != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: classical-g1-review-${{ env.RESUME_REQUEST_ID }}
+          run-id: ${{ env.RESUME_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: .cache/g1-resume
+
+      - name: Verify prior G1 checkpoint before any resumed provider call
+        if: env.RESUME_RUN_ID != ''
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(".cache/g1-resume")
+          req_path = root / (os.environ["RESUME_REQUEST_ID"] + ".request.json")
+          summary_path = root / "summary.json"
+          output_path = root / "g1-reviewed.jsonl"
+          journal_path = root / "g1-invocations.jsonl"
+          if not all(path.is_file() for path in (req_path, summary_path, output_path, journal_path)):
+              raise SystemExit("Resume checkpoint is missing one or more required files")
+          request = json.loads(req_path.read_text(encoding="utf-8"))
+          summary = json.loads(summary_path.read_text(encoding="utf-8"))
+          output_rows = [json.loads(line) for line in output_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+          journal_rows = [json.loads(line) for line in journal_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+          if request.get("review_unit_limit") != 1:
+              raise SystemExit("Resume source is not a one-unit G1 probe")
+          if request.get("budget_cny") != float(os.environ["BUDGET_CNY"]) or request.get("max_output_tokens") != int(os.environ["MAX_OUTPUT_TOKENS"]):
+              raise SystemExit("Probe and resumed request must use the same budget and output token limit")
+          if summary.get("total_review_units") != 13 or summary.get("unit_limit_this_run") != 1:
+              raise SystemExit("Prior G1 summary does not prove the complete 13-unit task set")
+          if summary.get("completed_g1_reviews") != 1 or summary.get("invocation_checkpoints") != 1:
+              raise SystemExit("Probe did not produce exactly one valid G1 review checkpoint")
+          if summary.get("provider") != "deepseek" or summary.get("configured_model") != "deepseek-flash" or summary.get("thinking_mode") != "disabled":
+              raise SystemExit("Probe did not use the pinned DeepSeek non-thinking profile")
+          if len(output_rows) != 1 or output_rows[0].get("status") != "g1_ai_content_review_completed":
+              raise SystemExit("Probe output is not a valid G1 content review")
+          attestations = output_rows[0].get("ai_review_attestations", [])
+          if len(attestations) != 1:
+              raise SystemExit("Probe output is missing its single AI reviewer attestation")
+          if output_rows[0].get("g1_request_sha256") != summary.get("request_sha256"):
+              raise SystemExit("Probe result request digest does not match its summary")
+          if len(journal_rows) != 1 or journal_rows[0].get("role") != "reviewer_a":
+              raise SystemExit("Probe invocation journal must contain exactly one reviewer checkpoint")
+          if journal_rows[0].get("invocation_id") != attestations[0].get("invocation_id"):
+              raise SystemExit("Probe attestation is not bound to its exact invocation checkpoint")
+          if journal_rows[0].get("prompt_sha256") != attestations[0].get("prompt_sha256") or journal_rows[0].get("input_sha256") != attestations[0].get("input_sha256"):
+              raise SystemExit("Probe invocation journal digests do not match its attestation")
+          print("Verified one valid G1 probe checkpoint; the resumed executor will reuse it without another call.")
+          PY
+
       - name: Verify DeepSeek Flash provider configuration before paid calls
         env:
           M19_AI_API_KEY: ${{ secrets.M19_AI_API_KEY }}
@@ -163,6 +266,7 @@ jobs:
           M19_AI_REVIEWER_A_MODEL: ${{ vars.M19_AI_REVIEWER_A_MODEL == 'deepseek-chat' && 'deepseek-flash' || vars.M19_AI_REVIEWER_A_MODEL }}
           M19_AI_REVIEWER_A_PROVIDER: ${{ vars.M19_AI_REVIEWER_A_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
           M19_AI_REVIEWER_A_BASE_URL: ${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
+          M19_AI_THINKING_MODE: disabled
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -177,9 +281,12 @@ jobs:
           )
           if provider != "deepseek" or model != "deepseek-flash":
               raise SystemExit("G1 cost profile requires the previously verified deepseek/deepseek-flash model")
+          thinking = os.environ.get("M19_AI_THINKING_MODE", "")
           if not base.startswith("https://") or not key:
               raise SystemExit("G1 provider HTTPS endpoint or secret is unavailable")
-          print("G1 provider preflight passed: deepseek/deepseek-flash; key is configured and was not displayed.")
+          if thinking != "disabled":
+              raise SystemExit("G1 requires explicit DeepSeek non-thinking mode")
+          print("G1 provider preflight passed: deepseek/deepseek-flash; thinking disabled; key is configured and was not displayed.")
           PY
 
       - name: Execute 13 deduplicated G1 claim reviews within the hard budget
@@ -192,22 +299,33 @@ jobs:
           M19_AI_REVIEWER_A_BASE_URL: ${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
           M19_AI_TIMEOUT_SECONDS: ${{ vars.M19_AI_TIMEOUT_SECONDS || '120' }}
           M19_AI_MAX_OUTPUT_TOKENS: ${{ env.MAX_OUTPUT_TOKENS }}
+          M19_AI_THINKING_MODE: disabled
         run: |
           set -euo pipefail
           export M19_AI_MAX_OUTPUT_TOKENS="$MAX_OUTPUT_TOKENS"
+          export M19_AI_THINKING_MODE=disabled
           mkdir -p .cache/g1-results
           cp "$REQUEST_FILE" ".cache/g1-results/$REQUEST_ID.request.json"
-          python -m prototype.classical_g1_claim_review \
-            --suggestions .cache/g1-input/existing_claim_suggestions.jsonl \
-            --cc0 .cache/g1-input/cc0.jsonl \
-            --cc-by-sa .cache/g1-input/cc_by_sa_4.0.jsonl \
-            --manifest .cache/g1-input/manifest.json \
-            --output .cache/g1-results/g1-reviewed.jsonl \
-            --journal .cache/g1-results/g1-invocations.jsonl \
-            --units-output .cache/g1-results/g1-review-units.jsonl \
-            --summary .cache/g1-results/summary.json \
-            --budget-cny "$BUDGET_CNY" \
+          if [ -n "$RESUME_RUN_ID" ]; then
+            cp .cache/g1-resume/g1-reviewed.jsonl .cache/g1-results/g1-reviewed.jsonl
+            cp .cache/g1-resume/g1-invocations.jsonl .cache/g1-results/g1-invocations.jsonl
+          fi
+          cmd=(python -m prototype.classical_g1_claim_review
+            --suggestions .cache/g1-input/existing_claim_suggestions.jsonl
+            --cc0 .cache/g1-input/cc0.jsonl
+            --cc-by-sa .cache/g1-input/cc_by_sa_4.0.jsonl
+            --manifest .cache/g1-input/manifest.json
+            --output .cache/g1-results/g1-reviewed.jsonl
+            --journal .cache/g1-results/g1-invocations.jsonl
+            --units-output .cache/g1-results/g1-review-units.jsonl
+            --summary .cache/g1-results/summary.json
+            --budget-cny "$BUDGET_CNY"
             --max-output-tokens "$MAX_OUTPUT_TOKENS"
+            --unit-limit "$REVIEW_UNIT_LIMIT")
+          if [ -n "$RESUME_RUN_ID" ]; then
+            cmd+=(--resume)
+          fi
+          "${cmd[@]}"
 
       - name: Upload G1 outputs and invocation evidence
         if: always()

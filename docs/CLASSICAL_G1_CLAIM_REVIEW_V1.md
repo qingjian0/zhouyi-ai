@@ -70,3 +70,36 @@ python -m unittest tests.test_m19_ai_review_executor
 ```
 
 Live execution is accepted only on `dev` through a newly added, owner-authored request under `ops/classical-g1-review-requests/`. The workflow pins the successful acquisition run `46673848238` and its merged PR `#665`, validates the final PR head/merge ancestry, checks the DeepSeek provider profile, and applies the hard CNY 5 cost ceiling before any model call.
+
+
+## DeepSeek JSON-mode safeguards and one-unit probe
+
+The 2026-12-03 first G1 execution completed its workflow but produced 13 abstentions because the provider response parser received no valid nonblank JSON completion. No AI review attestation or successful invocation checkpoint was created. The output artifact recorded a conservative whole-batch peak estimate of CNY 0.8653464; exact provider usage was unavailable in that run, so this amount is a reserve estimate, not a confirmed charge.
+
+The current adapter and workflow therefore apply the DeepSeek JSON Output requirements explicitly:
+
+- The G1 system prompt contains the lowercase word `json` and a complete sample object with all required fields.
+- `response_format={"type":"json_object"}` remains enabled.
+- `thinking={"type":"disabled"}` is sent explicitly so reasoning tokens cannot consume the bounded final-output budget.
+- `max_tokens` is set to the request's bounded output limit.
+- If the provider returns blank/non-JSON content, the adapter preserves only safe diagnostic metadata: finish reason, content length, provider invocation ID/model when supplied, and reported token usage. It does not log the raw response body, reasoning content, API keys or request headers.
+
+Live execution uses two phases under one remaining CNY 4.00 ceiling after conservatively reserving CNY 0.8653464 for the first malformed-response batch:
+
+1. **Probe request**: the executor still validates and cost-preflights all 13 units, but invokes only the first unit. It produces a valid G1 review and exactly one append-only invocation checkpoint or the run stops without expanding the batch.
+2. **Resumed batch request**: it verifies the successful probe's uploaded artifact, request identity, single reviewer attestation, model/thinking profile, invocation ID and prompt/input digest binding. The executor then reloads the same output and append-only journal and runs the remaining 12 units without repeating the probe call.
+
+The resumable request digest binds the acquisition queue, all 13 unit digests, G1 system-prompt SHA-256, provider, configured model, HTTPS base URL, thinking mode, max output tokens and budget. Any change rejects prior checkpoints rather than silently reusing an annotation generated from a different prompt or model configuration.
+
+The probe is not itself Gold admission. All results continue to carry `gold_admitted=false` and `training_eligible=false`; rights receipts, M2 spans and source-family-safe splits remain independent gates.
+
+
+### Provider protocol references
+
+The provider safeguards are based on the current official DeepSeek documentation:
+
+- [JSON Output](https://api-docs.deepseek.com/guides/json_mode/): JSON mode requires `response_format=json_object`, the literal word `json` plus a desired output example in the prompt, and a suitable `max_tokens` limit. The API may replace unrecognized non-JSON output with spaces, leaving blank content even when `finish_reason=stop`.
+- [Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/): Chat Completions supports `thinking: {"type":"enabled"|"disabled"}`; thinking is enabled by default.
+- [Build a Chatbot / protocol and model endpoint](https://api-docs.deepseek.com/guides/build_a_chatbot/): documents the current Chat Completions endpoint and `deepseek-flash` model.
+
+The first malformed-response batch cannot be conclusively attributed to one cause because it did not retain the original response body or usage. The prompt-format and thinking-mode changes are mitigations required by the current provider contract, not proof that either single omission was the sole cause of the earlier failure.

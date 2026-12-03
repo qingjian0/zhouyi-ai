@@ -9,6 +9,7 @@ import unittest
 
 from prototype.classical_g1_claim_review import (
     GROUPS,
+    G1_SYSTEM_PROMPT,
     _estimate_unit_cost,
     build_review_units,
     execute_g1_claim_reviews,
@@ -176,6 +177,7 @@ class FakeProvider:
     model = "deepseek-flash"
     base_url = "https://api.deepseek.com/v1"
     max_output_tokens = 256
+    thinking_mode = "disabled"
 
     def __init__(self):
         self.calls = 0
@@ -204,6 +206,12 @@ class FakeProvider:
 
 
 class ClassicalG1ClaimReviewTests(unittest.TestCase):
+    def test_prompt_meets_provider_json_mode_requirements(self):
+        self.assertIn("json", G1_SYSTEM_PROMPT)
+        self.assertIn('"decision":"conditional"', G1_SYSTEM_PROMPT)
+        self.assertIn('"evidence_refs"', G1_SYSTEM_PROMPT)
+        self.assertIn('"rationale"', G1_SYSTEM_PROMPT)
+
     def test_deduplicates_16_suggestions_into_13_source_evidence_groups(self):
         suggestions, queue = fixture_data()
         units = build_review_units(suggestions=suggestions, queue_rows=queue)
@@ -243,7 +251,7 @@ class ClassicalG1ClaimReviewTests(unittest.TestCase):
             root = Path(directory)
             output = root / "reviewed.jsonl"
             journal = root / "invocations.jsonl"
-            summary = execute_g1_claim_reviews(
+            probe = execute_g1_claim_reviews(
                 units=units,
                 output_path=output,
                 journal_path=journal,
@@ -251,19 +259,16 @@ class ClassicalG1ClaimReviewTests(unittest.TestCase):
                 provider=provider,
                 budget_cny=5.0,
                 max_output_tokens=256,
+                unit_limit=1,
             )
-            rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
-            self.assertEqual(provider.calls, 13)
-            self.assertEqual(summary["completed_g1_reviews"], 13)
-            self.assertEqual(summary["invocation_checkpoints"], 13)
-            self.assertEqual(summary["gold_admitted"], 0)
-            self.assertEqual(summary["training_eligible"], 0)
-            for row in rows:
-                self.assertEqual(row["admission_tier"], "G1")
-                self.assertEqual(len(row["ai_review_attestations"]), 1)
-                self.assertEqual(row["ai_review_attestations"][0]["role"], "independent_reviewer")
-                self.assertFalse(row["ai_review_attestations"][0]["prior_reviews_visible"])
-                self.assertEqual(row["ai_review_attestations"][0]["output_sha256"], annotation_result_sha256(row["ai_review_attestations"][0]["result"]))
+            probe_rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(provider.calls, 1)
+            self.assertEqual(probe["completed_g1_reviews"], 1)
+            self.assertEqual(probe["review_units_with_results"], 1)
+            self.assertEqual(probe["total_review_units"], 13)
+            self.assertEqual(probe["invocation_checkpoints"], 1)
+            self.assertEqual(probe["thinking_mode"], "disabled")
+            self.assertEqual(probe["provider"], "deepseek")
 
             resumed = execute_g1_claim_reviews(
                 units=units,
@@ -273,10 +278,22 @@ class ClassicalG1ClaimReviewTests(unittest.TestCase):
                 provider=provider,
                 budget_cny=5.0,
                 max_output_tokens=256,
+                unit_limit=13,
                 resume=True,
             )
+            rows = [json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
             self.assertEqual(provider.calls, 13)
             self.assertEqual(resumed["completed_g1_reviews"], 13)
+            self.assertEqual(resumed["review_units_with_results"], 13)
+            self.assertEqual(resumed["invocation_checkpoints"], 13)
+            self.assertEqual(resumed["gold_admitted"], 0)
+            self.assertEqual(resumed["training_eligible"], 0)
+            for row in rows:
+                self.assertEqual(row["admission_tier"], "G1")
+                self.assertEqual(len(row["ai_review_attestations"]), 1)
+                self.assertEqual(row["ai_review_attestations"][0]["role"], "independent_reviewer")
+                self.assertFalse(row["ai_review_attestations"][0]["prior_reviews_visible"])
+                self.assertEqual(row["ai_review_attestations"][0]["output_sha256"], annotation_result_sha256(row["ai_review_attestations"][0]["result"]))
 
     def test_cost_estimate_stays_under_five_yuan_for_the_bounded_batch(self):
         suggestions, queue = fixture_data()

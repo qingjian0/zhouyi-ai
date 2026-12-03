@@ -556,12 +556,14 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
             "M19_AI_REVIEWER_B_MODEL": "model-b",
             "M19_AI_ADJUDICATOR_MODEL": "model-judge",
             "M19_AI_MAX_OUTPUT_TOKENS": "256",
+            "M19_AI_THINKING_MODE": "disabled",
         }, clear=True):
             a = OpenAICompatibleChatProvider.from_environment("REVIEWER_A")
             b = OpenAICompatibleChatProvider.from_environment("REVIEWER_B")
             judge = OpenAICompatibleChatProvider.from_environment("ADJUDICATOR")
         self.assertEqual((a.model, b.model, judge.model), ("model-a", "model-b", "model-judge"))
         self.assertEqual((a.max_output_tokens, b.max_output_tokens, judge.max_output_tokens), (256, 256, 256))
+        self.assertEqual((a.thinking_mode, b.thinking_mode, judge.thinking_mode), ("disabled", "disabled", "disabled"))
         self.assertEqual(a.base_url, b.base_url)
         self.assertEqual(a.provider, b.provider)
 
@@ -594,6 +596,76 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
             provider.complete_json(system_prompt="return JSON", user_payload={"case_id": "case-1"})
         request_body = json.loads(opener.call_args.args[0].data.decode("utf-8"))
         self.assertEqual(request_body["max_tokens"], 256)
+
+    def test_http_adapter_explicitly_disables_thinking_when_configured(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "id": "chatcmpl-thinking-disabled",
+                    "model": "deepseek-flash",
+                    "created": 1796120000,
+                    "choices": [{"message": {"content": json.dumps({"decision": "abstain"})}}],
+                }).encode("utf-8")
+
+        with patch(
+            "prototype.m19_ai_review_executor.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ) as opener:
+            provider = OpenAICompatibleChatProvider(
+                api_key="test-secret",
+                model="deepseek-flash",
+                base_url="https://api.deepseek.com/v1",
+                max_output_tokens=768,
+                thinking_mode="disabled",
+            )
+            provider.complete_json(system_prompt='return strict json, e.g. {"decision":"abstain"}', user_payload={"case_id": "case-1"})
+        body = json.loads(opener.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(body["thinking"], {"type": "disabled"})
+        self.assertEqual(body["max_tokens"], 768)
+        self.assertEqual(body["response_format"], {"type": "json_object"})
+
+    def test_http_adapter_reports_blank_json_with_finish_reason_and_usage(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "id": "chatcmpl-blank",
+                    "model": "deepseek-flash",
+                    "choices": [{
+                        "finish_reason": "stop",
+                        "message": {"content": "   "},
+                    }],
+                    "usage": {"prompt_tokens": 120, "completion_tokens": 32, "total_tokens": 152},
+                }).encode("utf-8")
+
+        with patch(
+            "prototype.m19_ai_review_executor.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ):
+            provider = OpenAICompatibleChatProvider(
+                api_key="test-secret",
+                model="deepseek-flash",
+                base_url="https://api.deepseek.com/v1",
+                thinking_mode="disabled",
+            )
+            with self.assertRaisesRegex(M19ProviderError, "finish_reason=stop.*content_chars=3") as context:
+                provider.complete_json(system_prompt='return json', user_payload={"case_id": "case-1"})
+        self.assertEqual(context.exception.invocation_id, "chatcmpl-blank")
+        self.assertEqual(context.exception.model_id, "deepseek-flash")
+        self.assertEqual(context.exception.usage, {
+            "prompt_tokens": 120, "completion_tokens": 32, "total_tokens": 152,
+        })
 
     def test_http_adapter_sends_json_mode_and_returns_provider_invocation_id(self):
         class FakeResponse:

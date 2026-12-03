@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any, Protocol
 import urllib.error
@@ -38,6 +39,25 @@ from prototype.yixiang_annotation_adjudication import (
 
 class M19ProviderError(RuntimeError):
     """A provider request failed or returned an invalid response."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        invocation_id: str | None = None,
+        model_id: str | None = None,
+        usage: dict[str, int] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.invocation_id = invocation_id if isinstance(invocation_id, str) and invocation_id.strip() else None
+        self.model_id = model_id if isinstance(model_id, str) and model_id.strip() else None
+        safe_usage = {}
+        if isinstance(usage, dict):
+            for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+                value = usage.get(key)
+                if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                    safe_usage[key] = value
+        self.usage = safe_usage or None
 
 
 class M19QueueError(ValueError):
@@ -188,6 +208,7 @@ class OpenAICompatibleChatProvider:
         provider: str = "openai",
         timeout_seconds: float = 120.0,
         max_output_tokens: int | None = None,
+        thinking_mode: str | None = None,
     ) -> None:
         if not isinstance(api_key, str) or not api_key.strip():
             raise ValueError("M19 AI API key must be configured outside the repository")
@@ -215,6 +236,9 @@ class OpenAICompatibleChatProvider:
         ):
             raise ValueError("max_output_tokens must be null or an integer from 1 through 8192")
         self.max_output_tokens = max_output_tokens
+        if thinking_mode not in {None, "enabled", "disabled"}:
+            raise ValueError("thinking_mode must be null, enabled, or disabled")
+        self.thinking_mode = thinking_mode
 
     @classmethod
     def from_environment(cls, role: str) -> "OpenAICompatibleChatProvider":
@@ -248,6 +272,8 @@ class OpenAICompatibleChatProvider:
             max_output_tokens = int(raw_max_tokens) if raw_max_tokens else None
         except ValueError as exc:
             raise ValueError("M19_AI_MAX_OUTPUT_TOKENS must be an integer") from exc
+        raw_thinking_mode = os.environ.get("M19_AI_THINKING_MODE", "").strip().lower()
+        thinking_mode = raw_thinking_mode or None
         return cls(
             api_key=api_key,
             model=model,
@@ -260,6 +286,7 @@ class OpenAICompatibleChatProvider:
             ),
             timeout_seconds=timeout,
             max_output_tokens=max_output_tokens,
+            thinking_mode=thinking_mode,
         )
 
     def complete_json(
@@ -279,6 +306,8 @@ class OpenAICompatibleChatProvider:
         }
         if self.max_output_tokens is not None:
             request_body["max_tokens"] = self.max_output_tokens
+        if self.thinking_mode is not None:
+            request_body["thinking"] = {"type": self.thinking_mode}
         request = urllib.request.Request(
             self.base_url + "/chat/completions",
             data=_canonical_json(request_body),
@@ -309,23 +338,74 @@ class OpenAICompatibleChatProvider:
                 "AI provider returned invalid UTF-8 JSON: " + type(exc).__name__
             ) from None
 
-        try:
-            invocation_id = payload["id"]
-            model_id = payload["model"]
-            message = payload["choices"][0]["message"]["content"]
-            if not isinstance(invocation_id, str) or not invocation_id.strip():
-                raise ValueError("missing response id")
-            if not isinstance(model_id, str) or not model_id.strip():
-                raise ValueError("missing response model")
-            if not isinstance(message, str) or not message.strip():
-                raise ValueError("missing assistant JSON content")
-            result = json.loads(message)
-            if not isinstance(result, dict):
-                raise ValueError("assistant content is not a JSON object")
-        except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError):
+        if not isinstance(payload, dict):
+            raise M19ProviderError("AI provider response root is not a JSON object")
+        provider_error = payload.get("error")
+        if isinstance(provider_error, dict):
+            code = provider_error.get("code")
+            message = provider_error.get("message")
+            safe_message = re.sub(r"[\r\n\t]+", " ", str(message or "provider error"))[:240]
+            safe_message = re.sub(
+                r"(?i)(api[-_ ]?key|authorization|bearer|token)\s*[:=]\s*\S+",
+                r"\1=[redacted]",
+                safe_message,
+            )
+            safe_message = re.sub(r"(?i)sk-[A-Za-z0-9_-]{8,}", "[redacted]", safe_message)
+            safe_code = re.sub(r"[^A-Za-z0-9_.-]", "", str(code or "unknown"))[:64]
             raise M19ProviderError(
-                "AI provider response is missing a valid id, model, or JSON object"
+                "AI provider returned an error object (code="
+                + safe_code + ", message=" + safe_message + ")"
+            )
+
+        choices = payload.get("choices")
+        first_choice = choices[0] if isinstance(choices, list) and choices else {}
+        assistant_message = (
+            first_choice.get("message", {})
+            if isinstance(first_choice, dict) else {}
+        )
+        message = (
+            assistant_message.get("content")
+            if isinstance(assistant_message, dict) else None
+        )
+        invocation_id = payload.get("id")
+        model_id = payload.get("model")
+        finish_reason = first_choice.get("finish_reason") if isinstance(first_choice, dict) else None
+        usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+        if (
+            not isinstance(invocation_id, str) or not invocation_id.strip()
+            or not isinstance(model_id, str) or not model_id.strip()
+            or not isinstance(message, str) or not message.strip()
+        ):
+            safe_usage = {
+                key: usage.get(key)
+                for key in ("prompt_tokens", "completion_tokens", "total_tokens")
+                if isinstance(usage.get(key), (int, float)) and not isinstance(usage.get(key), bool)
+            }
+            raise M19ProviderError(
+                "AI provider response missing valid id/model/nonblank JSON content; "
+                + "finish_reason=" + str(finish_reason or "unknown")[:48]
+                + "; content_chars=" + str(len(message) if isinstance(message, str) else 0)
+                + "; usage=" + json.dumps(safe_usage, sort_keys=True, separators=(",", ":")),
+                invocation_id=invocation_id,
+                model_id=model_id,
+                usage=safe_usage,
+            )
+        try:
+            result = json.loads(message)
+        except json.JSONDecodeError as exc:
+            raise M19ProviderError(
+                "AI provider content was not parseable JSON at character "
+                + str(exc.pos) + "; content_chars=" + str(len(message)),
+                invocation_id=invocation_id,
+                model_id=model_id,
+                usage={
+                    key: value for key, value in usage.items()
+                    if key in {"prompt_tokens", "completion_tokens", "total_tokens"}
+                    and isinstance(value, int) and not isinstance(value, bool) and value >= 0
+                },
             ) from None
+        if not isinstance(result, dict):
+            raise M19ProviderError("AI provider assistant JSON content is not an object")
 
         created = payload.get("created")
         if isinstance(created, (int, float)) and not isinstance(created, bool):
