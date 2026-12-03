@@ -296,6 +296,7 @@ jobs:
             --manifest ".cache/m19-input/manifest.json"
             --output ".cache/m19-ai-results/$OUTPUT_NAME"
             --limit "$BATCH_LIMIT"
+            --workers "8"
           )
           if [ -n "$RESUME_RUN_ID" ]; then
             args+=(--resume)
