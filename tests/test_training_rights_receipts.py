@@ -255,6 +255,16 @@ class TrainingRightsReceiptTests(unittest.TestCase):
                         split="train",
                     )
 
+    def test_scoped_receipt_rejects_overlapping_authorized_ranges(self):
+        receipt = _receipt(authorized_spans=[
+            {"byte_start": 0, "byte_end": 20, "span_sha256": "b" * 64},
+            {"byte_start": 10, "byte_end": 30, "span_sha256": "c" * 64},
+        ])
+        with self.assertRaisesRegex(TrainingRightsError, "must not overlap"):
+            self._verify(receipt, required_spans={
+                "m1-doc-001": (RightsAuthorizedSpan(0, 30, "d" * 64),),
+            })
+
     def test_gold_admission_checks_scoped_rights_against_exact_gold_spans(self):
         lineage = ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017")
         version = "manifest-sha256:" + "a" * 64
