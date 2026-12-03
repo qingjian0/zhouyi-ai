@@ -39,16 +39,17 @@ class TrainingRightsReceipt:
     rights_basis: str
     evidence_uris: tuple[str, ...]
     reviewer_ids: tuple[str, ...]
-    adjudicator_id: str
+    adjudicator_id: str | None
     reviewed_at: str
     expires_at: str | None = None
     revoked_at: str | None = None
     noncommercial_only: bool = False
+    review_tier: str = "G2"
 
     def __post_init__(self) -> None:
         for name in (
             "receipt_id", "document_id", "object_id", "textual_layer",
-            "license_id", "rights_basis", "adjudicator_id",
+            "license_id", "rights_basis",
         ):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
@@ -80,11 +81,27 @@ class TrainingRightsReceipt:
             raise TrainingRightsError("non-commercial-only rights are not eligible for unrestricted training")
         if self.revoked_at is not None:
             raise TrainingRightsError("rights receipt has been revoked")
-        if (not isinstance(self.reviewer_ids, tuple) or len(set(self.reviewer_ids)) < 2
-                or any(not isinstance(item, str) or not item.strip() for item in self.reviewer_ids)):
-            raise TrainingRightsError("rights review requires at least two distinct reviewers")
-        if self.adjudicator_id in self.reviewer_ids:
-            raise TrainingRightsError("rights adjudicator must be independent of the two reviewers")
+        if self.review_tier not in {"G1", "G2", "G3"}:
+            raise TrainingRightsError("review_tier must be G1, G2, or G3")
+        if (not isinstance(self.reviewer_ids, tuple)
+                or any(not isinstance(item, str) or not item.strip() for item in self.reviewer_ids)
+                or len(set(self.reviewer_ids)) != len(self.reviewer_ids)):
+            raise TrainingRightsError("reviewer_ids must contain distinct non-empty AI identities")
+        if any(not item.startswith("ai:") for item in self.reviewer_ids):
+            raise TrainingRightsError("rights reviewer identities must use the ai: prefix")
+        if self.review_tier == "G1":
+            if len(self.reviewer_ids) != 1:
+                raise TrainingRightsError("G1 rights review requires exactly one AI reviewer")
+            if self.adjudicator_id is not None:
+                raise TrainingRightsError("G1 rights review must not claim an adjudicator")
+        else:
+            if len(self.reviewer_ids) != 2:
+                raise TrainingRightsError(f"{self.review_tier} rights review requires two distinct AI reviewers")
+            if (not isinstance(self.adjudicator_id, str) or not self.adjudicator_id.strip()
+                    or not self.adjudicator_id.startswith("ai:")):
+                raise TrainingRightsError("G2/G3 rights review requires a separate AI adjudicator")
+            if self.adjudicator_id in self.reviewer_ids:
+                raise TrainingRightsError("rights adjudicator must be independent of the two AI reviewers")
         if not isinstance(self.evidence_uris, tuple) or not self.evidence_uris:
             raise TrainingRightsError("rights evidence URIs are required")
         for uri in self.evidence_uris:
@@ -413,7 +430,7 @@ def main(argv: list[str] | None = None) -> int:
             split: summary["admission_file_sha256"] for split, summary in splits.items()
         },
         "claim_boundary": (
-            "Rights receipts are human-reviewed source-specific attestations, "
+            "Rights receipts are AI-reviewed source-specific project-use authorizations, "
             "not cryptographic proof of reviewer identity."
         ),
     }
