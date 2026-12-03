@@ -500,6 +500,8 @@ def execute_g1_claim_reviews(
         raise G1ClaimReviewError("G1 provider URL must use HTTPS")
     if provider.max_output_tokens != max_output_tokens:
         raise G1ClaimReviewError("provider max_output_tokens differs from the bounded G1 request")
+    if provider.thinking_mode != "disabled":
+        raise G1ClaimReviewError("G1 DeepSeek profile must explicitly disable thinking mode")
 
     if isinstance(budget_cny, bool) or not isinstance(budget_cny, (int, float)) or not 0 < budget_cny <= 5.0:
         raise G1ClaimReviewError("G1 hard budget must be greater than zero and no more than CNY 5")
