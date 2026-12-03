@@ -520,12 +520,17 @@ def execute_g1_claim_reviews(
         )
 
     unit_digests = {unit["case_id"]: _queue_task_digest(unit) for unit in units}
+    system_prompt_sha256 = _sha256(G1_SYSTEM_PROMPT.encode("utf-8"))
     request_sha256 = _sha256(_canonical_json({
         "schema_version": "classical-g1-claim-review-request-v1",
         "queue_manifest_sha256": queue_manifest_sha256,
         "unit_digests": unit_digests,
         "budget_cny": budget_cny,
         "max_output_tokens": max_output_tokens,
+        "system_prompt_sha256": system_prompt_sha256,
+        "provider": provider.provider,
+        "configured_model": provider.model,
+        "base_url": provider.base_url,
         "thinking_mode": provider.thinking_mode,
     }))
     if output_path.exists() and not resume:
@@ -682,6 +687,7 @@ def execute_g1_claim_reviews(
         "schema_version": "classical-g1-claim-review-summary-v1",
         "request_sha256": request_sha256,
         "queue_manifest_sha256": queue_manifest_sha256,
+        "system_prompt_sha256": system_prompt_sha256,
         "provider": provider.provider,
         "configured_model": provider.model,
         "thinking_mode": provider.thinking_mode,
