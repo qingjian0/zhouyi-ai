@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 import unittest
 
-from prototype.m19_m2_candidate_import import _assessment_to_json, _matching_rights_receipt, build_candidate
+from prototype.m19_m2_candidate_import import M19M2ImportError, _assessment_to_json, _matching_rights_receipt, build_candidate
 from prototype.observation_contract import (
     EpistemicStatus,
     EvidenceRef,
