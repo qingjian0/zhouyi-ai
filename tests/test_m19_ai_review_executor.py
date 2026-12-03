@@ -555,11 +555,13 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
             "M19_AI_REVIEWER_A_MODEL": "model-a",
             "M19_AI_REVIEWER_B_MODEL": "model-b",
             "M19_AI_ADJUDICATOR_MODEL": "model-judge",
+            "M19_AI_MAX_OUTPUT_TOKENS": "256",
         }, clear=True):
             a = OpenAICompatibleChatProvider.from_environment("REVIEWER_A")
             b = OpenAICompatibleChatProvider.from_environment("REVIEWER_B")
             judge = OpenAICompatibleChatProvider.from_environment("ADJUDICATOR")
         self.assertEqual((a.model, b.model, judge.model), ("model-a", "model-b", "model-judge"))
+        self.assertEqual((a.max_output_tokens, b.max_output_tokens, judge.max_output_tokens), (256, 256, 256))
         self.assertEqual(a.base_url, b.base_url)
         self.assertEqual(a.provider, b.provider)
 
