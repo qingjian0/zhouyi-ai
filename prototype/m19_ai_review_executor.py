@@ -17,6 +17,7 @@ import json
 import os
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Protocol
@@ -25,6 +26,7 @@ import urllib.request
 
 from prototype.yixiang_annotation_adjudication import (
     CAUSAL,
+    DECISIONS,
     ADJUDICATION_RESULT_FIELDS,
     ANNOTATION_RESULT_FIELDS,
     IndependentAnnotation,
@@ -173,31 +175,172 @@ def _sha256(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
-def _normalize_causal_status(value: Any) -> str:
-    """Conservatively map out-of-schema causal labels to unknown."""
-    return value if isinstance(value, str) and value in CAUSAL else "unknown"
+def _value_audit_descriptor(value: Any) -> dict[str, Any]:
+    if isinstance(value, (dict, list)):
+        return {
+            "original_type": type(value).__name__,
+            "original_value_sha256": _sha256(_canonical_json(value)),
+        }
+    return {"original_value": value}
+
+
+def _normalize_text_layer(value: Any) -> str:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    if isinstance(value, list):
+        labels = [item.strip() for item in value if isinstance(item, str) and item.strip()]
+    elif isinstance(value, dict):
+        labels = sorted(
+            str(key) for key, item in value.items()
+            if item not in (None, "", [], {})
+        )
+    else:
+        labels = []
+    if len(labels) == 1:
+        return labels[0]
+    if len(labels) > 1:
+        return "mixed_text: " + "; ".join(labels)
+    return "unknown"
+
+
+def _normalize_model_result(
+    raw_result: dict[str, Any], *, role: str,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Apply only conservative, auditable schema repairs to a model result."""
+    result = dict(raw_result)
+    events: list[dict[str, Any]] = []
+
+    def record(field: str, original: Any, normalized: Any, reason: str) -> None:
+        events.append({
+            "role": role,
+            "field": field,
+            **_value_audit_descriptor(original),
+            "normalized_value": normalized,
+            "reason": reason,
+        })
+
+    original_causal = result.get("causal_status")
+    normalized_causal = (
+        original_causal if isinstance(original_causal, str) and original_causal in CAUSAL
+        else "unknown"
+    )
+    if original_causal != normalized_causal:
+        result["causal_status"] = normalized_causal
+        record(
+            "causal_status", original_causal, normalized_causal,
+            "value is outside the M19 causal-status enum; conservatively mapped to unknown",
+        )
+
+    decision = result.get("decision")
+    if not isinstance(decision, str) or decision not in DECISIONS:
+        result["decision"] = "abstain"
+        result["claim"] = ""
+        result["text_layer"] = ""
+        result["rationale"] = (
+            "System abstained because the model returned an unsupported decision value; "
+            "no positive or negative content label is inferred."
+        )
+        record(
+            "decision", decision, "abstain",
+            "unsupported decision values are conservatively converted to abstention",
+        )
+        decision = "abstain"
+
+    original_layer = result.get("text_layer")
+    if decision == "abstain":
+        normalized_layer = original_layer if isinstance(original_layer, str) else ""
+    else:
+        normalized_layer = _normalize_text_layer(original_layer)
+    if original_layer != normalized_layer:
+        result["text_layer"] = normalized_layer
+        record(
+            "text_layer", original_layer, normalized_layer,
+            "non-string or empty layer descriptions are reduced to a deterministic string label; raw value remains in the invocation journal",
+        )
+
+    claim = result.get("claim")
+    if decision != "abstain" and (
+        not isinstance(claim, str) or not claim.strip()
+    ):
+        result["decision"] = "abstain"
+        result["claim"] = ""
+        result["text_layer"] = ""
+        result["rationale"] = (
+            "System abstained because the model did not provide a usable proposition; "
+            "no claim was invented."
+        )
+        record(
+            "claim", claim, "",
+            "a non-abstain result without a usable claim is conservatively converted to abstention",
+        )
+        record(
+            "decision", decision, "abstain",
+            "a non-abstain result without a usable claim cannot be accepted",
+        )
+        decision = "abstain"
+
+    rationale = result.get("rationale")
+    if not isinstance(rationale, str) or not rationale.strip():
+        result["rationale"] = (
+            "System abstained because the model response did not provide a usable rationale."
+        )
+        result["decision"] = "abstain"
+        result["claim"] = ""
+        result["text_layer"] = ""
+        record(
+            "rationale", rationale, result["rationale"],
+            "missing rationale forces conservative abstention",
+        )
+        decision = "abstain"
+
+    shared_basis = result.get("shared_basis")
+    scope_conditions = result.get("scope_conditions")
+    if decision == "accept" and not shared_basis:
+        result["decision"] = "conditional"
+        result["scope_conditions"] = list(scope_conditions or []) + [
+            "Provisional only: the model omitted the required explicit shared_basis; do not treat this as an unconditional acceptance."
+        ]
+        record(
+            "decision", "accept", "conditional",
+            "accept without explicit shared_basis is downgraded to conditional",
+        )
+        record(
+            "scope_conditions", scope_conditions, result["scope_conditions"],
+            "a system-generated scope condition records the missing shared_basis limitation",
+        )
+        decision = "conditional"
+    elif decision == "conditional" and not scope_conditions:
+        result["scope_conditions"] = [
+            "Provisional only: the model omitted explicit scope conditions; retain only the exact cited passage and do not generalize."
+        ]
+        record(
+            "scope_conditions", scope_conditions, result["scope_conditions"],
+            "a conservative scope condition is added when a conditional result omits one",
+        )
+
+    if decision == "abstain" and len(result["rationale"].strip()) < 20:
+        original = result["rationale"]
+        result["rationale"] = (
+            "System abstained because the model response did not resolve the required uncertainty."
+        )
+        record(
+            "rationale", original, result["rationale"],
+            "abstention requires a substantive uncertainty rationale",
+        )
+    return result, events
 
 
 def _result_normalizations(
     primary_invocations: list[AIInvocation],
-    annotations: list[IndependentAnnotation] | tuple[IndependentAnnotation, ...],
     adjudication_invocation: AIInvocation,
-    final: FinalAdjudication,
 ) -> list[dict[str, Any]]:
     rows = []
-    for role, invocation, normalized in (
-        *zip(("reviewer_a", "reviewer_b"), primary_invocations, annotations),
-        ("adjudicator", adjudication_invocation, final),
+    for role, invocation in (
+        *zip(("reviewer_a", "reviewer_b"), primary_invocations),
+        ("adjudicator", adjudication_invocation),
     ):
-        original = invocation.result.get("causal_status")
-        if original != normalized.causal_status:
-            rows.append({
-                "role": role,
-                "field": "causal_status",
-                "original_value": original,
-                "normalized_value": normalized.causal_status,
-                "reason": "value is outside the M19 causal-status enum; conservatively mapped to unknown",
-            })
+        _, events = _normalize_model_result(invocation.result, role=role)
+        rows.extend(events)
     return rows
 
 
@@ -747,7 +890,7 @@ def _result_to_annotation(
     input_sha256: str,
     allowed_evidence_refs: set[str],
 ) -> IndependentAnnotation:
-    result = _validate_result_shape(
+    validated_result = _validate_result_shape(
         invocation.result,
         required_fields=ANNOTATION_RESULT_FIELDS,
         list_fields=(
@@ -757,6 +900,7 @@ def _result_to_annotation(
         allowed_evidence_refs=allowed_evidence_refs,
         role="AI reviewer",
     )
+    result, _ = _normalize_model_result(validated_result, role="reviewer")
     reviewer_id = (
         invocation.provider + ":" + invocation.model_id + ":"
         + invocation.invocation_id
@@ -796,7 +940,7 @@ def _result_to_adjudication(
     input_sha256: str,
     allowed_evidence_refs: set[str],
 ) -> FinalAdjudication:
-    result = _validate_result_shape(
+    validated_result = _validate_result_shape(
         invocation.result,
         required_fields=ADJUDICATION_RESULT_FIELDS,
         list_fields=(
@@ -807,6 +951,7 @@ def _result_to_adjudication(
         allowed_evidence_refs=allowed_evidence_refs,
         role="AI adjudicator",
     )
+    result, _ = _normalize_model_result(validated_result, role="adjudicator")
     adjudicator_id = (
         invocation.provider + ":" + invocation.model_id + ":"
         + invocation.invocation_id
@@ -1265,7 +1410,7 @@ def execute_m19_candidate_review(
         "primary_reviews": [invocation_record(item) for item in primary_invocations],
         "adjudicator": invocation_record(adjudication_invocation),
         "result_normalizations": _result_normalizations(
-            primary_invocations, annotations, adjudication_invocation, final,
+            primary_invocations, adjudication_invocation,
         ),
         "m1_reference_count": len(m1_refs),
         "m1_references_are_not_m2_semantic_spans": True,
