@@ -206,7 +206,7 @@ jobs:
       - name: Run M19 invocation, M1 provenance and ZPCM read-back validation
         run: |
           set -euo pipefail
-          python prototype/m19_m2_candidate_import.py \
+          python -m prototype.m19_m2_candidate_import \
             --queue-dir .cache/m19-queue \
             --m1-database .cache/m1/m1-evidence.sqlite3 \
             --cc0-dir .cache/m19-cc0 \
