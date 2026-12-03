@@ -163,7 +163,6 @@ jobs:
           M19_AI_REVIEWER_A_MODEL: ${{ vars.M19_AI_REVIEWER_A_MODEL == 'deepseek-chat' && 'deepseek-flash' || vars.M19_AI_REVIEWER_A_MODEL }}
           M19_AI_REVIEWER_A_PROVIDER: ${{ vars.M19_AI_REVIEWER_A_PROVIDER || vars.M19_AI_PROVIDER || 'openai' }}
           M19_AI_REVIEWER_A_BASE_URL: ${{ vars.M19_AI_REVIEWER_A_BASE_URL || vars.M19_AI_BASE_URL || 'https://api.openai.com/v1' }}
-          M19_AI_MAX_OUTPUT_TOKENS: ${{ env.MAX_OUTPUT_TOKENS }}
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -195,6 +194,7 @@ jobs:
           M19_AI_MAX_OUTPUT_TOKENS: ${{ env.MAX_OUTPUT_TOKENS }}
         run: |
           set -euo pipefail
+          export M19_AI_MAX_OUTPUT_TOKENS="$MAX_OUTPUT_TOKENS"
           mkdir -p .cache/g1-results
           cp "$REQUEST_FILE" ".cache/g1-results/$REQUEST_ID.request.json"
           python -m prototype.classical_g1_claim_review \
