@@ -229,8 +229,6 @@ def build_review_units(
             raise G1ClaimReviewError(f"{group_id}: grouped suggestions refer to different works")
         if len({item.get("license_id") for item in members}) != 1:
             raise G1ClaimReviewError(f"{group_id}: grouped suggestions refer to different license cohorts")
-        if len({item.get("source_record_id") for item in members}) != 1:
-            raise G1ClaimReviewError(f"{group_id}: grouped suggestions refer to different source records")
 
         reference_manifest = _m1_reference_manifest(task)
         reference_by_chunk = {item["chunk_id"]: item["reference_id"] for item in reference_manifest}
@@ -357,7 +355,8 @@ def build_review_units(
             "source_case_id": source_case_id,
             "work_id": members[0]["work_id"],
             "work_title": members[0]["work_title"],
-            "source_record_id": members[0]["source_record_id"],
+            "source_record_id": task.get("upstream_record_id") or source_case_id,
+            "candidate_source_record_ids": sorted({item["source_record_id"] for item in members}),
             "license_id": members[0]["license_id"],
             "source_family": task.get("source_family"),
             "source_uri": task.get("upstream_url"),
@@ -575,6 +574,7 @@ def execute_g1_claim_reviews(
                 "work_id": unit["work_id"],
                 "work_title": unit["work_title"],
                 "source_record_id": unit["source_record_id"],
+                "candidate_source_record_ids": unit["candidate_source_record_ids"],
                 "source_family": unit["source_family"],
                 "source_uri": unit["source_uri"],
                 "upstream_commit": unit["upstream_commit"],
@@ -620,6 +620,7 @@ def execute_g1_claim_reviews(
                 "work_id": unit["work_id"],
                 "work_title": unit["work_title"],
                 "source_record_id": unit["source_record_id"],
+                "candidate_source_record_ids": unit["candidate_source_record_ids"],
                 "license_id": unit["license_id"],
                 "quote_spans": unit["quote_spans"],
                 "unit_sha256": unit_digests[case_id],
