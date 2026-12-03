@@ -18,6 +18,7 @@ from prototype.m19_ai_review_executor import (
     execute_jsonl_queue,
     execute_m19_candidate_review,
     _packet_from_json,
+    _m1_reference_manifest,
     m19_packet_sha256,
 )
 from prototype.yixiang_annotation_adjudication import (
