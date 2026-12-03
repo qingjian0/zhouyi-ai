@@ -240,12 +240,21 @@ jobs:
               raise SystemExit("Prior G1 summary does not prove the complete 13-unit task set")
           if summary.get("completed_g1_reviews") != 1 or summary.get("invocation_checkpoints") != 1:
               raise SystemExit("Probe did not produce exactly one valid G1 review checkpoint")
+          if summary.get("provider") != "deepseek" or summary.get("configured_model") != "deepseek-flash" or summary.get("thinking_mode") != "disabled":
+              raise SystemExit("Probe did not use the pinned DeepSeek non-thinking profile")
           if len(output_rows) != 1 or output_rows[0].get("status") != "g1_ai_content_review_completed":
               raise SystemExit("Probe output is not a valid G1 content review")
-          if len(output_rows[0].get("ai_review_attestations", [])) != 1:
+          attestations = output_rows[0].get("ai_review_attestations", [])
+          if len(attestations) != 1:
               raise SystemExit("Probe output is missing its single AI reviewer attestation")
+          if output_rows[0].get("g1_request_sha256") != summary.get("request_sha256"):
+              raise SystemExit("Probe result request digest does not match its summary")
           if len(journal_rows) != 1 or journal_rows[0].get("role") != "reviewer_a":
               raise SystemExit("Probe invocation journal must contain exactly one reviewer checkpoint")
+          if journal_rows[0].get("invocation_id") != attestations[0].get("invocation_id"):
+              raise SystemExit("Probe attestation is not bound to its exact invocation checkpoint")
+          if journal_rows[0].get("prompt_sha256") != attestations[0].get("prompt_sha256") or journal_rows[0].get("input_sha256") != attestations[0].get("input_sha256"):
+              raise SystemExit("Probe invocation journal digests do not match its attestation")
           print("Verified one valid G1 probe checkpoint; the resumed executor will reuse it without another call.")
           PY
 
