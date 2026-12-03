@@ -278,6 +278,12 @@ def _normalize_model_result(
             "a non-abstain result without a usable claim cannot be accepted",
         )
         decision = "abstain"
+    elif decision == "abstain" and not isinstance(claim, str):
+        result["claim"] = ""
+        record(
+            "claim", claim, "",
+            "abstention claim must be a string; invalid claim payload is cleared",
+        )
 
     rationale = result.get("rationale")
     if not isinstance(rationale, str) or not rationale.strip():
