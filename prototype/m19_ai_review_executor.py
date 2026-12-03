@@ -1633,8 +1633,7 @@ def _validate_completed_output_journal_binding(
         allowed_evidence_refs=allowed_refs,
     )
     expected_normalizations = _result_normalizations(
-        primary_invocations, expected_annotations, adjudicator_invocation,
-        expected_adjudication,
+        primary_invocations, adjudicator_invocation,
     )
     if execution.get("result_normalizations", []) != expected_normalizations:
         raise M19QueueError("completed output result-normalization audit does not match its invocation journal")
