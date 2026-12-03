@@ -1,0 +1,277 @@
+{
+  "schema_version": 1,
+  "verification_id": "m19-digital-source-exact-match-2026-12-03",
+  "verified_at": "2026-12-03T10:29:51.487Z",
+  "verifier_id": "ai:openai:gpt-6:source-verifier",
+  "verification_method": "For each record, SHA-256 of the pinned upstream JSON content/text field equals the immutable M19 queue text_sha256. The independent M1 integrity audit confirmed 756/756 queue records reconstruct byte-for-byte from canonical M1 chunk references.",
+  "source_files": [
+    {
+      "source_family": "gujilab",
+      "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
+      "url": "https://raw.githubusercontent.com/gujilab/chinese-classical-corpus/09a6873e46760f20027e20bf48814f5c5cc05d66/output/wujing/zhouyi.json",
+      "sha256": "ed09bf852780d57800ec2ef541bc5ff60e40b0032f51dc35eee66efbe8bd83c7",
+      "utf8_bytes": 123896,
+      "record_count": 69,
+      "verified_records": 12
+    },
+    {
+      "source_family": "ect_krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "url": "https://raw.githubusercontent.com/direct-phonology/ect-krp/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR3a0002.jsonl",
+      "sha256": "ece9ea648573715206c361707d6c8e63aac25501a42faa072e5585e60502f333",
+      "utf8_bytes": 234280,
+      "record_count": 22,
+      "verified_records": 9
+    }
+  ],
+  "records": [
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#1",
+      "work_id": "zhouyi_jing",
+      "upstream_record_id": "zhouyi#1",
+      "upstream_text_sha256": "e9c4e2e3d841ce99b6d265b9973bab4635e02b662737525b3f455ca17924b7b8",
+      "queue_text_sha256": "e9c4e2e3d841ce99b6d265b9973bab4635e02b662737525b3f455ca17924b7b8",
+      "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "rights_receipt_id": null,
+      "rights_status": "hold_mixed_m1_document_contains_ctext_records"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#2",
+      "work_id": "zhouyi_jing",
+      "upstream_record_id": "zhouyi#2",
+      "upstream_text_sha256": "51888a11b49a870c0370423cb4a9bef7deffed23a9f902ecbb1f603bf9e651b2",
+      "queue_text_sha256": "51888a11b49a870c0370423cb4a9bef7deffed23a9f902ecbb1f603bf9e651b2",
+      "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "rights_receipt_id": null,
+      "rights_status": "hold_mixed_m1_document_contains_ctext_records"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#3",
+      "work_id": "zhouyi_jing",
+      "upstream_record_id": "zhouyi#3",
+      "upstream_text_sha256": "809d3d0f72580158db91c567e2e6ff894d020d8dfe29dac27835da83193f3c9d",
+      "queue_text_sha256": "809d3d0f72580158db91c567e2e6ff894d020d8dfe29dac27835da83193f3c9d",
+      "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "rights_receipt_id": null,
+      "rights_status": "hold_mixed_m1_document_contains_ctext_records"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#5",
+      "work_id": "zhouyi_jing",
+      "upstream_record_id": "zhouyi#5",
+      "upstream_text_sha256": "bbcf9e22f5b44880090d74725037e52b06b706d03e32b5f7239e5c4d7437145a",
+      "queue_text_sha256": "bbcf9e22f5b44880090d74725037e52b06b706d03e32b5f7239e5c4d7437145a",
+      "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "rights_receipt_id": null,
+      "rights_status": "hold_mixed_m1_document_contains_ctext_records"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#9",
+      "work_id": "zhouyi_jing",
+      "upstream_record_id": "zhouyi#9",
+      "upstream_text_sha256": "002f73fd56f9075a0854e6e8164f273e68105f2739c73385dd16b6380becbd23",
+      "queue_text_sha256": "002f73fd56f9075a0854e6e8164f273e68105f2739c73385dd16b6380becbd23",
+      "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "rights_receipt_id": null,
+      "rights_status": "hold_mixed_m1_document_contains_ctext_records"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#10",
+      "work_id": "zhouyi_jing",
+      "upstream_record_id": "zhouyi#10",
+      "upstream_text_sha256": "cb0d9fa431b48a6260ce3ab37e3267224d6ba5d65f2885fda2aa909c029517ae",
+      "queue_text_sha256": "cb0d9fa431b48a6260ce3ab37e3267224d6ba5d65f2885fda2aa909c029517ae",
+      "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "rights_receipt_id": null,
+      "rights_status": "hold_mixed_m1_document_contains_ctext_records"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#12",
+      "work_id": "zhouyi_jing",
+      "upstream_record_id": "zhouyi#12",
+      "upstream_text_sha256": "ce66951eab48e63a4622173e56a647c4c25fdf848577d2449ceeef91e547b092",
+      "queue_text_sha256": "ce66951eab48e63a4622173e56a647c4c25fdf848577d2449ceeef91e547b092",
+      "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "rights_receipt_id": null,
+      "rights_status": "hold_mixed_m1_document_contains_ctext_records"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#4",
+      "work_id": "zhouyi_jing",
+      "upstream_record_id": "zhouyi#4",
+      "upstream_text_sha256": "2830d68070f85d929ce2d5b13841e7144a518e65a9b11c88e6e5c0da487518ab",
+      "queue_text_sha256": "2830d68070f85d929ce2d5b13841e7144a518e65a9b11c88e6e5c0da487518ab",
+      "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "rights_receipt_id": null,
+      "rights_status": "hold_mixed_m1_document_contains_ctext_records"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#6",
+      "work_id": "zhouyi_jing",
+      "upstream_record_id": "zhouyi#6",
+      "upstream_text_sha256": "bb22dc7851af626147a11090f4dcdb52f78e2d0e27ca50af65035d719518068e",
+      "queue_text_sha256": "bb22dc7851af626147a11090f4dcdb52f78e2d0e27ca50af65035d719518068e",
+      "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "rights_receipt_id": null,
+      "rights_status": "hold_mixed_m1_document_contains_ctext_records"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#7",
+      "work_id": "zhouyi_jing",
+      "upstream_record_id": "zhouyi#7",
+      "upstream_text_sha256": "13cb1f320ea9677a2e063612a27033fb0bdfdcd2cdf583ea4d1b2427d8f8ed17",
+      "queue_text_sha256": "13cb1f320ea9677a2e063612a27033fb0bdfdcd2cdf583ea4d1b2427d8f8ed17",
+      "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "rights_receipt_id": null,
+      "rights_status": "hold_mixed_m1_document_contains_ctext_records"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#11",
+      "work_id": "zhouyi_jing",
+      "upstream_record_id": "zhouyi#11",
+      "upstream_text_sha256": "d408e91025033f6463dc2552aaa26b03df839e31be8fee6ff4ad66b64ff1a579",
+      "queue_text_sha256": "d408e91025033f6463dc2552aaa26b03df839e31be8fee6ff4ad66b64ff1a579",
+      "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "rights_receipt_id": null,
+      "rights_status": "hold_mixed_m1_document_contains_ctext_records"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#14",
+      "work_id": "zhouyi_jing",
+      "upstream_record_id": "zhouyi#14",
+      "upstream_text_sha256": "5988d2b26ecb229d5521b4fd22ef1729d67e1a505aa9cb579fba590f588431bf",
+      "queue_text_sha256": "5988d2b26ecb229d5521b4fd22ef1729d67e1a505aa9cb579fba590f588431bf",
+      "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "rights_receipt_id": null,
+      "rights_status": "hold_mixed_m1_document_contains_ctext_records"
+    },
+    {
+      "case_id": "classical16:xunzi:KR3a0002_001",
+      "work_id": "xunzi",
+      "upstream_record_id": "KR3a0002_001",
+      "upstream_text_sha256": "6497903923eaf92b14aa313a033c51e798a8628a7d79ed7e68349b7299a39fc2",
+      "queue_text_sha256": "6497903923eaf92b14aa313a033c51e798a8628a7d79ed7e68349b7299a39fc2",
+      "m1_document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+      "m1_manifest": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715",
+      "rights_receipt_id": "ai-rights-g1-ect-krp-xunzi-20261203",
+      "rights_status": "ai_authorized_g1_receipt_issued"
+    },
+    {
+      "case_id": "classical16:xunzi:KR3a0002_002",
+      "work_id": "xunzi",
+      "upstream_record_id": "KR3a0002_002",
+      "upstream_text_sha256": "31552075344517b3dd8008d1c34c8e499f9c17ced42ae5a6c67d0055878854ab",
+      "queue_text_sha256": "31552075344517b3dd8008d1c34c8e499f9c17ced42ae5a6c67d0055878854ab",
+      "m1_document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+      "m1_manifest": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715",
+      "rights_receipt_id": "ai-rights-g1-ect-krp-xunzi-20261203",
+      "rights_status": "ai_authorized_g1_receipt_issued"
+    },
+    {
+      "case_id": "classical16:xunzi:KR3a0002_006",
+      "work_id": "xunzi",
+      "upstream_record_id": "KR3a0002_006",
+      "upstream_text_sha256": "e64a2e37153c8953e0af368dbbbd86727479297d8894d0333e28510e4267df42",
+      "queue_text_sha256": "e64a2e37153c8953e0af368dbbbd86727479297d8894d0333e28510e4267df42",
+      "m1_document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+      "m1_manifest": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715",
+      "rights_receipt_id": "ai-rights-g1-ect-krp-xunzi-20261203",
+      "rights_status": "ai_authorized_g1_receipt_issued"
+    },
+    {
+      "case_id": "classical16:xunzi:KR3a0002_007",
+      "work_id": "xunzi",
+      "upstream_record_id": "KR3a0002_007",
+      "upstream_text_sha256": "40c7f33ddf3f241532aa0c229a0efe9a47b74e8ca60a6b61e3e98ee0ac657873",
+      "queue_text_sha256": "40c7f33ddf3f241532aa0c229a0efe9a47b74e8ca60a6b61e3e98ee0ac657873",
+      "m1_document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+      "m1_manifest": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715",
+      "rights_receipt_id": "ai-rights-g1-ect-krp-xunzi-20261203",
+      "rights_status": "ai_authorized_g1_receipt_issued"
+    },
+    {
+      "case_id": "classical16:xunzi:KR3a0002_008",
+      "work_id": "xunzi",
+      "upstream_record_id": "KR3a0002_008",
+      "upstream_text_sha256": "f6c49bb321ce4ef885acca442c890ad75949b110ef45b04c59e7ecb3f1ade443",
+      "queue_text_sha256": "f6c49bb321ce4ef885acca442c890ad75949b110ef45b04c59e7ecb3f1ade443",
+      "m1_document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+      "m1_manifest": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715",
+      "rights_receipt_id": "ai-rights-g1-ect-krp-xunzi-20261203",
+      "rights_status": "ai_authorized_g1_receipt_issued"
+    },
+    {
+      "case_id": "classical16:xunzi:KR3a0002_009",
+      "work_id": "xunzi",
+      "upstream_record_id": "KR3a0002_009",
+      "upstream_text_sha256": "47ede70e97932828bfb06d5024855b41c57b8576985a6253301fb99af7325bdb",
+      "queue_text_sha256": "47ede70e97932828bfb06d5024855b41c57b8576985a6253301fb99af7325bdb",
+      "m1_document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+      "m1_manifest": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715",
+      "rights_receipt_id": "ai-rights-g1-ect-krp-xunzi-20261203",
+      "rights_status": "ai_authorized_g1_receipt_issued"
+    },
+    {
+      "case_id": "classical16:xunzi:KR3a0002_003",
+      "work_id": "xunzi",
+      "upstream_record_id": "KR3a0002_003",
+      "upstream_text_sha256": "e12e4377374ee3ab422696d898197a512032e41196930f39fadea291aea8ec55",
+      "queue_text_sha256": "e12e4377374ee3ab422696d898197a512032e41196930f39fadea291aea8ec55",
+      "m1_document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+      "m1_manifest": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715",
+      "rights_receipt_id": "ai-rights-g1-ect-krp-xunzi-20261203",
+      "rights_status": "ai_authorized_g1_receipt_issued"
+    },
+    {
+      "case_id": "classical16:xunzi:KR3a0002_004",
+      "work_id": "xunzi",
+      "upstream_record_id": "KR3a0002_004",
+      "upstream_text_sha256": "534cf51b13e8ad32591c9430220577148f987abfd2554f7b2da800d3f8bceb36",
+      "queue_text_sha256": "534cf51b13e8ad32591c9430220577148f987abfd2554f7b2da800d3f8bceb36",
+      "m1_document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+      "m1_manifest": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715",
+      "rights_receipt_id": "ai-rights-g1-ect-krp-xunzi-20261203",
+      "rights_status": "ai_authorized_g1_receipt_issued"
+    },
+    {
+      "case_id": "classical16:xunzi:KR3a0002_005",
+      "work_id": "xunzi",
+      "upstream_record_id": "KR3a0002_005",
+      "upstream_text_sha256": "9c1f367795f01169019c678b23130dd38f8e9682b359b6f5e8cbf6333342a642",
+      "queue_text_sha256": "9c1f367795f01169019c678b23130dd38f8e9682b359b6f5e8cbf6333342a642",
+      "m1_document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+      "m1_manifest": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715",
+      "rights_receipt_id": "ai-rights-g1-ect-krp-xunzi-20261203",
+      "rights_status": "ai_authorized_g1_receipt_issued"
+    }
+  ],
+  "summary": {
+    "verified_records": 21,
+    "gujilab_cc0_records": 12,
+    "ect_krp_cc_by_sa_records": 9,
+    "exact_text_hash_matches": 21,
+    "m1_queue_integrity_audit": "46673848238",
+    "physical_witness_verified": false,
+    "m19_source_status_updated": false,
+    "gold_admitted": 0,
+    "training_eligible": 0
+  },
+  "limitations": [
+    "This verifies exact digital source-record identity at the pinned upstream commit, not the historical edition or a physical witness.",
+    "The 12 Gujilab Zhouyi records are not the ctext-filled record IDs, but their M1 document also contains ctext-derived records; no whole-document rights receipt is issued until the mixed source is split or byte-range scoped.",
+    "The 9 Xunzi records have a G1 AI source-rights receipt, but source verification does not itself create M2 GoldUnitEvidenceSpan or M62 admission.",
+    "M19 packet source_status remains source_unverified until the state machine and packet re-assessment path explicitly accept verified_digital_transcription."
+  ]
+}
