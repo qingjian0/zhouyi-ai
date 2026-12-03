@@ -81,7 +81,7 @@ def _matching_rights_receipt(
         raise M19M2ImportError(f"{input_row.get('case_id')}: rights receipt source lineage does not match the pinned upstream task")
     if receipt.decision != "approved" or "classiang_text_span_training" not in receipt.allowed_uses:
         raise M19M2ImportError(f"{input_row.get('case_id')}: rights receipt does not authorize text-span training")
-    authorized_spans = receipt.authorized_spans
+    authorized_spans = getattr(receipt, "authorized_spans", None)
     if authorized_spans is not None:
         record_span = input_row.get("m1_record_span")
         if not isinstance(record_span, dict) or not any(
