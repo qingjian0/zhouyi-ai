@@ -42,7 +42,7 @@ from prototype.yixiang_annotation_adjudication import (
     m19_packet_sha256,
 )
 from prototype.zpcm_memory import ZPCMMemory
-from prototype.training_rights_receipts import load_training_rights_receipts
+from prototype.training_rights_receipts import load_training_rights_receipts, verify_training_rights_receipts
 
 
 def _assessment_to_json(assessment: Any) -> dict[str, Any]:
@@ -412,7 +412,16 @@ def import_m19_candidates(
     rights_path = rights_receipts_path or (
         Path(__file__).resolve().parents[1] / "data" / "classical_m1_ai_rights_receipts_g1_2026-12-03.jsonl"
     )
-    rights_receipts_by_document = load_training_rights_receipts(rights_path)
+    loaded_rights_receipts = load_training_rights_receipts(rights_path)
+    required_rights_documents = {
+        document_id: (receipt.source_version, receipt.source_lineage)
+        for document_id, receipt in loaded_rights_receipts.items()
+    }
+    rights_receipts_by_document = verify_training_rights_receipts(
+        rights_path,
+        required_documents=required_rights_documents,
+        required_use="classiang_text_span_training",
+    )
     rights_receipts_file_sha256 = sha(rights_path.read_bytes())
 
     output_dir.mkdir(parents=True, exist_ok=True)
