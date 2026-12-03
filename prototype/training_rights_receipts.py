@@ -38,7 +38,7 @@ class RightsAuthorizedSpan:
             or self.byte_start < 0 or self.byte_end <= self.byte_start
         ):
             raise TrainingRightsError("authorized span requires a non-empty half-open byte range")
-        if not re.fullmatch(r"[0-9a-f]{64}", self.span_sha256):
+        if not isinstance(self.span_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", self.span_sha256):
             raise TrainingRightsError("authorized span SHA-256 must be lowercase hex")
 
 
