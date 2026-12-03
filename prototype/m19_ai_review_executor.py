@@ -175,6 +175,11 @@ def _sha256(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
+def _normalize_causal_status(value: Any) -> str:
+    """Backward-compatible conservative causal-status normalization."""
+    return value if isinstance(value, str) and value in CAUSAL else "unknown"
+
+
 def _value_audit_descriptor(value: Any) -> dict[str, Any]:
     if isinstance(value, (dict, list)):
         return {
