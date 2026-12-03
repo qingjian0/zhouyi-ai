@@ -31,7 +31,13 @@ class M19M2CandidateImportTests(unittest.TestCase):
         )
         packet = SimpleNamespace(
             adjudication=adjudication,
-            source=SimpleNamespace(source_status="unverified_transcription"),
+            source=SimpleNamespace(
+                source_status="unverified_transcription",
+                edition_id=None,
+                witness_id=None,
+                verification_note=None,
+                verification_refs=(),
+            ),
         )
         execution = {
             "queue_manifest_sha256": "d" * 64,
