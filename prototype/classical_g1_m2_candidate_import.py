@@ -372,15 +372,15 @@ def import_g1_candidates(
         raise G1M2ImportError("ZPCM stream does not contain the exact 13 candidates")
 
     (output_dir / "m2-semantic-unit-candidates.jsonl").write_text(
-        "".join(canonical_json(candidate) + "\\n" for candidate in candidates),
+        "".join(canonical_json(candidate) + "\n" for candidate in candidates),
         encoding="utf-8",
     )
     (output_dir / "m2-candidate-store-receipts.jsonl").write_text(
-        "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\\n" for row in receipt_rows),
+        "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in receipt_rows),
         encoding="utf-8",
     )
     (output_dir / "m2-g1-candidate-review-sidecar.jsonl").write_text(
-        "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\\n" for row in sidecars),
+        "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in sidecars),
         encoding="utf-8",
     )
     result_summary = {
@@ -414,7 +414,7 @@ def import_g1_candidates(
         ),
     }
     (output_dir / "summary.json").write_text(
-        json.dumps(result_summary, ensure_ascii=False, indent=2, sort_keys=True) + "\\n",
+        json.dumps(result_summary, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     # Keep the exact source and G1 provenance beside the append-only M2 database.
@@ -428,19 +428,19 @@ def import_g1_candidates(
     source_copy = output_dir / "m1-evidence.sqlite3"
     source_copy.write_bytes(m1_database.read_bytes())
     (output_dir / "README.md").write_text(
-        "G1-to-M2 ZPCM candidate import (2026-12-03)\\n\\n"
+        "G1-to-M2 ZPCM candidate import (2026-12-03)\n\n"
         "This artifact persists 13 evidence-verified SemanticUnitCandidate records "
-        "derived from 13 conditional G1 reviews covering 16 existing claim suggestions.\\n\\n"
+        "derived from 13 conditional G1 reviews covering 16 existing claim suggestions.\n\n"
         "Every record remains kind UNKNOWN, grounding UNRESOLVED, epistemic UNKNOWN, "
         "and truth UNKNOWN. Each record has exact M1 EvidenceRefs, which are resolved "
         "again by PersistentSemanticUnitCandidateStore before ZPCM append. The sidecar "
-        "preserves each UTF-8 quote span, chunk intersections, G1 attestation and source lineage.\\n\\n"
+        "preserves each UTF-8 quote span, chunk intersections, G1 attestation and source lineage.\n\n"
         "This is not an AnnotatedExtractionRecord, GoldUnitEvidenceSpan, formal Gold set, "
         "source-family split, or training dataset. No source-specific rights receipts or "
-        "physical witness authentication are present.\\n\\n"
+        "physical witness authentication are present.\n\n"
         "The exact G1 results, invocation journal, unit inputs, request snapshot and M1 SQLite "
         "evidence database are bundled for reproducible replay. The sidecar flags the Xici quote "
-        "whose candidate span omits the opening title bracket.\\n",
+        "whose candidate span omits the opening title bracket.\n",
         encoding="utf-8",
     )
     return result_summary
