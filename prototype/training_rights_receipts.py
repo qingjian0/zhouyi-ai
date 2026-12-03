@@ -76,7 +76,7 @@ class TrainingRightsReceipt:
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise TrainingRightsError(f"{name} must be non-empty")
-        if isinstance(self.schema_version, bool) or self.schema_version != 1:
+        if isinstance(self.schema_version, bool) or self.schema_version not in {1, 2}:
             raise TrainingRightsError("unsupported rights receipt schema_version")
         if not isinstance(self.noncommercial_only, bool):
             raise TrainingRightsError("noncommercial_only must be a boolean")
@@ -137,6 +137,10 @@ class TrainingRightsReceipt:
             expiry = self._validate_time(self.expires_at, "expires_at")
             if expiry <= datetime.now(timezone.utc):
                 raise TrainingRightsError("rights receipt has expired")
+        if self.schema_version == 1 and self.authorized_spans is not None:
+            raise TrainingRightsError("schema_version 1 receipts cannot carry authorized_spans")
+        if self.schema_version == 2 and self.authorized_spans is None:
+            raise TrainingRightsError("schema_version 2 receipts require authorized_spans")
         if self.authorized_spans is not None:
             if not isinstance(self.authorized_spans, tuple) or not self.authorized_spans:
                 raise TrainingRightsError("authorized_spans must be a non-empty tuple or null")
