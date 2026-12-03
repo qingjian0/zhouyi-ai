@@ -310,5 +310,26 @@ class M19Tests(unittest.TestCase):
             to_benchmark_case(packet(adjudication=adjudication()), split_group=[])
 
 
+    def test_abstain_allows_empty_claim_and_text_layer(self):
+        annotations = (
+            annotation(
+                decision="abstain", claim="", text_layer="",
+                rationale="The mixed passage does not support a defensible proposition.",
+            ),
+            annotation(
+                "reviewer-b", decision="abstain", claim="", text_layer="",
+                rationale="The mixed passage does not support a defensible proposition.",
+            ),
+        )
+        final = adjudication(
+            decision="abstain", claim="", text_layer="",
+            rationale="The primary reviewers agree that the mixed passage cannot support one bounded proposition.",
+        )
+        result = assess_review_packet(packet(
+            annotations=annotations, adjudication=final,
+        ))
+        self.assertEqual(result.status, ReviewStatus.ADJUDICATED)
+        self.assertFalse(result.gold_eligible)
+
 if __name__ == "__main__":
     unittest.main()
