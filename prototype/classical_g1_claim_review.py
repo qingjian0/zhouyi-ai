@@ -10,9 +10,7 @@ import argparse
 from collections import Counter
 import hashlib
 import json
-import os
 from pathlib import Path
-import re
 from typing import Any
 
 from prototype.classical_one_pass_review import INPUT_RATE, OUTPUT_RATE
@@ -28,11 +26,9 @@ from prototype.m19_ai_review_executor import (
     _result_to_annotation,
     _sha256,
     _append_jsonl,
-    _read_jsonl,
 )
 from prototype.yixiang_annotation_adjudication import (
     ANNOTATION_RESULT_FIELDS,
-    annotation_result_sha256,
 )
 
 GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -610,6 +606,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--journal", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
+    parser.add_argument("--units-output", type=Path)
     parser.add_argument("--budget-cny", type=float, required=True)
     parser.add_argument("--max-output-tokens", type=int, default=512)
     parser.add_argument("--resume", action="store_true")
@@ -617,10 +614,18 @@ def main(argv: list[str] | None = None) -> int:
 
     manifest_raw = args.manifest.read_bytes()
     manifest = json.loads(manifest_raw.decode("utf-8"))
+    if not isinstance(manifest, dict):
+        raise G1ClaimReviewError("acquisition manifest must be a JSON object")
     acquisition_manifest_sha256 = _sha256(manifest_raw)
     suggestions_raw = _read_jsonl(args.suggestions)
     queue_rows = _read_jsonl(args.cc0) + _read_jsonl(args.cc_by_sa)
     units = build_review_units(suggestions=suggestions_raw, queue_rows=queue_rows)
+    if args.units_output:
+        args.units_output.parent.mkdir(parents=True, exist_ok=True)
+        args.units_output.write_text(
+            "".join(json.dumps(unit, ensure_ascii=False, sort_keys=True) + "\\n" for unit in units),
+            encoding="utf-8",
+        )
     queue_manifest_sha256 = _sha256(_canonical_json({
         "acquisition_manifest_sha256": acquisition_manifest_sha256,
         "grouping_policy": GROUPS,
