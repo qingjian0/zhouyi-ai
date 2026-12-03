@@ -275,7 +275,7 @@ class TrainingRightsReceiptTests(unittest.TestCase):
 
     def test_reviewers_and_adjudicator_must_be_independent(self):
         with self.assertRaisesRegex(TrainingRightsError, "independent"):
-            self._verify(_receipt(adjudicator_id="rights-reviewer-a"))
+            self._verify(_receipt(adjudicator_id="ai:provider:model:rights-reviewer-a"))
 
     def test_rights_evidence_must_be_absolute_http_uri(self):
         with self.assertRaisesRegex(TrainingRightsError, "absolute HTTP"):
