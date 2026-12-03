@@ -1,0 +1,11 @@
+{
+  "schema_version": "m19-m2-candidate-import-request-v1",
+  "request_id": "20261203-m19-m2-partial-03",
+  "import_authorized": true,
+  "acquisition_run_id": 46673848238,
+  "acquisition_pr_number": 665,
+  "cc0_run_id": 47083048126,
+  "cc0_request_id": "20261203-cc0-batch-05",
+  "cc_by_sa_run_id": 47083066609,
+  "cc_by_sa_request_id": "20261203-cc-by-sa-batch-04"
+}
