@@ -116,5 +116,13 @@
     "The M1 document contains other material, including ctext.org-supplemented records; no rights are granted in those bytes or any other unlisted range.",
     "This does not authenticate a historical edition or physical witness and does not resolve 经/彖/象/文言 claim-layer boundaries.",
     "The twelve records are eligible only for later review and admission checks; this receipt does not create GoldUnitEvidenceSpan records or admit training data."
-  ]
+  ],
+  "previous_rights_status": "hold_mixed_m1_document_contains_ctext_records",
+  "current_rights_status": "ai_authorized_g1_span_scoped_receipt_issued",
+  "enforcement": {
+    "receipt_scope_is_byte_range_only": true,
+    "m19_importer_checks_full_queue_record_byte_range_and_sha256": true,
+    "gold_preflight_checks_every_gold_span_is_contained_by_authorized_range": true,
+    "document_wide_authorization": false
+  }
 }
