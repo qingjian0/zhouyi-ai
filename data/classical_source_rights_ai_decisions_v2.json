@@ -162,7 +162,7 @@
       "explicit allowed purpose",
       "split scope where required",
       "AI reviewer identities and review timestamps",
-      "separate AI adjudicator for G2/G3 or stricter native M1/M2 route",
+      "separate AI adjudicator for G2/G3; G1 uses one AI reviewer without adjudicator",
       "expiry and revocation status"
     ],
     "source_authentication_and_gold_admission_are_separate": true
