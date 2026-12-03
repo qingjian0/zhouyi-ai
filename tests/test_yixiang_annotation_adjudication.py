@@ -167,14 +167,13 @@ class M19Tests(unittest.TestCase):
                 annotation("reviewer-b"),
             )))
 
-    def test_final_abstain_is_adjudicated_but_not_gold_eligible(self):
+    def test_final_abstain_can_be_ai_adjudicated_as_reviewed_unknown(self):
         reviewed = packet(adjudication=adjudication(decision="abstain"))
         assessment = assess_review_packet(reviewed)
         self.assertEqual(assessment.status, ReviewStatus.ADJUDICATED)
-        self.assertFalse(assessment.gold_eligible)
-        self.assertIn("ai_adjudication_abstained", assessment.blockers)
-        with self.assertRaisesRegex(ValueError, "not gold eligible"):
-            to_benchmark_case(reviewed, split_group="holdout")
+        self.assertTrue(assessment.gold_eligible)
+        case = to_benchmark_case(reviewed, split_group="holdout")
+        self.assertEqual(case["gold_decision"], "abstain")
 
 
 
@@ -334,8 +333,7 @@ class M19Tests(unittest.TestCase):
             annotations=annotations, adjudication=final,
         ))
         self.assertEqual(result.status, ReviewStatus.ADJUDICATED)
-        self.assertFalse(result.gold_eligible)
-        self.assertIn("ai_adjudication_abstained", result.blockers)
+        self.assertTrue(result.gold_eligible)
 
 if __name__ == "__main__":
     unittest.main()
