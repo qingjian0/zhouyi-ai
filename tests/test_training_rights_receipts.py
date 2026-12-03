@@ -255,6 +255,45 @@ class TrainingRightsReceiptTests(unittest.TestCase):
                         split="train",
                     )
 
+    def test_gold_admission_checks_scoped_rights_against_exact_gold_spans(self):
+        lineage = ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017")
+        version = "manifest-sha256:" + "a" * 64
+        reference = _EvidenceRefFixture(document_id="m1-doc-001", source_version=version)
+        receipt = _receipt(authorized_spans=[
+            {"byte_start": 0, "byte_end": 100, "span_sha256": "b" * 64},
+        ])
+        admission = {"example_id": "example-001", "m2": {}}
+
+        def verify_span(byte_start, byte_end):
+            record = SimpleNamespace(
+                split=SimpleNamespace(value="train"),
+                source_lineage_ids=lineage,
+                evidence_refs=(reference,),
+                gold_evidence_spans=(SimpleNamespace(
+                    evidence_ref=reference, byte_start=byte_start, byte_end=byte_end,
+                    span_sha256="c" * 64,
+                ),),
+            )
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                admission_path = root / "admission.jsonl"
+                rights_path = root / "rights.jsonl"
+                admission_path.write_text(json.dumps(admission) + "\\n", encoding="utf-8")
+                rights_path.write_text(json.dumps(receipt) + "\\n", encoding="utf-8")
+                with patch(
+                    "prototype.classiang_native_admission._m2_record_from_json",
+                    return_value=record,
+                ):
+                    return verify_training_rights_for_admission_file(
+                        admission_path=admission_path,
+                        rights_receipts_path=rights_path,
+                        split="train",
+                    )
+
+        self.assertEqual(verify_span(20, 40)["m1_document_count"], 1)
+        with self.assertRaisesRegex(TrainingRightsError, "does not cover requested M1 byte range"):
+            verify_span(100, 120)
+
     def test_admission_and_receipt_digests_bind_the_exact_verified_snapshots(self):
         lineage = ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017")
         version = "manifest-sha256:" + "a" * 64
