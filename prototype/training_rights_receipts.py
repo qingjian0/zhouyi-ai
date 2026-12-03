@@ -362,10 +362,9 @@ def verify_training_rights_for_admission_file(
             raise TrainingRightsError(
                 f"M2 source lineage must bind work/edition/witness: {example_id}"
             )
-        # The M1 verifier resolves every EvidenceRef on the M2 record,
-        # not only references that happen to carry an annotated positive span.
-        # Rights coverage must match the full read set to prevent an unspanned
-        # evidence chunk from being resolved without a training-use receipt.
+        # EvidenceRefs bind the immutable M1 chunks used for verification.
+        # Training rights are narrower: a range-scoped receipt must cover every
+        # exact GoldUnitEvidenceSpan that enters the training dataset.
         record_references = tuple(record.evidence_refs)
         if not record_references:
             raise TrainingRightsError(f"M2 record has no source EvidenceRefs for {example_id}")
