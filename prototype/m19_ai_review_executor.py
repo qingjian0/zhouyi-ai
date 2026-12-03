@@ -210,6 +210,7 @@ def _normalize_text_layer(value: Any) -> str:
 
 def _normalize_model_result(
     raw_result: dict[str, Any], *, role: str,
+    allowed_evidence_refs: set[str] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Apply only conservative, auditable schema repairs to a model result."""
     result = dict(raw_result)
@@ -223,6 +224,53 @@ def _normalize_model_result(
             "normalized_value": normalized,
             "reason": reason,
         })
+
+    if allowed_evidence_refs is not None:
+        raw_refs = result.get("evidence_refs")
+        allowed_refs = sorted(allowed_evidence_refs)
+        valid_refs = (
+            isinstance(raw_refs, list)
+            and bool(raw_refs)
+            and all(isinstance(ref, str) and ref in allowed_evidence_refs for ref in raw_refs)
+            and len(set(raw_refs)) == len(raw_refs)
+        )
+        if not valid_refs and allowed_refs:
+            original_decision = result.get("decision")
+            original_claim = result.get("claim")
+            original_layer = result.get("text_layer")
+            original_rationale = result.get("rationale")
+            result["evidence_refs"] = allowed_refs
+            result["decision"] = "abstain"
+            result["claim"] = ""
+            result["text_layer"] = ""
+            result["rationale"] = (
+                "System abstained because the model returned missing or invalid M1 evidence references. "
+                "The supplied M1 references are retained only as reviewed context; no claim is accepted."
+            )
+            record(
+                "evidence_refs", raw_refs, allowed_refs,
+                "invalid or missing model evidence IDs are replaced only with the exact M1 references supplied to the model, and the result is forced to abstention",
+            )
+            if original_decision != "abstain":
+                record(
+                    "decision", original_decision, "abstain",
+                    "a result with invalid evidence IDs cannot carry an accept, conditional, or reject label",
+                )
+            if original_claim != "":
+                record(
+                    "claim", original_claim, "",
+                    "claim text is cleared because the model did not cite a valid supplied M1 reference",
+                )
+            if original_layer != "":
+                record(
+                    "text_layer", original_layer, "",
+                    "layer label is cleared because the model did not cite a valid supplied M1 reference",
+                )
+            if original_rationale != result["rationale"]:
+                record(
+                    "rationale", original_rationale, result["rationale"],
+                    "system-level abstention records the invalid evidence-reference reason",
+                )
 
     original_causal = result.get("causal_status")
     normalized_causal = (
@@ -344,13 +392,17 @@ def _normalize_model_result(
 def _result_normalizations(
     primary_invocations: list[AIInvocation],
     adjudication_invocation: AIInvocation,
+    allowed_evidence_refs: set[str],
 ) -> list[dict[str, Any]]:
     rows = []
     for role, invocation in (
         *zip(("reviewer_a", "reviewer_b"), primary_invocations),
         ("adjudicator", adjudication_invocation),
     ):
-        _, events = _normalize_model_result(invocation.result, role=role)
+        _, events = _normalize_model_result(
+            invocation.result, role=role,
+            allowed_evidence_refs=allowed_evidence_refs,
+        )
         rows.extend(events)
     return rows
 
@@ -919,8 +971,12 @@ def _result_to_annotation(
     input_sha256: str,
     allowed_evidence_refs: set[str],
 ) -> IndependentAnnotation:
-    validated_result = _validate_result_shape(
-        invocation.result,
+    normalized_result, _ = _normalize_model_result(
+        invocation.result, role="reviewer",
+        allowed_evidence_refs=allowed_evidence_refs,
+    )
+    result = _validate_result_shape(
+        normalized_result,
         required_fields=ANNOTATION_RESULT_FIELDS,
         list_fields=(
             "shared_basis", "non_shared_basis", "scope_conditions",
@@ -929,7 +985,6 @@ def _result_to_annotation(
         allowed_evidence_refs=allowed_evidence_refs,
         role="AI reviewer",
     )
-    result, _ = _normalize_model_result(validated_result, role="reviewer")
     reviewer_id = (
         invocation.provider + ":" + invocation.model_id + ":"
         + invocation.invocation_id
@@ -969,8 +1024,12 @@ def _result_to_adjudication(
     input_sha256: str,
     allowed_evidence_refs: set[str],
 ) -> FinalAdjudication:
-    validated_result = _validate_result_shape(
-        invocation.result,
+    normalized_result, _ = _normalize_model_result(
+        invocation.result, role="adjudicator",
+        allowed_evidence_refs=allowed_evidence_refs,
+    )
+    result = _validate_result_shape(
+        normalized_result,
         required_fields=ADJUDICATION_RESULT_FIELDS,
         list_fields=(
             "evidence_refs", "relation_families", "shared_basis",
@@ -980,7 +1039,6 @@ def _result_to_adjudication(
         allowed_evidence_refs=allowed_evidence_refs,
         role="AI adjudicator",
     )
-    result, _ = _normalize_model_result(validated_result, role="adjudicator")
     adjudicator_id = (
         invocation.provider + ":" + invocation.model_id + ":"
         + invocation.invocation_id
@@ -1439,7 +1497,7 @@ def execute_m19_candidate_review(
         "primary_reviews": [invocation_record(item) for item in primary_invocations],
         "adjudicator": invocation_record(adjudication_invocation),
         "result_normalizations": _result_normalizations(
-            primary_invocations, adjudication_invocation,
+            primary_invocations, adjudication_invocation, allowed_refs,
         ),
         "m1_reference_count": len(m1_refs),
         "m1_references_are_not_m2_semantic_spans": True,
@@ -1662,7 +1720,7 @@ def _validate_completed_output_journal_binding(
         allowed_evidence_refs=allowed_refs,
     )
     expected_normalizations = _result_normalizations(
-        primary_invocations, adjudicator_invocation,
+        primary_invocations, adjudicator_invocation, allowed_refs,
     )
     if execution.get("result_normalizations", []) != expected_normalizations:
         raise M19QueueError("completed output result-normalization audit does not match its invocation journal")
