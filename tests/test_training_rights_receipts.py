@@ -101,7 +101,7 @@ class TrainingRightsReceiptTests(unittest.TestCase):
                  ".cache/upstream-classical-gold/upstream_raw/gujilab/zhouyi.json"),
             ),
             "upstream-candidate:ect-krp:mozi:1327ebcc73d6f7f8": (
-                "manifest-sha256:e7f812a64aefb49bbb46ae9e6c9107f2a48b2594a51953a15866319bdf81fd42",
+                "manifest-sha256:e7f812a64aefb49bbb46ae9c6e9107f2a48b2594a51953a15866319bdf81fd42",
                 ("mozi", "pending-edition:mozi:b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
                  ".cache/upstream-classical-gold/upstream_raw/ect_krp/KR3j0002.jsonl"),
             ),
