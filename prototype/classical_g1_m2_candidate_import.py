@@ -222,6 +222,40 @@ def import_g1_candidates(
             ref_map = {row["reference_id"]: row for row in ref_manifest}
             if len(ref_map) != len(ref_manifest):
                 raise G1M2ImportError(f"{case_id}: duplicate M1 reference IDs")
+
+            # Reassemble the full source-record span from its pinned M1 chunks,
+            # not merely the smaller quoted spans used by the candidate claims.
+            record_cursor = record_span["byte_start"]
+            reconstructed_record = bytearray()
+            for ref in sorted(ref_manifest, key=lambda row: (row["byte_start"], row["byte_end"])):
+                if ref["document_id"] != doc_id or ref["source_version"] != verified_versions[doc_id]:
+                    raise G1M2ImportError(f"{case_id}: source record includes a foreign M1 reference")
+                a = max(record_span["byte_start"], ref["byte_start"])
+                b = min(record_span["byte_end"], ref["byte_end"])
+                if b <= a:
+                    continue
+                if a != record_cursor:
+                    raise G1M2ImportError(f"{case_id}: full source record M1 chunks are not contiguous")
+                chunk = db.execute(
+                    """SELECT text_utf8,content_sha256,byte_start,byte_end
+                       FROM evidence_chunks WHERE document_id=? AND chunk_id=?""",
+                    (doc_id, ref["chunk_id"]),
+                ).fetchone()
+                if chunk is None:
+                    raise G1M2ImportError(f"{case_id}: full source record M1 chunk is missing")
+                chunk_bytes = bytes(chunk["text_utf8"])
+                if (
+                    sha(chunk_bytes) != ref["content_sha256"]
+                    or chunk["content_sha256"] != ref["content_sha256"]
+                    or chunk["byte_start"] != ref["byte_start"]
+                    or chunk["byte_end"] != ref["byte_end"]
+                ):
+                    raise G1M2ImportError(f"{case_id}: full source record M1 chunk digest/bounds mismatch")
+                reconstructed_record.extend(chunk_bytes[a-ref["byte_start"]:b-ref["byte_start"]])
+                record_cursor = b
+            if record_cursor != record_span["byte_end"] or bytes(reconstructed_record) != source_bytes:
+                raise G1M2ImportError(f"{case_id}: full source text cannot be reconstructed from M1 chunks")
+
             ref_objects: dict[str, EvidenceRef] = {}
             for ref_id, row in ref_map.items():
                 if row["document_id"] != doc_id or row["source_version"] != verified_versions[doc_id]:
