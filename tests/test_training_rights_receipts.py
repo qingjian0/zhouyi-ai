@@ -125,11 +125,16 @@ class TrainingRightsReceiptTests(unittest.TestCase):
                 ("zhuangzi", "pending-edition:zhuangzi:b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
                  ".cache/upstream-classical-gold/upstream_raw/ect_krp/KR5c0126.jsonl"),
             ),
+            "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578": (
+                "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+                ("zhouyi_jing", "pending-edition:zhouyi_jing:09a6873e46760f20027e20bf48814f5c5cc05d66",
+                 ".cache/upstream-classical-gold/upstream_raw/gujilab/zhouyi.json"),
+            ),
         }
         receipts = verify_training_rights_receipts(
             rights_path, required_documents=required, required_use="classiang_text_span_training",
         )
-        self.assertEqual(len(receipts), 7)
+        self.assertEqual(len(receipts), 8)
         self.assertTrue(all(item.review_tier == "G1" for item in receipts))
         self.assertTrue(all(len(item.reviewer_ids) == 1 and item.adjudicator_id is None for item in receipts))
         self.assertTrue(all(item.reviewer_ids[0].startswith("ai:") for item in receipts))
