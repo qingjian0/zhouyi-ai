@@ -630,9 +630,10 @@ def import_m19_candidates(
         "interpretation": (
             "Validated M19 accept/conditional outputs have been persisted as unresolved M2 "
             "SemanticUnitCandidate records with exact M1 chunk references. The surface form is "
-            "the complete source record, not an admitted claim-level Gold span. No source witness, "
-            "rights receipt is bound only when its exact M1 document/version and pinned work lineage match. "
-            "Rights binding does not authenticate the edition or witness. No formal Gold span or training eligibility is inferred."
+            "the complete source record, not an admitted claim-level Gold span. Rights receipts are "
+            "bound only when their exact M1 document/version and pinned work lineage match. "
+            "Rights binding does not authenticate the edition or witness. No formal Gold span or "
+            "training eligibility is inferred."
         ),
     }
     (output_dir / "summary.json").write_text(
