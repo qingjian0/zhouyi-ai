@@ -1,0 +1,176 @@
+name: persist G1 conditional reviews into M2 ZPCM candidates
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'ops/classical-g1-m2-requests/*.json'
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: classical-g1-m2-candidate-import-${{ github.ref }}-${{ github.event.head_commit.id }}
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Require repository-owner request on dev
+        env:
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/dev" ]; then
+            echo "::error::M2 candidate import requests are accepted on dev only."
+            exit 1
+          fi
+          python - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          if (event.get("sender") or {}).get("login") != "qingjian0":
+              raise SystemExit("Only the repository owner may authorize M2 candidate import")
+          if (event.get("repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
+              raise SystemExit("Request repository mismatch")
+          before, after = event.get("before"), event.get("after")
+          if not isinstance(before, str) or not re.fullmatch(r"[0-9a-f]{40}", before):
+              raise SystemExit("Push event has no valid before commit")
+          if after != os.environ["GITHUB_SHA"]:
+              raise SystemExit("Push event commit mismatch")
+          subprocess.run(["git", "cat-file", "-e", f"{before}^{{commit}}"], check=True)
+          added = subprocess.run(
+              ["git", "diff", "--diff-filter=A", "--name-only", before, after, "--", "ops/classical-g1-m2-requests/*.json"],
+              check=True, capture_output=True, text=True,
+          ).stdout.splitlines()
+          if len(set(added)) != 1:
+              raise SystemExit("A push must add exactly one M2 import request")
+          request_path = added[0]
+          if not re.fullmatch(r"ops/classical-g1-m2-requests/[A-Za-z0-9][A-Za-z0-9._-]{2,79}\.json", request_path):
+              raise SystemExit("Invalid M2 request filename")
+          request = json.loads(Path(request_path).read_text(encoding="utf-8"))
+          required = {"schema_version", "request_id", "g1_run_id", "g1_request_id", "acquisition_run_id", "acquisition_pr_number"}
+          if not isinstance(request, dict) or set(request) != required:
+              raise SystemExit("M2 import request schema mismatch")
+          if request["schema_version"] != "classical-g1-m2-candidate-import-request-v1":
+              raise SystemExit("Unsupported M2 import request schema")
+          if request["request_id"] != Path(request_path).stem:
+              raise SystemExit("M2 request ID must match its filename")
+          if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{2,79}", request["g1_request_id"]):
+              raise SystemExit("Invalid G1 request ID")
+          for key in ("g1_run_id", "acquisition_run_id", "acquisition_pr_number"):
+              value = request[key]
+              if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                  raise SystemExit("Invalid integer request field: " + key)
+          values = {
+              "REQUEST_FILE": request_path,
+              "REQUEST_ID": request["request_id"],
+              "G1_RUN_ID": str(request["g1_run_id"]),
+              "G1_REQUEST_ID": request["g1_request_id"],
+              "ACQUISITION_RUN_ID": str(request["acquisition_run_id"]),
+              "ACQUISITION_PR_NUMBER": str(request["acquisition_pr_number"]),
+          }
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
+              for key, value in values.items():
+                  output.write(f"{key}={value}\n")
+          PY
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate immutable G1 and acquisition runs and their artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$G1_RUN_ID" > /tmp/g1-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$G1_RUN_ID/artifacts" > /tmp/g1-artifacts.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ACQUISITION_RUN_ID" > /tmp/acquisition-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ACQUISITION_RUN_ID/artifacts" > /tmp/acquisition-artifacts.json
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$ACQUISITION_PR_NUMBER" > /tmp/acquisition-pr.json
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          repository = os.environ["GITHUB_REPOSITORY"]
+          g1 = json.loads(Path("/tmp/g1-run.json").read_text())
+          acquisition = json.loads(Path("/tmp/acquisition-run.json").read_text())
+          pr = json.loads(Path("/tmp/acquisition-pr.json").read_text())
+          if g1.get("name") != "bounded G1 classical claim review" or g1.get("path") != ".github/workflows/classical-g1-claim-review.yml":
+              raise SystemExit("Selected G1 run is not the canonical review workflow")
+          if g1.get("event") != "push" or g1.get("status") != "completed" or g1.get("conclusion") != "success":
+              raise SystemExit("G1 source run is not completed successfully")
+          if g1.get("head_branch") != "dev" or (g1.get("head_repository") or {}).get("full_name") != repository:
+              raise SystemExit("G1 source run is not from this repository's dev branch")
+          if acquisition.get("name") != "upstream-classical-candidate-acquisition" or acquisition.get("path") != ".github/workflows/upstream-classical-acquisition.yml":
+              raise SystemExit("Selected acquisition run is not the canonical source acquisition workflow")
+          if acquisition.get("event") != "pull_request" or acquisition.get("status") != "completed" or acquisition.get("conclusion") != "success":
+              raise SystemExit("Acquisition run is not completed successfully")
+          if (acquisition.get("head_repository") or {}).get("full_name") != repository:
+              raise SystemExit("Acquisition run must originate from this repository")
+          if pr.get("number") != int(os.environ["ACQUISITION_PR_NUMBER"]) or not pr.get("merged_at") or (pr.get("base") or {}).get("ref") != "dev":
+              raise SystemExit("Acquisition PR must be merged into dev")
+          if pr.get("merge_commit_sha") is None:
+              raise SystemExit("Acquisition PR merge commit is missing")
+          comparison = json.loads(__import__("subprocess").run(
+              ["gh", "api", f"repos/{repository}/compare/{pr['merge_commit_sha']}...dev"],
+              check=True, capture_output=True, text=True,
+          ).stdout)
+          if comparison.get("status") not in {"ahead", "identical"} or comparison.get("behind_by") != 0:
+              raise SystemExit("Acquisition PR merge commit is not contained in current dev")
+          g1_artifact_name = "classical-g1-review-" + os.environ["G1_REQUEST_ID"]
+          g1_artifacts = json.loads(Path("/tmp/g1-artifacts.json").read_text()).get("artifacts", [])
+          acquisition_artifacts = json.loads(Path("/tmp/acquisition-artifacts.json").read_text()).get("artifacts", [])
+          def exact(items, name):
+              found = [item for item in items if item.get("name") == name and not item.get("expired")]
+              if len(found) != 1:
+                  raise SystemExit("Expected one unexpired artifact named " + name)
+          exact(g1_artifacts, g1_artifact_name)
+          exact(acquisition_artifacts, "classical-source-text-seed-candidates-m1")
+          print("Pinned successful G1 run and immutable M1 seed artifact verified.")
+          PY
+
+      - name: Download pinned G1 reviews and M1 SQLite acquisition artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: classical-g1-review-${{ env.G1_REQUEST_ID }}
+          run-id: ${{ env.G1_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: .cache/g1
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: classical-source-text-seed-candidates-m1
+          run-id: ${{ env.ACQUISITION_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: .cache/m1
+
+      - name: Persist verified G1 claims as M2 ZPCM candidates
+        run: |
+          set -euo pipefail
+          test -s .cache/m1/m1-evidence.sqlite3
+          python -m prototype.classical_g1_m2_candidate_import \
+            --g1-dir .cache/g1 \
+            --m1-database .cache/m1/m1-evidence.sqlite3 \
+            --output-dir .cache/m2-out \
+            --g1-request-id "$G1_REQUEST_ID" \
+            --acquisition-run-id "$ACQUISITION_RUN_ID"
+
+      - name: Upload M2 candidate database, receipts and evidence sidecar
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: classical-g1-m2-candidate-handoff-${{ env.REQUEST_ID }}
+          path: .cache/m2-out/
+          if-no-files-found: ignore
+          retention-days: 90
