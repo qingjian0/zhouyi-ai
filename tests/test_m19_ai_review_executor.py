@@ -1059,6 +1059,10 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
             "mixed_text: base_text; commentary_or_paratext",
         )
         self.assertTrue(annotation["scope_conditions"])
+        self.assertEqual(
+            result["ai_review_execution"]["adjudication_input_sha256"],
+            result["ai_review_execution"]["adjudicator"]["input_sha256"],
+        )
         fields = {
             item["field"]
             for item in result["ai_review_execution"]["result_normalizations"]
