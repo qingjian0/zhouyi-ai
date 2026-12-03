@@ -92,3 +92,14 @@ Live execution uses two phases under one remaining CNY 4.00 ceiling after conser
 The resumable request digest binds the acquisition queue, all 13 unit digests, G1 system-prompt SHA-256, provider, configured model, HTTPS base URL, thinking mode, max output tokens and budget. Any change rejects prior checkpoints rather than silently reusing an annotation generated from a different prompt or model configuration.
 
 The probe is not itself Gold admission. All results continue to carry `gold_admitted=false` and `training_eligible=false`; rights receipts, M2 spans and source-family-safe splits remain independent gates.
+
+
+### Provider protocol references
+
+The provider safeguards are based on the current official DeepSeek documentation:
+
+- [JSON Output](https://api-docs.deepseek.com/guides/json_mode/): JSON mode requires `response_format=json_object`, the literal word `json` plus a desired output example in the prompt, and a suitable `max_tokens` limit. The API may replace unrecognized non-JSON output with spaces, leaving blank content even when `finish_reason=stop`.
+- [Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/): Chat Completions supports `thinking: {"type":"enabled"|"disabled"}`; thinking is enabled by default.
+- [Build a Chatbot / protocol and model endpoint](https://api-docs.deepseek.com/guides/build_a_chatbot/): documents the current Chat Completions endpoint and `deepseek-flash` model.
+
+The first malformed-response batch cannot be conclusively attributed to one cause because it did not retain the original response body or usage. The prompt-format and thinking-mode changes are mitigations required by the current provider contract, not proof that either single omission was the sole cause of the earlier failure.
