@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "correction_set_id": "m19-xunzi-evidence-reference-corrections-2026-12-04",
+  "created_at": "2026-12-04T05:47:00+08:00",
+  "correction_type": "append_only_m1_evidence_reference_correction",
+  "source_document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+  "source_version": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715",
+  "rights_receipt_id": "ai-rights-g1-ect-krp-xunzi-20261203",
+  "policy": {
+    "original_m19_packet_immutable": true,
+    "original_review_input_digests_unchanged": true,
+    "correction_does_not_change_m19_decision": true,
+    "correction_does_not_admit_gold": true,
+    "correction_only_repairs_evidence_location": true
+  },
+  "corrections": [
+    {
+      "case_id": "classical16:xunzi:KR3a0002_005",
+      "decision": "accept",
+      "queue_task_sha256": "5c681d31b259fce7ab030fb0a575cf31c3098f6344f0db1b6fd42fbd16b249e4",
+      "m19_packet_sha256": "1494923a4b7d44458f983f98f9d42fe1f26c103adcbb279f0e7099364b6e7c83",
+      "source_record_sha256": "9c1f367795f01169019c678b23130dd38f8e9682b359b6f5e8cbf6333342a642",
+      "claim": "君者舟也，庶人者水也；水則載舟，水則覆舟。",
+      "original_evidence_ref": {
+        "reference_id": "m1:78fb76e0590438f4b689b8d81789c22c09d7975e91e78bc6f27599d967871836",
+        "document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+        "chunk_id": "8f071b9a987be14dd0f7e9aa98946aeb5ca488dccdcc2d98d3afc244038ded72",
+        "content_sha256": "d06e57cf16f2cf01bdd2fa4ff71100b80880ad329cb9eafb8d0245732fe0da8e",
+        "byte_start": 40955,
+        "byte_end": 49146,
+        "source_version": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715"
+      },
+      "corrected_evidence_ref": {
+        "reference_id": "m1:8459c2224df6b99ca788151aba28b4570b3e9aa7718b9618dc97317b01628fb6",
+        "document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+        "chunk_id": "5b39027807cb447a85d98a7897760fe9ad8b1e66defe6c175fb85ef0e099720c",
+        "content_sha256": "91f9fda277247257052e2f2f8e4100bbee4bd8962184350fdf3e924529488f79",
+        "byte_start": 49146,
+        "byte_end": 57337,
+        "source_version": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715"
+      },
+      "exact_quote_span": {
+        "text": "君者舟也庶人者水也水則載舟水則覆舟",
+        "absolute_byte_start": 50112,
+        "absolute_byte_end": 50163,
+        "chunk_byte_start": 966,
+        "chunk_byte_end": 1017,
+        "span_sha256": "49f9ad3afc2a5f8ab7879416dce1c2eb7f8641ae301a18d5cab1824b2cb38a97"
+      },
+      "correction_reason": "The original adjudication reference identifies the immediately preceding M1 chunk. The exact accepted quotation is wholly contained in the next immutable chunk."
+    },
+    {
+      "case_id": "classical16:xunzi:KR3a0002_007",
+      "decision": "accept",
+      "queue_task_sha256": "6059089f6d5d14fa21da6a0ffac28cdcb2d3629a245501be7e3920a41d77e5b0",
+      "m19_packet_sha256": "16affe226898001d3be9fe5e995f693c2c464baac2952f78bdf949f59246bb04",
+      "source_record_sha256": "40c7f33ddf3f241532aa0c229a0efe9a47b74e8ca60a6b61e3e98ee0ac657873",
+      "claim": "國無禮則不正；禮之所以正國也，譬之猶衡之於輕重也，猶繩墨之於曲直也，猶規矩之於方圓也。",
+      "original_evidence_ref": {
+        "reference_id": "m1:7dd24cb4920d12fd61653ce07d2bd803bb11b17a755958947db3e26f39743ac5",
+        "document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+        "chunk_id": "fbedd51064de708c92d93f7b5ff64969b01309baba31ffb55317f2347d200bbe",
+        "content_sha256": "70f2e915808463d888f5a42d35567fb4490ce4f6485805d3eb8dbc9ff5175976",
+        "byte_start": 65529,
+        "byte_end": 73721,
+        "source_version": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715"
+      },
+      "corrected_evidence_ref": {
+        "reference_id": "m1:864fab0742618ee8d43bdbf28d21178b7d95ff43c9e757c8d0ff31e2af660695",
+        "document_id": "upstream-candidate:ect-krp:xunzi:ece9ea6485737152",
+        "chunk_id": "343cdabbe1ac6ba4cb2aa32327e10286ac9792a1022d686493c76f2c15c91a63",
+        "content_sha256": "c7e014c771ba7ba22838701c9cf165ed1687ec012d472b568718aa6b37c3f6cd",
+        "byte_start": 73721,
+        "byte_end": 81912,
+        "source_version": "manifest-sha256:bc94384f1915509386f6605e8fa1c75f51bd9775341f4b848ce3ac404ca9b715"
+      },
+      "exact_quote_span": {
+        "text": "國無禮則不正禮之所以正國也譬之猶衡之於輕重也猶繩墨之於曲直也猶規矩之於方圓也",
+        "absolute_byte_start": 76289,
+        "absolute_byte_end": 76403,
+        "chunk_byte_start": 2568,
+        "chunk_byte_end": 2682,
+        "span_sha256": "a9a79c1de16f20329ec1e7867ea7ec0ece8f3c21b228620734f04b1bac43ff5c"
+      },
+      "correction_reason": "The original adjudication reference identifies the immediately preceding M1 chunk. The exact accepted quotation is wholly contained in the next immutable chunk."
+    }
+  ],
+  "verification": {
+    "m1_database_artifact": "15698344235",
+    "m1_database_table": "evidence_chunks",
+    "exact_chunk_bytes_loaded": true,
+    "chunk_content_sha256_recomputed": true,
+    "exact_quote_sha256_recomputed": true,
+    "absolute_offsets_recomputed_from_m1_record_text": true,
+    "physical_witness_verified": false,
+    "m19_source_status_updated": false,
+    "gold_admitted": 0,
+    "training_eligible": 0
+  }
+}
