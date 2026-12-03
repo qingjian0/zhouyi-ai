@@ -28,8 +28,9 @@ def _receipt(**overrides):
         "allowed_uses": ["native_language_model_training"],
         "rights_basis": "Source-specific rights review and project-owned transcription declaration",
         "evidence_uris": ["https://example.org/rights-review/001"],
-        "reviewer_ids": ["rights-reviewer-a", "rights-reviewer-b"],
-        "adjudicator_id": "rights-adjudicator",
+        "reviewer_ids": ["ai:provider:model:rights-reviewer-a", "ai:provider:model:rights-reviewer-b"],
+        "adjudicator_id": "ai:provider:model:rights-adjudicator",
+        "review_tier": "G2",
         "reviewed_at": "2026-11-29T00:00:00Z",
         "expires_at": None,
         "revoked_at": None,
@@ -64,6 +65,27 @@ class TrainingRightsReceiptTests(unittest.TestCase):
         receipts = self._verify(_receipt())
         self.assertEqual([item.receipt_id for item in receipts], ["rights-001"])
 
+    def test_g1_ai_rights_receipt_accepts_one_reviewer_without_adjudicator(self):
+        receipts = self._verify(_receipt(
+            review_tier="G1",
+            reviewer_ids=["ai:openai:gpt-6:rights-reviewer"],
+            adjudicator_id=None,
+        ))
+        self.assertEqual(receipts[0].review_tier, "G1")
+        self.assertIsNone(receipts[0].adjudicator_id)
+
+    def test_g1_rejects_adjudicator(self):
+        with self.assertRaisesRegex(TrainingRightsError, "must not claim an adjudicator"):
+            self._verify(_receipt(
+                review_tier="G1",
+                reviewer_ids=["ai:openai:gpt-6:rights-reviewer"],
+            ))
+
+    def test_rights_receipt_rejects_non_ai_reviewer_identity(self):
+        with self.assertRaisesRegex(TrainingRightsError, "ai: prefix"):
+            self._verify(_receipt(
+                reviewer_ids=["human-reviewer-a", "ai:provider:model:rights-reviewer-b"],
+            ))
     def test_language_permission_does_not_imply_structural_training_permission(self):
         with self.assertRaisesRegex(TrainingRightsError, "does not explicitly permit native_structural_model_training"):
             self._verify(
@@ -253,7 +275,7 @@ class TrainingRightsReceiptTests(unittest.TestCase):
 
     def test_reviewers_and_adjudicator_must_be_independent(self):
         with self.assertRaisesRegex(TrainingRightsError, "independent"):
-            self._verify(_receipt(adjudicator_id="rights-reviewer-a"))
+            self._verify(_receipt(adjudicator_id="ai:provider:model:rights-reviewer-a"))
 
     def test_rights_evidence_must_be_absolute_http_uri(self):
         with self.assertRaisesRegex(TrainingRightsError, "absolute HTTP"):
