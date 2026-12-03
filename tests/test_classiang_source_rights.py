@@ -81,7 +81,7 @@ class ClassiangSourceRightsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source, rights_path, digest = _fixture(
-                root, reviewer_ids=["reviewer-a"], adjudicator_id=None,
+                root, reviewer_ids=["ai:provider:model:reviewer-a"], adjudicator_id=None,
             )
             with self.assertRaisesRegex(ValueError, "G3 requires two distinct reviewers"):
                 validate_source_receipts(
@@ -202,7 +202,7 @@ class ClassiangSourceRightsTests(unittest.TestCase):
     def test_rejects_non_independent_adjudicator(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source, rights_path, digest = _fixture(root, adjudicator_id="reviewer-a")
+            source, rights_path, digest = _fixture(root, adjudicator_id="ai:provider:model:reviewer-a")
             with self.assertRaisesRegex(ValueError, "independent adjudicator"):
                 validate_source_receipts(
                     sources=[source], receipts_path=rights_path,
