@@ -14,6 +14,7 @@ class ZhouyiScopedRightsTests(unittest.TestCase):
         receipt = next(row for row in receipt_rows if row["document_id"] == "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578")
         audit = json.loads(AUDIT.read_text(encoding="utf-8"))
         self.assertEqual(receipt["receipt_id"], audit["receipt_id"])
+        self.assertEqual(receipt["schema_version"], 2)
         self.assertEqual(receipt["review_tier"], "G1")
         self.assertEqual(len(receipt["reviewer_ids"]), 1)
         self.assertIsNone(receipt["adjudicator_id"])
