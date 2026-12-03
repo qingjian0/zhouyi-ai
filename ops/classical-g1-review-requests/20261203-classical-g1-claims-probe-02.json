@@ -1,0 +1,10 @@
+{
+  "schema_version": "classical-g1-claim-review-request-v1",
+  "request_id": "20261203-classical-g1-claims-probe-02",
+  "cost_authorized": true,
+  "acquisition_run_id": 46673848238,
+  "acquisition_pr_number": 665,
+  "budget_cny": 4,
+  "max_output_tokens": 768,
+  "review_unit_limit": 1
+}
