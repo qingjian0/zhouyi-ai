@@ -3,6 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -132,10 +134,15 @@ def adjudication_result(evidence_ref):
     }
 
 
-def write_input_queue(directory, row):
+def write_input_queue(directory, row_or_rows):
+    rows = row_or_rows if isinstance(row_or_rows, list) else [row_or_rows]
     source = Path(directory) / "cc0.jsonl"
-    raw = (json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8")
+    raw = "".join(
+        json.dumps(row, ensure_ascii=False) + "\\n" for row in rows
+    ).encode("utf-8")
     source.write_bytes(raw)
+    work_ids = sorted({row["work_id"] for row in rows})
+    count = len(rows)
     manifest = {
         "schema_version": "classical-16-m19-review-queue-manifest-v1",
         "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
@@ -143,23 +150,23 @@ def write_input_queue(directory, row):
         "files": {
             "cc0.jsonl": {
                 "license_id": "CC0-1.0",
-                "record_count": 1,
+                "record_count": count,
                 "sha256": hashlib.sha256(raw).hexdigest(),
                 "utf8_bytes": len(raw),
-                "work_ids": ["laozi"],
+                "work_ids": work_ids,
             },
         },
         "license_cohorts": {
             "CC0-1.0": {
                 "file": "cc0.jsonl",
-                "record_count": 1,
-                "work_count": 1,
-                "work_ids": ["laozi"],
+                "record_count": count,
+                "work_count": len(work_ids),
+                "work_ids": work_ids,
             },
         },
-        "record_count": 1,
-        "m1_verified_record_count": 1,
-        "m19_pending_packet_count": 1,
+        "record_count": count,
+        "m1_verified_record_count": count,
+        "m19_pending_packet_count": count,
         "ai_reviews_completed": 0,
         "ai_adjudicated_records": 0,
         "gold_admitted": 0,
@@ -215,6 +222,46 @@ class FakeProvider:
             created_at="2026-12-01T10:00:00Z",
             result=result,
         )
+
+
+class ConcurrentState:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.active = 0
+        self.max_active = 0
+
+
+class ConcurrentFakeProvider:
+    def __init__(self, model_id, state):
+        self.provider = "test-provider"
+        self.model = model_id
+        self.state = state
+        self._lock = threading.Lock()
+        self.calls = 0
+
+    def complete_json(self, *, system_prompt, user_payload):
+        with self._lock:
+            self.calls += 1
+            index = self.calls
+        with self.state.lock:
+            self.state.active += 1
+            self.state.max_active = max(self.state.max_active, self.state.active)
+        try:
+            time.sleep(0.05)
+            evidence_ref = user_payload["m1_byte_evidence_references"][0]["reference_id"]
+            result = (
+                adjudication_result(evidence_ref)
+                if "adjudicator" in system_prompt.lower()
+                else primary_result(evidence_ref)
+            )
+            return ProviderReply(
+                provider=self.provider, model_id=self.model,
+                invocation_id=f"{self.model}-{index}",
+                created_at="2026-12-03T09:30:00Z", result=result,
+            )
+        finally:
+            with self.state.lock:
+                self.state.active -= 1
 
 
 class M19AIReviewExecutorTests(unittest.TestCase):
@@ -873,6 +920,39 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
                 "reason": "value is outside the M19 causal-status enum; conservatively mapped to unknown",
             }],
         )
+
+    def test_queue_tasks_execute_concurrently_with_append_only_journal(self):
+        rows = []
+        for index in (1, 2):
+            row = queue_row()
+            row["case_id"] = f"case-parallel-{index}"
+            row["m19_packet"]["case_id"] = row["case_id"]
+            row["m19_packet"]["independence_group"] = f"work:laozi:{index}"
+            rows.append(row)
+
+        state = ConcurrentState()
+        reviewer_a = ConcurrentFakeProvider("test-model-a", state)
+        reviewer_b = ConcurrentFakeProvider("test-model-b", state)
+        adjudicator = ConcurrentFakeProvider("test-model-adjudicator", state)
+        with tempfile.TemporaryDirectory() as directory:
+            source, manifest = write_input_queue(directory, rows)
+            output = Path(directory) / "reviewed.jsonl"
+            summary = execute_jsonl_queue(
+                input_path=source, output_path=output, manifest_path=manifest,
+                provider=reviewer_a, reviewer_b_provider=reviewer_b,
+                adjudicator_provider=adjudicator, limit=2, max_workers=2,
+            )
+            results = _read_test_jsonl(output)
+
+        self.assertEqual(summary["completed_this_run"], 2)
+        self.assertEqual(summary["invocation_checkpoints"], 6)
+        self.assertEqual(summary["max_workers_used"], 2)
+        self.assertGreaterEqual(state.max_active, 2)
+        self.assertEqual(
+            [row["case_id"] for row in results],
+            ["case-parallel-1", "case-parallel-2"],
+        )
+        self.assertEqual([reviewer_a.calls, reviewer_b.calls, adjudicator.calls], [2, 2, 2])
 
 if __name__ == "__main__":
     unittest.main()
