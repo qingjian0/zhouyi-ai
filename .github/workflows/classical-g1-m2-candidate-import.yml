@@ -162,7 +162,9 @@ jobs:
           python -m prototype.classical_g1_m2_candidate_import \
             --g1-dir .cache/g1 \
             --m1-database .cache/m1/m1-evidence.sqlite3 \
-            --output-dir .cache/m2-out
+            --output-dir .cache/m2-out \
+            --g1-request-id "$G1_REQUEST_ID" \
+            --acquisition-run-id "$ACQUISITION_RUN_ID"
 
       - name: Upload M2 candidate database, receipts and evidence sidecar
         if: always()
