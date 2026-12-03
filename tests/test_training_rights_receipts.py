@@ -8,8 +8,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from prototype.training_rights_receipts import (
-    TrainingRightsError, verify_training_rights_receipts,
-    verify_training_rights_for_admission_file,
+    RightsAuthorizedSpan, TrainingRightsError, load_training_rights_receipts,
+    verify_training_rights_receipts, verify_training_rights_for_admission_file,
 )
 
 
@@ -47,7 +47,7 @@ class _EvidenceRefFixture:
 
 
 class TrainingRightsReceiptTests(unittest.TestCase):
-    def _verify(self, payload, required=None, required_use="native_language_model_training"):
+    def _verify(self, payload, required=None, required_use="native_language_model_training", required_spans=None):
         required = required or {
             "m1-doc-001": (
                 "manifest-sha256:" + "a" * 64,
@@ -59,6 +59,7 @@ class TrainingRightsReceiptTests(unittest.TestCase):
             path.write_text(json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8")
             return verify_training_rights_receipts(
                 path, required_documents=required, required_use=required_use,
+                required_spans=required_spans,
             )
 
     def test_exact_source_specific_training_permission_passes(self):
@@ -131,13 +132,57 @@ class TrainingRightsReceiptTests(unittest.TestCase):
                  ".cache/upstream-classical-gold/upstream_raw/gujilab/zhouyi.json"),
             ),
         }
+        loaded = load_training_rights_receipts(rights_path)
+        zhouyi_document = "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578"
+        scoped = loaded[zhouyi_document].authorized_spans
+        self.assertIsNotNone(scoped)
+        self.assertEqual(len(scoped), 12)
+        self.assertEqual(
+            {(item.byte_start, item.byte_end, item.span_sha256) for item in scoped},
+            {
+                (0, 4346, "e9c4e2e3d841ce99b6d265b9973bab4635e02b662737525b3f455ca17924b7b8"),
+                (4347, 7883, "51888a11b49a870c0370423cb4a9bef7deffed23a9f902ecbb1f603bf9e651b2"),
+                (7884, 9007, "809d3d0f72580158db91c567e2e6ff894d020d8dfe29dac27835da83193f3c9d"),
+                (9008, 10131, "2830d68070f85d929ce2d5b13841e7144a518e65a9b11c88e6e5c0da487518ab"),
+                (10132, 11274, "bbcf9e22f5b44880090d74725037e52b06b706d03e32b5f7239e5c4d7437145a"),
+                (11275, 12356, "bb22dc7851af626147a11090f4dcdb52f78e2d0e27ca50af65035d719518068e"),
+                (12357, 13423, "13cb1f320ea9677a2e063612a27033fb0bdfdcd2cdf583ea4d1b2427d8f8ed17"),
+                (14458, 15530, "002f73fd56f9075a0854e6e8164f273e68105f2739c73385dd16b6380becbd23"),
+                (15531, 16714, "cb0d9fa431b48a6260ce3ab37e3267224d6ba5d65f2885fda2aa909c029517ae"),
+                (16715, 17764, "d408e91025033f6463dc2552aaa26b03df839e31be8fee6ff4ad66b64ff1a579"),
+                (17765, 18886, "ce66951eab48e63a4622173e56a647c4c25fdf848577d2449ceeef91e547b092"),
+                (19864, 20919, "5988d2b26ecb229d5521b4fd22ef1729d67e1a505aa9cb579fba590f588431bf"),
+            },
+        )
+        required_spans = {
+            zhouyi_document: tuple(scoped),
+        }
         receipts = verify_training_rights_receipts(
             rights_path, required_documents=required, required_use="classiang_text_span_training",
+            required_spans=required_spans,
         )
         self.assertEqual(len(receipts), 8)
         self.assertTrue(all(item.review_tier == "G1" for item in receipts))
         self.assertTrue(all(len(item.reviewer_ids) == 1 and item.adjudicator_id is None for item in receipts))
         self.assertTrue(all(item.reviewer_ids[0].startswith("ai:") for item in receipts))
+    def test_scoped_receipt_requires_exact_requested_ranges(self):
+        receipt = _receipt(authorized_spans=[
+            {"byte_start": 10, "byte_end": 20, "span_sha256": "b" * 64},
+        ])
+        requested = {
+            "m1-doc-001": (RightsAuthorizedSpan(10, 20, "b" * 64),),
+        }
+        self.assertEqual(
+            self._verify(receipt, required_spans=requested)[0].receipt_id,
+            "rights-001",
+        )
+        with self.assertRaisesRegex(TrainingRightsError, "requires explicit requested spans"):
+            self._verify(receipt)
+        with self.assertRaisesRegex(TrainingRightsError, "does not cover requested M1 byte range"):
+            self._verify(receipt, required_spans={
+                "m1-doc-001": (RightsAuthorizedSpan(20, 30, "c" * 64),),
+            })
+
     def test_language_permission_does_not_imply_structural_training_permission(self):
         with self.assertRaisesRegex(TrainingRightsError, "does not explicitly permit native_structural_model_training"):
             self._verify(
@@ -182,7 +227,9 @@ class TrainingRightsReceiptTests(unittest.TestCase):
             split=SimpleNamespace(value="train"),
             source_lineage_ids=lineage,
             evidence_refs=(first, second),
-            gold_evidence_spans=(SimpleNamespace(evidence_ref=first),),
+            gold_evidence_spans=(SimpleNamespace(
+                evidence_ref=first, byte_start=10, byte_end=20, span_sha256="b" * 64,
+            ),),
         )
         admission = {"example_id": "example-001", "m2": {}}
         with tempfile.TemporaryDirectory() as directory:
@@ -218,8 +265,8 @@ class TrainingRightsReceiptTests(unittest.TestCase):
             source_lineage_ids=lineage,
             evidence_refs=(first, second),
             gold_evidence_spans=(
-                SimpleNamespace(evidence_ref=first),
-                SimpleNamespace(evidence_ref=second),
+                SimpleNamespace(evidence_ref=first, byte_start=10, byte_end=20, span_sha256="b" * 64),
+                SimpleNamespace(evidence_ref=second, byte_start=30, byte_end=40, span_sha256="c" * 64),
             ),
         )
         admission = {"example_id": "example-001", "m2": {}}
@@ -270,7 +317,9 @@ class TrainingRightsReceiptTests(unittest.TestCase):
             split=SimpleNamespace(value="train"),
             source_lineage_ids=lineage,
             evidence_refs=(reference,),
-            gold_evidence_spans=(SimpleNamespace(evidence_ref=reference),),
+            gold_evidence_spans=(SimpleNamespace(
+                evidence_ref=reference, byte_start=10, byte_end=20, span_sha256="b" * 64,
+            ),),
         )
         admission = {"example_id": "example-001", "m2": {}}
         with tempfile.TemporaryDirectory() as directory:
