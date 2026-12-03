@@ -1,8 +1,8 @@
 """Fail-closed source-specific rights receipts for native language training.
 
-Receipts are human-reviewed provenance records, not cryptographic identity
-proofs. They bind a training permission decision to an exact immutable M1
-document version and the M2 source lineage that will be consumed.
+Receipts are AI-reviewed internal project-use authorizations under owner delegation,
+not grants of third-party rights or cryptographic identity proofs. They bind a
+training-use decision to an exact immutable M1 document version and M2 lineage.
 """
 from __future__ import annotations
 
