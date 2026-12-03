@@ -180,5 +180,7 @@
     ],
     "source_authentication_and_gold_admission_are_separate": true,
     "receipt_file": "data/classical_m1_ai_rights_receipts_g1_2026-12-03.jsonl"
-  }
+  },
+  "source_verification_file": "data/classical_m19_digital_source_verification_2026-12-03.json",
+  "source_verification_records": 21
 }
