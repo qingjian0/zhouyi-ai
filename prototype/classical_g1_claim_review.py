@@ -698,7 +698,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.units_output:
         args.units_output.parent.mkdir(parents=True, exist_ok=True)
         args.units_output.write_text(
-            "".join(json.dumps(unit, ensure_ascii=False, sort_keys=True) + "\\n" for unit in units),
+            "".join(json.dumps(unit, ensure_ascii=False, sort_keys=True) + "\n" for unit in units),
             encoding="utf-8",
         )
     queue_manifest_sha256 = _sha256(_canonical_json({
