@@ -526,6 +526,7 @@ def execute_g1_claim_reviews(
         "unit_digests": unit_digests,
         "budget_cny": budget_cny,
         "max_output_tokens": max_output_tokens,
+        "thinking_mode": provider.thinking_mode,
     }))
     if output_path.exists() and not resume:
         raise FileExistsError("G1 output exists; pass --resume to continue without repeating calls")
@@ -670,6 +671,11 @@ def execute_g1_claim_reviews(
     cost_total = sum(float(row.get("cost_estimate_cny_peak", 0)) for row in results.values())
     summary = {
         "schema_version": "classical-g1-claim-review-summary-v1",
+        "request_sha256": request_sha256,
+        "queue_manifest_sha256": queue_manifest_sha256,
+        "provider": provider.provider,
+        "configured_model": provider.model,
+        "thinking_mode": provider.thinking_mode,
         "total_review_units": len(units),
         "unit_limit_this_run": unit_limit,
         "review_units_with_results": len(results),
