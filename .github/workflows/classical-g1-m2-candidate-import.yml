@@ -12,7 +12,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: classical-g1-m2-candidate-import-\${{ github.ref }}-\${{ github.event.head_commit.id }}
+  group: classical-g1-m2-candidate-import-${{ github.ref }}-${{ github.event.head_commit.id }}
   cancel-in-progress: false
 
 jobs:
@@ -22,7 +22,7 @@ jobs:
     steps:
       - name: Require repository-owner request on dev
         env:
-          GITHUB_EVENT_PATH: \${{ github.event_path }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_REF" != "refs/heads/dev" ]; then
@@ -81,7 +81,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
 
       - uses: actions/setup-python@v5
         with:
@@ -89,7 +89,7 @@ jobs:
 
       - name: Validate immutable G1 and acquisition runs and their artifacts
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$G1_RUN_ID" > /tmp/g1-run.json
@@ -141,18 +141,18 @@ jobs:
       - name: Download pinned G1 reviews and M1 SQLite acquisition artifact
         uses: actions/download-artifact@v4
         with:
-          name: classical-g1-review-\${{ env.G1_REQUEST_ID }}
-          run-id: \${{ env.G1_RUN_ID }}
-          repository: \${{ github.repository }}
-          github-token: \${{ github.token }}
+          name: classical-g1-review-${{ env.G1_REQUEST_ID }}
+          run-id: ${{ env.G1_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
           path: .cache/g1
 
       - uses: actions/download-artifact@v4
         with:
           name: classical-source-text-seed-candidates-m1
-          run-id: \${{ env.ACQUISITION_RUN_ID }}
-          repository: \${{ github.repository }}
-          github-token: \${{ github.token }}
+          run-id: ${{ env.ACQUISITION_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
           path: .cache/m1
 
       - name: Persist verified G1 claims as M2 ZPCM candidates
@@ -170,7 +170,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: classical-g1-m2-candidate-handoff-\${{ env.REQUEST_ID }}
+          name: classical-g1-m2-candidate-handoff-${{ env.REQUEST_ID }}
           path: .cache/m2-out/
           if-no-files-found: ignore
           retention-days: 90
