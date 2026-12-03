@@ -659,8 +659,13 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
                 base_url="https://api.deepseek.com/v1",
                 thinking_mode="disabled",
             )
-            with self.assertRaisesRegex(M19ProviderError, "finish_reason=stop.*content_chars=3"):
+            with self.assertRaisesRegex(M19ProviderError, "finish_reason=stop.*content_chars=3") as context:
                 provider.complete_json(system_prompt='return json', user_payload={"case_id": "case-1"})
+        self.assertEqual(context.exception.invocation_id, "chatcmpl-blank")
+        self.assertEqual(context.exception.model_id, "deepseek-flash")
+        self.assertEqual(context.exception.usage, {
+            "prompt_tokens": 120, "completion_tokens": 32, "total_tokens": 152,
+        })
 
     def test_http_adapter_sends_json_mode_and_returns_provider_invocation_id(self):
         class FakeResponse:
