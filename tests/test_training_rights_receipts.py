@@ -166,7 +166,7 @@ class TrainingRightsReceiptTests(unittest.TestCase):
         self.assertTrue(all(len(item.reviewer_ids) == 1 and item.adjudicator_id is None for item in receipts))
         self.assertTrue(all(item.reviewer_ids[0].startswith("ai:") for item in receipts))
     def test_scoped_receipt_requires_exact_requested_ranges(self):
-        receipt = _receipt(authorized_spans=[
+        receipt = _receipt(schema_version=2, authorized_spans=[
             {"byte_start": 10, "byte_end": 20, "span_sha256": "b" * 64},
         ])
         requested = {
@@ -256,7 +256,7 @@ class TrainingRightsReceiptTests(unittest.TestCase):
                     )
 
     def test_scoped_receipt_rejects_overlapping_authorized_ranges(self):
-        receipt = _receipt(authorized_spans=[
+        receipt = _receipt(schema_version=2, authorized_spans=[
             {"byte_start": 0, "byte_end": 20, "span_sha256": "b" * 64},
             {"byte_start": 10, "byte_end": 30, "span_sha256": "c" * 64},
         ])
@@ -269,7 +269,7 @@ class TrainingRightsReceiptTests(unittest.TestCase):
         lineage = ("zhouyi-jing", "sibu-congkan-1922", "commons-djvu-2017")
         version = "manifest-sha256:" + "a" * 64
         reference = _EvidenceRefFixture(document_id="m1-doc-001", source_version=version)
-        receipt = _receipt(authorized_spans=[
+        receipt = _receipt(schema_version=2, authorized_spans=[
             {"byte_start": 0, "byte_end": 100, "span_sha256": "b" * 64},
         ])
         admission = {"example_id": "example-001", "m2": {}}
