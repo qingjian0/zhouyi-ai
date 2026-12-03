@@ -66,7 +66,12 @@ def m19_packet_sha256(packet) -> str:
     """Digest the complete typed M19 packet, including both AI reviews and adjudication."""
     if not isinstance(packet, ReviewPacket):
         raise ValueError("packet must be ReviewPacket")
-    return _canonical_sha256(asdict(packet))
+    material = asdict(packet)
+    # Preserve the legacy packet digest when the optional raw adjudication
+    # digest is absent; new outputs bind it explicitly.
+    if not packet.adjudication_input_sha256:
+        material.pop("adjudication_input_sha256", None)
+    return _canonical_sha256(material)
 
 
 def m19_review_input_sha256(packet) -> str:
@@ -91,7 +96,10 @@ def m19_review_input_sha256(packet) -> str:
 
 
 def m19_adjudication_input_sha256(packet) -> str:
-    """Bind adjudication input to the source packet and all primary AI outputs."""
+    """Bind adjudication to the raw primary outputs, when separately recorded."""
+    if packet.adjudication_input_sha256:
+        _sha256(packet.adjudication_input_sha256, "adjudication_input_sha256")
+        return packet.adjudication_input_sha256
     return _canonical_sha256({
         "review_input_sha256": m19_review_input_sha256(packet),
         "primary_review_output_sha256s": [
@@ -263,6 +271,10 @@ class ReviewPacket:
     source: SourceVerification
     annotations: Tuple[IndependentAnnotation, ...]
     adjudication: FinalAdjudication | None = None
+    # Digest of the exact raw primary-review payload supplied to the adjudicator.
+    # The packet may carry normalized annotation objects while retaining this
+    # separate binding to the raw blind-review journal.
+    adjudication_input_sha256: str = ""
 
 
 @dataclass(frozen=True)
