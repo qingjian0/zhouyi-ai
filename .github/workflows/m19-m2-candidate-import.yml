@@ -1,0 +1,235 @@
+name: M19 to M2 ZPCM candidate import
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - 'ops/m19-m2-import-requests/*.json'
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: m19-m2-candidate-import-${{ github.ref }}-${{ github.event.head_commit.id }}
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate one owner-authorized M19-to-M2 import request
+        env:
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+
+          event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          if (event.get("sender") or {}).get("login") != "qingjian0":
+              raise SystemExit("Only the repository owner may authorize M19-to-M2 imports")
+          if (event.get("repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
+              raise SystemExit("Request event repository mismatch")
+          before, after = event.get("before"), event.get("after")
+          if not isinstance(before, str) or not re.fullmatch(r"[0-9a-f]{40}", before):
+              raise SystemExit("Push event has no valid before commit")
+          if not isinstance(after, str) or after != os.environ["GITHUB_SHA"]:
+              raise SystemExit("Push event after commit mismatch")
+          subprocess.run(["git", "cat-file", "-e", f"{before}^{{commit}}"], check=True)
+          changed = subprocess.run(
+              ["git", "diff", "--diff-filter=A", "--name-only", before, after, "--", "ops/m19-m2-import-requests/*.json"],
+              check=True, capture_output=True, text=True,
+          ).stdout.splitlines()
+          added = sorted(set(changed))
+          if len(added) != 1:
+              raise SystemExit("A push must add exactly one new M19-to-M2 import request")
+          path = added[0]
+          if not re.fullmatch(r"ops/m19-m2-import-requests/[A-Za-z0-9][A-Za-z0-9._-]{2,79}\.json", path):
+              raise SystemExit("Invalid M19-to-M2 request filename")
+          message = event.get("head_commit", {}).get("message", "")
+          if "[m19-m2-import]" not in message:
+              raise SystemExit("Commit message must include [m19-m2-import]")
+          request = json.loads(Path(path).read_text(encoding="utf-8"))
+          required = {
+              "schema_version", "request_id", "import_authorized",
+              "acquisition_run_id", "acquisition_pr_number",
+              "cc0_run_id", "cc0_request_id",
+              "cc_by_sa_run_id", "cc_by_sa_request_id",
+          }
+          optional = {"previous_import_run_id"}
+          if not isinstance(request, dict) or not required.issubset(request) or set(request) - required - optional:
+              raise SystemExit("M19-to-M2 request schema mismatch")
+          if request["schema_version"] != "m19-m2-candidate-import-request-v1":
+              raise SystemExit("Unsupported M19-to-M2 request schema")
+          if request["request_id"] != Path(path).stem:
+              raise SystemExit("request_id must match the filename")
+          if request["import_authorized"] is not True:
+              raise SystemExit("Explicit import_authorized=true is required")
+          for key in ("acquisition_run_id", "acquisition_pr_number", "cc0_run_id", "cc_by_sa_run_id"):
+              value = request[key]
+              if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                  raise SystemExit(f"Invalid {key}")
+          for key in ("cc0_request_id", "cc_by_sa_request_id"):
+              if not isinstance(request[key], str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{2,79}", request[key]):
+                  raise SystemExit(f"Invalid {key}")
+          previous = request.get("previous_import_run_id")
+          if previous is not None and (isinstance(previous, bool) or not isinstance(previous, int) or previous < 1):
+              raise SystemExit("Invalid previous_import_run_id")
+          values = {
+              "REQUEST_FILE": path,
+              "REQUEST_ID": request["request_id"],
+              "ACQUISITION_RUN_ID": str(request["acquisition_run_id"]),
+              "ACQUISITION_PR_NUMBER": str(request["acquisition_pr_number"]),
+              "CC0_RUN_ID": str(request["cc0_run_id"]),
+              "CC0_REQUEST_ID": request["cc0_request_id"],
+              "CC_BY_SA_RUN_ID": str(request["cc_by_sa_run_id"]),
+              "CC_BY_SA_REQUEST_ID": request["cc_by_sa_request_id"],
+              "PREVIOUS_IMPORT_RUN_ID": str(previous or ""),
+          }
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
+              for key, value in values.items():
+                  handle.write(f"{key}={value}\n")
+          print("Validated import request:", request["request_id"])
+          PY
+
+      - name: Validate pinned acquisition run and merged PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ACQUISITION_RUN_ID" > /tmp/acquisition-run.json
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$ACQUISITION_PR_NUMBER" > /tmp/acquisition-pr.json
+          python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          repository = os.environ["GITHUB_REPOSITORY"]
+          run = json.loads(Path("/tmp/acquisition-run.json").read_text())
+          pr = json.loads(Path("/tmp/acquisition-pr.json").read_text())
+          if run.get("name") != "upstream-classical-candidate-acquisition":
+              raise SystemExit("Pinned acquisition run name mismatch")
+          if run.get("path") != ".github/workflows/upstream-classical-acquisition.yml":
+              raise SystemExit("Pinned acquisition workflow path mismatch")
+          if run.get("event") != "pull_request" or run.get("status") != "completed" or run.get("conclusion") != "success":
+              raise SystemExit("Acquisition run must be a successful completed PR run")
+          if (run.get("head_repository") or {}).get("full_name") != repository:
+              raise SystemExit("Acquisition run must originate from this repository")
+          if pr.get("number") != int(os.environ["ACQUISITION_PR_NUMBER"]) or not pr.get("merged_at"):
+              raise SystemExit("Pinned acquisition PR is not merged")
+          if (pr.get("base") or {}).get("ref") != "dev":
+              raise SystemExit("Acquisition PR must be merged into dev")
+          if ((pr.get("head") or {}).get("repo") or {}).get("full_name") != repository:
+              raise SystemExit("Fork acquisition PR is not accepted")
+          if run.get("head_branch") != (pr.get("head") or {}).get("ref") or run.get("head_sha") != (pr.get("head") or {}).get("sha"):
+              raise SystemExit("Acquisition run does not match exact final PR head")
+          merge_commit = pr.get("merge_commit_sha")
+          comparison = json.loads(subprocess.run(
+              ["gh", "api", f"repos/{repository}/compare/{merge_commit}...dev"],
+              check=True, capture_output=True, text=True,
+          ).stdout)
+          if comparison.get("status") not in {"ahead", "identical"} or comparison.get("behind_by") != 0:
+              raise SystemExit("Acquisition merge commit is not contained in current dev")
+          print("Pinned acquisition run and PR verified")
+          PY
+
+      - name: Validate completed M19 runs and their immutable artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for cohort in cc0 cc_by_sa_4_0; do
+            if [ "$cohort" = "cc0" ]; then run_id="$CC0_RUN_ID"; expected_artifact="m19-ai-review-cc0"; else run_id="$CC_BY_SA_RUN_ID"; expected_artifact="m19-ai-review-cc_by_sa_4_0"; fi
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" > "/tmp/$cohort-run.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" > "/tmp/$cohort-artifacts.json"
+            python - "$cohort" "$expected_artifact" <<'PY'
+          import json, sys
+          from pathlib import Path
+          cohort, expected_artifact = sys.argv[1:]
+          run = json.loads(Path(f"/tmp/{cohort}-run.json").read_text())
+          artifacts = json.loads(Path(f"/tmp/{cohort}-artifacts.json").read_text()).get("artifacts", [])
+          if run.get("name") != "bounded M19 AI content review":
+              raise SystemExit(f"{cohort}: run name mismatch")
+          if run.get("path") != ".github/workflows/m19-ai-review.yml":
+              raise SystemExit(f"{cohort}: workflow path mismatch")
+          if run.get("event") != "push" or run.get("status") != "completed" or run.get("head_branch") != "dev":
+              raise SystemExit(f"{cohort}: M19 run must be a completed dev push")
+          if (run.get("head_repository") or {}).get("full_name") != run.get("repository", {}).get("full_name", ""):
+              # Some API responses omit run.repository; head_repository is still checked below.
+              if (run.get("head_repository") or {}).get("full_name") != "qingjian0/zhouyi-ai":
+                  raise SystemExit(f"{cohort}: M19 run repository mismatch")
+          matches = [a for a in artifacts if a.get("name") == expected_artifact and not a.get("expired")]
+          if len(matches) != 1:
+              raise SystemExit(f"{cohort}: expected unique unexpired output artifact {expected_artifact}")
+          print(f"{cohort}: completed partial/full M19 artifact pinned; conclusion={run.get('conclusion')}")
+          PY
+          done
+
+      - name: Download pinned M19 review artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: m19-ai-review-cc0
+          run-id: ${{ env.CC0_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: .cache/m19-cc0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: m19-ai-review-cc_by_sa_4_0
+          run-id: ${{ env.CC_BY_SA_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: .cache/m19-cc-by-sa
+
+      - name: Download pinned M19 queue and M1 evidence database
+        uses: actions/download-artifact@v4
+        with:
+          name: classical-16-m19-review-queue
+          run-id: ${{ env.ACQUISITION_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: .cache/m19-queue
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: classical-source-text-seed-candidates-m1
+          run-id: ${{ env.ACQUISITION_RUN_ID }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: .cache/m1
+
+      - name: Run M19 invocation, M1 provenance and ZPCM read-back validation
+        run: |
+          set -euo pipefail
+          python prototype/m19_m2_candidate_import.py \
+            --queue-dir .cache/m19-queue \
+            --m1-database .cache/m1/m1-evidence.sqlite3 \
+            --cc0-dir .cache/m19-cc0 \
+            --cc-by-sa-dir .cache/m19-cc-by-sa \
+            --output-dir .cache/m19-m2-import \
+            --cc0-run-id "$CC0_RUN_ID" \
+            --cc0-request-id "$CC0_REQUEST_ID" \
+            --cc-by-sa-run-id "$CC_BY_SA_RUN_ID" \
+            --cc-by-sa-request-id "$CC_BY_SA_REQUEST_ID" \
+            --acquisition-run-id "$ACQUISITION_RUN_ID" \
+            --acquisition-pr-number "$ACQUISITION_PR_NUMBER"
+
+      - name: Upload M19-to-M2 ZPCM candidate artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: m19-m2-candidates-${{ env.REQUEST_ID }}
+          path: .cache/m19-m2-import/*
+          if-no-files-found: error
+          retention-days: 30
