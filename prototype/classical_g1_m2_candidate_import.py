@@ -20,7 +20,7 @@ from prototype.m2_semantic_unit_store import PersistentSemanticUnitCandidateStor
 from prototype.observation_contract import (
     EpistemicStatus, EvidenceRef, GroundingStatus, RecordEnvelope,
     SemanticUnitCandidate, TruthStatus, TypedAttribute, UnitKind,
-    canonical_json, record_digest,
+    canonical_json,
 )
 from prototype.zpcm_memory import ZPCMMemory
 
@@ -417,6 +417,16 @@ def import_g1_candidates(
         json.dumps(result_summary, ensure_ascii=False, indent=2, sort_keys=True) + "\\n",
         encoding="utf-8",
     )
+    # Keep the exact source and G1 provenance beside the append-only M2 database.
+    for name in (
+        "g1-reviewed.jsonl", "g1-review-units.jsonl",
+        "g1-invocations.jsonl", "summary.json",
+    ):
+        (output_dir / name).write_bytes((g1_dir / name).read_bytes())
+    for request_file in request_files:
+        (output_dir / request_file.name).write_bytes(request_file.read_bytes())
+    source_copy = output_dir / "m1-evidence.sqlite3"
+    source_copy.write_bytes(m1_database.read_bytes())
     (output_dir / "README.md").write_text(
         "G1-to-M2 ZPCM candidate import (2026-12-03)\\n\\n"
         "This artifact persists 13 evidence-verified SemanticUnitCandidate records "
@@ -427,7 +437,10 @@ def import_g1_candidates(
         "preserves each UTF-8 quote span, chunk intersections, G1 attestation and source lineage.\\n\\n"
         "This is not an AnnotatedExtractionRecord, GoldUnitEvidenceSpan, formal Gold set, "
         "source-family split, or training dataset. No source-specific rights receipts or "
-        "physical witness authentication are present.\\n",
+        "physical witness authentication are present.\\n\\n"
+        "The exact G1 results, invocation journal, unit inputs, request snapshot and M1 SQLite "
+        "evidence database are bundled for reproducible replay. The sidecar flags the Xici quote "
+        "whose candidate span omits the opening title bracket.\\n",
         encoding="utf-8",
     )
     return result_summary
