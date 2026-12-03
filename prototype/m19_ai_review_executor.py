@@ -344,10 +344,10 @@ class OpenAICompatibleChatProvider:
         if isinstance(provider_error, dict):
             code = provider_error.get("code")
             message = provider_error.get("message")
-            safe_message = re.sub(r"[\\r\\n\\t]+", " ", str(message or "provider error"))[:240]
+            safe_message = re.sub(r"[\r\n\t]+", " ", str(message or "provider error"))[:240]
             safe_message = re.sub(
-                r"(?i)(api[-_ ]?key|authorization|bearer|token)\\s*[:=]\\s*\\S+",
-                r"\\1=[redacted]",
+                r"(?i)(api[-_ ]?key|authorization|bearer|token)\s*[:=]\s*\S+",
+                r"\1=[redacted]",
                 safe_message,
             )
             safe_message = re.sub(r"(?i)sk-[A-Za-z0-9_-]{8,}", "[redacted]", safe_message)
