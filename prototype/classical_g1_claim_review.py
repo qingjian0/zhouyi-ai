@@ -24,6 +24,7 @@ from prototype.m19_ai_review_executor import (
     _m1_reference_manifest,
     _queue_task_digest,
     _result_to_annotation,
+    _read_jsonl,
     _sha256,
     _append_jsonl,
 )
@@ -207,6 +208,21 @@ def build_review_units(
         source_text = source.get("transcription")
         if not isinstance(source_text, str) or not source_text or source_text != task.get("text"):
             raise G1ClaimReviewError(f"{group_id}: source transcription differs from the queue text")
+        source_bytes = source_text.encode("utf-8")
+        record_span = task.get("m1_record_span")
+        if not isinstance(record_span, dict):
+            raise G1ClaimReviewError(f"{group_id}: canonical M1 record span is missing")
+        record_start, record_end = record_span.get("byte_start"), record_span.get("byte_end")
+        if (
+            record_span.get("document_id") != members[0]["m1_quote_span"].get("document_id")
+            or isinstance(record_start, bool) or not isinstance(record_start, int)
+            or isinstance(record_end, bool) or not isinstance(record_end, int)
+            or record_start < 0 or record_end <= record_start
+            or record_end - record_start != len(source_bytes)
+            or _sha256(source_bytes) != task.get("text_sha256")
+            or record_span.get("span_sha256") != task.get("text_sha256")
+        ):
+            raise G1ClaimReviewError(f"{group_id}: complete source transcription does not match its M1 record span")
         if packet.get("claim_kind") != "pending_claim_extraction":
             raise G1ClaimReviewError(f"{group_id}: source packet has an unexpected claim kind")
         if len({item.get("work_id") for item in members}) != 1:
@@ -229,6 +245,16 @@ def build_review_units(
                     f"{item['suggestion_id']}: exact M1 quote is not present in its pinned source record"
                 )
             span = item["m1_quote_span"]
+            relative_start = span["byte_start"] - record_start
+            quote_bytes = quote.encode("utf-8")
+            if (
+                relative_start < 0
+                or relative_start + len(quote_bytes) > len(source_bytes)
+                or source_bytes[relative_start:relative_start + len(quote_bytes)] != quote_bytes
+            ):
+                raise G1ClaimReviewError(
+                    f"{item['suggestion_id']}: M1 absolute byte offsets do not select the exact quote from the source record"
+                )
             refs = span["m1_evidence_spans"]
             chunk_ids = []
             for ref in refs:
