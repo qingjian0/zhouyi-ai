@@ -44,6 +44,17 @@ from prototype.yixiang_annotation_adjudication import (
 from prototype.zpcm_memory import ZPCMMemory
 
 
+def _assessment_to_json(assessment: Any) -> dict[str, Any]:
+    """Match the compact assessment snapshot emitted by the M19 executor."""
+    return {
+        "status": assessment.status.value,
+        "reviewer_ids": list(assessment.reviewer_ids),
+        "disagreement_fields": list(assessment.disagreement_fields),
+        "blockers": list(assessment.blockers),
+        "gold_eligible": assessment.gold_eligible,
+    }
+
+
 class M19M2ImportError(ValueError):
     """An M19 artifact cannot be safely imported into the M2 candidate stream."""
 
@@ -429,7 +440,7 @@ def import_m19_candidates(
                     raise M19M2ImportError(f"{case_id}: missing execution sidecar")
                 if m19_packet_sha256(packet) != execution.get("m19_packet_sha256"):
                     raise M19M2ImportError(f"{case_id}: M19 packet digest does not match execution sidecar")
-                expected_assessment = json.loads(canonical_json(assess_review_packet(packet)))
+                expected_assessment = _assessment_to_json(assess_review_packet(packet))
                 if expected_assessment != output_row.get("m19_assessment"):
                     raise M19M2ImportError(f"{case_id}: M19 assessment does not match the typed packet")
                 if (
