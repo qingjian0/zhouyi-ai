@@ -1139,6 +1139,7 @@ def _packet_from_json(value: dict[str, Any]) -> ReviewPacket:
             source=source,
             annotations=annotations,
             adjudication=final,
+            adjudication_input_sha256=value.get("adjudication_input_sha256", ""),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise M19QueueError("invalid M19 queue packet: " + str(exc)) from exc
@@ -1479,7 +1480,10 @@ def execute_m19_candidate_review(
     )
     final = reviewed_adjudication(adjudication_invocation)
     completed_packet = replace(
-        packet, annotations=normalized_annotations, adjudication=final,
+        packet,
+        annotations=normalized_annotations,
+        adjudication=final,
+        adjudication_input_sha256=adjudication_input_sha256,
     )
     assessment = assess_review_packet(completed_packet)
     if len(assessment.reviewer_ids) != 2:
@@ -1751,6 +1755,10 @@ def _validate_completed_output_journal_binding(
     if (
         adjudicator_invocation.input_sha256 != expected_adjudication_input_sha256
         or execution.get("adjudication_input_sha256") != expected_adjudication_input_sha256
+        or (
+            packet.adjudication_input_sha256
+            and packet.adjudication_input_sha256 != expected_adjudication_input_sha256
+        )
     ):
         raise M19QueueError(
             "completed output adjudication input digest does not match the raw primary-review journal"
