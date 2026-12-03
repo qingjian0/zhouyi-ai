@@ -231,6 +231,8 @@ def build_candidate(
         f"m19-source-record:{input_row.get('upstream_record_id') or input_row['case_id']}",
         f"m19-source-family:{input_row['source_family']}",
         f"m19-upstream-commit:{input_row.get('upstream_commit') or 'not-pinned'}",
+        *(f"m1-context-reference:{key}" for key in sorted(reference_objects)),
+        *(f"m1-claim-reference:{key}" for key in sorted(set(claim_reference_ids))),
         *invocation_refs,
     )))
 
