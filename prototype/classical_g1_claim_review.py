@@ -256,7 +256,6 @@ def build_review_units(
                     f"{item['suggestion_id']}: M1 absolute byte offsets do not select the exact quote from the source record"
                 )
             refs = span["m1_evidence_spans"]
-            canonical_by_chunk = {ref["chunk_id"]: ref for ref in reference_manifest}
             expected_refs = []
             for canonical in reference_manifest:
                 overlap_start = max(span["byte_start"], canonical["byte_start"])
