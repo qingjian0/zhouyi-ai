@@ -106,4 +106,4 @@ As of this policy change:
 - Formal Gold-admitted records: **0**.
 - Training-eligible records: **0**.
 
-The next implementation step is to materialize exact source-specific AI receipts from the existing M1 manifests, split the two mixed CC0 documents without mutating historical M1 objects, and complete the independent source/transcription and M2 evidence-span gates.
+The next implementation step is to issue receipts for the remaining eligible source documents, split the two mixed CC0 documents without mutating historical M1 objects, and complete the source/transcription and M2 evidence-span gates. The seven issued receipts do not make the 13 unresolved M2 candidates Gold or training-eligible.
