@@ -22,6 +22,7 @@ class XunziAcceptedSpanCandidateTests(unittest.TestCase):
         self.assertFalse(a["summary"]["physical_witness_verified"])
         self.assertEqual({r["decision"] for r in a["records"]}, {"accept"})
         self.assertEqual(len({r["case_id"] for r in a["records"]}), 8)
+        self.assertEqual(a["rights_receipt_id"], "ai-rights-g1-ect-krp-xunzi-20261203")
 
     def test_spans_fit_pinned_evidence_refs(self):
         for r in self.artifact["records"]:
@@ -39,7 +40,6 @@ class XunziAcceptedSpanCandidateTests(unittest.TestCase):
             self.assertTrue(r["queue_task_sha256"])
             self.assertTrue(r["m19_packet_sha256"])
             self.assertTrue(r["source_record_sha256"])
-            self.assertEqual(r["rights_receipt_id"], self.artifact["rights_receipt_id"])
 
     def test_two_corrected_references_match_correction_audit(self):
         rows = {r["case_id"]: r for r in self.artifact["records"]}
