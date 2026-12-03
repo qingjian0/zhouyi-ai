@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 import unittest
 
-from prototype.m19_m2_candidate_import import build_candidate
+from prototype.m19_m2_candidate_import import _assessment_to_json, build_candidate
 from prototype.observation_contract import (
     EpistemicStatus,
     EvidenceRef,
@@ -12,6 +12,22 @@ from prototype.observation_contract import (
 
 
 class M19M2CandidateImportTests(unittest.TestCase):
+    def test_assessment_serialization_matches_m19_executor_snapshot(self):
+        assessment = SimpleNamespace(
+            status=SimpleNamespace(value="source_unverified"),
+            reviewer_ids=("ai:reviewer-a", "ai:reviewer-b"),
+            disagreement_fields=("claim", "text_layer"),
+            blockers=("source_not_verified",),
+            gold_eligible=False,
+        )
+        self.assertEqual(_assessment_to_json(assessment), {
+            "status": "source_unverified",
+            "reviewer_ids": ["ai:reviewer-a", "ai:reviewer-b"],
+            "disagreement_fields": ["claim", "text_layer"],
+            "blockers": ["source_not_verified"],
+            "gold_eligible": False,
+        })
+
     def test_build_candidate_persists_only_unresolved_non_gold_semantic_candidate(self):
         source_ref = EvidenceRef(
             document_id="doc:zhouyi",
