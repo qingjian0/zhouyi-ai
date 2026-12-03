@@ -992,6 +992,41 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
         self.assertEqual(opener.call_count, 2)
         sleep.assert_called_once_with(0.0)
 
+    def test_invalid_model_evidence_ids_force_audited_abstention(self):
+        class InvalidEvidenceProvider(FakeProvider):
+            def complete_json(self, *, system_prompt, user_payload):
+                reply = super().complete_json(
+                    system_prompt=system_prompt, user_payload=user_payload,
+                )
+                if len(self.calls) == 1:
+                    result = dict(reply.result)
+                    result["evidence_refs"] = ["m1:invented-reference"]
+                    return ProviderReply(
+                        provider=reply.provider, model_id=reply.model_id,
+                        invocation_id=reply.invocation_id,
+                        created_at=reply.created_at, result=result,
+                    )
+                return reply
+
+        row = queue_row()
+        result = execute_m19_candidate_review(row, InvalidEvidenceProvider())
+        annotation = result["m19_packet"]["annotations"][0]
+        expected_ref = _m1_reference_manifest(row)[0]["reference_id"]
+        self.assertEqual(annotation["decision"], "abstain")
+        self.assertEqual(annotation["claim"], "")
+        self.assertEqual(annotation["evidence_refs"], (expected_ref,))
+        self.assertIn(
+            "invalid M1 evidence references",
+            annotation["rationale"],
+        )
+        fields = {
+            item["field"]
+            for item in result["ai_review_execution"]["result_normalizations"]
+            if item["role"] == "reviewer_a"
+        }
+        self.assertIn("evidence_refs", fields)
+        self.assertIn("decision", fields)
+
     def test_malformed_layer_and_missing_shared_basis_are_conservatively_normalized(self):
         class MalformedPrimaryProvider(FakeProvider):
             def complete_json(self, *, system_prompt, user_payload):
