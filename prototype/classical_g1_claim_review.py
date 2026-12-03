@@ -655,7 +655,9 @@ def execute_g1_claim_reviews(
                 "text_layer": unit.get("textual_layer_candidate") or "unknown",
                 "scope_conditions": [],
                 "rationale": str(exc)[:500],
-                "invocation_id": None,
+                "invocation_id": getattr(exc, "invocation_id", None),
+                "provider_model_id": getattr(exc, "model_id", None),
+                "provider_usage": getattr(exc, "usage", None),
                 "gold_admitted": False,
                 "training_eligible": False,
                 "remaining_admission_blockers": [
@@ -669,6 +671,13 @@ def execute_g1_claim_reviews(
 
     decisions = Counter(row.get("decision", "abstain") for row in results.values())
     cost_total = sum(float(row.get("cost_estimate_cny_peak", 0)) for row in results.values())
+    reported_usage = {
+        key: sum(
+            int((row.get("provider_usage") or {}).get(key, 0))
+            for row in results.values()
+        )
+        for key in ("prompt_tokens", "completion_tokens", "total_tokens")
+    }
     summary = {
         "schema_version": "classical-g1-claim-review-summary-v1",
         "request_sha256": request_sha256,
@@ -682,6 +691,11 @@ def execute_g1_claim_reviews(
         "candidate_suggestions": sum(len(unit["candidate_suggestion_ids"]) for unit in units),
         "provider_attempt_results": len(results),
         "valid_provider_invocations": journal.checkpoint_count,
+        "provider_invocation_ids_on_invalid_results": sum(
+            bool(row.get("invocation_id")) and row.get("status") == "provider_failure_or_invalid_result"
+            for row in results.values()
+        ),
+        "provider_reported_usage_tokens": reported_usage,
         "completed_g1_reviews": sum(row.get("status") == "g1_ai_content_review_completed" for row in results.values()),
         "invalid_or_failed_reviews": sum(row.get("status") != "g1_ai_content_review_completed" for row in results.values()),
         "decisions": dict(sorted(decisions.items())),
