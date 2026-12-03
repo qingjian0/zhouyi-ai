@@ -257,7 +257,7 @@ jobs:
             if [[ "$path" =~ ^(prototype|tests)/.*(e02g_multienvironment|e02h_boolean_rules|e02i_streaming_drift) ]]; then e02ghi=true; fi
             if [[ "$path" =~ ^(prototype|tests)/.*(e03a_parallel_composition|e02i_relation_evolution) ]]; then e03=true; fi
             if [[ "$path" =~ ^(prototype|tests)/.*(cpg_ei_|test_cpg_ei_) ]]; then cpg_ei=true; fi
-            if [[ "$path" =~ ^(prototype|tests)/.*(m2_|m19_m2_|zpcm_|observation_contract) ]]; then m2_store=true; fi
+            if [[ "$path" =~ ^(prototype|tests)/.*(m2_candidate_store|zpcm_|observation_contract) ]]; then m2_store=true; fi
             if [[ "$path" =~ ^(prototype|tests)/.*(e12a6_|test_e12a6_) ]]; then e12a6=true; fi
             if [[ "$path" =~ ^schemas/ ]] || { [[ "$path" =~ ^data/ ]] && [[ ! "$path" =~ ^data/classical_m1_ai_rights_receipts_g1_.*\.jsonl$ ]]; } || [[ "$path" =~ ^prototype/(symbolic_|composition_) ]]; then all=true; fi
           done <<< "$files"
