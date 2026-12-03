@@ -36,13 +36,18 @@
         "ctext_records_outside_queue": 2,
         "reason": "Two M1 documents mix CC0 corpus records with ctext-filled records; whole-document receipts are not issued until source objects are split or byte-range-scoped."
       },
-      "receipt_status": "not_issued",
+      "receipt_status": "partially_issued",
       "training_eligible": false,
       "conditions": [
         "Preserve pinned commit and CC0 attribution/provenance record.",
         "Do not issue whole-document receipts for mixed Zhouyi/Shangshu M1 objects.",
         "Keep all exact ctext-filled records on hold.",
         "Create new immutable M1 objects for any clean source split; never rewrite historical M1 bytes."
+      ],
+      "receipt_document_count": 2,
+      "issued_receipts": [
+        "ai-rights-g1-gujilab-ten-wings-shuogua-20261203",
+        "ai-rights-g1-gujilab-ten-wings-xici-lower-20261203"
       ]
     },
     {
@@ -65,7 +70,7 @@
           "native_language_model_training"
         ]
       },
-      "receipt_status": "not_issued",
+      "receipt_status": "partially_issued_for_g1_claim_sources",
       "training_eligible": false,
       "conditions": [
         "Attribute ECT-KRP and Kanseki Repository and link the license.",
@@ -73,6 +78,14 @@
         "If an adapted version of the licensed material is publicly shared, use CC BY-SA 4.0 or a compatible license.",
         "Do not assume model weights or outputs are adaptations; assess public model/checkpoint release separately.",
         "Preserve composite TLS/Kanseki/ECT lineage; do not count derivative packages as independent witnesses."
+      ],
+      "receipt_document_count": 5,
+      "issued_receipts": [
+        "ai-rights-g1-ect-krp-mozi-20261203",
+        "ai-rights-g1-ect-krp-xunzi-20261203",
+        "ai-rights-g1-ect-krp-lvshi-chunqiu-20261203",
+        "ai-rights-g1-ect-krp-guanzi-20261203",
+        "ai-rights-g1-ect-krp-zhuangzi-20261203"
       ]
     },
     {
@@ -152,8 +165,8 @@
   "receipt_boundary": {
     "ai_may_issue_internal_project_use_receipt": true,
     "external_rights_granted_by_ai": false,
-    "receipt_count": 0,
-    "approved_training_receipt_count": 0,
+    "receipt_count": 7,
+    "approved_training_receipt_count": 7,
     "required_bindings": [
       "exact M1 manifest/source-object digest",
       "source ID and family",
@@ -162,9 +175,12 @@
       "explicit allowed purpose",
       "split scope where required",
       "AI reviewer identities and review timestamps",
-      "separate AI adjudicator for G2/G3 or stricter native M1/M2 route",
+      "separate AI adjudicator for G2/G3; G1 uses one AI reviewer without adjudicator",
       "expiry and revocation status"
     ],
-    "source_authentication_and_gold_admission_are_separate": true
-  }
+    "source_authentication_and_gold_admission_are_separate": true,
+    "receipt_file": "data/classical_m1_ai_rights_receipts_g1_2026-12-03.jsonl"
+  },
+  "source_verification_file": "data/classical_m19_digital_source_verification_2026-12-03.json",
+  "source_verification_records": 21
 }

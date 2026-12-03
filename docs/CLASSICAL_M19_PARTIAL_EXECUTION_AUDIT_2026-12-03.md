@@ -67,6 +67,23 @@ The corrected M2 import run [47066685614](https://github.com/qingjian0/zhouyi-ai
 
 The existing [G1 supplemental AI audit](CLASSICAL_G1_SUPPLEMENTAL_AI_AUDIT_2026-12-03.md) already records the 13-unit / 16-suggestion claim-level review and exact-span corrections. It is explicitly non-blind and is not relabelled as formal G2.
 
+## Post-run digital source verification and AI rights receipts
+
+A separate exact-source audit was completed after the partial M19 runs:
+
+- **21/21** completed M19 record texts match the exact upstream record text hash at their pinned commit.
+- Gujilab: 12 Zhouyi records match the pinned `output/wujing/zhouyi.json` record `content` fields.
+- ECT-KRP: 9 Xunzi records match the pinned `jsonl/KR3a0002.jsonl` record `text` fields.
+- The M1 integrity audit already confirms queue text spans reconstruct byte-for-byte from M1 chunks, giving a verified digital chain from upstream record to M1 queue evidence.
+- The machine-readable record is `data/classical_m19_digital_source_verification_2026-12-03.json`.
+
+Rights receipts:
+- Seven G1 AI source-rights receipts now cover the seven M1 documents underlying the existing 13 G1 review units.
+- The Xunzi M1 document used by the nine completed M19 Xunzi rows has a G1 CC BY-SA 4.0 receipt.
+- The 12 Zhouyi rows are not ctext-filled records, but their shared M1 document contains ctext-derived records #68 and #69. A whole-document rights receipt remains blocked until the clean records are split into a new immutable M1 object or byte-range-scoped receipts are supported.
+
+**State boundary:** These 21 digital source matches do not change the historical M19 packets. Their `source_status` and `m19_assessment.status` remain `unverified_transcription` / `source_unverified` until the M19 state machine has an explicit external digital-source-verification application path. No model calls were repeated. Gold admitted and training-eligible counts remain zero.
+
 ## Rights and source-provenance holds
 
 The M19 outputs correctly preserve source uncertainty. A byte-exact M1 match does not authenticate a historical edition or physical witness.
@@ -83,10 +100,10 @@ The user previously set a **CNY 5 maximum** for the 756-record AI-review effort.
 
 1. Preserve and reuse all 21 completed M19 packets and all 92 invocation checkpoints; never rerun completed calls.
 2. Resolve the exact four in-queue ctext-filled records separately; keep them held until an independent source lineage is established.
-3. Complete source-specific AI rights due diligence for the pinned CC0 and CC BY-SA source objects under the owner's delegated project decision authority, without claiming that an AI receipt grants third-party rights or overrides license terms.
-4. Establish the G2-eligible digital source/transcription chain for records where a physical scan is not required; keep G3 witness verification separate.
+3. Apply the 21-record digital source verification evidence through an explicit M19 re-assessment path without altering the original blind-review input digests.
+4. Split the mixed Zhouyi/Shangshu M1 source objects or add verified byte-range-scoped rights receipts; keep the four ctext-filled records held.
 5. Create formal M2 `GoldUnitEvidenceSpan` records and leakage-safe source-family splits only after the required source, rights and review gates pass.
-6. Resume only unfinished M19 tasks after the provider balance and the CNY 5 cost ledger are reconciled.
+6. Resume only unfinished M19 tasks after provider balance and the CNY 5 cost ledger are reconciled.
 
 ## Trust boundary
 

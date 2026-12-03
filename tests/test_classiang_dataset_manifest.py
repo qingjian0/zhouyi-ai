@@ -84,8 +84,8 @@ def _write_fixture(
             "allowed_uses": ["classiang_text_span_training"],
             "rights_basis": "Test-only explicit source-object permission",
             "evidence_uris": [f"https://example.test/rights/{source_id}"],
-            "reviewer_ids": ["reviewer-a", "reviewer-b"],
-            "adjudicator_id": "adjudicator-c",
+            "reviewer_ids": ["ai:provider:model:reviewer-a", "ai:provider:model:reviewer-b"],
+            "adjudicator_id": "ai:provider:model:adjudicator-c",
             "reviewed_at": "2026-11-28T00:00:00Z",
             "expires_at": None,
             "revoked_at": None,
@@ -128,9 +128,9 @@ def _write_tiered_fixture(root: Path) -> Path:
     manifest["schema_version"] = 4
     manifest["tier_policy"] = "classiang-gold-tiers-v1"
     tiers = {
-        "train": ("G1", ["reviewer-a"], None, False, False),
-        "dev": ("G2", ["reviewer-a", "reviewer-b"], "adjudicator-c", True, False),
-        "locked_test": ("G3", ["reviewer-a", "reviewer-b"], "adjudicator-c", True, True),
+        "train": ("G1", ["ai:provider:model:reviewer-a"], None, False, False),
+        "dev": ("G2", ["ai:provider:model:reviewer-a", "ai:provider:model:reviewer-b"], "ai:provider:model:adjudicator-c", True, False),
+        "locked_test": ("G3", ["ai:provider:model:reviewer-a", "ai:provider:model:reviewer-b"], "ai:provider:model:adjudicator-c", True, True),
     }
     split_by_source = {}
     for group in manifest["groups"]:
@@ -291,11 +291,11 @@ def _write_ai_review_fixture(root: Path) -> Path:
     for receipt in receipts:
         split = split_by_source[receipt["source_id"]]
         if split == "train":
-            receipt["reviewer_ids"] = ["rights-reviewer-a"]
+            receipt["reviewer_ids"] = ["ai:provider:model:rights-reviewer-a"]
             receipt["adjudicator_id"] = None
         else:
-            receipt["reviewer_ids"] = ["rights-reviewer-a", "rights-reviewer-b"]
-            receipt["adjudicator_id"] = "rights-adjudicator-c"
+            receipt["reviewer_ids"] = ["ai:provider:model:rights-reviewer-a", "ai:provider:model:rights-reviewer-b"]
+            receipt["adjudicator_id"] = "ai:provider:model:rights-adjudicator-c"
     rights_raw = "".join(
         json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
         for item in receipts

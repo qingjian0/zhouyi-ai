@@ -27,7 +27,7 @@ A source-use authorization does not establish transcription accuracy, physical-w
 - Human identities must not be represented as AI reviewer identities. Use explicit AI identity labels such as `ai:<provider>:<model>:<role>`.
 - AI invocation metadata is audit traceability, not cryptographic proof of model execution or identity.
 
-The existing receipt validators already accept generic reviewer identifiers and enforce the applicable reviewer cardinality. The current receipt formats remain fail-closed on missing source digests, lineage, evidence URIs, purpose, expiry/revocation, or required reviewers.
+The existing receipt validators now require explicit AI reviewer identities (the ai: prefix) and enforce tier-specific reviewer cardinality. The native M1/M2 validator accepts G1's single AI reviewer or G2/G3's two reviewers plus adjudicator. Receipts remain fail-closed on missing source digests, lineage, evidence URIs, purpose, expiry/revocation, or required reviewers.
 
 ## 3. Source decisions for the current 16-work queue
 
@@ -102,8 +102,8 @@ As of this policy change:
 - AI source-use decisions are recorded for the eligible Gujilab CC0 scope and the ECT-KRP CC BY-SA cohort.
 - No new source-rights receipt has been issued by this document.
 - The four current-queue ctext exceptions and the two out-of-queue ctext records remain held.
-- The 21 completed M19 packets remain `source_unverified`; this policy does not alter their state.
+- A separate exact-source audit now matches all 21 completed M19 record texts to their pinned upstream digital records. The 9 Xunzi records have a G1 AI rights receipt; the 12 Zhouyi records remain rights-held because their M1 document is mixed with ctext records. The original M19 packet states remain `source_unverified` until an external-verification re-assessment path is applied.
 - Formal Gold-admitted records: **0**.
 - Training-eligible records: **0**.
 
-The next implementation step is to materialize exact source-specific AI receipts from the existing M1 manifests, split the two mixed CC0 documents without mutating historical M1 objects, and complete the independent source/transcription and M2 evidence-span gates.
+The next implementation step is to apply the 21-record digital verification evidence without changing the original blind-review digests, issue receipts for remaining eligible source documents, split the two mixed CC0 documents without mutating historical M1 objects, and complete the M2 evidence-span gates. The seven issued receipts do not make the 13 unresolved M2 candidates Gold or training-eligible.
