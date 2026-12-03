@@ -1,4 +1,6 @@
 # Classiang AI content review and source-rights authorization v1
+> **Current policy update (2026-12-03):** Source-use authorization is now AI-delegated under the project owner's authority. This v1 document remains historical for its original wording; apply [AI Rights Authorization v2](CLASSIANG_AI_RIGHTS_AUTHORIZATION_V2.md) wherever it describes human rights reviewers or prohibits AI-issued internal authorization.
+
 
 **Status:** AI content-review contracts are implemented in the M19 state machine and file-based Gold manifest schema v5. AI source-rights investigation remains a due-diligence aid only. Rights authorization remains the existing separate human-authorized process.
 

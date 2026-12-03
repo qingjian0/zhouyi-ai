@@ -1,4 +1,6 @@
 # Classiang Gold source-rights admission v3
+> **Current policy update (2026-12-03):** Source-use authorization is now AI-delegated under the project owner's authority. This v1 document remains historical for its original wording; apply [AI Rights Authorization v2](CLASSIANG_AI_RIGHTS_AUTHORIZATION_V2.md) wherever it describes human rights reviewers or prohibits AI-issued internal authorization.
+
 
 This document describes the non-M1/M2 source-rights gate for the text-span Gold trainer and the native graph/label CLI.
 

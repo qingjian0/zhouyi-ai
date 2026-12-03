@@ -1,0 +1,170 @@
+{
+  "schema_version": 2,
+  "dossier_id": "zhouyi-ai-classical-source-rights-ai-decisions-v2",
+  "created_at": "2026-12-03",
+  "authorization_mode": "ai_delegated_internal_project_use",
+  "owner_delegation": "Project owner delegated autonomous internal source-use decisions to AI for Zhouyi-AI. This does not grant third-party rights or override source licenses.",
+  "legal_boundary": "AI decisions record the project's internal decision to rely on identified public-domain status or license terms. They are not legal opinions, external grants, or a substitute for third-party rights.",
+  "required_use": [
+    "classiang_text_span_training",
+    "native_language_model_training"
+  ],
+  "decisions": [
+    {
+      "source_id": "gujilab-pinned-cc0-classical-output",
+      "scope": "Current 535-row CC0 M19 cohort from Gujilab pinned output; exact source object scope",
+      "uri": "https://github.com/gujilab/chinese-classical-corpus",
+      "snapshot": "09a6873e46760f20027e20bf48814f5c5cc05d66",
+      "license_id": "CC0-1.0",
+      "license_evidence": [
+        "https://github.com/gujilab/chinese-classical-corpus/blob/09a6873e46760f20027e20bf48814f5c5cc05d66/LICENSE",
+        "https://github.com/gujilab/chinese-classical-corpus/blob/09a6873e46760f20027e20bf48814f5c5cc05d66/README.md",
+        "https://creativecommons.org/publicdomain/zero/1.0/legalcode"
+      ],
+      "ai_decision": "approved_with_exact_scope",
+      "authorized_scope": {
+        "queue_records": 409,
+        "clean_m1_documents": 16,
+        "allowed_uses": [
+          "classiang_text_span_training",
+          "native_language_model_training"
+        ]
+      },
+      "held_scope": {
+        "mixed_document_records": 126,
+        "ctext_records_in_queue": 4,
+        "ctext_records_outside_queue": 2,
+        "reason": "Two M1 documents mix CC0 corpus records with ctext-filled records; whole-document receipts are not issued until source objects are split or byte-range-scoped."
+      },
+      "receipt_status": "not_issued",
+      "training_eligible": false,
+      "conditions": [
+        "Preserve pinned commit and CC0 attribution/provenance record.",
+        "Do not issue whole-document receipts for mixed Zhouyi/Shangshu M1 objects.",
+        "Keep all exact ctext-filled records on hold.",
+        "Create new immutable M1 objects for any clean source split; never rewrite historical M1 bytes."
+      ]
+    },
+    {
+      "source_id": "ect-krp-pinned-cc-by-sa-classical-texts",
+      "scope": "Current 221-row CC BY-SA 4.0 M19 cohort across seven works",
+      "uri": "https://github.com/direct-phonology/ect-krp",
+      "snapshot": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "license_id": "CC BY-SA 4.0",
+      "license_evidence": [
+        "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/LICENSE",
+        "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/README.md",
+        "https://creativecommons.org/licenses/by-sa/4.0/",
+        "https://creativecommons.org/using-cc-licensed-works-for-ai-training-2/"
+      ],
+      "ai_decision": "approved_with_sharealike_conditions",
+      "authorized_scope": {
+        "queue_records": 221,
+        "allowed_uses": [
+          "classiang_text_span_training",
+          "native_language_model_training"
+        ]
+      },
+      "receipt_status": "not_issued",
+      "training_eligible": false,
+      "conditions": [
+        "Attribute ECT-KRP and Kanseki Repository and link the license.",
+        "Indicate modifications/preprocessing.",
+        "If an adapted version of the licensed material is publicly shared, use CC BY-SA 4.0 or a compatible license.",
+        "Do not assume model weights or outputs are adaptations; assess public model/checkpoint release separately.",
+        "Preserve composite TLS/Kanseki/ECT lineage; do not count derivative packages as independent witnesses."
+      ]
+    },
+    {
+      "source_id": "tls-texts-tei-layer",
+      "scope": "Exact TLS TEI/text object only",
+      "uri": "https://github.com/tls-kr/tls-texts",
+      "snapshot": "98f1486497029b79b6407294b7165b6e3851d52c",
+      "license_id": "CC BY 4.0",
+      "license_evidence": [
+        "https://github.com/tls-kr/tls-texts",
+        "https://creativecommons.org/licenses/by/4.0/"
+      ],
+      "ai_decision": "hold_for_exact_object_binding",
+      "receipt_status": "not_issued",
+      "training_eligible": false,
+      "conditions": [
+        "Bind exact TEI object digest and textual layer.",
+        "Do not infer rights in underlying witnesses or facsimiles.",
+        "Do not treat the TEI layer as an independent physical witness."
+      ]
+    },
+    {
+      "source_id": "commons-sibu-congkan-scan",
+      "scope": "M67 visual verification witness only",
+      "uri": "https://commons.wikimedia.org/wiki/File:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu",
+      "license_id": "PDM / PD-scan metadata",
+      "ai_decision": "review_only_not_training",
+      "receipt_status": "not_applicable_for_text_training",
+      "training_eligible": false,
+      "conditions": [
+        "May be used as optional visual witness only.",
+        "Does not authorize transcription/database/model text use."
+      ]
+    },
+    {
+      "source_id": "wikisource-platform-transcription",
+      "scope": "Wikisource transcription layer",
+      "uri": "https://zh.wikisource.org/wiki/Index:Sibu_Congkan0001-%E7%8E%8B%E5%BC%BC-%E5%91%A8%E6%98%93-2-1.djvu",
+      "license_id": "CC BY-SA platform terms",
+      "ai_decision": "excluded_by_project_policy",
+      "receipt_status": "not_applicable",
+      "training_eligible": false,
+      "conditions": [
+        "Do not ingest or copy platform transcription as training text."
+      ]
+    },
+    {
+      "source_id": "ctext-digital-texts",
+      "scope": "Four current M19 queue records and two out-of-queue Zizhi Tongjian records identified by exact M1 lineage audit",
+      "uri": "https://ctext.org/",
+      "license_id": "unverified",
+      "license_evidence": [
+        "https://ctext.org/faq"
+      ],
+      "ai_decision": "hold_unverified_rights_and_lineage",
+      "receipt_status": "not_issued",
+      "training_eligible": false,
+      "conditions": [
+        "Do not infer permission from the Gujilab repository-wide CC0 declaration.",
+        "Resolve exact page/object and text/database terms or re-collate from an independent public-domain witness into a new immutable M1 object."
+      ]
+    },
+    {
+      "source_id": "mawangdui-guodian-witnesses",
+      "scope": "Mawangdui and Guodian images, facsimiles, transcriptions and databases",
+      "uri": "https://www.hnmuseum.com/",
+      "license_id": "unverified",
+      "ai_decision": "hold_unverified_object_rights",
+      "receipt_status": "not_issued",
+      "training_eligible": false,
+      "conditions": [
+        "Identify exact persistent object.",
+        "Separate artifact, photography, facsimile, transcription and database rights."
+      ]
+    }
+  ],
+  "receipt_boundary": {
+    "ai_may_issue_internal_project_use_receipt": true,
+    "external_rights_granted_by_ai": false,
+    "receipt_count": 0,
+    "approved_training_receipt_count": 0,
+    "required_bindings": [
+      "exact M1 manifest/source-object digest",
+      "source ID and family",
+      "work, digital edition/transcription and textual layer",
+      "license basis and evidence URI",
+      "explicit allowed purpose",
+      "split scope where required",
+      "AI reviewer identities and review timestamps",
+      "separate AI adjudicator for G2/G3 or stricter native M1/M2 route",
+      "expiry and revocation status"
+    ],
+    "source_authentication_and_gold_admission_are_separate": true
+  }
+}
