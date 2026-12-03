@@ -1717,13 +1717,21 @@ def _validate_completed_output_journal_binding(
             )
 
     primary_invocations = []
+    raw_annotations = []
     expected_annotations = []
     for index, role in enumerate(("reviewer_a", "reviewer_b")):
         invocation = load_invocation(role)
+        raw_annotation = _result_to_annotation(
+            invocation,
+            input_sha256=invocation.input_sha256,
+            allowed_evidence_refs=allowed_refs,
+            normalize=False,
+        )
         expected_annotation = _result_to_annotation(
             invocation,
             input_sha256=invocation.input_sha256,
             allowed_evidence_refs=allowed_refs,
+            normalize=True,
         )
         if expected_annotation != packet.annotations[index]:
             raise M19QueueError(
@@ -1733,9 +1741,20 @@ def _validate_completed_output_journal_binding(
             primary_sidecars[index], invocation, expected_annotation.output_sha256,
         )
         primary_invocations.append(invocation)
+        raw_annotations.append(raw_annotation)
         expected_annotations.append(expected_annotation)
 
+    expected_adjudication_input_sha256 = m19_adjudication_input_sha256(
+        replace(original_packet, annotations=tuple(raw_annotations)),
+    )
     adjudicator_invocation = load_invocation("adjudicator")
+    if (
+        adjudicator_invocation.input_sha256 != expected_adjudication_input_sha256
+        or execution.get("adjudication_input_sha256") != expected_adjudication_input_sha256
+    ):
+        raise M19QueueError(
+            "completed output adjudication input digest does not match the raw primary-review journal"
+        )
     expected_adjudication = _result_to_adjudication(
         adjudicator_invocation,
         input_sha256=adjudicator_invocation.input_sha256,
