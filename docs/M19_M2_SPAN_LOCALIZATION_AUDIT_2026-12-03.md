@@ -43,7 +43,7 @@ Offsets are absolute UTF-8 byte offsets in the M1 document and use half-open ran
 ## Findings that must survive the next stage
 
 1. **20/20 exact M1 byte anchors exist**, each unique in its candidate record and inside one verified M1 chunk.
-2. **18/20 anchors are already within the M19 packet's cited claim EvidenceRefs.** Two need an additional exact M1 chunk reference bound before they can become formal M2 spans: `KR3a0002_007` and `KR3a0002_005`. The full M1 database contains the correct chunk; the original M19 packet did not cite it.
+2. **All 20 anchors are already within the candidate's complete-record M1 context EvidenceRefs.** 18/20 are also within the M19 adjudicator's explicit claim EvidenceRefs. Two (`KR3a0002_007` and `KR3a0002_005`) are covered by the candidate envelope's full-record context refs but were not explicitly cited by the adjudicator. No source re-ingest is needed; those two need an explicit claim-span EvidenceRef selection and span-level adjudication before formal admission.
 3. For Zhouyi candidates `zhouyi#5`, `zhouyi#6`, `zhouyi#7`, and `zhouyi#12`, the adjudicated claim layer is `象/象传`, not base `经`. Preserve the adjudicator's layer attribution; do not inherit the generic input `textual_layer_candidate=经`.
 4. Xunzi candidate `KR3a0002_002` contains an internal wording variant: the first occurrence has `名不貴苟傳`, while a later restatement has `名不貴苟得`. Keep the exact first-occurrence span and record the variant; do not silently normalize it.
 5. The Xunzi M1 source retains Yang Liang paratext/commentary traces. The source layer and annotation traces remain unresolved; the byte-exact anchor does not prove a pure base-text layer or a verified edition.
@@ -52,3 +52,15 @@ Offsets are absolute UTF-8 byte offsets in the M1 document and use half-open ran
 ## Admission boundary
 
 No M2 candidate status was changed by this audit. All 20 remain `kind=UNKNOWN`, `grounding_status=UNRESOLVED`, `epistemic_status=UNKNOWN`, `truth_status=UNKNOWN`; Gold-admitted remains 0 and training-eligible remains 0. A future M2 span-import step must add the two missing EvidenceRefs, preserve layer and variant notes, and pass the existing `GoldUnitEvidenceSpan` verifier before any Gold admission.
+
+
+## Pinned upstream record cross-check
+
+All 20 exact span strings were also found in their matching records in the immutable upstream files pinned by the M1 manifests:
+
+- Gujilab Zhouyi: `gujilab/chinese-classical-corpus`, commit `09a6873e46760f20027e20bf48814f5c5cc05d66`, `output/wujing/zhouyi.json` (11/11 record IDs and exact span strings matched).
+- ECT-KRP Xunzi: `direct-phonology/ect-krp`, commit `b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f`, `jsonl/KR3a0002.jsonl` (9/9 record IDs and exact span strings matched).
+
+The Gujilab pinned LICENSE declares `output/*.json` structured data CC0-1.0 and its classical source texts public domain. The ECT-KRP pinned LICENSE declares CC BY-SA 4.0; its README identifies the Kanseki Repository as the source and says preprocessing removes paratext/commentaries, punctuation and whitespace. These license/source declarations support the separate rights review, but do not establish a named historical edition or physical witness. The Zhouyi source-specific G1 receipt is under PR [#694](https://github.com/qingjian0/zhouyi-ai/pull/694); the Xunzi source-specific G1 receipt is already in the merged rights ledger.
+
+Therefore, the upstream check raises confidence in **digital-source identity and byte fidelity**, not historical-source authenticity. Both M1 source records remain `unverified_transcription` pending the edition/transcription-chain gate.
