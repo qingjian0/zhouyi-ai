@@ -417,11 +417,14 @@ def import_m19_candidates(
         document_id: (receipt.source_version, receipt.source_lineage)
         for document_id, receipt in loaded_rights_receipts.items()
     }
-    rights_receipts_by_document = verify_training_rights_receipts(
+    verified_rights_receipts = verify_training_rights_receipts(
         rights_path,
         required_documents=required_rights_documents,
         required_use="classiang_text_span_training",
     )
+    rights_receipts_by_document = {
+        receipt.document_id: receipt for receipt in verified_rights_receipts
+    }
     rights_receipts_file_sha256 = sha(rights_path.read_bytes())
 
     output_dir.mkdir(parents=True, exist_ok=True)
