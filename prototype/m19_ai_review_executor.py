@@ -211,6 +211,7 @@ def _normalize_text_layer(value: Any) -> str:
 def _normalize_model_result(
     raw_result: dict[str, Any], *, role: str,
     allowed_evidence_refs: set[str] | None = None,
+    mode: str = "output",
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Apply only conservative, auditable schema repairs to a model result."""
     result = dict(raw_result)
@@ -283,6 +284,11 @@ def _normalize_model_result(
             "causal_status", original_causal, normalized_causal,
             "value is outside the M19 causal-status enum; conservatively mapped to unknown",
         )
+
+    if mode == "raw":
+        return result, events
+    if mode != "output":
+        raise ValueError("normalization mode must be raw or output")
 
     decision = result.get("decision")
     if not isinstance(decision, str) or decision not in DECISIONS:
@@ -970,10 +976,12 @@ def _result_to_annotation(
     *,
     input_sha256: str,
     allowed_evidence_refs: set[str],
+    normalize: bool = True,
 ) -> IndependentAnnotation:
     normalized_result, _ = _normalize_model_result(
         invocation.result, role="reviewer",
         allowed_evidence_refs=allowed_evidence_refs,
+        mode="output" if normalize else "raw",
     )
     result = _validate_result_shape(
         normalized_result,
@@ -1374,11 +1382,14 @@ def execute_m19_candidate_review(
         },
     }
 
-    def reviewed_annotation(invocation: AIInvocation) -> IndependentAnnotation:
+    def reviewed_annotation(
+        invocation: AIInvocation, *, normalize: bool = False,
+    ) -> IndependentAnnotation:
         return _result_to_annotation(
             invocation,
             input_sha256=review_input_sha256,
             allowed_evidence_refs=allowed_refs,
+            normalize=normalize,
         )
 
     primary_invocations = []
@@ -1457,8 +1468,19 @@ def execute_m19_candidate_review(
             distinct_from=tuple(primary_invocations),
             require_distinct_model=False,
         )
+    normalized_annotations = tuple(
+        _result_to_annotation(
+            invocation,
+            input_sha256=review_input_sha256,
+            allowed_evidence_refs=allowed_refs,
+            normalize=True,
+        )
+        for invocation in primary_invocations
+    )
     final = reviewed_adjudication(adjudication_invocation)
-    completed_packet = replace(reviewed_packet, adjudication=final)
+    completed_packet = replace(
+        packet, annotations=normalized_annotations, adjudication=final,
+    )
     assessment = assess_review_packet(completed_packet)
     if len(assessment.reviewer_ids) != 2:
         raise M19QueueError("completed packet must contain exactly two AI reviewers")
@@ -1472,7 +1494,7 @@ def execute_m19_candidate_review(
             "input_sha256": item.input_sha256,
             "output_sha256": (
                 next(
-                    annotation.output_sha256 for annotation in annotations
+                    annotation.output_sha256 for annotation in normalized_annotations
                     if annotation.invocation_id == item.invocation_id
                 )
                 if item in primary_invocations else final.output_sha256
