@@ -12,7 +12,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: m19-ai-review-${{ github.ref }}-${{ github.event.head_commit.id }}
+  group: m19-ai-review-${{ github.ref }}-${{ contains(github.event.head_commit.message, '[m19-cohort=cc0]') && 'cc0' || contains(github.event.head_commit.message, '[m19-cohort=cc_by_sa_4_0]') && 'cc_by_sa_4_0' || github.event.head_commit.id }}
   cancel-in-progress: false
 
 jobs:
@@ -84,6 +84,9 @@ jobs:
           cohort = request.get("license_cohort")
           if cohort not in {"cc0", "cc_by_sa_4_0"}:
               raise SystemExit("license_cohort must be cc0 or cc_by_sa_4_0")
+          commit_message = (event.get("head_commit") or {}).get("message", "")
+          if f"[m19-cohort={cohort}]" not in commit_message:
+              raise SystemExit("Push commit message must include the matching [m19-cohort=<license_cohort>] concurrency marker")
           limit = request.get("batch_limit")
           if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 25:
               raise SystemExit("batch_limit must be an integer from 1 through 25")
