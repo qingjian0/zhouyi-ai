@@ -107,6 +107,15 @@ class M19M2CandidateImportTests(unittest.TestCase):
         }
         with self.assertRaisesRegex(M19M2ImportError, "does not authorize this exact M1 record"):
             _matching_rights_receipt({receipt.document_id: receipt}, out_of_scope, source_version)
+        wrong_hash = {
+            **input_row,
+            "m1_record_span": {
+                **input_row["m1_record_span"],
+                "span_sha256": "c" * 64,
+            },
+        }
+        with self.assertRaisesRegex(M19M2ImportError, "does not authorize this exact M1 record"):
+            _matching_rights_receipt({receipt.document_id: receipt}, wrong_hash, source_version)
 
     def test_build_candidate_persists_only_unresolved_non_gold_semantic_candidate(self):
         source_ref = EvidenceRef(
