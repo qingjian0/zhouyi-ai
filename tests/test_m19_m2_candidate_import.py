@@ -1,0 +1,114 @@
+from types import SimpleNamespace
+import unittest
+
+from prototype.m19_m2_candidate_import import build_candidate
+from prototype.observation_contract import (
+    EpistemicStatus,
+    EvidenceRef,
+    GroundingStatus,
+    TruthStatus,
+    UnitKind,
+)
+
+
+class M19M2CandidateImportTests(unittest.TestCase):
+    def test_build_candidate_persists_only_unresolved_non_gold_semantic_candidate(self):
+        source_ref = EvidenceRef(
+            document_id="doc:zhouyi",
+            chunk_id="chunk-001",
+            content_sha256="a" * 64,
+            byte_start=0,
+            byte_end=128,
+            source_version="manifest-sha256:" + "b" * 64,
+        )
+        reference_id = "m1:" + "c" * 64
+        adjudication = SimpleNamespace(
+            decision="conditional",
+            claim="The passage associates the named textual elements as a relation.",
+            evidence_refs=(reference_id,),
+            scope_conditions=("Limit the claim to this received-text passage.",),
+            reviewed_at="2026-12-03T00:00:00Z",
+        )
+        packet = SimpleNamespace(
+            adjudication=adjudication,
+            source=SimpleNamespace(source_status="unverified_transcription"),
+        )
+        execution = {
+            "queue_manifest_sha256": "d" * 64,
+            "m19_packet_sha256": "e" * 64,
+            "primary_reviews": [
+                {
+                    "invocation_id": "reviewer-a-invocation",
+                    "prompt_sha256": "f" * 64,
+                    "input_sha256": "1" * 64,
+                    "output_sha256": "2" * 64,
+                },
+                {
+                    "invocation_id": "reviewer-b-invocation",
+                    "prompt_sha256": "3" * 64,
+                    "input_sha256": "4" * 64,
+                    "output_sha256": "5" * 64,
+                },
+            ],
+            "adjudicator": {
+                "invocation_id": "adjudicator-invocation",
+                "prompt_sha256": "6" * 64,
+                "input_sha256": "7" * 64,
+                "output_sha256": "8" * 64,
+            },
+        }
+        input_row = {
+            "case_id": "classical16:zhouyi_jing:zhouyi#1",
+            "license_id": "CC0-1.0",
+            "work_id": "zhouyi_jing",
+            "upstream_record_id": "zhouyi#1",
+            "source_family": "gujilab",
+            "upstream_url": "https://example.invalid/zhouyi",
+            "upstream_commit": "9" * 40,
+            "textual_layer_candidate": "经",
+            "text": "《乾》：元，亨，利，贞。",
+            "m1_record_span": {
+                "document_id": "doc:zhouyi",
+                "byte_start": 0,
+                "byte_end": len("《乾》：元，亨，利，贞。".encode("utf-8")),
+                "span_sha256": "a" * 64,
+            },
+        }
+        output_row = {
+            "case_id": input_row["case_id"],
+            "queue_task_sha256": "9" * 64,
+            "m19_assessment": {"status": "source_unverified", "gold_eligible": False},
+        }
+
+        candidate, sidecar = build_candidate(
+            output_row=output_row,
+            input_row=input_row,
+            packet=packet,
+            execution=execution,
+            reference_objects={reference_id: source_ref},
+            run_id=47083048126,
+            request_id="20261203-cc0-batch-05",
+        )
+
+        self.assertEqual(candidate.envelope.record_id, "classical-m19:" + input_row["case_id"])
+        self.assertEqual(candidate.envelope.scope, "classical-m19-candidates")
+        self.assertEqual(candidate.surface_forms, (input_row["text"],))
+        self.assertEqual(candidate.kind, UnitKind.UNKNOWN)
+        self.assertEqual(candidate.grounding_status, GroundingStatus.UNRESOLVED)
+        self.assertEqual(candidate.epistemic_status, EpistemicStatus.UNKNOWN)
+        self.assertEqual(candidate.truth_status, TruthStatus.UNKNOWN)
+        self.assertEqual(
+            candidate.typed_attributes[0].value,
+            adjudication.claim,
+        )
+        self.assertEqual(candidate.typed_attributes[0].source_refs, (source_ref,))
+        self.assertFalse(sidecar["claim_level_quote_span_verified"])
+        self.assertEqual(sidecar["gold_unit_evidence_span_count"], 0)
+        self.assertFalse(sidecar["gold_admitted"])
+        self.assertFalse(sidecar["training_eligible"])
+        self.assertFalse(sidecar["rights_receipt_present"])
+        self.assertFalse(sidecar["witness_verified"])
+
+
+if __name__ == "__main__":
+    unittest.main()
