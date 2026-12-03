@@ -563,6 +563,36 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
         self.assertEqual(a.base_url, b.base_url)
         self.assertEqual(a.provider, b.provider)
 
+    def test_http_adapter_applies_explicit_max_output_token_bound(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "id": "chatcmpl-bounded",
+                    "model": "test-model-snapshot",
+                    "created": 1796120000,
+                    "choices": [{"message": {"content": json.dumps({"decision": "abstain"})}}],
+                }).encode("utf-8")
+
+        with patch(
+            "prototype.m19_ai_review_executor.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ) as opener:
+            provider = OpenAICompatibleChatProvider(
+                api_key="test-secret",
+                model="test-model",
+                base_url="https://api.example.test/v1",
+                max_output_tokens=256,
+            )
+            provider.complete_json(system_prompt="return JSON", user_payload={"case_id": "case-1"})
+        request_body = json.loads(opener.call_args.args[0].data.decode("utf-8"))
+        self.assertEqual(request_body["max_tokens"], 256)
+
     def test_http_adapter_sends_json_mode_and_returns_provider_invocation_id(self):
         class FakeResponse:
             def __init__(self, value):
