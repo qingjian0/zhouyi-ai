@@ -1,4 +1,6 @@
 # Classiang Gold tiered admission v1
+> **Current policy update (2026-12-03):** Source-use authorization is now AI-delegated under the project owner's authority. This v1 document remains historical for its original wording; apply [AI Rights Authorization v2](CLASSIANG_AI_RIGHTS_AUTHORIZATION_V2.md) wherever it describes human rights reviewers or prohibits AI-issued internal authorization.
+
 
 Status: schema v5 adds AI content review while preserving source provenance, source-specific rights authorization, split isolation and the existing G1/G2/G3 quality thresholds. Schemas v3/v4 remain supported as historical human-review formats.
 
