@@ -130,7 +130,12 @@ def fixture_data():
                 "suggestion_id": suggestion_id,
                 "suggestion_status": "unreviewed_candidate_reuse",
                 "review_task_case_id": case_id,
-                "source_record_id": "record-" + case_id,
+                "source_record_id": (
+                    "record-" + case_id + "-overlap"
+                    if group_id == "lushi-chunqiu-yingtong"
+                    and suggestion_id.startswith("lushi-chunqiu-yingtong-physical-analogy")
+                    else "record-" + case_id
+                ),
                 "work_id": case_id.split(":")[1],
                 "work_title": case_id.split(":")[1],
                 "license_id": "CC0-1.0" if case_id.split(":")[1] == "zhouyi_shiyi" else "CC BY-SA 4.0",
@@ -209,6 +214,8 @@ class ClassicalG1ClaimReviewTests(unittest.TestCase):
         self.assertEqual(len(xunzi["quote_spans"]), 1)
         lushi = next(x for x in units if x["group_id"] == "lushi-chunqiu-yingtong")
         self.assertEqual(len(lushi["candidate_suggestion_ids"]), 2)
+        self.assertEqual(len(lushi["candidate_source_record_ids"]), 2)
+        self.assertEqual(lushi["source_record_id"], lushi["upstream_record_id"])
         self.assertEqual(len(lushi["quote_spans"]), 2)
         self.assertTrue(all(not x["gold_admitted"] and not x["training_eligible"] for x in units))
 
