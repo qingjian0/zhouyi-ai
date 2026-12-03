@@ -1015,7 +1015,7 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
         expected_ref = _m1_reference_manifest(row)[0]["reference_id"]
         self.assertEqual(annotation["decision"], "abstain")
         self.assertEqual(annotation["claim"], "")
-        self.assertEqual(annotation["evidence_refs"], (expected_ref,))
+        self.assertEqual(annotation["evidence_refs"], [expected_ref])
         self.assertIn(
             "invalid M1 evidence references",
             annotation["rationale"],
