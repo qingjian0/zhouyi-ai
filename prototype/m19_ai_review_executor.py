@@ -1522,6 +1522,7 @@ def execute_m19_candidate_review(
         "model_ids": sorted({item.model_id for item in primary_invocations + [adjudication_invocation]}),
         "primary_reviews": [invocation_record(item) for item in primary_invocations],
         "adjudicator": invocation_record(adjudication_invocation),
+        "adjudication_input_sha256": adjudication_input_sha256,
         "result_normalizations": _result_normalizations(
             primary_invocations, adjudication_invocation, allowed_refs,
         ),
