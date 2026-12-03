@@ -149,7 +149,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" > "/tmp/$cohort-run.json"
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" > "/tmp/$cohort-artifacts.json"
             python - "$cohort" "$expected_artifact" <<'PY'
-          import json, sys
+          import json, os, sys
           from pathlib import Path
           cohort, expected_artifact = sys.argv[1:]
           run = json.loads(Path(f"/tmp/{cohort}-run.json").read_text())
