@@ -27,7 +27,7 @@ A source-use authorization does not establish transcription accuracy, physical-w
 - Human identities must not be represented as AI reviewer identities. Use explicit AI identity labels such as `ai:<provider>:<model>:<role>`.
 - AI invocation metadata is audit traceability, not cryptographic proof of model execution or identity.
 
-The existing receipt validators already accept generic reviewer identifiers and enforce the applicable reviewer cardinality. The current receipt formats remain fail-closed on missing source digests, lineage, evidence URIs, purpose, expiry/revocation, or required reviewers.
+The existing receipt validators now require explicit AI reviewer identities (the ai: prefix) and enforce tier-specific reviewer cardinality. The native M1/M2 validator accepts G1's single AI reviewer or G2/G3's two reviewers plus adjudicator. Receipts remain fail-closed on missing source digests, lineage, evidence URIs, purpose, expiry/revocation, or required reviewers.
 
 ## 3. Source decisions for the current 16-work queue
 
