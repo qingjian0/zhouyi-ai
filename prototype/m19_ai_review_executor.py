@@ -1749,7 +1749,11 @@ def _validate_completed_output_journal_binding(
         expected_annotations.append(expected_annotation)
 
     expected_adjudication_input_sha256 = m19_adjudication_input_sha256(
-        replace(original_packet, annotations=tuple(raw_annotations)),
+        replace(
+            original_packet,
+            annotations=tuple(raw_annotations),
+            adjudication_input_sha256="",
+        ),
     )
     adjudicator_invocation = load_invocation("adjudicator")
     if (
