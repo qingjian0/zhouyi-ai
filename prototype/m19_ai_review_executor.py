@@ -17,6 +17,7 @@ import json
 import os
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Protocol
@@ -25,6 +26,7 @@ import urllib.request
 
 from prototype.yixiang_annotation_adjudication import (
     CAUSAL,
+    DECISIONS,
     ADJUDICATION_RESULT_FIELDS,
     ANNOTATION_RESULT_FIELDS,
     IndependentAnnotation,
@@ -174,30 +176,240 @@ def _sha256(value: bytes) -> str:
 
 
 def _normalize_causal_status(value: Any) -> str:
-    """Conservatively map out-of-schema causal labels to unknown."""
+    """Backward-compatible conservative causal-status normalization."""
     return value if isinstance(value, str) and value in CAUSAL else "unknown"
+
+
+def _value_audit_descriptor(value: Any) -> dict[str, Any]:
+    if isinstance(value, (dict, list)):
+        return {
+            "original_type": type(value).__name__,
+            "original_value_sha256": _sha256(_canonical_json(value)),
+        }
+    return {"original_value": value}
+
+
+def _normalize_text_layer(value: Any) -> str:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    if isinstance(value, list):
+        labels = [item.strip() for item in value if isinstance(item, str) and item.strip()]
+    elif isinstance(value, dict):
+        labels = sorted(
+            str(key) for key, item in value.items()
+            if item not in (None, "", [], {})
+        )
+    else:
+        labels = []
+    if len(labels) == 1:
+        return labels[0]
+    if len(labels) > 1:
+        return "mixed_text: " + "; ".join(labels)
+    return "unknown"
+
+
+def _normalize_model_result(
+    raw_result: dict[str, Any], *, role: str,
+    allowed_evidence_refs: set[str] | None = None,
+    mode: str = "output",
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Apply only conservative, auditable schema repairs to a model result."""
+    result = dict(raw_result)
+    events: list[dict[str, Any]] = []
+
+    def record(field: str, original: Any, normalized: Any, reason: str) -> None:
+        events.append({
+            "role": role,
+            "field": field,
+            **_value_audit_descriptor(original),
+            "normalized_value": normalized,
+            "reason": reason,
+        })
+
+    if allowed_evidence_refs is not None:
+        raw_refs = result.get("evidence_refs")
+        allowed_refs = sorted(allowed_evidence_refs)
+        valid_refs = (
+            isinstance(raw_refs, list)
+            and bool(raw_refs)
+            and all(isinstance(ref, str) and ref in allowed_evidence_refs for ref in raw_refs)
+            and len(set(raw_refs)) == len(raw_refs)
+        )
+        if not valid_refs and allowed_refs:
+            original_decision = result.get("decision")
+            original_claim = result.get("claim")
+            original_layer = result.get("text_layer")
+            original_rationale = result.get("rationale")
+            result["evidence_refs"] = allowed_refs
+            result["decision"] = "abstain"
+            result["claim"] = ""
+            result["text_layer"] = ""
+            result["rationale"] = (
+                "System abstained because the model returned missing or invalid M1 evidence references. "
+                "The supplied M1 references are retained only as reviewed context; no claim is accepted."
+            )
+            record(
+                "evidence_refs", raw_refs, allowed_refs,
+                "invalid or missing model evidence IDs are replaced only with the exact M1 references supplied to the model, and the result is forced to abstention",
+            )
+            if original_decision != "abstain":
+                record(
+                    "decision", original_decision, "abstain",
+                    "a result with invalid evidence IDs cannot carry an accept, conditional, or reject label",
+                )
+            if original_claim != "":
+                record(
+                    "claim", original_claim, "",
+                    "claim text is cleared because the model did not cite a valid supplied M1 reference",
+                )
+            if original_layer != "":
+                record(
+                    "text_layer", original_layer, "",
+                    "layer label is cleared because the model did not cite a valid supplied M1 reference",
+                )
+            if original_rationale != result["rationale"]:
+                record(
+                    "rationale", original_rationale, result["rationale"],
+                    "system-level abstention records the invalid evidence-reference reason",
+                )
+
+    original_causal = result.get("causal_status")
+    normalized_causal = (
+        original_causal if isinstance(original_causal, str) and original_causal in CAUSAL
+        else "unknown"
+    )
+    if original_causal != normalized_causal:
+        result["causal_status"] = normalized_causal
+        record(
+            "causal_status", original_causal, normalized_causal,
+            "value is outside the M19 causal-status enum; conservatively mapped to unknown",
+        )
+
+    if mode == "raw":
+        return result, events
+    if mode != "output":
+        raise ValueError("normalization mode must be raw or output")
+
+    decision = result.get("decision")
+    if not isinstance(decision, str) or decision not in DECISIONS:
+        result["decision"] = "abstain"
+        result["claim"] = ""
+        result["text_layer"] = ""
+        result["rationale"] = (
+            "System abstained because the model returned an unsupported decision value; "
+            "no positive or negative content label is inferred."
+        )
+        record(
+            "decision", decision, "abstain",
+            "unsupported decision values are conservatively converted to abstention",
+        )
+        decision = "abstain"
+
+    original_layer = result.get("text_layer")
+    if decision == "abstain":
+        normalized_layer = original_layer if isinstance(original_layer, str) else ""
+    else:
+        normalized_layer = _normalize_text_layer(original_layer)
+    if original_layer != normalized_layer:
+        result["text_layer"] = normalized_layer
+        record(
+            "text_layer", original_layer, normalized_layer,
+            "non-string or empty layer descriptions are reduced to a deterministic string label; raw value remains in the invocation journal",
+        )
+
+    claim = result.get("claim")
+    if decision != "abstain" and (
+        not isinstance(claim, str) or not claim.strip()
+    ):
+        result["decision"] = "abstain"
+        result["claim"] = ""
+        result["text_layer"] = ""
+        result["rationale"] = (
+            "System abstained because the model did not provide a usable proposition; "
+            "no claim was invented."
+        )
+        record(
+            "claim", claim, "",
+            "a non-abstain result without a usable claim is conservatively converted to abstention",
+        )
+        record(
+            "decision", decision, "abstain",
+            "a non-abstain result without a usable claim cannot be accepted",
+        )
+        decision = "abstain"
+    elif decision == "abstain" and not isinstance(claim, str):
+        result["claim"] = ""
+        record(
+            "claim", claim, "",
+            "abstention claim must be a string; invalid claim payload is cleared",
+        )
+
+    rationale = result.get("rationale")
+    if not isinstance(rationale, str) or not rationale.strip():
+        result["rationale"] = (
+            "System abstained because the model response did not provide a usable rationale."
+        )
+        result["decision"] = "abstain"
+        result["claim"] = ""
+        result["text_layer"] = ""
+        record(
+            "rationale", rationale, result["rationale"],
+            "missing rationale forces conservative abstention",
+        )
+        decision = "abstain"
+
+    shared_basis = result.get("shared_basis")
+    scope_conditions = result.get("scope_conditions")
+    if decision == "accept" and not shared_basis:
+        result["decision"] = "conditional"
+        result["scope_conditions"] = list(scope_conditions or []) + [
+            "Provisional only: the model omitted the required explicit shared_basis; do not treat this as an unconditional acceptance."
+        ]
+        record(
+            "decision", "accept", "conditional",
+            "accept without explicit shared_basis is downgraded to conditional",
+        )
+        record(
+            "scope_conditions", scope_conditions, result["scope_conditions"],
+            "a system-generated scope condition records the missing shared_basis limitation",
+        )
+        decision = "conditional"
+    elif decision == "conditional" and not scope_conditions:
+        result["scope_conditions"] = [
+            "Provisional only: the model omitted explicit scope conditions; retain only the exact cited passage and do not generalize."
+        ]
+        record(
+            "scope_conditions", scope_conditions, result["scope_conditions"],
+            "a conservative scope condition is added when a conditional result omits one",
+        )
+
+    if decision == "abstain" and len(result["rationale"].strip()) < 20:
+        original = result["rationale"]
+        result["rationale"] = (
+            "System abstained because the model response did not resolve the required uncertainty."
+        )
+        record(
+            "rationale", original, result["rationale"],
+            "abstention requires a substantive uncertainty rationale",
+        )
+    return result, events
 
 
 def _result_normalizations(
     primary_invocations: list[AIInvocation],
-    annotations: list[IndependentAnnotation] | tuple[IndependentAnnotation, ...],
     adjudication_invocation: AIInvocation,
-    final: FinalAdjudication,
+    allowed_evidence_refs: set[str],
 ) -> list[dict[str, Any]]:
     rows = []
-    for role, invocation, normalized in (
-        *zip(("reviewer_a", "reviewer_b"), primary_invocations, annotations),
-        ("adjudicator", adjudication_invocation, final),
+    for role, invocation in (
+        *zip(("reviewer_a", "reviewer_b"), primary_invocations),
+        ("adjudicator", adjudication_invocation),
     ):
-        original = invocation.result.get("causal_status")
-        if original != normalized.causal_status:
-            rows.append({
-                "role": role,
-                "field": "causal_status",
-                "original_value": original,
-                "normalized_value": normalized.causal_status,
-                "reason": "value is outside the M19 causal-status enum; conservatively mapped to unknown",
-            })
+        _, events = _normalize_model_result(
+            invocation.result, role=role,
+            allowed_evidence_refs=allowed_evidence_refs,
+        )
+        rows.extend(events)
     return rows
 
 
@@ -349,25 +561,43 @@ class OpenAICompatibleChatProvider:
             },
             method="POST",
         )
-        try:
-            with urllib.request.urlopen(
-                request, timeout=self.timeout_seconds,
-            ) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            # Do not include the HTTP body or request headers: providers may echo
-            # sensitive payloads or credentials in diagnostic responses.
-            raise M19ProviderError(
-                "AI provider returned HTTP " + str(exc.code)
-            ) from None
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise M19ProviderError(
-                "AI provider request failed: " + type(exc).__name__
-            ) from None
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise M19ProviderError(
-                "AI provider returned invalid UTF-8 JSON: " + type(exc).__name__
-            ) from None
+        payload = None
+        retryable_http = {408, 429, 500, 502, 503, 504}
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(
+                    request, timeout=self.timeout_seconds,
+                ) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as exc:
+                # Do not include the HTTP body or request headers: providers may
+                # echo sensitive payloads or credentials in diagnostic responses.
+                if exc.code in retryable_http and attempt < 2:
+                    retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                    try:
+                        delay = float(retry_after) if retry_after is not None else float(2 ** attempt)
+                    except (TypeError, ValueError):
+                        delay = float(2 ** attempt)
+                    time.sleep(min(max(delay, 0.0), 30.0))
+                    continue
+                raise M19ProviderError(
+                    "AI provider returned HTTP " + str(exc.code)
+                    + " after " + str(attempt + 1) + " attempt(s)"
+                ) from None
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                if attempt < 2:
+                    time.sleep(float(2 ** attempt))
+                    continue
+                raise M19ProviderError(
+                    "AI provider request failed after 3 attempts: " + type(exc).__name__
+                ) from None
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise M19ProviderError(
+                    "AI provider returned invalid UTF-8 JSON: " + type(exc).__name__
+                ) from None
+        if payload is None:
+            raise M19ProviderError("AI provider returned no payload after retries")
 
         if not isinstance(payload, dict):
             raise M19ProviderError("AI provider response root is not a JSON object")
@@ -746,9 +976,15 @@ def _result_to_annotation(
     *,
     input_sha256: str,
     allowed_evidence_refs: set[str],
+    normalize: bool = True,
 ) -> IndependentAnnotation:
+    normalized_result, _ = _normalize_model_result(
+        invocation.result, role="reviewer",
+        allowed_evidence_refs=allowed_evidence_refs,
+        mode="output" if normalize else "raw",
+    )
     result = _validate_result_shape(
-        invocation.result,
+        normalized_result,
         required_fields=ANNOTATION_RESULT_FIELDS,
         list_fields=(
             "shared_basis", "non_shared_basis", "scope_conditions",
@@ -796,8 +1032,12 @@ def _result_to_adjudication(
     input_sha256: str,
     allowed_evidence_refs: set[str],
 ) -> FinalAdjudication:
+    normalized_result, _ = _normalize_model_result(
+        invocation.result, role="adjudicator",
+        allowed_evidence_refs=allowed_evidence_refs,
+    )
     result = _validate_result_shape(
-        invocation.result,
+        normalized_result,
         required_fields=ADJUDICATION_RESULT_FIELDS,
         list_fields=(
             "evidence_refs", "relation_families", "shared_basis",
@@ -899,6 +1139,7 @@ def _packet_from_json(value: dict[str, Any]) -> ReviewPacket:
             source=source,
             annotations=annotations,
             adjudication=final,
+            adjudication_input_sha256=value.get("adjudication_input_sha256", ""),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise M19QueueError("invalid M19 queue packet: " + str(exc)) from exc
@@ -1142,11 +1383,14 @@ def execute_m19_candidate_review(
         },
     }
 
-    def reviewed_annotation(invocation: AIInvocation) -> IndependentAnnotation:
+    def reviewed_annotation(
+        invocation: AIInvocation, *, normalize: bool = False,
+    ) -> IndependentAnnotation:
         return _result_to_annotation(
             invocation,
             input_sha256=review_input_sha256,
             allowed_evidence_refs=allowed_refs,
+            normalize=normalize,
         )
 
     primary_invocations = []
@@ -1225,8 +1469,22 @@ def execute_m19_candidate_review(
             distinct_from=tuple(primary_invocations),
             require_distinct_model=False,
         )
+    normalized_annotations = tuple(
+        _result_to_annotation(
+            invocation,
+            input_sha256=review_input_sha256,
+            allowed_evidence_refs=allowed_refs,
+            normalize=True,
+        )
+        for invocation in primary_invocations
+    )
     final = reviewed_adjudication(adjudication_invocation)
-    completed_packet = replace(reviewed_packet, adjudication=final)
+    completed_packet = replace(
+        packet,
+        annotations=normalized_annotations,
+        adjudication=final,
+        adjudication_input_sha256=adjudication_input_sha256,
+    )
     assessment = assess_review_packet(completed_packet)
     if len(assessment.reviewer_ids) != 2:
         raise M19QueueError("completed packet must contain exactly two AI reviewers")
@@ -1240,7 +1498,7 @@ def execute_m19_candidate_review(
             "input_sha256": item.input_sha256,
             "output_sha256": (
                 next(
-                    annotation.output_sha256 for annotation in annotations
+                    annotation.output_sha256 for annotation in normalized_annotations
                     if annotation.invocation_id == item.invocation_id
                 )
                 if item in primary_invocations else final.output_sha256
@@ -1264,8 +1522,9 @@ def execute_m19_candidate_review(
         "model_ids": sorted({item.model_id for item in primary_invocations + [adjudication_invocation]}),
         "primary_reviews": [invocation_record(item) for item in primary_invocations],
         "adjudicator": invocation_record(adjudication_invocation),
+        "adjudication_input_sha256": adjudication_input_sha256,
         "result_normalizations": _result_normalizations(
-            primary_invocations, annotations, adjudication_invocation, final,
+            primary_invocations, adjudication_invocation, allowed_refs,
         ),
         "m1_reference_count": len(m1_refs),
         "m1_references_are_not_m2_semantic_spans": True,
@@ -1463,13 +1722,21 @@ def _validate_completed_output_journal_binding(
             )
 
     primary_invocations = []
+    raw_annotations = []
     expected_annotations = []
     for index, role in enumerate(("reviewer_a", "reviewer_b")):
         invocation = load_invocation(role)
+        raw_annotation = _result_to_annotation(
+            invocation,
+            input_sha256=invocation.input_sha256,
+            allowed_evidence_refs=allowed_refs,
+            normalize=False,
+        )
         expected_annotation = _result_to_annotation(
             invocation,
             input_sha256=invocation.input_sha256,
             allowed_evidence_refs=allowed_refs,
+            normalize=True,
         )
         if expected_annotation != packet.annotations[index]:
             raise M19QueueError(
@@ -1479,17 +1746,38 @@ def _validate_completed_output_journal_binding(
             primary_sidecars[index], invocation, expected_annotation.output_sha256,
         )
         primary_invocations.append(invocation)
+        raw_annotations.append(raw_annotation)
         expected_annotations.append(expected_annotation)
 
+    expected_adjudication_input_sha256 = m19_adjudication_input_sha256(
+        replace(
+            original_packet,
+            annotations=tuple(raw_annotations),
+            adjudication_input_sha256="",
+        ),
+    )
     adjudicator_invocation = load_invocation("adjudicator")
+    if (
+        adjudicator_invocation.input_sha256 != expected_adjudication_input_sha256
+        or (
+            execution.get("adjudication_input_sha256")
+            and execution.get("adjudication_input_sha256") != expected_adjudication_input_sha256
+        )
+        or (
+            packet.adjudication_input_sha256
+            and packet.adjudication_input_sha256 != expected_adjudication_input_sha256
+        )
+    ):
+        raise M19QueueError(
+            "completed output adjudication input digest does not match the raw primary-review journal"
+        )
     expected_adjudication = _result_to_adjudication(
         adjudicator_invocation,
         input_sha256=adjudicator_invocation.input_sha256,
         allowed_evidence_refs=allowed_refs,
     )
     expected_normalizations = _result_normalizations(
-        primary_invocations, expected_annotations, adjudicator_invocation,
-        expected_adjudication,
+        primary_invocations, adjudicator_invocation, allowed_refs,
     )
     if execution.get("result_normalizations", []) != expected_normalizations:
         raise M19QueueError("completed output result-normalization audit does not match its invocation journal")
@@ -1514,7 +1802,7 @@ def execute_jsonl_queue(
     adjudicator_provider: ChatJSONProvider | None = None,
     limit: int | None = None,
     resume: bool = False,
-    max_workers: int = 8,
+    max_workers: int = 4,
 ) -> dict[str, Any]:
     source_path = Path(input_path)
     target_path = Path(output_path)
@@ -1656,7 +1944,7 @@ def execute_jsonl_queue(
                     persist_result(row, result)
             if failures:
                 details = ", ".join(
-                    case_id + ":" + type(exc).__name__
+                    case_id + ":" + type(exc).__name__ + ":" + str(exc)[:120]
                     for case_id, exc in failures[:8]
                 )
                 raise M19QueueError(
@@ -1698,7 +1986,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, required=True, help="maximum new tasks to execute in this invocation; required to bound paid API usage")
     parser.add_argument("--resume", action="store_true", help="resume an existing output after digest checks")
     parser.add_argument(
-        "--workers", type=int, default=8,
+        "--workers", type=int, default=4,
         help="maximum concurrent queue tasks (1-16); each task still runs its 3 model calls in order",
     )
     args = parser.parse_args(argv)

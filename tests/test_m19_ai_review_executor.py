@@ -1,6 +1,8 @@
 import base64
 import hashlib
+import io
 import json
+import urllib.error
 from pathlib import Path
 import tempfile
 import threading
@@ -16,6 +18,7 @@ from prototype.m19_ai_review_executor import (
     execute_jsonl_queue,
     execute_m19_candidate_review,
     _packet_from_json,
+    _m1_reference_manifest,
     m19_packet_sha256,
 )
 from prototype.yixiang_annotation_adjudication import (
@@ -354,12 +357,22 @@ class M19AIReviewExecutorTests(unittest.TestCase):
                 FakeProvider(same_model_for_reviewers=True),
             )
 
-    def test_rejects_evidence_references_not_in_m1_allowlist(self):
-        with self.assertRaisesRegex(M19QueueError, "outside the supplied M1"):
-            execute_m19_candidate_review(
-                queue_row(),
-                FakeProvider(invalid_evidence=True),
-            )
+    def test_abstains_on_evidence_references_not_in_m1_allowlist(self):
+        row = queue_row()
+        result = execute_m19_candidate_review(
+            row, FakeProvider(invalid_evidence=True),
+        )
+        allowed_ref = _m1_reference_manifest(row)[0]["reference_id"]
+        for annotation in result["m19_packet"]["annotations"]:
+            self.assertEqual(annotation["decision"], "abstain")
+            self.assertEqual(annotation["claim"], "")
+            self.assertEqual(annotation["evidence_refs"], [allowed_ref])
+        self.assertEqual(result["m19_packet"]["adjudication"]["decision"], "abstain")
+        self.assertFalse(result["gold_admitted"])
+        self.assertTrue(any(
+            item["field"] == "evidence_refs"
+            for item in result["ai_review_execution"]["result_normalizations"]
+        ))
 
     def test_rejects_tampered_queue_text_before_provider_call(self):
         row = queue_row()
@@ -953,6 +966,85 @@ class OpenAICompatibleProviderTests(unittest.TestCase):
             ["case-parallel-1", "case-parallel-2"],
         )
         self.assertEqual([reviewer_a.calls, reviewer_b.calls, adjudicator.calls], [2, 2, 2])
+
+    def test_http_adapter_retries_rate_limit_with_retry_after(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self):
+                return json.dumps({
+                    "id": "chatcmpl-after-retry",
+                    "model": "test-model",
+                    "choices": [{
+                        "message": {"content": json.dumps({"decision": "abstain"})},
+                    }],
+                }).encode("utf-8")
+
+        rate_limit = urllib.error.HTTPError(
+            "https://api.example.test/v1/chat/completions",
+            429, "rate limited", {"Retry-After": "0"}, io.BytesIO(b""),
+        )
+        with patch(
+            "prototype.m19_ai_review_executor.urllib.request.urlopen",
+            side_effect=[rate_limit, FakeResponse()],
+        ) as opener, patch("prototype.m19_ai_review_executor.time.sleep") as sleep:
+            provider = OpenAICompatibleChatProvider(
+                api_key="test-secret", model="test-model",
+                base_url="https://api.example.test/v1",
+            )
+            reply = provider.complete_json(
+                system_prompt="return JSON", user_payload={"case_id": "case-1"},
+            )
+        self.assertEqual(reply.invocation_id, "chatcmpl-after-retry")
+        self.assertEqual(opener.call_count, 2)
+        sleep.assert_called_once_with(0.0)
+
+    def test_malformed_layer_and_missing_shared_basis_are_conservatively_normalized(self):
+        class MalformedPrimaryProvider(FakeProvider):
+            def complete_json(self, *, system_prompt, user_payload):
+                reply = super().complete_json(
+                    system_prompt=system_prompt, user_payload=user_payload,
+                )
+                if len(self.calls) == 1:
+                    result = dict(reply.result)
+                    result["text_layer"] = {
+                        "base_text": "base text",
+                        "commentary_or_paratext": "later annotation",
+                    }
+                    result["shared_basis"] = []
+                    result["scope_conditions"] = []
+                    return ProviderReply(
+                        provider=reply.provider, model_id=reply.model_id,
+                        invocation_id=reply.invocation_id,
+                        created_at=reply.created_at, result=result,
+                    )
+                return reply
+
+        result = execute_m19_candidate_review(
+            queue_row(), MalformedPrimaryProvider(),
+        )
+        annotation = result["m19_packet"]["annotations"][0]
+        self.assertEqual(annotation["decision"], "conditional")
+        self.assertEqual(
+            annotation["text_layer"],
+            "mixed_text: base_text; commentary_or_paratext",
+        )
+        self.assertTrue(annotation["scope_conditions"])
+        self.assertEqual(
+            result["ai_review_execution"]["adjudication_input_sha256"],
+            result["ai_review_execution"]["adjudicator"]["input_sha256"],
+        )
+        fields = {
+            item["field"]
+            for item in result["ai_review_execution"]["result_normalizations"]
+            if item["role"] == "reviewer_a"
+        }
+        self.assertEqual(fields, {"text_layer", "decision", "scope_conditions"})
+        self.assertFalse(result["gold_admitted"])
 
 if __name__ == "__main__":
     unittest.main()
