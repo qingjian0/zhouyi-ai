@@ -150,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     validate_record(record, task_by_id)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\\n")
+        handle.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
         handle.flush()
     print(json.dumps({"task_id": task_id, "status": record["transcription_status"],
                       "record_sha256": record["record_sha256"],
