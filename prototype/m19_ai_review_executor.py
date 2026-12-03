@@ -16,6 +16,8 @@ import hashlib
 import json
 import os
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Protocol
 import urllib.error
@@ -501,6 +503,7 @@ class M19InvocationJournal:
         self.queue_manifest_sha256 = queue_manifest_sha256
         self.task_digests = {row["case_id"]: _queue_task_digest(row) for row in task_rows}
         self.records: dict[tuple[str, str], dict[str, Any]] = {}
+        self._lock = threading.RLock()
         if self.path.exists() and not resume:
             raise FileExistsError(
                 "invocation journal already exists; pass --resume to reuse checkpoints"
@@ -510,7 +513,8 @@ class M19InvocationJournal:
 
     @property
     def checkpoint_count(self) -> int:
-        return len(self.records)
+        with self._lock:
+            return len(self.records)
 
     def _load(self) -> None:
         fields = {
@@ -576,7 +580,8 @@ class M19InvocationJournal:
         prompt_sha256 = _sha256(_canonical_json({
             "system_prompt": system_prompt, "user_payload": user_payload,
         }))
-        cached = self.records.get((case_id, role))
+        with self._lock:
+            cached = self.records.get((case_id, role))
         if cached is not None:
             if (
                 cached["queue_manifest_sha256"] != self.queue_manifest_sha256
@@ -615,12 +620,6 @@ class M19InvocationJournal:
         )
         result_validator(invocation)
         self._check_distinct(invocation, distinct_from, require_distinct_model)
-        if any(
-            item["provider"] == invocation.provider
-            and item["invocation_id"] == invocation.invocation_id
-            for item in self.records.values()
-        ):
-            raise M19ProviderError("provider reused an invocation ID already in the checkpoint journal")
         record = {
             "schema_version": self.SCHEMA_VERSION,
             "case_id": case_id, "role": role,
@@ -636,8 +635,17 @@ class M19InvocationJournal:
             "result": invocation.result,
         }
         record["record_sha256"] = _sha256(_canonical_json(record))
-        _append_jsonl(self.path, record)
-        self.records[(case_id, role)] = record
+        with self._lock:
+            if (case_id, role) in self.records:
+                raise M19QueueError("duplicate invocation checkpoint was concurrently committed")
+            if any(
+                item["provider"] == invocation.provider
+                and item["invocation_id"] == invocation.invocation_id
+                for item in self.records.values()
+            ):
+                raise M19ProviderError("provider reused an invocation ID already in the checkpoint journal")
+            _append_jsonl(self.path, record)
+            self.records[(case_id, role)] = record
         return invocation
 
     @staticmethod
@@ -1506,6 +1514,7 @@ def execute_jsonl_queue(
     adjudicator_provider: ChatJSONProvider | None = None,
     limit: int | None = None,
     resume: bool = False,
+    max_workers: int = 8,
 ) -> dict[str, Any]:
     source_path = Path(input_path)
     target_path = Path(output_path)
@@ -1515,6 +1524,11 @@ def execute_jsonl_queue(
         isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
     ):
         raise ValueError("limit must be a positive integer")
+    if (
+        isinstance(max_workers, bool) or not isinstance(max_workers, int)
+        or not 1 <= max_workers <= 16
+    ):
+        raise ValueError("max_workers must be an integer from 1 through 16")
 
     lock_path = Path(str(target_path) + ".lock")
     journal_path = Path(str(target_path) + ".invocations.jsonl")
@@ -1597,21 +1611,62 @@ def execute_jsonl_queue(
                 raise M19QueueError("completed output M19 assessment sidecar does not match its packet")
         remaining = [row for row in input_rows if row["case_id"] not in existing_by_case]
         selected = remaining if limit is None else remaining[:limit]
-        completed_count = 0
-        for row in selected:
-            result = execute_m19_candidate_review(
+        effective_workers = min(max_workers, len(selected)) if selected else 0
+
+        def execute_row(row: dict[str, Any]) -> dict[str, Any]:
+            return execute_m19_candidate_review(
                 row, provider,
                 reviewer_b_provider=reviewer_b_provider,
                 adjudicator_provider=adjudicator_provider,
                 invocation_journal=journal,
                 queue_manifest_sha256=queue_manifest_sha256,
             )
+
+        def persist_result(row: dict[str, Any], result: dict[str, Any]) -> None:
             result["queue_task_sha256"] = _queue_task_digest(row)
             result["queue_manifest_sha256"] = queue_manifest_sha256
             result["ai_review_execution"]["queue_manifest_sha256"] = queue_manifest_sha256
             _append_jsonl(target_path, result)
-            completed_count += 1
 
+        completed_results: dict[str, dict[str, Any]] = {}
+        failures: list[tuple[str, Exception]] = []
+        if effective_workers <= 1:
+            for row in selected:
+                result = execute_row(row)
+                completed_results[row["case_id"]] = result
+                persist_result(row, result)
+        else:
+            with ThreadPoolExecutor(
+                max_workers=effective_workers, thread_name_prefix="m19-review",
+            ) as executor:
+                future_rows = {
+                    executor.submit(execute_row, row): row for row in selected
+                }
+                for future in as_completed(future_rows):
+                    row = future_rows[future]
+                    try:
+                        completed_results[row["case_id"]] = future.result()
+                    except Exception as exc:
+                        failures.append((row["case_id"], exc))
+            # Persist successful packets in canonical queue order. Failed rows keep
+            # their validated invocation checkpoints and can be resumed safely.
+            for row in selected:
+                result = completed_results.get(row["case_id"])
+                if result is not None:
+                    persist_result(row, result)
+            if failures:
+                details = ", ".join(
+                    case_id + ":" + type(exc).__name__
+                    for case_id, exc in failures[:8]
+                )
+                raise M19QueueError(
+                    "parallel M19 batch completed "
+                    + str(len(completed_results)) + "/" + str(len(selected))
+                    + " tasks; failed " + str(len(failures))
+                    + " task(s): " + details
+                )
+
+        completed_count = len(completed_results)
         return {
             "input": str(source_path),
             "output": str(target_path),
@@ -1623,6 +1678,8 @@ def execute_jsonl_queue(
             "completed_this_run": completed_count,
             "remaining_records": len(input_rows) - len(existing_by_case) - completed_count,
             "invocation_checkpoints": journal.checkpoint_count,
+            "max_workers_requested": max_workers,
+            "max_workers_used": effective_workers,
             "gold_admitted": 0,
             "training_eligible": 0,
             "claim_boundary": (
@@ -1640,6 +1697,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, required=True, help="append-only result JSONL")
     parser.add_argument("--limit", type=int, required=True, help="maximum new tasks to execute in this invocation; required to bound paid API usage")
     parser.add_argument("--resume", action="store_true", help="resume an existing output after digest checks")
+    parser.add_argument(
+        "--workers", type=int, default=8,
+        help="maximum concurrent queue tasks (1-16); each task still runs its 3 model calls in order",
+    )
     args = parser.parse_args(argv)
     reviewer_a = OpenAICompatibleChatProvider.from_environment("REVIEWER_A")
     reviewer_b = OpenAICompatibleChatProvider.from_environment("REVIEWER_B")
@@ -1657,6 +1718,7 @@ def main(argv: list[str] | None = None) -> int:
         adjudicator_provider=adjudicator,
         limit=args.limit,
         resume=args.resume,
+        max_workers=args.workers,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
