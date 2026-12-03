@@ -66,7 +66,7 @@ The following corrected spans were located in the same immutable M1 source objec
 | ect6-mozi-003-11 | 28071–28227 | `ba9c3b7d6eafaa1a62dda0ebd76ffc57e25c120ec1e3c455c3f5b3c1c638e9b6` |
 | ect6-mozi-002-14 | 14501–14615 | `73f3f4aff18bcaff94c18e7f4c04b08c5ca44af3bfcdcd1609fe1b5615dce09d` |
 | ect6-hanfeizi-017-17 | 249957–250119 | `b3e68c8fe8ecb1bee2661e931dd3f9bdc957ccc2105c9da60668a1e94f940c03` |
-| ect6-hanfeizi-010-19 | 147068–147182 | `f4f0e1d6d2e2f4e7a2b9e5f6e5a8a0e8` |
+| ect6-hanfeizi-010-19 | 147068–147182 | `1d1d7217bb1ffd81635de2eaa0e694647cf762e50eee6c85d8188d7b13221daa` |
 | ect6-hanfeizi-004-20 | 43665–43806 | `4486e6711bd5e474c2ae24a20ec0269e7b88398146c548acc9ece057f9bc39d8` |
 
 Key semantic corrections:
