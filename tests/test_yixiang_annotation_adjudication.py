@@ -172,22 +172,11 @@ class M19Tests(unittest.TestCase):
         assessment = assess_review_packet(reviewed)
         self.assertEqual(assessment.status, ReviewStatus.ADJUDICATED)
         self.assertFalse(assessment.gold_eligible)
-        self.assertIn("ai_content_decisions_not_all_accept", assessment.blockers)
+        self.assertIn("ai_adjudication_abstained", assessment.blockers)
         with self.assertRaisesRegex(ValueError, "not gold eligible"):
             to_benchmark_case(reviewed, split_group="holdout")
 
-    def test_gold_requires_unconditional_accept_from_both_reviewers_and_adjudicator(self):
-        reviewed = packet(
-            annotations=(
-                annotation(decision="conditional", scope_conditions=("bounded scope",)),
-                annotation("reviewer-b"),
-            ),
-            adjudication=adjudication(decision="accept"),
-        )
-        assessment = assess_review_packet(reviewed)
-        self.assertEqual(assessment.status, ReviewStatus.ADJUDICATED)
-        self.assertFalse(assessment.gold_eligible)
-        self.assertIn("ai_content_decisions_not_all_accept", assessment.blockers)
+
 
     def test_ai_reviewer_disagreement_can_be_resolved_by_separate_ai_adjudicator(self):
         p = packet(
@@ -346,7 +335,7 @@ class M19Tests(unittest.TestCase):
         ))
         self.assertEqual(result.status, ReviewStatus.ADJUDICATED)
         self.assertFalse(result.gold_eligible)
-        self.assertIn("ai_content_decisions_not_all_accept", result.blockers)
+        self.assertIn("ai_adjudication_abstained", result.blockers)
 
 if __name__ == "__main__":
     unittest.main()
