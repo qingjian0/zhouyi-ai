@@ -229,6 +229,9 @@ class ClassicalG1ClaimReviewTests(unittest.TestCase):
         suggestions, queue = fixture_data()
         suggestions[0]["m1_quote_span"]["byte_start"] += 1
         suggestions[0]["m1_quote_span"]["byte_end"] += 1
+        for ref in suggestions[0]["m1_quote_span"]["m1_evidence_spans"]:
+            ref["span_byte_start"] += 1
+            ref["span_byte_end"] += 1
         with self.assertRaisesRegex(ValueError, "absolute byte offsets"):
             build_review_units(suggestions=suggestions, queue_rows=queue)
 
