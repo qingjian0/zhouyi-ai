@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 
 from prototype.yixiang_annotation_adjudication import (
+    CAUSAL,
     ADJUDICATION_RESULT_FIELDS,
     ANNOTATION_RESULT_FIELDS,
     IndependentAnnotation,
@@ -168,6 +169,34 @@ def _canonical_json(value: Any) -> bytes:
 
 def _sha256(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
+
+
+def _normalize_causal_status(value: Any) -> str:
+    """Conservatively map out-of-schema causal labels to unknown."""
+    return value if isinstance(value, str) and value in CAUSAL else "unknown"
+
+
+def _result_normalizations(
+    primary_invocations: list[AIInvocation],
+    annotations: list[IndependentAnnotation] | tuple[IndependentAnnotation, ...],
+    adjudication_invocation: AIInvocation,
+    final: FinalAdjudication,
+) -> list[dict[str, Any]]:
+    rows = []
+    for role, invocation, normalized in (
+        *zip(("reviewer_a", "reviewer_b"), primary_invocations, annotations),
+        ("adjudicator", adjudication_invocation, final),
+    ):
+        original = invocation.result.get("causal_status")
+        if original != normalized.causal_status:
+            rows.append({
+                "role": role,
+                "field": "causal_status",
+                "original_value": original,
+                "normalized_value": normalized.causal_status,
+                "reason": "value is outside the M19 causal-status enum; conservatively mapped to unknown",
+            })
+    return rows
 
 
 def _jsonable(value: Any) -> Any:
@@ -734,7 +763,7 @@ def _result_to_annotation(
         scope_conditions=tuple(result["scope_conditions"]),
         required_invariants=tuple(result["required_invariants"]),
         known_counterexamples=tuple(result["known_counterexamples"]),
-        causal_status=result["causal_status"],
+        causal_status=_normalize_causal_status(result["causal_status"]),
         evidence_refs=tuple(result["evidence_refs"]),
         rationale=result["rationale"],
         reviewer_type="ai_system",
@@ -790,7 +819,7 @@ def _result_to_adjudication(
         scope_conditions=tuple(result["scope_conditions"]),
         required_invariants=tuple(result["required_invariants"]),
         known_counterexamples=tuple(result["known_counterexamples"]),
-        causal_status=result["causal_status"],
+        causal_status=_normalize_causal_status(result["causal_status"]),
         adjudicator_type="ai_system",
         model_provider=invocation.provider,
         model_id=invocation.model_id,
@@ -1227,6 +1256,9 @@ def execute_m19_candidate_review(
         "model_ids": sorted({item.model_id for item in primary_invocations + [adjudication_invocation]}),
         "primary_reviews": [invocation_record(item) for item in primary_invocations],
         "adjudicator": invocation_record(adjudication_invocation),
+        "result_normalizations": _result_normalizations(
+            primary_invocations, annotations, adjudication_invocation, final,
+        ),
         "m1_reference_count": len(m1_refs),
         "m1_references_are_not_m2_semantic_spans": True,
         "source_status_after_review": completed_packet.source.source_status,
@@ -1422,6 +1454,8 @@ def _validate_completed_output_journal_binding(
                 "completed output invocation sidecar does not match its journal checkpoint"
             )
 
+    primary_invocations = []
+    expected_annotations = []
     for index, role in enumerate(("reviewer_a", "reviewer_b")):
         invocation = load_invocation(role)
         expected_annotation = _result_to_annotation(
@@ -1436,6 +1470,8 @@ def _validate_completed_output_journal_binding(
         check_sidecar(
             primary_sidecars[index], invocation, expected_annotation.output_sha256,
         )
+        primary_invocations.append(invocation)
+        expected_annotations.append(expected_annotation)
 
     adjudicator_invocation = load_invocation("adjudicator")
     expected_adjudication = _result_to_adjudication(
@@ -1443,6 +1479,12 @@ def _validate_completed_output_journal_binding(
         input_sha256=adjudicator_invocation.input_sha256,
         allowed_evidence_refs=allowed_refs,
     )
+    expected_normalizations = _result_normalizations(
+        primary_invocations, expected_annotations, adjudicator_invocation,
+        expected_adjudication,
+    )
+    if execution.get("result_normalizations", []) != expected_normalizations:
+        raise M19QueueError("completed output result-normalization audit does not match its invocation journal")
     if expected_adjudication != packet.adjudication:
         raise M19QueueError(
             "completed output adjudication does not match the adjudicator invocation journal"
