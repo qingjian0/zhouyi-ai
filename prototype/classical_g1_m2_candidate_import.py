@@ -115,7 +115,11 @@ def build_candidate(result, attestation, evidence_refs):
     )
 
 
-def import_g1_candidates(*, g1_dir: Path, m1_database: Path, output_dir: Path) -> dict[str, Any]:
+def import_g1_candidates(
+    *, g1_dir: Path, m1_database: Path, output_dir: Path,
+    expected_g1_request_id: str | None = None,
+    expected_acquisition_run_id: int | None = None,
+) -> dict[str, Any]:
     required = ("g1-reviewed.jsonl", "g1-review-units.jsonl", "g1-invocations.jsonl", "summary.json")
     if any(not (g1_dir / name).is_file() for name in required):
         raise FileNotFoundError("G1 result artifact is incomplete")
@@ -123,6 +127,14 @@ def import_g1_candidates(*, g1_dir: Path, m1_database: Path, output_dir: Path) -
         raise FileNotFoundError("M1 SQLite database is missing")
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    request_files = sorted(g1_dir.glob("*.request.json"))
+    if len(request_files) != 1:
+        raise G1M2ImportError("G1 artifact must contain exactly one immutable request snapshot")
+    request = json.loads(request_files[0].read_text(encoding="utf-8"))
+    if expected_g1_request_id is not None and request.get("request_id") != expected_g1_request_id:
+        raise G1M2ImportError("G1 artifact request ID does not match the pinned import request")
+    if expected_acquisition_run_id is not None and request.get("acquisition_run_id") != expected_acquisition_run_id:
+        raise G1M2ImportError("G1 artifact acquisition run ID does not match the pinned import request")
     results = read_jsonl(g1_dir / "g1-reviewed.jsonl")
     units = read_jsonl(g1_dir / "g1-review-units.jsonl")
     journal = read_jsonl(g1_dir / "g1-invocations.jsonl")
@@ -302,6 +314,14 @@ def import_g1_candidates(*, g1_dir: Path, m1_database: Path, output_dir: Path) -
             candidate = build_candidate(result=result, attestation=att, evidence_refs=evidence_refs)
             candidates.append(candidate)
             used_suggestions.extend(result["candidate_suggestion_ids"])
+            locator_anomalies = []
+            if result["group_id"] == "zhouyi-xici-lower" and any(
+                span.get("text", "").startswith("易》") for span in result["quote_spans"]
+            ):
+                locator_anomalies.append(
+                    "Candidate quote span omits the opening title bracket 《 before 易》. "
+                    "Exact M1 bytes are preserved; do not silently extend or rewrite this reviewed span."
+                )
             sidecars.append({
                 "record_id": candidate.envelope.record_id,
                 "case_id": case_id, "group_id": result["group_id"],
@@ -318,6 +338,7 @@ def import_g1_candidates(*, g1_dir: Path, m1_database: Path, output_dir: Path) -
                 "g1_claim": result["claim"], "g1_rationale": result["rationale"],
                 "decision": result["decision"], "scope_conditions": result["scope_conditions"],
                 "ai_review_attestation": att, "quote_spans": sidecar_spans,
+                "locator_anomalies": locator_anomalies,
                 "m1_evidence_refs": [asdict(ref) for ref in evidence_refs],
                 "witness_verified": False, "rights_receipt_present": False,
                 "gold_admitted": False, "training_eligible": False,
@@ -417,9 +438,15 @@ def main() -> int:
     parser.add_argument("--g1-dir", required=True, type=Path)
     parser.add_argument("--m1-database", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--g1-request-id")
+    parser.add_argument("--acquisition-run-id", type=int)
     args = parser.parse_args()
     summary = import_g1_candidates(
-        g1_dir=args.g1_dir, m1_database=args.m1_database, output_dir=args.output_dir,
+        g1_dir=args.g1_dir,
+        m1_database=args.m1_database,
+        output_dir=args.output_dir,
+        expected_g1_request_id=args.g1_request_id,
+        expected_acquisition_run_id=args.acquisition_run_id,
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2, sort_keys=True))
     return 0
