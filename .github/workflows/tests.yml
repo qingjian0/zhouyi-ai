@@ -175,6 +175,8 @@ jobs:
           echo "All required unit, security, model, orchestration, and conditional research checks passed."
   e12a6-rss-benchmark:
     name: E12-A6 OS RSS scaling benchmark
+    needs: [detect-research]
+    if: needs.detect-research.outputs.e12a6 == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -189,6 +191,8 @@ jobs:
 
   m2-rss-benchmark:
     name: M2 candidate-store startup/lookup/stream RSS benchmark
+    needs: [detect-research]
+    if: needs.detect-research.outputs.m2_store == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -220,6 +224,8 @@ jobs:
       e03: ${{ steps.filter.outputs.e03 }}
       run_research: ${{ steps.filter.outputs.run_research }}
       cpg_ei: ${{ steps.filter.outputs.cpg_ei }}
+      m2_store: ${{ steps.filter.outputs.m2_store }}
+      e12a6: ${{ steps.filter.outputs.e12a6 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -241,7 +247,7 @@ jobs:
             files="$(git diff --name-only "$base" "$GITHUB_SHA")"
             all=false
           fi
-          e01=false; e02ab=false; e02d=false; e02ef=false; e02ghi=false; e03=false; cpg_ei=false
+          e01=false; e02ab=false; e02d=false; e02ef=false; e02ghi=false; e03=false; cpg_ei=false; m2_store=false; e12a6=false
           while IFS= read -r path; do
             [[ -z "$path" ]] && continue
             if [[ "$path" =~ ^(prototype|tests)/.*(e01_|test_e01_) ]]; then e01=true; fi
@@ -251,10 +257,12 @@ jobs:
             if [[ "$path" =~ ^(prototype|tests)/.*(e02g_multienvironment|e02h_boolean_rules|e02i_streaming_drift) ]]; then e02ghi=true; fi
             if [[ "$path" =~ ^(prototype|tests)/.*(e03a_parallel_composition|e02i_relation_evolution) ]]; then e03=true; fi
             if [[ "$path" =~ ^(prototype|tests)/.*(cpg_ei_|test_cpg_ei_) ]]; then cpg_ei=true; fi
+            if [[ "$path" =~ ^(prototype|tests)/.*(m2_|m19_m2_|zpcm_|observation_contract) ]]; then m2_store=true; fi
+            if [[ "$path" =~ ^(prototype|tests)/.*(e12a6_|test_e12a6_) ]]; then e12a6=true; fi
             if [[ "$path" =~ ^schemas/ ]] || { [[ "$path" =~ ^data/ ]] && [[ ! "$path" =~ ^data/classical_m1_ai_rights_receipts_g1_.*\.jsonl$ ]]; } || [[ "$path" =~ ^prototype/(symbolic_|composition_) ]]; then all=true; fi
           done <<< "$files"
           if [[ "$all" == true ]]; then
-            e01=true; e02ab=true; e02d=true; e02ef=true; e02ghi=true; e03=true; cpg_ei=true
+            e01=true; e02ab=true; e02d=true; e02ef=true; e02ghi=true; e03=true; cpg_ei=true; m2_store=true; e12a6=true
           fi
           echo "e01=$e01" >> "$GITHUB_OUTPUT"
           echo "e02ab=$e02ab" >> "$GITHUB_OUTPUT"
@@ -263,6 +271,8 @@ jobs:
           echo "e02ghi=$e02ghi" >> "$GITHUB_OUTPUT"
           echo "e03=$e03" >> "$GITHUB_OUTPUT"
           echo "cpg_ei=$cpg_ei" >> "$GITHUB_OUTPUT"
+          echo "m2_store=$m2_store" >> "$GITHUB_OUTPUT"
+          echo "e12a6=$e12a6" >> "$GITHUB_OUTPUT"
           if [[ "$e01" == true || "$e02ab" == true || "$e02d" == true || "$e02ef" == true || "$e02ghi" == true || "$e03" == true ]]; then
             echo "run_research=true" >> "$GITHUB_OUTPUT"
           else
