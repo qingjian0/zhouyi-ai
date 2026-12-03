@@ -256,15 +256,64 @@ def build_review_units(
                     f"{item['suggestion_id']}: M1 absolute byte offsets do not select the exact quote from the source record"
                 )
             refs = span["m1_evidence_spans"]
+            canonical_by_chunk = {ref["chunk_id"]: ref for ref in reference_manifest}
+            expected_refs = []
+            for canonical in reference_manifest:
+                overlap_start = max(span["byte_start"], canonical["byte_start"])
+                overlap_end = min(span["byte_end"], canonical["byte_end"])
+                if overlap_end > overlap_start:
+                    expected_refs.append((canonical, overlap_start, overlap_end))
+            if len(refs) != len(expected_refs):
+                raise G1ClaimReviewError(
+                    f"{item['suggestion_id']}: quote M1 reference count differs from canonical chunk coverage"
+                )
             chunk_ids = []
-            for ref in refs:
-                reference_id = reference_by_chunk.get(ref.get("chunk_id"))
+            cursor = span["byte_start"]
+            for raw_ref, (canonical, expected_start, expected_end) in zip(refs, expected_refs):
+                required_ref_fields = {
+                    "document_id", "chunk_id", "content_sha256", "byte_start",
+                    "byte_end", "source_version", "span_byte_start", "span_byte_end",
+                    "span_sha256",
+                }
+                if not isinstance(raw_ref, dict) or set(raw_ref) != required_ref_fields:
+                    raise G1ClaimReviewError(
+                        f"{item['suggestion_id']}: M1 quote chunk reference has an invalid schema"
+                    )
+                for key in (
+                    "document_id", "chunk_id", "content_sha256",
+                    "byte_start", "byte_end", "source_version",
+                ):
+                    if raw_ref[key] != canonical[key]:
+                        raise G1ClaimReviewError(
+                            f"{item['suggestion_id']}: M1 quote reference differs from the immutable queue chunk"
+                        )
+                if (
+                    raw_ref["span_byte_start"] != expected_start
+                    or raw_ref["span_byte_end"] != expected_end
+                    or expected_start != cursor
+                ):
+                    raise G1ClaimReviewError(
+                        f"{item['suggestion_id']}: M1 subspan coverage is not exact and contiguous"
+                    )
+                local_start = expected_start - record_start
+                local_end = expected_end - record_start
+                selected = source_bytes[local_start:local_end]
+                if _sha256(selected) != raw_ref["span_sha256"]:
+                    raise G1ClaimReviewError(
+                        f"{item['suggestion_id']}: M1 subspan SHA-256 does not match source bytes"
+                    )
+                reference_id = reference_by_chunk.get(raw_ref["chunk_id"])
                 if reference_id is None:
                     raise G1ClaimReviewError(
                         f"{item['suggestion_id']}: quote M1 chunk is absent from the source task manifest"
                     )
                 allowed_reference_ids.add(reference_id)
                 chunk_ids.append(reference_id)
+                cursor = expected_end
+            if cursor != span["byte_end"]:
+                raise G1ClaimReviewError(
+                    f"{item['suggestion_id']}: M1 chunk references do not cover the full quote"
+                )
             token = (
                 span["document_id"], span["byte_start"], span["byte_end"], span["span_sha256"],
             )
