@@ -145,6 +145,9 @@ class TrainingRightsReceipt:
             ranges = [(item.byte_start, item.byte_end, item.span_sha256) for item in self.authorized_spans]
             if len(ranges) != len(set(ranges)):
                 raise TrainingRightsError("authorized_spans contains duplicate ranges")
+            ordered = sorted(self.authorized_spans, key=lambda item: (item.byte_start, item.byte_end))
+            if any(left.byte_end > right.byte_start for left, right in zip(ordered, ordered[1:])):
+                raise TrainingRightsError("authorized_spans must not overlap")
 
     @staticmethod
     def _validate_time(value: str, field: str) -> datetime:
