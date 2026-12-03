@@ -84,8 +84,8 @@
       "id": "ctext-digital-texts",
       "scope": "Exact ctext.org-filled records in the pinned Gujilab M1 source snapshot, plus older candidate quotations. Four affected records are in the current 16-work M19 queue; two Zizhi Tongjian records are outside that queue.",
       "uri": "https://ctext.org/",
-      "license_statement": "Exact terms and rights for the cited text/database objects were not verified in this audit.",
-      "license_evidence": null,
+      "license_statement": "Chinese Text Project FAQ states that the website and its content are protected under international copyright law and may not be republished without express written permission; it permits limited private/non-profit academic use and reasonable illustrative quotation, prohibits automated bulk downloading, and notes that some site content may be public domain only where the user determines that status.",
+      "license_evidence": "https://ctext.org/faq",
       "status": "unverified_hold",
       "conditions": [
         "identify exact ctext page/object and applicable text/database terms for each affected record",
@@ -94,7 +94,7 @@
         "keep the four current M19 queue cases ineligible for training until the rights hold is cleared",
         "review exact platform terms, object and database rights"
       ],
-      "risk": "The pinned Gujilab dataset declares CC0, but these exact records are explicitly marked _filled_from: ctext.org in source metadata. The source-level license and database/text permissions were not verified; the repository-wide CC0 declaration must not be treated as automatically clearing these imported passages. Keep all six records on rights hold until exact ctext object terms or independent public-domain witness collation is documented and a human rights receipt is approved.",
+      "risk": "The exact page/object and whether each imported passage is public-domain source text or a protected digital text/database layer remain unresolved. Do not assume the Gujilab repository-wide CC0 declaration overrides the source platform's stated terms; keep affected objects on hold.",
       "human_decision": "hold",
       "receipt_id": null,
       "training_use_allowed": false,
