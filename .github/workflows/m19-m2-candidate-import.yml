@@ -69,8 +69,7 @@ jobs:
               "cc0_run_id", "cc0_request_id",
               "cc_by_sa_run_id", "cc_by_sa_request_id",
           }
-          optional = {"previous_import_run_id"}
-          if not isinstance(request, dict) or not required.issubset(request) or set(request) - required - optional:
+          if not isinstance(request, dict) or not required.issubset(request) or set(request) - required:
               raise SystemExit("M19-to-M2 request schema mismatch")
           if request["schema_version"] != "m19-m2-candidate-import-request-v1":
               raise SystemExit("Unsupported M19-to-M2 request schema")
@@ -85,9 +84,6 @@ jobs:
           for key in ("cc0_request_id", "cc_by_sa_request_id"):
               if not isinstance(request[key], str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{2,79}", request[key]):
                   raise SystemExit(f"Invalid {key}")
-          previous = request.get("previous_import_run_id")
-          if previous is not None and (isinstance(previous, bool) or not isinstance(previous, int) or previous < 1):
-              raise SystemExit("Invalid previous_import_run_id")
           values = {
               "REQUEST_FILE": path,
               "REQUEST_ID": request["request_id"],
@@ -97,7 +93,6 @@ jobs:
               "CC0_REQUEST_ID": request["cc0_request_id"],
               "CC_BY_SA_RUN_ID": str(request["cc_by_sa_run_id"]),
               "CC_BY_SA_REQUEST_ID": request["cc_by_sa_request_id"],
-              "PREVIOUS_IMPORT_RUN_ID": str(previous or ""),
           }
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
               for key, value in values.items():
@@ -165,10 +160,8 @@ jobs:
               raise SystemExit(f"{cohort}: workflow path mismatch")
           if run.get("event") != "push" or run.get("status") != "completed" or run.get("head_branch") != "dev":
               raise SystemExit(f"{cohort}: M19 run must be a completed dev push")
-          if (run.get("head_repository") or {}).get("full_name") != run.get("repository", {}).get("full_name", ""):
-              # Some API responses omit run.repository; head_repository is still checked below.
-              if (run.get("head_repository") or {}).get("full_name") != "qingjian0/zhouyi-ai":
-                  raise SystemExit(f"{cohort}: M19 run repository mismatch")
+          if (run.get("head_repository") or {}).get("full_name") != os.environ["GITHUB_REPOSITORY"]:
+              raise SystemExit(f"{cohort}: M19 run repository mismatch")
           matches = [a for a in artifacts if a.get("name") == expected_artifact and not a.get("expired")]
           if len(matches) != 1:
               raise SystemExit(f"{cohort}: expected unique unexpired output artifact {expected_artifact}")
