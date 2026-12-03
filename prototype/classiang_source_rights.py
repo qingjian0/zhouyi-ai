@@ -1,6 +1,6 @@
 """Source-object rights receipts for non-M1/M2 Classiang Gold inputs.
 
-These receipts are human-reviewed attestations. They bind a source identity,
+These receipts are AI-reviewed internal project-use authorizations under owner delegation. They bind a source identity,
 immutable source-object digest, textual layer and edition/witness lineage to
 an explicit training purpose; they do not cryptographically prove reviewer
 identity or the truth of a license interpretation.
