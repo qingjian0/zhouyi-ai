@@ -187,6 +187,7 @@ class OpenAICompatibleChatProvider:
         base_url: str = "https://api.openai.com/v1",
         provider: str = "openai",
         timeout_seconds: float = 120.0,
+        max_output_tokens: int | None = None,
     ) -> None:
         if not isinstance(api_key, str) or not api_key.strip():
             raise ValueError("M19 AI API key must be configured outside the repository")
@@ -207,6 +208,13 @@ class OpenAICompatibleChatProvider:
         self.base_url = base_url.rstrip("/")
         self.provider = provider
         self.timeout_seconds = float(timeout_seconds)
+        if max_output_tokens is not None and (
+            isinstance(max_output_tokens, bool)
+            or not isinstance(max_output_tokens, int)
+            or not 1 <= max_output_tokens <= 8192
+        ):
+            raise ValueError("max_output_tokens must be null or an integer from 1 through 8192")
+        self.max_output_tokens = max_output_tokens
 
     @classmethod
     def from_environment(cls, role: str) -> "OpenAICompatibleChatProvider":
@@ -235,6 +243,11 @@ class OpenAICompatibleChatProvider:
             ))
         except ValueError as exc:
             raise ValueError(prefix + "_TIMEOUT_SECONDS must be numeric") from exc
+        raw_max_tokens = os.environ.get("M19_AI_MAX_OUTPUT_TOKENS", "").strip()
+        try:
+            max_output_tokens = int(raw_max_tokens) if raw_max_tokens else None
+        except ValueError as exc:
+            raise ValueError("M19_AI_MAX_OUTPUT_TOKENS must be an integer") from exc
         return cls(
             api_key=api_key,
             model=model,
@@ -246,6 +259,7 @@ class OpenAICompatibleChatProvider:
                 prefix + "_PROVIDER", os.environ.get("M19_AI_PROVIDER", "openai")
             ),
             timeout_seconds=timeout,
+            max_output_tokens=max_output_tokens,
         )
 
     def complete_json(
@@ -263,6 +277,8 @@ class OpenAICompatibleChatProvider:
                 },
             ],
         }
+        if self.max_output_tokens is not None:
+            request_body["max_tokens"] = self.max_output_tokens
         request = urllib.request.Request(
             self.base_url + "/chat/completions",
             data=_canonical_json(request_body),
