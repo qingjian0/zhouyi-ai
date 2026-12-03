@@ -138,7 +138,7 @@ def write_input_queue(directory, row_or_rows):
     rows = row_or_rows if isinstance(row_or_rows, list) else [row_or_rows]
     source = Path(directory) / "cc0.jsonl"
     raw = "".join(
-        json.dumps(row, ensure_ascii=False) + "\\n" for row in rows
+        json.dumps(row, ensure_ascii=False) + "\n" for row in rows
     ).encode("utf-8")
     source.write_bytes(raw)
     work_ids = sorted({row["work_id"] for row in rows})
