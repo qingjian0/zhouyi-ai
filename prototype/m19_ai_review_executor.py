@@ -1759,7 +1759,10 @@ def _validate_completed_output_journal_binding(
     adjudicator_invocation = load_invocation("adjudicator")
     if (
         adjudicator_invocation.input_sha256 != expected_adjudication_input_sha256
-        or execution.get("adjudication_input_sha256") != expected_adjudication_input_sha256
+        or (
+            execution.get("adjudication_input_sha256")
+            and execution.get("adjudication_input_sha256") != expected_adjudication_input_sha256
+        )
         or (
             packet.adjudication_input_sha256
             and packet.adjudication_input_sha256 != expected_adjudication_input_sha256
