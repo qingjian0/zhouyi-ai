@@ -243,6 +243,10 @@ def build_review_units(
                     f"{item['suggestion_id']}: exact M1 quote is not present in its pinned source record"
                 )
             span = item["m1_quote_span"]
+            if span["document_id"] != record_span["document_id"]:
+                raise G1ClaimReviewError(
+                    f"{item['suggestion_id']}: quote belongs to a different M1 document"
+                )
             relative_start = span["byte_start"] - record_start
             quote_bytes = quote.encode("utf-8")
             if (
@@ -344,6 +348,7 @@ def build_review_units(
                 "counterevidence": claim.get("counterevidence", []),
                 "interpretive_note": claim.get("interpretive_note", ""),
                 "match_method": item.get("match_method"),
+                "existing_claim": dict(claim),
             })
 
         if not allowed_reference_ids:
