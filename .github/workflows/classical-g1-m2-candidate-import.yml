@@ -20,6 +20,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
       - name: Require repository-owner request on dev
         env:
           GITHUB_EVENT_PATH: ${{ github.event_path }}
@@ -78,14 +86,6 @@ jobs:
               for key, value in values.items():
                   output.write(f"{key}={value}\n")
           PY
-
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
 
       - name: Validate immutable G1 and acquisition runs and their artifacts
         env:
