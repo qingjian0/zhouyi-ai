@@ -219,6 +219,8 @@ def validate_source_receipts(
                 or any(not isinstance(item, str) or not item.strip() for item in reviewers)
                 or len(set(reviewers)) != len(reviewers)):
             raise ValueError(f"source rights receipt {receipt_id} has invalid reviewer_ids")
+        if any(not item.startswith("ai:") for item in reviewers):
+            raise ValueError(f"source rights receipt {receipt_id} reviewer identities must use the ai: prefix")
         if review_tier == "G1":
             if len(reviewers) != 1:
                 raise ValueError(f"source rights receipt {receipt_id} G1 requires one reviewer")
@@ -228,6 +230,8 @@ def validate_source_receipts(
             if len(reviewers) != 2:
                 raise ValueError(f"source rights receipt {receipt_id} {review_tier} requires two distinct reviewers")
             adjudicator = _text(receipt["adjudicator_id"], f"receipt {receipt_id}.adjudicator_id")
+            if not adjudicator.startswith("ai:"):
+                raise ValueError(f"source rights receipt {receipt_id} adjudicator identity must use the ai: prefix")
             if adjudicator in reviewers:
                 raise ValueError(f"source rights receipt {receipt_id} requires an independent adjudicator")
         reviewed_at = _timestamp(receipt["reviewed_at"], f"receipt {receipt_id}.reviewed_at")
