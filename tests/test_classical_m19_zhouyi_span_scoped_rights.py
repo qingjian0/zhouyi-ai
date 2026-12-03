@@ -23,6 +23,8 @@ class ZhouyiScopedRightsTests(unittest.TestCase):
         ])
         self.assertEqual(len(audit["authorized_records"]), 12)
         self.assertFalse(audit["scope"]["whole_document_authorized"])
+        self.assertEqual(audit["previous_rights_status"], "hold_mixed_m1_document_contains_ctext_records")
+        self.assertEqual(audit["current_rights_status"], "ai_authorized_g1_span_scoped_receipt_issued")
         self.assertEqual(audit["scope"]["excluded_record_ids"], ["zhouyi#68", "zhouyi#69"])
         self.assertIn("supersedes", receipt["rights_basis"])
         self.assertIn("zhouyi#68", receipt["rights_basis"])
