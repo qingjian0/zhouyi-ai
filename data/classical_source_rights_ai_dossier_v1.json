@@ -82,18 +82,82 @@
     },
     {
       "id": "ctext-digital-texts",
-      "scope": "Existing short quotations in older candidate corpus",
+      "scope": "Exact ctext.org-filled records in the pinned Gujilab M1 source snapshot, plus older candidate quotations. Four affected records are in the current 16-work M19 queue; two Zizhi Tongjian records are outside that queue.",
       "uri": "https://ctext.org/",
       "license_statement": "Exact terms and rights for the cited text/database objects were not verified in this audit.",
       "license_evidence": null,
       "status": "unverified_hold",
       "conditions": [
+        "identify exact ctext page/object and applicable text/database terms for each affected record",
+        "do not treat the Gujilab repository CC0 declaration as automatically overriding ctext source terms",
+        "if re-collating from an independent public-domain witness, create a new project-owned transcription and preserve separate M1 lineage; do not silently rewrite the pinned M1 source",
+        "keep the four current M19 queue cases ineligible for training until the rights hold is cleared",
         "review exact platform terms, object and database rights"
       ],
-      "risk": "A passage URL or search result does not establish edition identity or training permission.",
+      "risk": "The pinned Gujilab dataset declares CC0, but these exact records are explicitly marked _filled_from: ctext.org in source metadata. The source-level license and database/text permissions were not verified; the repository-wide CC0 declaration must not be treated as automatically clearing these imported passages. Keep all six records on rights hold until exact ctext object terms or independent public-domain witness collation is documented and a human rights receipt is approved.",
       "human_decision": "hold",
       "receipt_id": null,
-      "training_use_allowed": false
+      "training_use_allowed": false,
+      "affected_m1_objects": [
+        {
+          "work_id": "zhouyi_jing",
+          "record_id": "zhouyi#68",
+          "m19_case_id": "classical16:zhouyi_jing:zhouyi#68",
+          "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+          "byte_start": 99223,
+          "byte_end": 99625,
+          "source_record_sha256": "70e7793744d24bc43e5f73c4b03a28c8805f5e39cda32f1b46d69ebba8adcd87",
+          "in_current_m19_queue": true
+        },
+        {
+          "work_id": "zhouyi_jing",
+          "record_id": "zhouyi#69",
+          "m19_case_id": "classical16:zhouyi_jing:zhouyi#69",
+          "m1_document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+          "byte_start": 99626,
+          "byte_end": 108295,
+          "source_record_sha256": "a402b483a3b2b9ecbd5a09f2889983103f80cd7705458d237323b658ca856119",
+          "in_current_m19_queue": true
+        },
+        {
+          "work_id": "shangshu",
+          "record_id": "shangshu#56",
+          "m19_case_id": "classical16:shangshu:shangshu#56",
+          "m1_document_id": "upstream-candidate:gujilab:shangshu:91ec2a7c878c86c9",
+          "byte_start": 100486,
+          "byte_end": 103036,
+          "source_record_sha256": "9ab7e9d52bfe485e7f64b306e4d80f8f363c078f3b91ea3ef39e2c731691af9b",
+          "in_current_m19_queue": true
+        },
+        {
+          "work_id": "shangshu",
+          "record_id": "shangshu#57",
+          "m19_case_id": "classical16:shangshu:shangshu#57",
+          "m1_document_id": "upstream-candidate:gujilab:shangshu:91ec2a7c878c86c9",
+          "byte_start": 103037,
+          "byte_end": 107751,
+          "source_record_sha256": "43c155133df5e7e2a7b24509326a12ceac30c12e32b604b3b5a2373a18b8758d",
+          "in_current_m19_queue": true
+        },
+        {
+          "work_id": "zizhi_tongjian",
+          "record_id": "zizhi-tongjian#158",
+          "m1_document_id": "upstream-candidate:gujilab:zizhi_tongjian:9b2bf861cd4f7234",
+          "byte_start": 7151662,
+          "byte_end": 7187198,
+          "source_record_sha256": "71e9c221437b5e98447b8a131720aa4880d9139f6eb2aa7d5dced45fe510eb78",
+          "in_current_m19_queue": false
+        },
+        {
+          "work_id": "zizhi_tongjian",
+          "record_id": "zizhi-tongjian#171",
+          "m1_document_id": "upstream-candidate:gujilab:zizhi_tongjian:9b2bf861cd4f7234",
+          "byte_start": 7732417,
+          "byte_end": 7769461,
+          "source_record_sha256": "0c0f1b751348590681d221e3d2792b400e4d2501ced7f8868ea30e4bf928cf5c",
+          "in_current_m19_queue": false
+        }
+      ]
     },
     {
       "id": "mwd-guodian-witnesses",
