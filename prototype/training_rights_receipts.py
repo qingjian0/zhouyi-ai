@@ -430,7 +430,7 @@ def main(argv: list[str] | None = None) -> int:
             split: summary["admission_file_sha256"] for split, summary in splits.items()
         },
         "claim_boundary": (
-            "Rights receipts are human-reviewed source-specific attestations, "
+            "Rights receipts are AI-reviewed source-specific project-use authorizations, "
             "not cryptographic proof of reviewer identity."
         ),
     }
