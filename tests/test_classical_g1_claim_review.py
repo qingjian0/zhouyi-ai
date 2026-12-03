@@ -14,6 +14,7 @@ from prototype.classical_g1_claim_review import (
     execute_g1_claim_reviews,
 )
 from prototype.m19_ai_review_executor import ProviderReply
+from prototype.yixiang_annotation_adjudication import annotation_result_sha256
 
 
 def sha(raw: bytes) -> str:
@@ -41,10 +42,21 @@ def fixture_data():
         }[group_id]
         by_group[group_id] = case_id
 
+    def quote_for(group_id, suggestion_id):
+        if group_id == "xunzi-zhengming-tuilei":
+            return "荀子共用证据句"
+        if group_id == "lushi-chunqiu-yingtong":
+            return (
+                "類固相召氣同則合聲比則應"
+                if suggestion_id.startswith("lushi-chunqiu-yingtong-001:")
+                else "類固相召氣同則合聲比則應鼓宮而宮動"
+            )
+        return "证据-" + suggestion_id
+
     case_texts = {case_id: [] for case_id in set(by_group.values())}
     for group_id, ids in GROUPS:
         for suggestion_id in ids:
-            case_texts[by_group[group_id]].append("证据-" + suggestion_id)
+            case_texts[by_group[group_id]].append(quote_for(group_id, suggestion_id))
     source_texts = {
         case_id: "前文。" + "。".join(quotes) + "。后文。"
         for case_id, quotes in case_texts.items()
@@ -108,7 +120,7 @@ def fixture_data():
         case_id = by_group[group_id]
         document_id, raw, reference, text = source_identity[case_id]
         for suggestion_id in ids:
-            quote = "证据-" + suggestion_id
+            quote = quote_for(group_id, suggestion_id)
             start = raw.index(quote.encode("utf-8"))
             quote_raw = quote.encode("utf-8")
             end = start + len(quote_raw)
