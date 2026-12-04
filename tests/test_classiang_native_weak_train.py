@@ -1,6 +1,11 @@
 import hashlib, json, tempfile, unittest
 from pathlib import Path
-import torch
+
+try:
+    import torch
+except ImportError as exc:
+    raise unittest.SkipTest("optional PyTorch dependency is installed by the dedicated weak-structural workflow") from exc
+
 from prototype.classiang_native_weak_train import FORMAT, MODEL_TYPE, load_weak_corpus, train_weak_structural_research
 
 def write_fixture(root,license_id="CC0-1.0",leak=False,status="weak"):
