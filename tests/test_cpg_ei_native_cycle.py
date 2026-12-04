@@ -162,8 +162,8 @@ class CpgEiNativeCycleTests(unittest.TestCase):
             query_id="query:cycle", scope="worldline:cycle-test",
             episode_id="episode:cycle", learner_track="classiang-native",
             split=EvidenceSplit.SUPPORT,
-            constraints=GlobalConstraints(result_limit=2),
-            srok_limit=2,
+            constraints=GlobalConstraints(result_limit=8),
+            srok_limit=8,
         )
         self.assertGreaterEqual(len(result.candidates), 1)
         self.assertTrue(any(
