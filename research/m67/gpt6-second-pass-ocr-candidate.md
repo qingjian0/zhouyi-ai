@@ -144,3 +144,15 @@ The source ZIP was retrieved again and extracted locally. Tesseract `HanT_vert`,
 | Diplomatic transcription | Not complete |
 | Independent reviewer / adjudication | Not complete |
 | M1/M2 and Gold | Not admitted |
+
+
+## 2026-12-04 disposition: archived under text-only workflow
+
+The repository owner has changed the ongoing corpus workflow to **Git-first, text-only**. This scan/OCR candidate is retained solely as a historical record of work already performed.
+
+- No further OCR, image inspection, scan segmentation, visual transcription, or image-based review will be performed for this tranche or future corpus collection under the current instruction.
+- Page 9/10 scan work is stopped; the candidate is not a transcription and remains outside M1/M2 and Gold.
+- The next work item is to locate and audit existing textual witnesses in Git repositories, starting with the project's existing corpus, casebook, source catalog, and any already-available Zhouyi/Wang Bi text files.
+- This disposition does not waive source, license, version, transcription-quality, or M62 Gold gates. If an existing text cannot meet a gate without image review, it remains non-Gold; no gate is silently bypassed.
+
+The image/OCR details above are preserved as historical provenance only and must not be treated as an active instruction to continue image processing.
