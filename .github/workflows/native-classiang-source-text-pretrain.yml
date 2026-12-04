@@ -45,9 +45,12 @@ jobs:
           m = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           assert m["release_tier"] == "provisional_source_text_seed"
           assert m["record_count"] == 9983 and m["work_count"] == 28
-          assert m["licensed_sets"]["CC-BY-SA-4.0"]["record_count"] == 705
-          assert m["licensed_sets"]["CC-BY-SA-4.0"]["work_count"] == 50
+          assert m["licensed_sets"]["CC-BY-SA-4.0"]["record_count"] == 1001
+          assert m["licensed_sets"]["CC-BY-SA-4.0"]["work_count"] == 51
           assert "laozi" in m["licensed_sets"]["CC-BY-SA-4.0"]["source_family_assignments"]
+          assert "nopuzzle_zhiyi_wikisource" in m["licensed_sets"]["CC-BY-SA-4.0"]["source_family_assignments"]
+          assert m["licensed_sets"]["CC-BY-SA-4.0"]["source_family_assignments"]["nopuzzle_zhiyi_wikisource"] == "train"
+          assert "zhouyi" in m["licensed_sets"]["CC-BY-SA-4.0"]["included_works"]
           assert m["licensed_sets"]["CC-BY-SA-4.0"]["attribution_required"] is True
           assert m["licensed_sets"]["CC-BY-SA-4.0"]["share_alike_required"] is True
           print(json.dumps({"cc0_records": m["record_count"],
