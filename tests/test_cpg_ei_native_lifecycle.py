@@ -1,4 +1,10 @@
 import hashlib
+import os
+import pwd
+import shutil
+import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,6 +27,12 @@ from prototype.e09_authority_services import (
     E09AuthenticatedWorkload,
     E09AuthorityService,
     StaticE09LearnerBindingResolver,
+)
+from prototype.e09_evidence_access_service import (
+    E09EvidenceAccessError,
+    E09EvidenceAccessServer,
+    E09EvidenceReadService,
+    request_e09_evidence,
 )
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
 from prototype.e12a6_lifecycle_contract import CandidateState, SplitRole
@@ -113,13 +125,14 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
             "observer": _identity("observer", "observer", self.scope),
             "learner": _identity("learner", "learner", self.scope),
             "evaluator": _identity("evaluator", "evaluator", self.scope),
+            "selector": _identity("selector", "selector", self.scope),
         })
-        resolver = StaticE09LearnerBindingResolver({
+        self.learner_resolver = StaticE09LearnerBindingResolver({
             (self.episode, self.scope, self.track): "spiffe://native/learner",
         })
         self.authority = E09AuthorityService(
             self.e09, authenticator=self.authenticator, signer=_Signer(),
-            domain_registry=self.registry, learner_binding_resolver=resolver,
+            domain_registry=self.registry, learner_binding_resolver=self.learner_resolver,
         )
         evidence = (
             EvidenceRef("e1", "source-1", "family-1", "book#1", "CC0-1.0", True),
@@ -337,6 +350,130 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
         restored = self.ledger.ledger
         self.assertIn((result.candidate_id, result.candidate_version), restored.candidates)
         self.assertEqual(len(restored.evidence), 1)
+
+
+    def test_locked_test_is_denied_over_uid_authenticated_ipc_and_e09_db_is_private(self):
+        support = self.ingest()
+        locked_exchange = build_native_interop_exchange(
+            _NativeModel(),
+            self.graph,
+            NativeCompositionQuery(("r1", "r2"), ("domain:causal",)),
+            query_id="native-query-locked-test",
+            scope=self.scope,
+            episode_id=self.episode,
+            learner_track=self.track,
+            split=EvidenceSplit.LOCKED_TEST,
+            budget_used={"relation_evaluations": 1},
+        )
+        locked = self.ingest(locked_exchange)
+        support_ref = support.reveal_event_ids[0]
+        locked_ref = locked.reveal_event_ids[0]
+
+        reader = E09EvidenceReadService(
+            self.e09,
+            authenticator=self.authenticator,
+            domain_registry=self.registry,
+            learner_binding_resolver=self.learner_resolver,
+        )
+        with self.assertRaises(E09EvidenceAccessError):
+            reader.read_reveal(
+                "learner", episode_id=self.episode, evidence_ref=locked_ref,
+                scope=self.scope, learner_track=self.track,
+            )
+        with self.assertRaises(E09EvidenceAccessError):
+            reader.read_reveal(
+                "selector", episode_id=self.episode, evidence_ref=locked_ref,
+                scope=self.scope, learner_track=self.track,
+            )
+        evaluator_view = reader.read_reveal(
+            "evaluator", episode_id=self.episode, evidence_ref=locked_ref,
+            scope=self.scope, learner_track=self.track,
+        )
+        self.assertIs(evaluator_view.split_role, SplitRole.LOCKED_TEST)
+
+        sudo = shutil.which("sudo")
+        if sudo is None:
+            self.skipTest("sudo is unavailable; cross-UID IPC is exercised on Linux CI")
+        try:
+            nobody = pwd.getpwnam("nobody")
+        except KeyError:
+            self.skipTest("the unprivileged nobody account is unavailable")
+
+        database = Path(self.e09.path)
+        os.chmod(database.parent, 0o700)
+        os.chmod(database, 0o600)
+        self.assertEqual(stat.S_IMODE(database.parent.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(database.stat().st_mode), 0o600)
+
+        socket_dir = Path(self.tmp.name) / "e09-ipc"
+        socket_dir.mkdir(mode=0o700)
+        os.chmod(socket_dir, 0o710)
+        chgrp = subprocess.run(
+            [sudo, "-n", "chgrp", str(nobody.pw_gid), str(socket_dir)],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(chgrp.returncode, 0, chgrp.stderr)
+        socket_path = socket_dir / "e09.sock"
+        server = E09EvidenceAccessServer(
+            reader,
+            socket_path,
+            allowed_uids={os.geteuid(), nobody.pw_uid},
+            credential_by_uid={
+                os.geteuid(): "evaluator",
+                nobody.pw_uid: "learner",
+            },
+            parent_mode=0o710,
+            socket_mode=0o660,
+            socket_gid=nobody.pw_gid,
+        ).start()
+        try:
+            evaluator_view = request_e09_evidence(
+                socket_path,
+                episode_id=self.episode,
+                evidence_ref=locked_ref,
+                scope=self.scope,
+                learner_track=self.track,
+            )
+            self.assertEqual(evaluator_view["split_role"], SplitRole.LOCKED_TEST.value)
+
+            probe = (
+                "from pathlib import Path\n"
+                "import sys\n"
+                "from prototype.e09_evidence_access_service import "
+                "E09EvidenceAccessError, request_e09_evidence\n"
+                "sock, db, episode, scope, track, support_ref, locked_ref = sys.argv[1:]\n"
+                "def read(ref):\n"
+                " return request_e09_evidence(sock, episode_id=episode, evidence_ref=ref, "
+                "scope=scope, learner_track=track)\n"
+                "support = read(support_ref)\n"
+                "assert support['split_role'] == 'train'\n"
+                "try:\n"
+                " read(locked_ref)\n"
+                "except E09EvidenceAccessError:\n"
+                " pass\n"
+                "else:\n"
+                " raise SystemExit(21)\n"
+                "try:\n"
+                " Path(db).read_bytes()\n"
+                "except PermissionError:\n"
+                " pass\n"
+                "else:\n"
+                " raise SystemExit(22)\n"
+            )
+            result = subprocess.run(
+                [
+                    sudo, "-n", "-u", "nobody", "--", sys.executable,
+                    "-c", probe, str(socket_path), str(database), self.episode,
+                    self.scope, self.track, support_ref, locked_ref,
+                ],
+                cwd=Path(__file__).resolve().parents[1],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+        finally:
+            server.close()
 
 
 if __name__ == "__main__":
