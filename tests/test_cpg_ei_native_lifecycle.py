@@ -7,7 +7,15 @@ from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGrap
 from prototype.classiang_native_interop import build_native_interop_exchange
 from prototype.classiang_native_operator_model import NativeCompositionQuery
 from prototype.cpg_interop import EvidenceSplit
-from prototype.cpg_ei_native_lifecycle import persist_native_interop_exchange
+from prototype.cpg_ei_native_cycle import run_cpg_ei_native_cycle
+from prototype.cpg_ei_native_lifecycle import (
+    NativeLifecycleServices,
+    persist_native_interop_exchange,
+)
+from prototype.csg_gcr_coordinator import GlobalConstraints
+from prototype.srok0_kernel import Node as SrokNode
+from prototype.yixiang_analogy import Relation as YixiangRelation
+from prototype.yixiang_role_transform import RoleTransform
 from prototype.e09_authority_services import (
     E09AuthenticatedWorkload,
     E09AuthorityService,
@@ -155,6 +163,65 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
                 "e2": {"adjudicated": "supports", "review_id": "review-e2"},
             },
         )
+
+    def test_native_cycle_entrypoint_persists_real_e09_e12_lifecycle(self):
+        nodes = (
+            SrokNode("s1", "actor", evidence_ids=("e1",)),
+            SrokNode("s2", "state", evidence_ids=("e2",)),
+        )
+        relation = YixiangRelation("causes", ("s1", "s2"))
+        transform = RoleTransform(
+            "cause-effect-role-view", "1.0.0", "causes", "effect_of", (1, 0),
+            scope_conditions=("domain:causal-relations",),
+            evidence_refs=("prior:transform-v1",),
+        )
+        services = NativeLifecycleServices(
+            authority=self.authority,
+            e09_store=self.e09,
+            ledger=self.ledger,
+            domain_registry=self.registry,
+            observer_credential="observer",
+            learner_credential="learner",
+            evaluator_credential="evaluator",
+            feedback_by_evidence_id={
+                "e1": {"adjudicated": "supports", "review_id": "cycle-review-e1"},
+                "e2": {"adjudicated": "supports", "review_id": "cycle-review-e2"},
+            },
+        )
+        result = run_cpg_ei_native_cycle(
+            relation,
+            transform,
+            nodes,
+            self.graph,
+            _NativeModel(),
+            context_relation_ids=("r1", "r2"),
+            parent_state_ref="world:0",
+            branch_id="branch:native-lifecycle",
+            query_id="native-cycle-real-entrypoint",
+            scope=self.scope,
+            episode_id=self.episode,
+            learner_track=self.track,
+            split=EvidenceSplit.SUPPORT,
+            lifecycle_services=services,
+            constraints=GlobalConstraints(result_limit=1),
+            srok_limit=1,
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.lifecycle_status, "PERSISTED")
+        self.assertEqual(len(result.lifecycle_ingestions), 1)
+        self.assertEqual(result.candidates[0].semantic_status, "HYPOTHESIS_ONLY")
+        events = self.e09.replay_episode(self.episode)
+        self.assertEqual(
+            [event["event_type"] for event in events],
+            ["observation", "prediction_commit", "evidence_reveal"],
+        )
+        ingestion = result.lifecycle_ingestions[0]
+        candidate = self.ledger.ledger.candidates[
+            (ingestion.candidate_id, ingestion.candidate_version)
+        ]
+        self.assertEqual(candidate.state, CandidateState.OBSERVED)
+        self.assertIn('"semantic_status":"HYPOTHESIS_ONLY"', candidate.canonical_expression)
+        self.assertEqual(set(candidate.evidence_ids), set(ingestion.reveal_event_ids))
 
     def test_abstention_uses_a_valid_e09_decision_status_without_fabricating_prediction(self):
         exchange = build_native_interop_exchange(
