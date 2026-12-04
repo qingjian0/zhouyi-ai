@@ -13,6 +13,8 @@ on:
       - 'data/cpg_ei/**'
       - '!prototype/cpg_ei_native_cycle.py'
       - '!tests/test_cpg_ei_native_cycle.py'
+      - '!prototype/cpg_ei_native_lifecycle.py'
+      - '!tests/test_cpg_ei_native_lifecycle.py'
       - '.github/workflows/cpg-ei-compositional-ood.yml'
   pull_request:
     types: [opened, synchronize, reopened]

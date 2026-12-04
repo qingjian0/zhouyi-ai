@@ -256,7 +256,7 @@ jobs:
             if [[ "$path" =~ ^(prototype|tests)/.*(e02e_discovery|e02f_falsification) ]]; then e02ef=true; fi
             if [[ "$path" =~ ^(prototype|tests)/.*(e02g_multienvironment|e02h_boolean_rules|e02i_streaming_drift) ]]; then e02ghi=true; fi
             if [[ "$path" =~ ^(prototype|tests)/.*(e03a_parallel_composition|e02i_relation_evolution) ]]; then e03=true; fi
-            if [[ "$path" =~ ^(prototype|tests)/.*(cpg_ei_|test_cpg_ei_) ]] && [[ "$path" != "prototype/cpg_ei_native_cycle.py" && "$path" != "tests/test_cpg_ei_native_cycle.py" ]]; then cpg_ei=true; fi
+            if [[ "$path" =~ ^(prototype|tests)/.*(cpg_ei_|test_cpg_ei_) ]] && [[ "$path" != "prototype/cpg_ei_native_cycle.py" && "$path" != "tests/test_cpg_ei_native_cycle.py" && "$path" != "prototype/cpg_ei_native_lifecycle.py" && "$path" != "tests/test_cpg_ei_native_lifecycle.py" ]]; then cpg_ei=true; fi
             if [[ "$path" =~ ^(prototype|tests)/.*(m2_candidate_store|zpcm_|observation_contract) ]]; then m2_store=true; fi
             if [[ "$path" =~ ^(prototype|tests)/.*(e12a6_|test_e12a6_) ]]; then e12a6=true; fi
             if [[ "$path" =~ ^schemas/ ]] || { [[ "$path" =~ ^data/ ]] && [[ ! "$path" =~ ^data/classical_m1_ai_rights_receipts_g1_.*\.jsonl$ ]]; } || [[ "$path" =~ ^prototype/(symbolic_|composition_) ]]; then all=true; fi
