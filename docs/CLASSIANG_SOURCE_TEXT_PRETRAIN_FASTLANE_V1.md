@@ -8,7 +8,7 @@ Reuse existing text immediately so source-review queues do not block model engin
 
 ## Inputs and split policy
 
-Input is the existing \`classical-source-text-seed-candidates-m1\` artifact's \`source_text_seed/\` directory. The trainer verifies the manifest, per-split SHA-256, per-record UTF-8 byte count and text SHA-256, CC0 cohort marker, and source-family identities.
+Input is the existing \`classical-source-text-seed-candidates-m1\` artifact's \`source_text_seed/\` directory. The trainer verifies the manifest, per-split SHA-256, per-record UTF-8 byte count and text SHA-256, requested license-cohort marker, and source-family identities.
 
 - \`train.jsonl\`: training only.
 - \`dev.jsonl\`: validation only.
