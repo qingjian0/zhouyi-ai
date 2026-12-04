@@ -440,28 +440,30 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
             self.assertEqual(evaluator_view["split_role"], SplitRole.LOCKED_TEST.value)
 
             probe = (
-                "from pathlib import Path\n"
-                "import sys\n"
-                "from prototype.e09_evidence_access_service import "
-                "E09EvidenceAccessError, request_e09_evidence\n"
-                "sock, db, episode, scope, track, support_ref, locked_ref = sys.argv[1:]\n"
-                "def read(ref):\n"
-                " return request_e09_evidence(sock, episode_id=episode, evidence_ref=ref, "
-                "scope=scope, learner_track=track)\n"
-                "support = read(support_ref)\n"
-                "assert support['split_role'] == 'train'\n"
-                "try:\n"
-                " read(locked_ref)\n"
-                "except E09EvidenceAccessError:\n"
-                " pass\n"
-                "else:\n"
-                " raise SystemExit(21)\n"
-                "try:\n"
-                " Path(db).read_bytes()\n"
-                "except PermissionError:\n"
-                " pass\n"
-                "else:\n"
-                " raise SystemExit(22)\n"
+                "from pathlib import Path\\n"
+                "import json, socket, sys\\n"
+                "sock, db, episode, scope, track, support_ref, locked_ref = sys.argv[1:]\\n"
+                "def read(ref):\\n"
+                " request = {'operation':'resolve_reveal','episode_id':episode,"
+                "'evidence_ref':ref,'scope':scope,'learner_track':track}\\n"
+                " with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:\\n"
+                "  client.settimeout(5)\\n"
+                "  client.connect(sock)\\n"
+                "  client.sendall(json.dumps(request,separators=(',',':')).encode()+b'\\\\n')\\n"
+                "  data = bytearray()\\n"
+                "  while b'\\\\n' not in data:\\n"
+                "   data.extend(client.recv(65536))\\n"
+                " return json.loads(bytes(data).split(b'\\\\n',1)[0])\\n"
+                "support = read(support_ref)\\n"
+                "assert support['ok'] is True and support['result']['split_role'] == 'train'\\n"
+                "locked = read(locked_ref)\\n"
+                "assert locked['ok'] is False, locked\\n"
+                "try:\\n"
+                " Path(db).read_bytes()\\n"
+                "except PermissionError:\\n"
+                " pass\\n"
+                "else:\\n"
+                " raise SystemExit(22)\\n"
             )
             result = subprocess.run(
                 [
@@ -469,7 +471,6 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
                     "-c", probe, str(socket_path), str(database), self.episode,
                     self.scope, self.track, support_ref, locked_ref,
                 ],
-                cwd=Path(__file__).resolve().parents[1],
                 capture_output=True,
                 text=True,
                 check=False,
