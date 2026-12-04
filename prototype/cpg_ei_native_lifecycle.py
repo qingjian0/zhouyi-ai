@@ -122,6 +122,9 @@ def persist_native_interop_exchange(
             or not math.isfinite(float(value)) or value < 0
         ):
             raise NativeLifecycleIngestionError("measurement costs must be finite, non-negative numbers")
+    total_measurement_cost = math.fsum(float(value) for value in costs.values())
+    if not math.isfinite(total_measurement_cost):
+        raise NativeLifecycleIngestionError("total measurement cost must be finite")
 
     try:
         input_payload = json.loads(exchange.input_payload_json)
@@ -206,13 +209,7 @@ def persist_native_interop_exchange(
                 "observation_id": observation_id,
                 "model_version": commit.model_version,
                 "learner_track": commit.learner_track,
-                "decision_status": (
-                    "ABSTAIN_BUDGET"
-                    if exchange.inference.status is InferenceStatus.BUDGET_EXHAUSTED
-                    else "ABSTAIN_AMBIGUOUS"
-                    if exchange.inference.status is InferenceStatus.ABSTAINED
-                    else "PREDICT"
-                ),
+                "decision_status": decision_status,
                 "query_id": commit.query_id,
                 "scope": commit.scope,
                 "split": split,
@@ -221,40 +218,40 @@ def persist_native_interop_exchange(
         )
         reveal_event_ids = []
         verified_evidence = []
-        for source_ref in source_refs:
-            suffix = hashlib.sha256(source_ref.encode("utf-8")).hexdigest()[:16]
-            reveal_event_id = f"{episode_id}:reveal:{prediction_id}:{suffix}"
-            authority.append_evidence_reveal(
-                evaluator_credential,
-                episode_id=episode_id,
-                event_id=reveal_event_id,
-                idempotency_key=reveal_event_id,
-                causation_refs=[prediction_event_id],
-                payload={
-                    "prediction_id": prediction_id,
-                    "learner_track": commit.learner_track,
-                    "target_or_feedback": {
-                        "source_evidence_ref": source_ref,
-                        "feedback": feedback_by_evidence_id[source_ref],
-                    },
-                    "query_id": commit.query_id,
-                    "scope": commit.scope,
-                    "split": split,
-                    "commit_digest": commit.commit_digest,
-                    "event_digest": commit_receipt.payload_digest,
+        # E09 intentionally permits exactly one evaluator reveal per prediction.
+        # Bundle all source-level feedback into that single immutable reveal.
+        reveal_event_id = f"{episode_id}:reveal:{prediction_id}"
+        authority.append_evidence_reveal(
+            evaluator_credential,
+            episode_id=episode_id,
+            event_id=reveal_event_id,
+            idempotency_key=reveal_event_id,
+            causation_refs=[prediction_event_id],
+            payload={
+                "prediction_id": prediction_id,
+                "learner_track": commit.learner_track,
+                "target_or_feedback": {
+                    "source_evidence_refs": list(source_refs),
+                    "feedback_by_evidence_ref": dict(feedback_by_evidence_id),
                 },
-            )
-            verified = resolve_e09_reveal(
-                e09_store,
-                episode_id=episode_id,
-                evidence_ref=reveal_event_id,
-                scope=commit.scope,
-                learner_track=commit.learner_track,
-                measurement_cost=costs.get(source_ref, 0.0),
-                domain_registry=domain_registry,
-            )
-            reveal_event_ids.append(reveal_event_id)
-            verified_evidence.append(verified)
+                "query_id": commit.query_id,
+                "scope": commit.scope,
+                "split": split,
+                "commit_digest": commit.commit_digest,
+                "event_digest": commit_receipt.payload_digest,
+            },
+        )
+        verified = resolve_e09_reveal(
+            e09_store,
+            episode_id=episode_id,
+            evidence_ref=reveal_event_id,
+            scope=commit.scope,
+            learner_track=commit.learner_track,
+            measurement_cost=total_measurement_cost,
+            domain_registry=domain_registry,
+        )
+        reveal_event_ids.append(reveal_event_id)
+        verified_evidence.append(verified)
     except NativeLifecycleIngestionError:
         raise
     except Exception as exc:

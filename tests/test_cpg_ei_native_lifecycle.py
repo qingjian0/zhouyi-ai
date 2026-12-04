@@ -179,11 +179,11 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
         events = self.e09.replay_episode(self.episode)
         self.assertEqual(
             [event["event_type"] for event in events],
-            ["observation", "prediction_commit", "evidence_reveal", "evidence_reveal"],
+            ["observation", "prediction_commit", "evidence_reveal"],
         )
         self.assertEqual(events[0]["payload_schema"], "observation@7")
         self.assertEqual(events[1]["payload"]["interop_commit_digest"], self.exchange.commit.commit_digest)
-        self.assertEqual(len(result.reveal_event_ids), 2)
+        self.assertEqual(len(result.reveal_event_ids), 1)
 
         snapshot = self.ledger.ledger
         candidate = snapshot.candidates[(result.candidate_id, result.candidate_version)]
@@ -203,7 +203,7 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
         self.ledger = PersistentLifecycleLedger(self.memory, scope="project/native-lifecycle")
         restored = self.ledger.ledger
         self.assertIn((result.candidate_id, result.candidate_version), restored.candidates)
-        self.assertEqual(len(restored.evidence), 2)
+        self.assertEqual(len(restored.evidence), 1)
 
 
 if __name__ == "__main__":
