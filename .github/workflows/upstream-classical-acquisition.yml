@@ -238,7 +238,7 @@ jobs:
             --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-smoke.pt \
             --report artifacts/classiang-source-text-pretrain-cc-by-sa-smoke-report.json \
             --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
-            --batch-size 4 --epochs 1 --max-train-records 64 --max-dev-records 8
+            --batch-size 4 --epochs 1 --max-dev-records 8
       - name: Upload isolated CC BY-SA checkpoint and attribution report
         uses: actions/upload-artifact@v4
         with:
