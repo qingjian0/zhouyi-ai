@@ -152,7 +152,7 @@ def _evaluate(model, rows, *, max_seq_len, batch_size):
             "record_count": len(rows)}
 
 def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
-        license_cohort="CC0-1.0",
+        license_cohort="CC0-1.0", train_work=None,
         dimension=64, layers=1, slots=8, max_seq_len=256, batch_size=8,
         epochs=1, learning_rate=2e-4, weight_decay=0.01, seed=17,
         max_train_records=0, max_dev_records=0):
@@ -163,6 +163,8 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
     if Path(checkpoint_path).resolve() == Path(report_path).resolve():
         raise ValueError("checkpoint and report paths must differ")
     snapshot, train, dev = load_source_text_seed(corpus_dir, license_cohort=license_cohort)
+    if train_work is not None:
+        train = [row for row in train if row.get("work_id") == train_work]
     if max_train_records > 0:
         train = train[:max_train_records]
     if max_dev_records > 0:
@@ -213,7 +215,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         "source_commit": snapshot.get("source_commit"),
         "attribution_required": snapshot["attribution_required"],
         "share_alike_required": snapshot["share_alike_required"],
-        "train_records": len(train), "dev_records": len(dev),
+        "train_records": len(train), "dev_records": len(dev), "train_work_filter": train_work,
         "train_source_families": sorted({r["source_family_id"] for r in train}),
         "dev_source_families": sorted({r["source_family_id"] for r in dev}),
         "epoch_metrics": epoch_metrics, "validation_metrics": validation,
@@ -232,6 +234,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--corpus-dir", required=True)
     p.add_argument("--license-cohort", choices=("CC0-1.0", "CC-BY-SA-4.0"), default="CC0-1.0")
+    p.add_argument("--train-work", default=None, help="optionally train only records from this work_id")
     p.add_argument("--checkpoint", default="artifacts/classiang-source-text-pretrain.pt")
     p.add_argument("--report", default="artifacts/classiang-source-text-pretrain-report.json")
     p.add_argument("--dimension", type=int, default=64)
@@ -246,7 +249,7 @@ def main(argv=None):
     p.add_argument("--max-train-records", type=int, default=0)
     p.add_argument("--max-dev-records", type=int, default=0)
     a = p.parse_args(argv)
-    report = train_from_source_text_seed(corpus_dir=a.corpus_dir, license_cohort=a.license_cohort,
+    report = train_from_source_text_seed(corpus_dir=a.corpus_dir, license_cohort=a.license_cohort, train_work=a.train_work,
         checkpoint_path=a.checkpoint, report_path=a.report, dimension=a.dimension,
         layers=a.layers, slots=a.slots, max_seq_len=a.max_seq_len,
         batch_size=a.batch_size, epochs=a.epochs, learning_rate=a.learning_rate,
