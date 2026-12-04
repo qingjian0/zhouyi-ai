@@ -70,7 +70,7 @@
 - **Evidence & Counterexample Gate**：来源追踪、冲突处理、反例门控、校准和拒绝。
 - **Revision Controller**：执行类别/映射的限缩、拆分、合并、撤销和回滚。
 - **Domain Knowledge Plugins**：易象、周易、古籍、五行及其他领域知识；可单独启用/禁用并做消融。
-- **Learning Backends**：规则、符号搜索、图模型、神经模型和 CPG-EI/SROK；通过统一协议竞争，不预设某种后端必然胜出。
+- **Learning Backends**：规则、符号搜索、图模型、神经模型以及 CPG-EI 内部的组合/推演实现；通过统一接口与对照实验比较，不将 CPG-EI 本身列为可替换后端。
 
 ## 6. 现有成果复用与缺口
 

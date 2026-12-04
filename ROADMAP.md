@@ -87,11 +87,13 @@ Zhouyi-AI 的主项目是 **CPG-EI：组合并行生成与易象启发式认知�
 - 精确提交 `3c57cb48f84071b7072b3f00ea568e46420a2bc8` 的整仓工作流 [#46206401098](https://github.com/qingjian0/zhouyi-ai/actions/runs/46206401098) 全部必需检查通过：2,739 项单元测试（366.830 秒）、E12-A6 RSS、M2 candidate-store 1k/10k/50k/100k RSS。PR #622 精确头 `4cb643129e2ce1fdad7e439fc09e09c58602ba75` 的 [#46209435479](https://github.com/qingjian0/zhouyi-ai/actions/runs/46209435479) 单测、E12-A6 RSS、M2 RSS 与 research detection 均通过；research-evaluations 按路径条件跳过。合并提交 `59f8013c6b4ab7ed56e54c1fe6fbb699a8c1b8b1` 的整仓集成工作流 [#46213539690](https://github.com/qingjian0/zhouyi-ai/actions/runs/46213539690) 已完成，unit-tests、E12-A6 RSS、M2 RSS、research detection 均成功，research-evaluations 按路径条件跳过。
 - PR #618（Omega）保留为研究消融基线。其确切头 `9712863defc206430bc54dbf2ed670102015053f` 的工作流 #46087519402 通过工程测试，但模型仍是 Transformer 注意力 + GRU + 潜在类象槽、字符级 tokenizer 和微型合成冒烟训练；这不是最终基础模型，也没有证明真实类象语义能力。
 - Gold 数据状态仍是最大阻塞：来源目录现有 149 个唯一条目；PR #631 的首批 15 部上游候选中，7 部 Gujilab 文本已进入 M1（524 文档、657 证据块、1,699,629 UTF-8 字节），7 部 Cinaclassics 因许可待核验隔离，十翼因 CC BY-NC-SA 4.0 隔离。正式 Gold-admissible works 仍为 0。此前 43 条语料记录仍是 candidate，52 条 claims 未审阅，26 个案例未审阅；52 条 claims 的 supports 均为空、46 条 counterevidence 为空，旧记录仍缺可核验页码/叶码定位和逐项 license_verified/training_use_allowed。候选 M1 暂存不等于可训练 Gold，仍须确认版本/底本、文字层次、转录准确性、权利和双人独立标注/仲裁。
-- 项目核心仍是领域无关类象认知，不是把通用语言模型换名。现有 CPG-EI 布尔算子、组合 OOD、角色变换、关系不变量和 M7/M50 研究资产必须作为可复用的后端/对照；已审计的合成结果不能替代真实文献 Gold、跨域迁移和组合泛化验收。
+- 历史定位记录（2026-11-19，已被 2026-12-04 CPG-EI 方向校准取代）：当时将领域无关类象认知置于项目第一位；现改以 CPG-EI 为整体架构目标，类象认知作为关键能力和原生模型实现路线。此前 CPG-EI 合成算子、组合 OOD、角色变换、关系不变量和 M7/M50 资产继续作为核心机制证据与对照，不外推为真实能力。
 - 当前原生核心是可审计的有序关系组合工程原型，不是完整非自回归 CPG-EI 生成器，也不是已训练的通用语言基础模型。真实 Gold、跨领域/组合 OOD、角色反转、顺序置换、上下文干预、反事实与强基线对照仍是能力验收门槛。
 
 
-## 项目定位：类象认知优先
+## 历史项目定位快照（2026-11-19，已被 2026-12-04 CPG-EI 定位取代）
+
+> 以下段落仅保留历史决策背景，不再代表当前项目定位；当前以本文顶部 CPG-EI 方向校准为准。
 
 Zhouyi-AI 以**类象认知**为第一研究主线：从观测中取象、按任务形成类别、辨析类别边界、发现跨域对应、推类迁移，并根据证据与反例持续修正。类象不是词面相似或静态标签匹配，而是对形态、属性、功能、关系、过程、时空、势及其综合结构进行可解释、可验证的抽象。
 
