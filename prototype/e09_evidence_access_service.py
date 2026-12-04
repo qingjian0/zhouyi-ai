@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import socket
+import os
+import stat
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -198,6 +200,104 @@ class E09EvidenceAccessServer:
         self._transport.close()
 
     def __enter__(self) -> "E09EvidenceAccessServer":
+        return self.start()
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.close()
+
+
+class E09EvidenceAccessRuntime:
+    """Fail-closed lifecycle wrapper for a private E09 store and UID-authenticated UDS.
+
+    Construct inside the dedicated Authority service process that owns the
+    E09 database. The database directory must be service-owned mode 0700;
+    the runtime hardens the database and existing SQLite sidecars to 0600
+    before exposing the IPC endpoint. The caller must keep this process alive
+    and close the runtime before closing the underlying SQLiteEvidenceStore.
+    """
+
+    def __init__(
+        self,
+        database_path: str | Path,
+        reader: E09EvidenceReadService,
+        socket_path: str | Path,
+        *,
+        allowed_uids: set[int] | frozenset[int],
+        credential_by_uid: Mapping[int, object],
+        parent_mode: int = 0o700,
+        socket_mode: int = 0o600,
+        socket_gid: int | None = None,
+    ) -> None:
+        if not isinstance(reader, E09EvidenceReadService):
+            raise TypeError("reader must be E09EvidenceReadService")
+        self.database_path = Path(database_path)
+        self._server = E09EvidenceAccessServer(
+            reader,
+            socket_path,
+            allowed_uids=allowed_uids,
+            credential_by_uid=credential_by_uid,
+            parent_mode=parent_mode,
+            socket_mode=socket_mode,
+            socket_gid=socket_gid,
+        )
+
+    def _secure_database_files(self) -> None:
+        path = self.database_path
+        try:
+            parent_stat = path.parent.lstat()
+            database_stat = path.lstat()
+        except OSError as exc:
+            raise E09EvidenceAccessError("private E09 database path is unavailable") from exc
+        if (
+            not stat.S_ISDIR(parent_stat.st_mode)
+            or stat.S_ISLNK(parent_stat.st_mode)
+            or parent_stat.st_uid != os.geteuid()
+            or stat.S_IMODE(parent_stat.st_mode) != 0o700
+        ):
+            raise E09EvidenceAccessError(
+                "E09 database directory must be a real service-owned directory with mode 0700"
+            )
+        if (
+            not stat.S_ISREG(database_stat.st_mode)
+            or database_stat.st_uid != os.geteuid()
+        ):
+            raise E09EvidenceAccessError(
+                "E09 database must be a regular file owned by the Authority service account"
+            )
+        for candidate in (
+            path,
+            path.with_name(path.name + "-wal"),
+            path.with_name(path.name + "-shm"),
+        ):
+            try:
+                current = candidate.lstat()
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                raise E09EvidenceAccessError("E09 SQLite file permissions cannot be verified") from exc
+            if not stat.S_ISREG(current.st_mode) or current.st_uid != os.geteuid():
+                raise E09EvidenceAccessError(
+                    "E09 SQLite database and sidecars must be regular service-owned files"
+                )
+            try:
+                os.chmod(candidate, 0o600, follow_symlinks=False)
+            except OSError as exc:
+                raise E09EvidenceAccessError(
+                    "E09 SQLite database and sidecars must be restricted to mode 0600"
+                ) from exc
+            verified = candidate.lstat()
+            if stat.S_IMODE(verified.st_mode) != 0o600:
+                raise E09EvidenceAccessError("E09 SQLite file mode could not be restricted to 0600")
+
+    def start(self) -> "E09EvidenceAccessRuntime":
+        self._secure_database_files()
+        self._server.start()
+        return self
+
+    def close(self) -> None:
+        self._server.close()
+
+    def __enter__(self) -> "E09EvidenceAccessRuntime":
         return self.start()
 
     def __exit__(self, exc_type, exc, traceback) -> None:

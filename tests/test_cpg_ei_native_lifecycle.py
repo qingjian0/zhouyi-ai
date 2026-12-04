@@ -30,7 +30,7 @@ from prototype.e09_authority_services import (
 )
 from prototype.e09_evidence_access_service import (
     E09EvidenceAccessError,
-    E09EvidenceAccessServer,
+    E09EvidenceAccessRuntime,
     E09EvidenceReadService,
     request_e09_evidence,
 )
@@ -409,7 +409,8 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
         socket_dir = Path(socket_tmp.name)
         os.chmod(socket_dir, 0o700)
         socket_path = socket_dir / "e09.sock"
-        server = E09EvidenceAccessServer(
+        server = E09EvidenceAccessRuntime(
+            database,
             reader,
             socket_path,
             allowed_uids={os.geteuid(), nobody.pw_uid},
