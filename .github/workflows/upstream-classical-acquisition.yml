@@ -51,7 +51,7 @@ jobs:
             --output-dir .cache/upstream-classical-gold/nopuzzle-zhiyi \
             --m1-db .cache/upstream-classical-gold/m1-evidence.sqlite3
       - name: Build provisional source-text seed with exact M1 byte anchors
-        run: python -m prototype.classical_text_seed --candidate-dir .cache/upstream-classical-gold --output-dir .cache/upstream-classical-gold/source_text_seed
+        run: python -m prototype.classical_text_seed --candidate-dir .cache/upstream-classical-gold --output-dir .cache/upstream-classical-gold/source_text_seed --nopuzzle-witness-manifest .cache/upstream-classical-gold/nopuzzle-zhiyi/manifest.json
       - name: Build NoPuzzle M19 review packets from verified M1 byte spans
         run: |
           python -m prototype.nopuzzle_zhouyi_m19_queue \
@@ -202,8 +202,8 @@ jobs:
           seed = json.loads((seed_root / "manifest.json").read_text(encoding="utf-8"))
           assert seed["release_tier"] == "provisional_source_text_seed"
           assert seed["work_count"] == 28, seed["work_count"]
-          assert seed["licensed_sets"]["CC-BY-SA-4.0"]["work_count"] == 50
-          assert seed["licensed_sets"]["CC-BY-SA-4.0"]["record_count"] == 705
+          assert seed["licensed_sets"]["CC-BY-SA-4.0"]["work_count"] == 51
+          assert seed["licensed_sets"]["CC-BY-SA-4.0"]["record_count"] == 1001
           assert seed["total_work_count_across_license_sets"] == 78
           assert seed["total_record_count_across_license_sets"] == 10688
           ect_empty_records = sum(
