@@ -158,6 +158,18 @@ class NativeCpgInteropTests(unittest.TestCase):
         self.assertEqual(negative.inference.status, InferenceStatus.INCONSISTENT)
         self.assertEqual(negative.inference.ranked_hypothesis_refs, ())
 
+    def test_input_payload_is_canonical_and_exactly_bound_to_commit_digest(self):
+        exchange = _exchange()
+        payload = json.loads(exchange.input_payload_json)
+        self.assertEqual(digest_json(payload), exchange.commit.input_digest)
+        self.assertEqual(payload["query_id"], exchange.commit.query_id)
+        self.assertEqual(payload["scope"], exchange.commit.scope)
+        self.assertEqual(payload["candidate_ref"], exchange.candidate.candidate_ref)
+        self.assertEqual(
+            tuple(payload["graph_slice"]["ordered_relation_ids"]),
+            tuple(exchange.prediction["ordered_relation_ids"]),
+        )
+
     def test_prediction_and_evidence_reveal_share_the_interop_binding(self):
         exchange = _exchange()
         reveal = bind_native_evidence_reveal(

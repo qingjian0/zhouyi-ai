@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+import json
 from typing import Any
 
 from prototype.cpg_interop import (
@@ -37,6 +38,7 @@ class NativeInteropExchange:
     commit: PredictionCommit
     inference: InferenceResult
     prediction: dict[str, Any]
+    input_payload_json: str
 
     def __post_init__(self) -> None:
         if self.candidate.candidate_ref != self.commit.candidate_ref:
@@ -47,6 +49,14 @@ class NativeInteropExchange:
             raise ValueError("prediction commit and inference scopes differ")
         if self.candidate.evidence_refs != self.inference.evidence_refs:
             raise ValueError("candidate and inference evidence references differ")
+        try:
+            input_payload = json.loads(self.input_payload_json)
+        except (TypeError, json.JSONDecodeError) as exc:
+            raise ValueError("native input payload must be valid JSON") from exc
+        if canonical_json(input_payload) != self.input_payload_json:
+            raise ValueError("native input payload must use canonical JSON encoding")
+        if digest_json(input_payload) != self.commit.input_digest:
+            raise ValueError("native input payload digest does not match prediction commit")
 
 
 def _graph_slice(graph: SymbolGraph, query: NativeCompositionQuery) -> dict[str, Any]:
@@ -226,13 +236,14 @@ def build_native_interop_exchange(
     else:
         raise ValueError("native model decision_status must be classified or abstained")
 
-    input_digest = digest_json({
+    input_payload = {
         "query_id": query_id,
         "scope": scope,
         "candidate_ref": resolved_candidate_ref,
         "definition_digest": definition_digest,
         "graph_slice": graph_slice,
-    })
+    }
+    input_digest = digest_json(input_payload)
     commit_identity_digest = digest_json({
         "query_id": query_id,
         "candidate_ref": resolved_candidate_ref,
@@ -271,6 +282,7 @@ def build_native_interop_exchange(
         commit=commit,
         inference=inference,
         prediction=raw_prediction,
+        input_payload_json=canonical_json(input_payload),
     )
 
 

@@ -1,0 +1,170 @@
+import hashlib
+import tempfile
+import unittest
+from pathlib import Path
+
+from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
+from prototype.classiang_native_interop import build_native_interop_exchange
+from prototype.classiang_native_operator_model import NativeCompositionQuery
+from prototype.cpg_interop import EvidenceSplit
+from prototype.cpg_ei_native_lifecycle import persist_native_interop_exchange
+from prototype.e09_authority_services import (
+    E09AuthenticatedWorkload,
+    E09AuthorityService,
+    StaticE09LearnerBindingResolver,
+)
+from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
+from prototype.e12a6_lifecycle_contract import CandidateState, SplitRole
+from prototype.e12a6_zpcm_persistence import PersistentLifecycleLedger
+from prototype.shared_evidence_protocol import SQLiteEvidenceStore
+from prototype.zpcm_memory import ZPCMMemory
+
+
+class _Authenticator:
+    def __init__(self, identities):
+        self.identities = identities
+
+    def authenticate(self, credential):
+        if credential not in self.identities:
+            raise ValueError("unknown credential")
+        return self.identities[credential]
+
+
+class _Signer:
+    def sign(self, issuer_id, message):
+        return "unused-test-signature"
+
+
+class _NativeModel:
+    def to_dict(self):
+        return {"model_type": "native-lifecycle-test-v1", "weights": [0.2, 0.8]}
+
+    def predict_query(self, graph, query):
+        query.validate(graph)
+        return {
+            "decision": 1,
+            "decision_status": "classified",
+            "predicted_class": 1,
+            "probabilities": {"0": 0.1, "1": 0.8, "2": 0.1},
+            "abstention_reason": None,
+            "ordered_relation_ids": list(query.ordered_relation_ids),
+            "evidence_ids": ["e1", "e2"],
+            "evidence_reviewed": True,
+            "context": list(query.context),
+        }
+
+
+def _identity(name, role, scope):
+    return E09AuthenticatedWorkload(
+        workload_id=f"spiffe://native/{name}",
+        issuer_id=f"issuer:{name}",
+        roles=frozenset({role}),
+        scopes=frozenset({scope}),
+        identity_provider="test-spiffe-native",
+        authentication_method="mTLS",
+        credential_fingerprint=hashlib.sha256(name.encode()).hexdigest(),
+    )
+
+
+class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.episode = "episode-native-lifecycle"
+        self.scope = "world/native-lifecycle"
+        self.track = "classiang-native"
+        self.e09 = SQLiteEvidenceStore(Path(self.tmp.name) / "e09.db")
+        self.zpcm_path = Path(self.tmp.name) / "zpcm.db"
+        self.memory = ZPCMMemory(self.zpcm_path)
+        self.ledger = PersistentLifecycleLedger(self.memory, scope="project/native-lifecycle")
+        self.registry = StaticE09DomainRegistry({
+            self.scope: E09DomainBinding(
+                "domain:native", "finite-rule-world", "registry:native", "v1",
+            )
+        })
+        self.authenticator = _Authenticator({
+            "observer": _identity("observer", "observer", self.scope),
+            "learner": _identity("learner", "learner", self.scope),
+            "evaluator": _identity("evaluator", "evaluator", self.scope),
+        })
+        resolver = StaticE09LearnerBindingResolver({
+            (self.episode, self.scope, self.track): "spiffe://native/learner",
+        })
+        self.authority = E09AuthorityService(
+            self.e09, authenticator=self.authenticator, signer=_Signer(),
+            domain_registry=self.registry, learner_binding_resolver=resolver,
+        )
+        evidence = (
+            EvidenceRef("e1", "source-1", "family-1", "book#1", "CC0-1.0", True),
+            EvidenceRef("e2", "source-2", "family-2", "book#2", "CC0-1.0", True),
+        )
+        symbols = (
+            Symbol("s1", "test", "actor", (), ("e1",)),
+            Symbol("s2", "test", "state", (), ("e2",)),
+        )
+        relation = Relation(
+            "r1", "causes", (("actor", "s1"), ("effect", "s2")), ("e1", "e2"),
+        )
+        self.graph = SymbolGraph(evidence, symbols, (relation,))
+        self.exchange = build_native_interop_exchange(
+            _NativeModel(), self.graph, NativeCompositionQuery(("r1",), ("domain:causal",)),
+            query_id="native-query-1", scope=self.scope,
+            episode_id=self.episode, learner_track=self.track,
+            split=EvidenceSplit.SUPPORT, budget_used={"relation_evaluations": 1},
+        )
+
+    def tearDown(self):
+        self.e09.close()
+        self.memory.close()
+        self.tmp.cleanup()
+
+    def ingest(self):
+        return persist_native_interop_exchange(
+            self.exchange,
+            authority=self.authority,
+            e09_store=self.e09,
+            ledger=self.ledger,
+            domain_registry=self.registry,
+            episode_id=self.episode,
+            observer_credential="observer",
+            learner_credential="learner",
+            evaluator_credential="evaluator",
+            feedback_by_evidence_id={
+                "e1": {"adjudicated": "supports", "review_id": "review-e1"},
+                "e2": {"adjudicated": "supports", "review_id": "review-e2"},
+            },
+        )
+
+    def test_native_prediction_commits_reveals_and_registers_redacted_lifecycle_bundle(self):
+        result = self.ingest()
+        events = self.e09.replay_episode(self.episode)
+        self.assertEqual(
+            [event["event_type"] for event in events],
+            ["observation", "prediction_commit", "evidence_reveal", "evidence_reveal"],
+        )
+        self.assertEqual(events[0]["payload_schema"], "observation@7")
+        self.assertEqual(events[1]["payload"]["interop_commit_digest"], self.exchange.commit.commit_digest)
+        self.assertEqual(len(result.reveal_event_ids), 2)
+
+        snapshot = self.ledger.ledger
+        candidate = snapshot.candidates[(result.candidate_id, result.candidate_version)]
+        self.assertEqual(candidate.state, CandidateState.OBSERVED)
+        self.assertIn('"semantic_status":"HYPOTHESIS_ONLY"', candidate.canonical_expression)
+        self.assertEqual(set(candidate.evidence_ids), set(result.reveal_event_ids))
+        self.assertEqual({item.split_role for item in snapshot.evidence.values()}, {SplitRole.TRAIN})
+        self.assertNotIn("review-e1", str(snapshot.evidence))
+        self.assertNotIn("review-e2", str(snapshot.evidence))
+
+        replayed = self.ingest()
+        self.assertTrue(replayed.bundle_receipt.replayed)
+        self.assertEqual(len(self.e09.replay_episode(self.episode)), 4)
+
+        self.memory.close()
+        self.memory = ZPCMMemory(self.zpcm_path)
+        self.ledger = PersistentLifecycleLedger(self.memory, scope="project/native-lifecycle")
+        restored = self.ledger.ledger
+        self.assertIn((result.candidate_id, result.candidate_version), restored.candidates)
+        self.assertEqual(len(restored.evidence), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
