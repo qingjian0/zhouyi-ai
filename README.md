@@ -103,7 +103,11 @@
 python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3" && python -m unittest tests.test_cpg_ei_native_cycle tests.test_cpg_ei_native_lifecycle tests.test_classiang_native_interop tests.test_e09_authority_services -v
 ```
 
-这条命令验证的是工程集成契约，不代表 CPG-EI 已具备通用认知能力。LOCKED_TEST 当前的角色可见性测试仍是元数据策略验证；独立 evaluator/learner 进程隔离尚未完成。
+这条命令验证的是工程集成契约，不代表 CPG-EI 已具备通用认知能力。
+
+LOCKED_TEST 的读取现由 `E09EvidenceReadService` 与 `E09EvidenceAccessServer` 控制，复用现有 Linux `SO_PEERCRED` UDS 传输：服务端按内核 peer UID 映射服务端持有的 workload credential，不接受请求体自报角色；Learner 仅可读 TRAIN，Selector 可读 TRAIN/GATE_DEV，Evaluator 可读全部 split；返回的仅是脱敏 E12-A6 Evidence DTO。跨 UID 测试验证 learner 进程可经 IPC 读取 SUPPORT、不能读取 LOCKED_TEST，且无法直接读取 E09 SQLite 文件。
+
+生产部署必须把 `E09EvidenceAccessServer` 放在独立 Authority 服务进程/服务账户中，E09 数据目录设为 0700、数据库文件设为 0600，并按授权 UID/组配置 UDS 目录与 socket 权限。原生 cycle runner 不会自行启动或管理该系统服务；部署侧仍须配置实际 workload credential 与 UID 映射。
 
 ## 快速开始（当前原型）
 
