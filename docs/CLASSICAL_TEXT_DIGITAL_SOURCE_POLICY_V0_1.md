@@ -59,3 +59,25 @@
 - 训练/测试按作品、版本和注疏谱系隔离的泄漏率。
 
 项目的目标不是尽可能快地堆积古文，而是使每条类象主张可定位、可复核、可质疑、可撤回。
+
+
+## 2026-12-04 operational decision: text-only source workflow
+
+This dated decision supersedes the image-first discovery and image-recognition steps above for ongoing Zhouyi-AI corpus work. It does not rewrite historical provenance records or waive existing evidence, rights, or Gold-admission requirements.
+
+- **Input scope:** use textual materials already present in Git repositories first: project-owned text files, structured corpus records, source catalogs, existing textual witnesses, and their commit history.
+- **No image-recognition work:** do not run OCR, image-to-text extraction, scan segmentation, visual transcription, or image-based review for future corpus tasks. Existing scan artifacts and prior image-triage notes remain archival records only.
+- **Text-source audit:** record repository URL, immutable commit/ref, file path, work/title, edition or witness when known, locator (juan/chapter/section/paragraph), exact source text, transcription/editorial status, and license/rights statement.
+- **Reuse before acquisition:** search the current repository and relevant public Git repositories for an existing text before creating or importing a duplicate. Preserve source text and normalized text separately; retain variants rather than silently choosing one.
+- **Quality boundary:** repository presence is not proof of textual correctness or permission. Unproofread, OCR-derived, unattributed, or rights-unclear text remains candidate/discovery material and cannot be promoted by convenience.
+- **Gold boundary:** this workflow preference does not silently change M1/M2 or M62 validators. If a text-only witness cannot satisfy an existing Gold gate, keep it outside Gold and report the precise unmet gate; do not bypass the gate or claim admission.
+
+### Existing in-repository text assets to reuse first
+
+- `data/classical_xiang_corpus.v0.1.json`: existing claim-level classical-text corpus.
+- `data/classical_yixiang_casebook.v0.1.json`: existing yixiang casebook.
+- `data/classical_yixiang_source_catalog.json`: 148-entry candidate work/source catalog; candidate listing is not proof that source text is ingested.
+- `docs/CLASSICAL_YIXIANG_CORPUS_AND_RESEARCH_PROTOCOL.md`: corpus scope, source-layer separation, and staged collection protocol.
+- `docs/YIXIANG_M62_GOLD_ADMISSION_GATES_V0_1.md`: current Gold admission boundary and source-provenance requirements.
+
+The next corpus pass must inventory these existing text records and search Git repositories for reusable full-text witnesses before considering any new acquisition.
