@@ -1,0 +1,204 @@
+"""Minimal executable CPG-EI vertical slice from Yixiang to native Classiang.
+
+The cycle keeps the existing subsystem boundaries:
+Yixiang/SROK proposes hypotheses, typed CSG-GCR coordinates alternatives,
+the native Classiang model scores an explicit relation order, and the shared
+CPG interop contract records an immutable prediction. Nothing here promotes a
+hypothesis to fact, writes E09/E12-A6 lifecycle state, or creates Gold data.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Mapping, Sequence
+
+from prototype.classiang_native import Relation as NativeRelation, SymbolGraph
+from prototype.classiang_native_interop import (
+    NativeInteropExchange,
+    build_native_interop_exchange,
+)
+from prototype.classiang_native_operator_model import NativeCompositionQuery
+from prototype.cpg_interop import EvidenceSplit
+from prototype.csg_gcr_coordinator import GlobalConstraints
+from prototype.srok0_kernel import Node as SrokNode
+from prototype.typed_csg_gcr import TypedCandidateCoordinator
+from prototype.yixiang_analogy import Relation as YixiangRelation
+from prototype.yixiang_csg_gcr_adapter import (
+    YixiangCsgGcrResult,
+    coordinate_yixiang_compositions,
+)
+from prototype.yixiang_role_transform import RoleTransform
+from prototype.yixiang_srok_adapter import (
+    YixiangCompositionResult,
+    propose_yixiang_compositions,
+)
+
+
+@dataclass(frozen=True)
+class CpgEiNativeCandidate:
+    proposal_id: str
+    relation_id: str
+    exchange: NativeInteropExchange
+    semantic_status: str = "HYPOTHESIS_ONLY"
+
+
+@dataclass(frozen=True)
+class CpgEiNativeCycleResult:
+    yixiang: YixiangCompositionResult
+    coordination: YixiangCsgGcrResult
+    candidates: tuple[CpgEiNativeCandidate, ...]
+    semantic_status: str = "HYPOTHESIS_ONLY"
+    lifecycle_status: str = "NOT_PERSISTED"
+
+
+def run_cpg_ei_native_cycle(
+    relation: YixiangRelation,
+    transform: RoleTransform,
+    workspace_nodes: Sequence[SrokNode],
+    base_graph: SymbolGraph,
+    model: Any,
+    *,
+    context_relation_ids: tuple[str, ...],
+    parent_state_ref: str,
+    branch_id: str,
+    query_id: str,
+    scope: str,
+    episode_id: str,
+    learner_track: str,
+    split: EvidenceSplit,
+    query_context: tuple[str, ...] = (),
+    node_scores: Mapping[str, float] | None = None,
+    constraints: GlobalConstraints = GlobalConstraints(),
+    coordinator: TypedCandidateCoordinator | None = None,
+    srok_limit: int = 16,
+    max_candidates_per_role: int = 32,
+    max_expansions: int = 10_000,
+) -> CpgEiNativeCycleResult:
+    """Execute one bounded Yixiang → SROK → CSG-GCR → native-model cycle.
+
+    context_relation_ids is an explicit ordered sequence supplied by the
+    caller. The function never sorts or guesses semantic relation order.
+    Every Yixiang alternative is evaluated separately after global
+    coordination; alternatives are not combined as simultaneous facts.
+    """
+    if not isinstance(base_graph, SymbolGraph):
+        raise TypeError("base_graph must be a SymbolGraph")
+    if not isinstance(context_relation_ids, tuple) or not context_relation_ids:
+        raise ValueError("context_relation_ids must be a non-empty ordered tuple")
+    if any(not isinstance(item, str) or not item.strip() for item in context_relation_ids):
+        raise ValueError("context_relation_ids must contain non-empty IDs")
+    if len(context_relation_ids) != len(set(context_relation_ids)):
+        raise ValueError("context_relation_ids must not contain duplicates")
+    if not isinstance(query_context, tuple) or len(query_context) != len(set(query_context)):
+        raise ValueError("query_context must be a tuple of unique values")
+    if any(not isinstance(item, str) or not item.strip() for item in query_context):
+        raise ValueError("query_context values must be non-empty strings")
+    if not isinstance(split, EvidenceSplit):
+        raise ValueError("split must be an EvidenceSplit")
+    for name, value in (
+        ("parent_state_ref", parent_state_ref),
+        ("branch_id", branch_id),
+        ("query_id", query_id),
+        ("scope", scope),
+        ("episode_id", episode_id),
+        ("learner_track", learner_track),
+    ):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{name} must be non-empty text")
+
+    base_graph.validate(require_reviewed=False)
+    known_relation_ids = {item.relation_id for item in base_graph.relations}
+    if not set(context_relation_ids) <= known_relation_ids:
+        raise ValueError("context_relation_ids references an unknown base relation")
+
+    yixiang = propose_yixiang_compositions(
+        relation,
+        transform,
+        workspace_nodes,
+        node_scores=node_scores,
+        limit=srok_limit,
+        max_candidates_per_role=max_candidates_per_role,
+        max_expansions=max_expansions,
+    )
+    coordination = coordinate_yixiang_compositions(
+        yixiang,
+        parent_state_ref=parent_state_ref,
+        branch_id=branch_id,
+        constraints=constraints,
+        coordinator=coordinator,
+    )
+
+    proposal_by_id = {
+        item.proposal.proposal_id: item
+        for item in coordination.proposals
+    }
+    known_symbols = {item.symbol_id for item in base_graph.symbols}
+    known_evidence = {item.evidence_id for item in base_graph.evidence}
+    outputs = []
+
+    for coordinated in coordination.coordination.candidates:
+        selected_ids = coordinated.coordinated.proposal_ids
+        if len(selected_ids) != 1:
+            raise ValueError(
+                "one Yixiang search result must coordinate to exactly one alternative"
+            )
+        proposal_id = selected_ids[0]
+        typed = proposal_by_id.get(proposal_id)
+        if typed is None:
+            raise ValueError("CSG-GCR returned a proposal outside the submitted Yixiang batch")
+
+        roles = tuple(
+            (binding.role, binding.member_id)
+            for binding in typed.hyperedge.roles
+        )
+        member_ids = {member_id for _role, member_id in roles}
+        if not member_ids <= known_symbols:
+            raise ValueError("Yixiang proposal references symbols absent from the native graph")
+        evidence_refs = tuple(sorted(set(typed.proposal.evidence_refs)))
+        if not evidence_refs or not set(evidence_refs) <= known_evidence:
+            raise ValueError("Yixiang proposal evidence must already exist in the native graph")
+
+        relation_id = f"cpg-ei-yixiang:{proposal_id}"
+        if relation_id in known_relation_ids:
+            raise ValueError("generated Yixiang relation ID collides with the base graph")
+        native_relation = NativeRelation(
+            relation_id=relation_id,
+            relation_type=typed.hyperedge.relation_type,
+            roles=roles,
+            evidence_ids=evidence_refs,
+        )
+        inference_graph = SymbolGraph(
+            evidence=base_graph.evidence,
+            symbols=base_graph.symbols,
+            relations=base_graph.relations + (native_relation,),
+            schema_version=base_graph.schema_version,
+        )
+        inference_graph.validate(require_reviewed=False)
+        query = NativeCompositionQuery(
+            ordered_relation_ids=context_relation_ids + (relation_id,),
+            context=query_context,
+        )
+        exchange = build_native_interop_exchange(
+            model,
+            inference_graph,
+            query,
+            query_id=f"{query_id}:{proposal_id}",
+            scope=scope,
+            episode_id=episode_id,
+            learner_track=learner_track,
+            split=split,
+            budget_used={
+                "csg_gcr_expanded_states": coordination.coordination.expanded_states,
+                "native_relation_count": len(query.ordered_relation_ids),
+            },
+        )
+        outputs.append(CpgEiNativeCandidate(
+            proposal_id=proposal_id,
+            relation_id=relation_id,
+            exchange=exchange,
+        ))
+
+    return CpgEiNativeCycleResult(
+        yixiang=yixiang,
+        coordination=coordination,
+        candidates=tuple(outputs),
+    )
