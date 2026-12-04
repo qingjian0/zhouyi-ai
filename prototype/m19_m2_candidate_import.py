@@ -42,7 +42,9 @@ from prototype.yixiang_annotation_adjudication import (
     m19_packet_sha256,
 )
 from prototype.zpcm_memory import ZPCMMemory
-from prototype.training_rights_receipts import load_training_rights_receipts, verify_training_rights_receipts
+from prototype.training_rights_receipts import (
+    RightsAuthorizedSpan, load_training_rights_receipts, verify_training_rights_receipts,
+)
 
 
 def _assessment_to_json(assessment: Any) -> dict[str, Any]:
@@ -79,6 +81,18 @@ def _matching_rights_receipt(
         raise M19M2ImportError(f"{input_row.get('case_id')}: rights receipt source lineage does not match the pinned upstream task")
     if receipt.decision != "approved" or "classiang_text_span_training" not in receipt.allowed_uses:
         raise M19M2ImportError(f"{input_row.get('case_id')}: rights receipt does not authorize text-span training")
+    authorized_spans = getattr(receipt, "authorized_spans", None)
+    if authorized_spans is not None:
+        record_span = input_row.get("m1_record_span")
+        if not isinstance(record_span, dict) or not any(
+            item.byte_start == record_span.get("byte_start")
+            and item.byte_end == record_span.get("byte_end")
+            and item.span_sha256 == record_span.get("span_sha256")
+            for item in authorized_spans
+        ):
+            raise M19M2ImportError(
+                f"{input_row.get('case_id')}: byte-range rights receipt does not authorize this exact M1 record"
+            )
     return receipt
 
 class M19M2ImportError(ValueError):
@@ -417,10 +431,32 @@ def import_m19_candidates(
         document_id: (receipt.source_version, receipt.source_lineage)
         for document_id, receipt in loaded_rights_receipts.items()
     }
+    # Range-scoped receipts are checked against every complete M1 source record
+    # in the pinned queue, not just the subset whose M19 review already finished.
+    required_rights_spans: dict[str, list[RightsAuthorizedSpan]] = {}
+    for cohort in cohorts:
+        queue_path = queue_dir / cohort["queue_file"]
+        if not queue_path.is_file():
+            raise FileNotFoundError(f"missing rights-scope queue: {queue_path}")
+        for queue_row in read_jsonl(queue_path):
+            record_span = queue_row.get("m1_record_span")
+            if not isinstance(record_span, dict):
+                raise M19M2ImportError(f"{queue_row.get('case_id')}: missing M1 record span for rights scope")
+            document_id = record_span.get("document_id")
+            if not isinstance(document_id, str) or not document_id:
+                raise M19M2ImportError(f"{queue_row.get('case_id')}: missing M1 document ID for rights scope")
+            required_rights_spans.setdefault(document_id, []).append(
+                RightsAuthorizedSpan(
+                    byte_start=record_span["byte_start"],
+                    byte_end=record_span["byte_end"],
+                    span_sha256=record_span["span_sha256"],
+                )
+            )
     verified_rights_receipts = verify_training_rights_receipts(
         rights_path,
         required_documents=required_rights_documents,
         required_use="classiang_text_span_training",
+        required_spans={key: tuple(value) for key, value in required_rights_spans.items()},
     )
     rights_receipts_by_document = {
         receipt.document_id: receipt for receipt in verified_rights_receipts

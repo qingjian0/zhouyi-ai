@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "decision_id": "ai-rights-g1-gujilab-zhouyi-jing-spans-20261204",
+  "supersedes_receipt_id": "ai-rights-g1-gujilab-zhouyi-jing-20261203",
+  "receipt_id": "ai-rights-g1-gujilab-zhouyi-jing-spans-20261204",
+  "source_verification_id": "m19-digital-source-exact-match-2026-12-03",
+  "verifier_id": "ai:openai:gpt-6:source-rights-reviewer",
+  "reviewed_at": "2026-12-04T06:00:00+08:00",
+  "document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+  "m1_manifest": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+  "upstream": {
+    "repository": "gujilab/chinese-classical-corpus",
+    "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
+    "file": "output/wujing/zhouyi.json",
+    "file_sha256": "ed09bf852780d57800ec2ef541bc5ff60e40b0032f51dc35eee66efbe8bd83c7",
+    "license_id": "CC0-1.0"
+  },
+  "scope": {
+    "type": "exact_m1_byte_ranges",
+    "record_count": 12,
+    "whole_document_authorized": false,
+    "excluded_record_ids": [
+      "zhouyi#68",
+      "zhouyi#69"
+    ],
+    "excludes_all_unlisted_bytes": true
+  },
+  "authorized_records": [
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#1",
+      "upstream_record_id": "zhouyi#1",
+      "byte_start": 0,
+      "byte_end": 4346,
+      "span_sha256": "e9c4e2e3d841ce99b6d265b9973bab4635e02b662737525b3f455ca17924b7b8"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#2",
+      "upstream_record_id": "zhouyi#2",
+      "byte_start": 4347,
+      "byte_end": 7883,
+      "span_sha256": "51888a11b49a870c0370423cb4a9bef7deffed23a9f902ecbb1f603bf9e651b2"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#3",
+      "upstream_record_id": "zhouyi#3",
+      "byte_start": 7884,
+      "byte_end": 9007,
+      "span_sha256": "809d3d0f72580158db91c567e2e6ff894d020d8dfe29dac27835da83193f3c9d"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#4",
+      "upstream_record_id": "zhouyi#4",
+      "byte_start": 9008,
+      "byte_end": 10131,
+      "span_sha256": "2830d68070f85d929ce2d5b13841e7144a518e65a9b11c88e6e5c0da487518ab"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#5",
+      "upstream_record_id": "zhouyi#5",
+      "byte_start": 10132,
+      "byte_end": 11274,
+      "span_sha256": "bbcf9e22f5b44880090d74725037e52b06b706d03e32b5f7239e5c4d7437145a"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#6",
+      "upstream_record_id": "zhouyi#6",
+      "byte_start": 11275,
+      "byte_end": 12356,
+      "span_sha256": "bb22dc7851af626147a11090f4dcdb52f78e2d0e27ca50af65035d719518068e"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#7",
+      "upstream_record_id": "zhouyi#7",
+      "byte_start": 12357,
+      "byte_end": 13423,
+      "span_sha256": "13cb1f320ea9677a2e063612a27033fb0bdfdcd2cdf583ea4d1b2427d8f8ed17"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#9",
+      "upstream_record_id": "zhouyi#9",
+      "byte_start": 14458,
+      "byte_end": 15530,
+      "span_sha256": "002f73fd56f9075a0854e6e8164f273e68105f2739c73385dd16b6380becbd23"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#10",
+      "upstream_record_id": "zhouyi#10",
+      "byte_start": 15531,
+      "byte_end": 16714,
+      "span_sha256": "cb0d9fa431b48a6260ce3ab37e3267224d6ba5d65f2885fda2aa909c029517ae"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#11",
+      "upstream_record_id": "zhouyi#11",
+      "byte_start": 16715,
+      "byte_end": 17764,
+      "span_sha256": "d408e91025033f6463dc2552aaa26b03df839e31be8fee6ff4ad66b64ff1a579"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#12",
+      "upstream_record_id": "zhouyi#12",
+      "byte_start": 17765,
+      "byte_end": 18886,
+      "span_sha256": "ce66951eab48e63a4622173e56a647c4c25fdf848577d2449ceeef91e547b092"
+    },
+    {
+      "case_id": "classical16:zhouyi_jing:zhouyi#14",
+      "upstream_record_id": "zhouyi#14",
+      "byte_start": 19864,
+      "byte_end": 20919,
+      "span_sha256": "5988d2b26ecb229d5521b4fd22ef1729d67e1a505aa9cb579fba590f588431bf"
+    }
+  ],
+  "limitations": [
+    "This authorization covers only the twelve exact source-record byte ranges listed above.",
+    "The M1 document contains other material, including ctext.org-supplemented records; no rights are granted in those bytes or any other unlisted range.",
+    "This does not authenticate a historical edition or physical witness and does not resolve 经/彖/象/文言 claim-layer boundaries.",
+    "The twelve records are eligible only for later review and admission checks; this receipt does not create GoldUnitEvidenceSpan records or admit training data."
+  ],
+  "previous_rights_status": "hold_mixed_m1_document_contains_ctext_records",
+  "current_rights_status": "ai_authorized_g1_span_scoped_receipt_issued",
+  "enforcement": {
+    "receipt_scope_is_byte_range_only": true,
+    "m19_importer_checks_full_queue_record_byte_range_and_sha256": true,
+    "gold_preflight_checks_every_gold_span_is_contained_by_authorized_range": true,
+    "document_wide_authorization": false
+  }
+}

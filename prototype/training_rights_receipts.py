@@ -24,6 +24,25 @@ class TrainingRightsError(ValueError):
 
 
 @dataclass(frozen=True)
+class RightsAuthorizedSpan:
+    """Exact M1 byte range covered by a source-specific rights receipt."""
+
+    byte_start: int
+    byte_end: int
+    span_sha256: str
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.byte_start, bool) or not isinstance(self.byte_start, int)
+            or isinstance(self.byte_end, bool) or not isinstance(self.byte_end, int)
+            or self.byte_start < 0 or self.byte_end <= self.byte_start
+        ):
+            raise TrainingRightsError("authorized span requires a non-empty half-open byte range")
+        if not isinstance(self.span_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", self.span_sha256):
+            raise TrainingRightsError("authorized span SHA-256 must be lowercase hex")
+
+
+@dataclass(frozen=True)
 class TrainingRightsReceipt:
     schema_version: int
     receipt_id: str
@@ -45,6 +64,9 @@ class TrainingRightsReceipt:
     revoked_at: str | None = None
     noncommercial_only: bool = False
     review_tier: str = "G2"
+    # None means document-wide scope for legacy receipts; a tuple is fail-closed
+    # byte-range scope and must be checked against every requested training span.
+    authorized_spans: tuple[RightsAuthorizedSpan, ...] | None = None
 
     def __post_init__(self) -> None:
         for name in (
@@ -54,7 +76,7 @@ class TrainingRightsReceipt:
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise TrainingRightsError(f"{name} must be non-empty")
-        if isinstance(self.schema_version, bool) or self.schema_version != 1:
+        if isinstance(self.schema_version, bool) or self.schema_version not in {1, 2}:
             raise TrainingRightsError("unsupported rights receipt schema_version")
         if not isinstance(self.noncommercial_only, bool):
             raise TrainingRightsError("noncommercial_only must be a boolean")
@@ -115,6 +137,21 @@ class TrainingRightsReceipt:
             expiry = self._validate_time(self.expires_at, "expires_at")
             if expiry <= datetime.now(timezone.utc):
                 raise TrainingRightsError("rights receipt has expired")
+        if self.schema_version == 1 and self.authorized_spans is not None:
+            raise TrainingRightsError("schema_version 1 receipts cannot carry authorized_spans")
+        if self.schema_version == 2 and self.authorized_spans is None:
+            raise TrainingRightsError("schema_version 2 receipts require authorized_spans")
+        if self.authorized_spans is not None:
+            if not isinstance(self.authorized_spans, tuple) or not self.authorized_spans:
+                raise TrainingRightsError("authorized_spans must be a non-empty tuple or null")
+            if any(not isinstance(item, RightsAuthorizedSpan) for item in self.authorized_spans):
+                raise TrainingRightsError("authorized_spans must contain RightsAuthorizedSpan values")
+            ranges = [(item.byte_start, item.byte_end, item.span_sha256) for item in self.authorized_spans]
+            if len(ranges) != len(set(ranges)):
+                raise TrainingRightsError("authorized_spans contains duplicate ranges")
+            ordered = sorted(self.authorized_spans, key=lambda item: (item.byte_start, item.byte_end))
+            if any(left.byte_end > right.byte_start for left, right in zip(ordered, ordered[1:])):
+                raise TrainingRightsError("authorized_spans must not overlap")
 
     @staticmethod
     def _validate_time(value: str, field: str) -> datetime:
@@ -136,6 +173,10 @@ def _receipt_from_json(payload: dict) -> TrainingRightsReceipt:
         value = dict(payload)
         for field in ("source_lineage", "allowed_uses", "evidence_uris", "reviewer_ids"):
             value[field] = tuple(value[field])
+        if value.get("authorized_spans") is not None:
+            value["authorized_spans"] = tuple(
+                RightsAuthorizedSpan(**item) for item in value["authorized_spans"]
+            )
         return TrainingRightsReceipt(**value)
     except (KeyError, TypeError, ValueError) as exc:
         if isinstance(exc, TrainingRightsError):
@@ -186,6 +227,7 @@ def _verify_training_rights_receipts_snapshot(
     *,
     required_documents: Mapping[str, tuple[str, tuple[str, str, str]]],
     required_use: str,
+    required_spans: Mapping[str, tuple[RightsAuthorizedSpan, ...]] | None = None,
 ) -> tuple[tuple[TrainingRightsReceipt, ...], str]:
     """Verify one immutable receipt-file snapshot and return its exact digest."""
     if not isinstance(required_use, str) or not required_use.strip():
@@ -219,6 +261,24 @@ def _verify_training_rights_receipts_snapshot(
             raise TrainingRightsError(
                 f"rights receipt does not explicitly permit {required_use}: {document_id}"
             )
+        if receipt.authorized_spans is not None:
+            requested = (required_spans or {}).get(document_id, ())
+            if not requested:
+                raise TrainingRightsError(
+                    f"byte-range rights receipt requires explicit requested spans: {document_id}"
+                )
+            for requested_span in requested:
+                if not isinstance(requested_span, RightsAuthorizedSpan):
+                    raise TrainingRightsError("requested rights spans must use RightsAuthorizedSpan")
+                if not any(
+                    allowed.byte_start <= requested_span.byte_start
+                    and allowed.byte_end >= requested_span.byte_end
+                    for allowed in receipt.authorized_spans
+                ):
+                    raise TrainingRightsError(
+                        f"rights receipt does not cover requested M1 byte range "
+                        f"{requested_span.byte_start}:{requested_span.byte_end}: {document_id}"
+                    )
         verified.append(receipt)
     return tuple(verified), hashlib.sha256(raw).hexdigest()
 
@@ -228,10 +288,12 @@ def verify_training_rights_receipts(
     *,
     required_documents: Mapping[str, tuple[str, tuple[str, str, str]]],
     required_use: str = "native_language_model_training",
+    required_spans: Mapping[str, tuple[RightsAuthorizedSpan, ...]] | None = None,
 ) -> tuple[TrainingRightsReceipt, ...]:
-    """Require exact purpose and source identity for one receipt per M1 document."""
+    """Require exact purpose, source identity, and requested byte-range coverage."""
     verified, _ = _verify_training_rights_receipts_snapshot(
         path, required_documents=required_documents, required_use=required_use,
+        required_spans=required_spans,
     )
     return verified
 
@@ -274,6 +336,7 @@ def verify_training_rights_for_admission_file(
         raise TrainingRightsError(f"{split} admission file must be UTF-8: {admission_file}") from exc
 
     required_documents: dict[str, tuple[str, tuple[str, str, str]]] = {}
+    required_spans: dict[str, list[RightsAuthorizedSpan]] = {}
     seen_examples: set[str] = set()
     for number, line in enumerate(admission_text.splitlines(), 1):
         if not line.strip():
@@ -303,10 +366,9 @@ def verify_training_rights_for_admission_file(
             raise TrainingRightsError(
                 f"M2 source lineage must bind work/edition/witness: {example_id}"
             )
-        # The M1 verifier resolves every EvidenceRef on the M2 record,
-        # not only references that happen to carry an annotated positive span.
-        # Rights coverage must match the full read set to prevent an unspanned
-        # evidence chunk from being resolved without a training-use receipt.
+        # EvidenceRefs bind the immutable M1 chunks used for verification.
+        # Training rights are narrower: a range-scoped receipt must cover every
+        # exact GoldUnitEvidenceSpan that enters the training dataset.
         record_references = tuple(record.evidence_refs)
         if not record_references:
             raise TrainingRightsError(f"M2 record has no source EvidenceRefs for {example_id}")
@@ -314,6 +376,14 @@ def verify_training_rights_for_admission_file(
         if not span_references <= set(record_references):
             raise TrainingRightsError(
                 f"M2 Gold spans reference EvidenceRefs absent from the record: {example_id}"
+            )
+        for gold_span in record.gold_evidence_spans:
+            required_spans.setdefault(gold_span.evidence_ref.document_id, []).append(
+                RightsAuthorizedSpan(
+                    byte_start=gold_span.byte_start,
+                    byte_end=gold_span.byte_end,
+                    span_sha256=gold_span.span_sha256,
+                )
             )
         for reference in record_references:
             expected = (reference.source_version, lineage)
@@ -327,6 +397,7 @@ def verify_training_rights_for_admission_file(
     receipts, rights_digest = _verify_training_rights_receipts_snapshot(
         rights_receipts_path, required_documents=required_documents,
         required_use=required_use,
+        required_spans={key: tuple(value) for key, value in required_spans.items()},
     )
     if _sha256_file(admission_file) != admission_digest:
         raise TrainingRightsError(

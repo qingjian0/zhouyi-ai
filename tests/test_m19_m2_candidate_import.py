@@ -64,6 +64,59 @@ class M19M2CandidateImportTests(unittest.TestCase):
         with self.assertRaises(M19M2ImportError):
             _matching_rights_receipt({receipt.document_id: mismatched_lineage}, input_row, source_version)
 
+    def test_scoped_rights_receipt_only_authorizes_exact_m1_record_range(self):
+        upstream_commit = "9" * 40
+        source_version = "manifest-sha256:" + "a" * 64
+        receipt = SimpleNamespace(
+            document_id="upstream-candidate:gujilab:zhouyi_jing:doc1",
+            source_version=source_version,
+            source_lineage=(
+                "zhouyi_jing",
+                f"pending-edition:zhouyi_jing:{upstream_commit}",
+                ".cache/upstream-classical-gold/upstream_raw/gujilab/zhouyi.json",
+            ),
+            decision="approved",
+            allowed_uses=("classiang_text_span_training",),
+            authorized_spans=(SimpleNamespace(
+                byte_start=100, byte_end=200, span_sha256="b" * 64,
+            ),),
+        )
+        input_row = {
+            "case_id": "classical16:zhouyi_jing:zhouyi#1",
+            "work_id": "zhouyi_jing",
+            "upstream_commit": upstream_commit,
+            "m1_record_span": {
+                "document_id": receipt.document_id,
+                "byte_start": 100,
+                "byte_end": 200,
+                "span_sha256": "b" * 64,
+            },
+        }
+        self.assertIs(
+            _matching_rights_receipt({receipt.document_id: receipt}, input_row, source_version),
+            receipt,
+        )
+        out_of_scope = {
+            **input_row,
+            "m1_record_span": {
+                **input_row["m1_record_span"],
+                "byte_start": 200,
+                "byte_end": 300,
+                "span_sha256": "c" * 64,
+            },
+        }
+        with self.assertRaisesRegex(M19M2ImportError, "does not authorize this exact M1 record"):
+            _matching_rights_receipt({receipt.document_id: receipt}, out_of_scope, source_version)
+        wrong_hash = {
+            **input_row,
+            "m1_record_span": {
+                **input_row["m1_record_span"],
+                "span_sha256": "c" * 64,
+            },
+        }
+        with self.assertRaisesRegex(M19M2ImportError, "does not authorize this exact M1 record"):
+            _matching_rights_receipt({receipt.document_id: receipt}, wrong_hash, source_version)
+
     def test_build_candidate_persists_only_unresolved_non_gold_semantic_candidate(self):
         source_ref = EvidenceRef(
             document_id="doc:zhouyi",
