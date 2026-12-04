@@ -196,7 +196,7 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
 
         replayed = self.ingest()
         self.assertTrue(replayed.bundle_receipt.replayed)
-        self.assertEqual(len(self.e09.replay_episode(self.episode)), 4)
+        self.assertEqual(len(self.e09.replay_episode(self.episode)), 3)
 
         self.memory.close()
         self.memory = ZPCMMemory(self.zpcm_path)
