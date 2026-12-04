@@ -375,12 +375,12 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
             domain_registry=self.registry,
             learner_binding_resolver=self.learner_resolver,
         )
-        with self.assertRaises(E09EvidenceAccessError):
+        with self.assertRaises(PermissionError):
             reader.read_reveal(
                 "learner", episode_id=self.episode, evidence_ref=locked_ref,
                 scope=self.scope, learner_track=self.track,
             )
-        with self.assertRaises(E09EvidenceAccessError):
+        with self.assertRaises(PermissionError):
             reader.read_reveal(
                 "selector", episode_id=self.episode, evidence_ref=locked_ref,
                 scope=self.scope, learner_track=self.track,
