@@ -83,3 +83,64 @@ The acquisition manifest still records the leaf locator and zero-based DJVU page
 ## Required next action
 
 Create a column-indexed span map for both pages (right-to-left column order; bounding boxes; main-text/commentary/paratext layer; glyph uncertainty), then perform a fresh visual transcription against the pinned images. Keep this candidate separate from any future genuinely independent model output.
+
+## 2026-12-04 follow-up: coordinate extraction
+
+The source ZIP was retrieved again and extracted locally. Tesseract `HanT_vert`, page segmentation mode 5, was run on both full-resolution JPEGs. TSV word boxes were grouped by horizontal center; this produces **OCR-detected x-clusters, not authoritative print-column boundaries**. Low-confidence or fragmented OCR clusters are retained rather than silently merged.
+
+### Page 9 — OCR x-clusters (pixels, image width 1920)
+
+| Cluster | Approx. x range | OCR boxes |
+|---:|---:|---:|
+| 1 | 236–306 | 15 |
+| 2 | 359–396 | 2 |
+| 3 | 428–446 | 6 |
+| 4 | 540–581 | 22 |
+| 5 | 830–850 | 23 |
+| 6 | 904–930 | 22 |
+| 7 | 988–1070 | 29 |
+| 8 | 1078–1165 | 15 |
+| 9 | 1240–1308 | 16 |
+| 10 | 1382–1446 | 16 |
+| 11 | 1686–1728 | 6 |
+
+### Page 10 — OCR x-clusters (pixels, image width 1920)
+
+| Cluster | Approx. x range | OCR boxes |
+|---:|---:|---:|
+| 1 | 200–278 | 10 |
+| 2 | 300–375 | 7 |
+| 3 | 416–468 | 4 |
+| 4 | 496–496 | 1 |
+| 5 | 550–578 | 7 |
+| 6 | 634–726 | 17 |
+| 7 | 744–816 | 10 |
+| 8 | 836–886 | 12 |
+| 9 | 902–902 | 1 |
+| 10 | 956–1020 | 9 |
+| 11 | 1036–1116 | 16 |
+| 12 | 1128–1210 | 10 |
+| 13 | 1224–1249 | 2 |
+| 14 | 1286–1324 | 3 |
+| 15 | 1359–1428 | 13 |
+| 16 | 1438–1510 | 4 |
+
+### Follow-up interpretation
+
+- The OCR engine fragments some narrow columns into multiple x-clusters and misses others. These clusters are useful navigation hints only; they must not be used as final column IDs.
+- Full-page visual inspection confirms the text block is bounded approximately by x=200–1760 on page 9 and x=150–1660 on page 10. The page 10 block is slightly skewed; any final bounding boxes should be polygon-aware or normalized against the local column baselines.
+- Large-print main-text spans and smaller commentary are interleaved. The OCR output is insufficient to reliably classify all spans. A human-readable column map with exact layer labels remains outstanding.
+- The fresh OCR output also confirms recognizable large-print anchors such as `在田時舍也終日乾乾潛龍勿用` (page 9, visual column sequence) and `乾元用九天下治也` (page 10), but these are anchor readings only, not a complete diplomatic transcription.
+
+### Updated status
+
+| Gate | Result |
+|---|---|
+| Source artifact retrieval and hash check | Complete |
+| Second OCR pass on both pages | Complete |
+| OCR word-box coordinate extraction | Complete; navigation hints only |
+| Authoritative column segmentation | Not complete |
+| Span-level main text/commentary classification | Not complete |
+| Diplomatic transcription | Not complete |
+| Independent reviewer / adjudication | Not complete |
+| M1/M2 and Gold | Not admitted |
