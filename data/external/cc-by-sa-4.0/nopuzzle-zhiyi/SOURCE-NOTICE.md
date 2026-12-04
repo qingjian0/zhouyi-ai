@@ -38,7 +38,7 @@ The ancient underlying classical works are public-domain texts; that fact does n
 | Asset | Upstream Git blob SHA | Scope |
 |---|---|---|
 | `classical-text.json` | `3e4d207f65d444d4b4cbf5ca86dedc3430d3ab6d` | 64 hexagram records; 64 fixed Wikisource revision URLs; 384 line-text entries |
-| `classical-wings.json` | `e03f84205989972509e361f789509111345f46b2` | 64 hexagram records; 5 treatise entries; 64 unique fixed source-page revision IDs |
+| `classical-wings.json` | `e03f84205989972509e361f789509111345f46b2` | 64 hexagram records; 5 treatise entries; 69 unique fixed source-page revision IDs |
 
 Upstream commit: `9c88a30a2f625286fa8bae5127d16765199cf917`.
 
