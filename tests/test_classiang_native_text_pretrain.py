@@ -1,0 +1,104 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+try:
+    import torch
+except ImportError:
+    torch = None
+
+if torch is not None:
+    from prototype.classiang_native_text_pretrain import (
+        load_source_text_seed, train_from_source_text_seed,
+    )
+
+def row(work, text):
+    raw = text.encode("utf-8")
+    return {"source_text_id": f"CC0-1.0:{work}:1", "work_id": work,
+            "work_title": work, "source_family_id": work, "text": text,
+            "text_sha256": hashlib.sha256(raw).hexdigest(), "utf8_bytes": len(raw),
+            "license_id": "CC0-1.0", "semantic_gold_admitted": False,
+            "training_eligible": False}
+
+@unittest.skipIf(torch is None, "install the optional model extra")
+class SourceTextPretrainingTests(unittest.TestCase):
+    def fixture(self, root):
+        rows = {
+            "train": [row("train-a", "先天为本，后天为用。"),
+                      row("train-b", "类象关系与状态变化。")],
+            "dev": [row("dev-a", "阴阳消长，变化有序。")],
+            "locked_test": [row("test-only", "训练进程不得读取。")],
+        }
+        splits = {}
+        for split, values in rows.items():
+            payload = "".join(json.dumps(x, ensure_ascii=False) + "\n"
+                              for x in values).encode()
+            (root / f"{split}.jsonl").write_bytes(payload)
+            splits[split] = {"path": f"{split}.jsonl",
+                "sha256": hashlib.sha256(payload).hexdigest(),
+                "record_count": len(values),
+                "source_families": sorted({x["source_family_id"] for x in values})}
+        manifest = {"release_tier": "provisional_source_text_seed",
+            "status": "candidate_source_text_package_ready",
+            "source_license_declaration": "CC0-1.0 (primary cohort)",
+            "upstream_commit": "test-pinned-commit", "splits": splits}
+        (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_accepts_unreviewed_source_text_without_gold_promotion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            snapshot, train, dev = load_source_text_seed(root)
+            self.assertEqual((len(train), len(dev)), (2, 1))
+            self.assertFalse(train[0]["semantic_gold_admitted"])
+            self.assertFalse(train[0]["training_eligible"])
+            self.assertTrue(snapshot["manifest_sha256"])
+
+    def test_trains_and_does_not_load_locked_test(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            report = train_from_source_text_seed(
+                corpus_dir=root, checkpoint_path=root / "model.pt",
+                report_path=root / "report.json", dimension=8, layers=1,
+                slots=2, max_seq_len=16, batch_size=2, epochs=1)
+            self.assertTrue((root / "model.pt").is_file())
+            self.assertFalse(report["locked_test_loaded"])
+            self.assertFalse(report["semantic_gold_used"])
+            self.assertEqual(report["train_records"], 2)
+            self.assertEqual(report["dev_records"], 1)
+
+    def test_rejects_license_cohort_mixing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            rows = [json.loads(x) for x in (root / "train.jsonl").read_text().splitlines()]
+            rows[0]["license_id"] = "CC-BY-SA-4.0"
+            payload = "".join(json.dumps(x, ensure_ascii=False) + "\n"
+                              for x in rows).encode()
+            (root / "train.jsonl").write_bytes(payload)
+            manifest = json.loads((root / "manifest.json").read_text())
+            manifest["splits"]["train"]["sha256"] = hashlib.sha256(payload).hexdigest()
+            (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "outside the CC0 cohort"):
+                load_source_text_seed(root)
+
+    def test_rejects_changed_text_digest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            rows = [json.loads(x) for x in (root / "train.jsonl").read_text().splitlines()]
+            rows[0]["text"] = "篡改"
+            payload = "".join(json.dumps(x, ensure_ascii=False) + "\n"
+                              for x in rows).encode()
+            (root / "train.jsonl").write_bytes(payload)
+            manifest = json.loads((root / "manifest.json").read_text())
+            manifest["splits"]["train"]["sha256"] = hashlib.sha256(payload).hexdigest()
+            (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "text digest mismatch"):
+                load_source_text_seed(root)
+
+if __name__ == "__main__":
+    unittest.main()
