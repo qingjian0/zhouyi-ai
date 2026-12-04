@@ -1,4 +1,3 @@
-import copy
 import hashlib
 import json
 import tempfile
@@ -106,6 +105,15 @@ class InteractiveIntakeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(M67IntakeError):
                 verify_scan_file(task, Path(directory))
+
+    def test_rejects_scan_symlink_escape(self):
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as outside:
+            outside_image = Path(outside) / "page-9.jpg"
+            outside_image.write_bytes(self.image)
+            link = Path(directory) / "page-9.jpg"
+            link.symlink_to(outside_image)
+            with self.assertRaises(M67IntakeError):
+                verify_scan_file(self.task, Path(directory))
 
 
 if __name__ == "__main__":
