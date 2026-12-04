@@ -204,8 +204,8 @@ jobs:
           assert seed["work_count"] == 28, seed["work_count"]
           assert seed["licensed_sets"]["CC-BY-SA-4.0"]["work_count"] == 51
           assert seed["licensed_sets"]["CC-BY-SA-4.0"]["record_count"] == 1001
-          assert seed["total_work_count_across_license_sets"] == 78
-          assert seed["total_record_count_across_license_sets"] == 10688
+          assert seed["total_work_count_across_license_sets"] == 79
+          assert seed["total_record_count_across_license_sets"] == 10984
           ect_empty_records = sum(
               int(item.get("empty_record_count", 0))
               for item in works if item.get("source_family") == "ect_krp"
