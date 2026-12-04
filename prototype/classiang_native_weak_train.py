@@ -58,8 +58,10 @@ def load_weak_corpus(corpus_dir:str|Path,*,license_cohort:str):
         if not isinstance(manifest.get(key),str) or not manifest[key].strip(): raise ValueError(f"{key} provenance is required")
     obligations=manifest.get("license_obligations",{})
     if not isinstance(obligations,dict): raise ValueError("license obligations must be an object")
-    if license_cohort=="CC-BY-SA-4.0" and (obligations.get("attribution_required") is not True or obligations.get("share_alike_required") is not True):
-        raise ValueError("CC BY-SA attribution/share-alike obligations must be retained")
+    if license_cohort in {"CC-BY-4.0","CC-BY-SA-4.0"} and obligations.get("attribution_required") is not True:
+        raise ValueError("Creative Commons attribution obligation must be retained")
+    if license_cohort=="CC-BY-SA-4.0" and obligations.get("share_alike_required") is not True:
+        raise ValueError("CC BY-SA share-alike obligation must be retained")
     specs=manifest.get("splits")
     if not isinstance(specs,dict) or set(specs)!={"train","dev"}: raise ValueError("only train/dev accepted; locked_test is never loaded")
     train=_load_split(root,specs["train"],"train",license_cohort); dev=_load_split(root,specs["dev"],"dev",license_cohort)
