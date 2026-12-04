@@ -14,7 +14,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: native-classiang-source-text-pretrain-\${{ github.event.pull_request.number || github.ref }}
+  group: native-classiang-source-text-pretrain-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -33,9 +33,9 @@ jobs:
         with:
           name: classical-source-text-seed-candidates-m1
           path: .cache/upstream-classical-gold
-          repository: \${{ github.repository }}
+          repository: ${{ github.repository }}
           run-id: 47323689607
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify the reused seed manifest and both license cohorts
         run: |
           python - <<'PY'
