@@ -65,7 +65,8 @@ def load_weak_corpus(corpus_dir:str|Path,*,license_cohort:str):
     specs=manifest.get("splits")
     if not isinstance(specs,dict) or set(specs)!={"train","dev"}: raise ValueError("only train/dev accepted; locked_test is never loaded")
     train=_load_split(root,specs["train"],"train",license_cohort); dev=_load_split(root,specs["dev"],"dev",license_cohort)
-    if {r["source_family_id"] for r in train}&{r["source_family_id"] for r in dev}: raise ValueError("source-family leakage between train and dev")\n    if {r["group_id"] for r in train}&{r["group_id"] for r in dev}: raise ValueError("group leakage between train and dev")
+    if {r["source_family_id"] for r in train}&{r["source_family_id"] for r in dev}: raise ValueError("source-family leakage between train and dev")
+    if {r["group_id"] for r in train}&{r["group_id"] for r in dev}: raise ValueError("group leakage between train and dev")
     ids=[r["example_id"] for r in train+dev]
     if len(ids)!=len(set(ids)): raise ValueError("example IDs must be unique across train/dev")
     return manifest,_sha(raw),train,dev
