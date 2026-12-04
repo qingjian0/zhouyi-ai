@@ -51,6 +51,28 @@ class CoreClassicalTextWitnessRegistryTests(unittest.TestCase):
             "guodian_laozi_a", "guodian_laozi_b", "guodian_laozi_c"
         } <= ids)
 
+    def test_mawangdui_a_and_b_have_separate_pinned_text_revisions(self) -> None:
+        families = {
+            family["source_family_id"]: family
+            for family in self.works["laozi"]["source_families"]
+        }
+        self.assertEqual(
+            families["mawangdui_laozi_a"]["upstream"]["revision_id"], 11135289
+        )
+        self.assertEqual(
+            families["mawangdui_laozi_b"]["upstream"]["revision_id"], 11135282
+        )
+        self.assertNotEqual(
+            families["mawangdui_laozi_a"]["upstream"]["revision_id"],
+            families["mawangdui_laozi_b"]["upstream"]["revision_id"],
+        )
+        for key in ("mawangdui_laozi_a", "mawangdui_laozi_b"):
+            family = families[key]
+            self.assertEqual(family["status"], "pinned_text_revision_not_yet_archived")
+            self.assertEqual(family["text_assets"], [])
+            self.assertFalse(family["gold_admitted"])
+            self.assertFalse(family["training_eligible"])
+
     def test_archived_ect_krp_text_is_byte_exact_and_complete(self) -> None:
         raw = ECT_PATH.read_bytes()
         self.assertEqual(git_blob_sha1(raw), EXPECTED_ECT_BLOB)
