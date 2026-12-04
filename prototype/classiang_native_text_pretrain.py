@@ -209,7 +209,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         "max_seq_len_bytes": max_seq_len, "batch_size": batch_size, "epochs": epochs,
         "learning_rate": learning_rate, "weight_decay": weight_decay},
         "corpus_manifest_sha256": snapshot["manifest_sha256"],
-        "upstream_commit": snapshot["manifest"].get("upstream_commit"),
+        "seed_manifest_upstream_commit": snapshot["manifest"].get("upstream_commit"),
         "license_cohort": snapshot["license"],
         "source_repository": snapshot.get("source_repository"),
         "source_commit": snapshot.get("source_commit"),
@@ -220,9 +220,9 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         "dev_source_families": sorted({r["source_family_id"] for r in dev}),
         "epoch_metrics": epoch_metrics, "validation_metrics": validation,
         "checkpoint_sha256": _sha_file(Path(checkpoint_path)),
-        "locked_test_loaded": False, "cc_by_sa_cohort_loaded": False,
+        "locked_test_loaded": False, "cc_by_sa_cohort_loaded": snapshot["license"] == "CC-BY-SA-4.0",
         "semantic_gold_used": False, "m19_review_required": False,
-        "claim_boundary": "Unsupervised byte-LM pretraining on a pinned, declared CC0 source-text seed; not semantic Gold, source authentication, or proof of CPG-EI reasoning capability."
+        "claim_boundary": (f"Unsupervised byte-LM pretraining on a pinned, declared {snapshot['license']} source-text cohort; not semantic Gold, source authentication, or proof of CPG-EI reasoning capability."),
     }
     target = Path(report_path)
     target.parent.mkdir(parents=True, exist_ok=True)
