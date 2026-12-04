@@ -104,6 +104,20 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertEqual(report["train_records"], 2)
             self.assertEqual(report["dev_records"], 1)
 
+    def test_trains_laozi_from_isolated_cc_by_sa_cohort(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            report = train_from_source_text_seed(
+                corpus_dir=root, license_cohort="CC-BY-SA-4.0", train_work="laozi",
+                checkpoint_path=root / "laozi.pt", report_path=root / "laozi.json",
+                dimension=8, layers=1, slots=2, max_seq_len=16, batch_size=2,
+                epochs=1, max_dev_records=1)
+            self.assertEqual(report["train_source_families"], ["laozi"])
+            self.assertEqual(report["license_cohort"], "CC-BY-SA-4.0")
+            self.assertTrue(report["attribution_required"])
+            self.assertTrue(report["share_alike_required"])
+
     def test_rejects_license_cohort_mixing(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
