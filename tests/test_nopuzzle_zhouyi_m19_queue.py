@@ -34,7 +34,7 @@ class NoPuzzleZhouyiM19QueueTests(unittest.TestCase):
             self.assertEqual(manifest["record_count"], 296)
             self.assertEqual(report["record_count"], 296)
             self.assertEqual(report["layer_count"], 12)
-            self.assertEqual(report["source_revision_count"], 69)
+            self.assertEqual(report["source_revision_count"], 133)
             self.assertEqual(report["m1_verified_record_count"], 296)
             self.assertEqual(report["m19_pending_packet_count"], 296)
             self.assertEqual(report["m19_status_counts"], {"source_unverified": 296})

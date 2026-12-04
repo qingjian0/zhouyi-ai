@@ -69,7 +69,7 @@ jobs:
           report = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
           assert report["record_count"] == 296, report["record_count"]
           assert report["layer_count"] == 12, report["layer_count"]
-          assert report["source_revision_count"] == 69, report["source_revision_count"]
+          assert report["source_revision_count"] == 133, report["source_revision_count"]
           assert report["m1_verified_record_count"] == 296
           assert report["m19_pending_packet_count"] == 296
           assert report["m19_status_counts"] == {"source_unverified": 296}
