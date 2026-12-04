@@ -35,6 +35,25 @@ class _Signer:
         return "unused-test-signature"
 
 
+class _AbstainingNativeModel:
+    def to_dict(self):
+        return {"model_type": "native-lifecycle-abstain-v1", "weights": [0.4, 0.6]}
+
+    def predict_query(self, graph, query):
+        query.validate(graph)
+        return {
+            "decision": None,
+            "decision_status": "abstained",
+            "predicted_class": None,
+            "probabilities": {"0": 0.4, "1": 0.4, "2": 0.2},
+            "abstention_reason": "LOW_CONFIDENCE",
+            "ordered_relation_ids": list(query.ordered_relation_ids),
+            "evidence_ids": ["e1", "e2"],
+            "evidence_reviewed": True,
+            "context": list(query.context),
+        }
+
+
 class _NativeModel:
     def to_dict(self):
         return {"model_type": "native-lifecycle-test-v1", "weights": [0.2, 0.8]}
@@ -117,9 +136,9 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
         self.memory.close()
         self.tmp.cleanup()
 
-    def ingest(self):
+    def ingest(self, exchange=None):
         return persist_native_interop_exchange(
-            self.exchange,
+            exchange or self.exchange,
             authority=self.authority,
             e09_store=self.e09,
             ledger=self.ledger,
@@ -133,6 +152,24 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
                 "e2": {"adjudicated": "supports", "review_id": "review-e2"},
             },
         )
+
+    def test_abstention_uses_a_valid_e09_decision_status_without_fabricating_prediction(self):
+        exchange = build_native_interop_exchange(
+            _AbstainingNativeModel(), self.graph,
+            NativeCompositionQuery(("r1",), ("domain:causal",)),
+            query_id="native-query-abstain", scope=self.scope,
+            episode_id=self.episode, learner_track=self.track,
+            split=EvidenceSplit.SUPPORT, budget_used={"relation_evaluations": 1},
+        )
+        self.assertFalse(exchange.commit.identifiable)
+        self.assertEqual(exchange.inference.status.value, "abstained")
+        result = self.ingest(exchange)
+        events = self.e09.replay_episode(self.episode)
+        commit = next(event for event in events if event["event_type"] == "prediction_commit")
+        self.assertEqual(commit["payload"]["decision_status"], "ABSTAIN_AMBIGUOUS")
+        self.assertIsNone(exchange.commit.prediction_json)
+        candidate = self.ledger.ledger.candidates[(result.candidate_id, result.candidate_version)]
+        self.assertIn("LOW_CONFIDENCE", candidate.canonical_expression)
 
     def test_native_prediction_commits_reveals_and_registers_redacted_lifecycle_bundle(self):
         result = self.ingest()

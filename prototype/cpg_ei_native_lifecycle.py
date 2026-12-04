@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from prototype.classiang_native_interop import NativeInteropExchange
-from prototype.cpg_interop import canonical_json
+from prototype.cpg_interop import InferenceStatus, canonical_json
 from prototype.e09_authority_services import E09AuthorityService
 from prototype.e09_domain_registry import E09DomainRegistry
 from prototype.e09_e12a6_evidence_bridge import resolve_e09_reveal
@@ -182,6 +182,19 @@ def persist_native_interop_exchange(
                 **uploaded,
             },
         )
+        decision_status = (
+            "ABSTAIN_BUDGET"
+            if exchange.inference.status is InferenceStatus.BUDGET_EXHAUSTED
+            else "ABSTAIN_AMBIGUOUS"
+            if exchange.inference.status is InferenceStatus.ABSTAINED
+            else "PREDICT"
+        )
+        if (commit.identifiable and decision_status != "PREDICT") or (
+            not commit.identifiable and decision_status == "PREDICT"
+        ):
+            raise NativeLifecycleIngestionError(
+                "native inference status and prediction identifiability are inconsistent"
+            )
         commit_receipt = authority.append_prediction_commit(
             learner_credential,
             episode_id=episode_id,
@@ -193,7 +206,13 @@ def persist_native_interop_exchange(
                 "observation_id": observation_id,
                 "model_version": commit.model_version,
                 "learner_track": commit.learner_track,
-                "decision_status": "PREDICT" if commit.identifiable else "ABSTAIN",
+                "decision_status": (
+                    "ABSTAIN_BUDGET"
+                    if exchange.inference.status is InferenceStatus.BUDGET_EXHAUSTED
+                    else "ABSTAIN_AMBIGUOUS"
+                    if exchange.inference.status is InferenceStatus.ABSTAINED
+                    else "PREDICT"
+                ),
                 "query_id": commit.query_id,
                 "scope": commit.scope,
                 "split": split,
