@@ -79,6 +79,8 @@ Zhouyi-AI 的主体是 **CPG-EI（组合并行生成与易象启发式认知架�
 - [相关工作与文献](docs/RELATED_WORK.md)
 - [2026-11-10 研究增量报告](docs/RESEARCH_FINDINGS_2026-11-10.md)
 - [CPG-EI 实验结果审计（2026-11-18）](docs/CPG_EI_RESULTS_AUDIT_2026-11-18.md)
+- [CPG-EI 合成基准审计（2026-12-02）](docs/CPG_EI_SYNTHETIC_BENCHMARK_AUDIT_2026-12-02.md)
+- [CPG-EI 合成研究模型交付（2026-12-02）](docs/CPG_EI_TRAINED_MODEL_DELIVERY_2026-12-02.md)
 - [实验计划与验收标准](docs/EXPERIMENTS.md)
 - [E02 动态超图实验设计](docs/E02_DYNAMIC_HYPERGRAPH.md)
 - [E02-A 结果审计与下一阶段协议](docs/E02A_NEXT_RESEARCH_2026-11-10.md)
