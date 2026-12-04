@@ -166,7 +166,11 @@ class ClassicalTextSeedTests(unittest.TestCase):
 
 
     def test_all_witness_families_of_one_canonical_work_share_one_split(self):
-        works = []
+        works = [
+            self._work("lunyu", "论语", records=[self._record("lunyu", "lunyu#1", "学而时习之。")]),
+            self._work("shijing", "诗经", records=[self._record("shijing", "shijing#1", "关关雎鸠。")]),
+            self._work("shangshu", "尚书", records=[self._record("shangshu", "shangshu#1", "允执厥中。")]),
+        ]
         for work_id, family_id in (
             ("laozi", "laozi_received_text"),
             ("laozi", "laozi_commentary_text"),
