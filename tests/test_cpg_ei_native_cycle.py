@@ -1,6 +1,7 @@
 import unittest
 
 from prototype.classiang_native import EvidenceRef, Relation as NativeRelation, Symbol, SymbolGraph
+from prototype.classiang_native_parallel import MODEL_TYPE, ParallelSparseHyperedgeModel
 from prototype.cpg_ei_native_cycle import run_cpg_ei_native_cycle
 from prototype.cpg_interop import EvidenceSplit
 from prototype.csg_gcr_coordinator import GlobalConstraints
@@ -31,6 +32,7 @@ class FakeNativeModel:
             "abstention_reason": None,
             "ordered_relation_ids": list(query.ordered_relation_ids),
             "evidence_ids": sorted(evidence_ids),
+            "evidence_reviewed": all(row.reviewed for row in graph.evidence if row.evidence_id in evidence_ids),
         }
 
 
@@ -98,6 +100,25 @@ class CpgEiNativeCycleTests(unittest.TestCase):
                 item.exchange.inference.evidence_refs,
             )
 
+    def test_real_native_parallel_model_runs_through_the_cycle(self):
+        graph, nodes, relation, transform = fixture()
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=4, seed=29)
+        result = run_cpg_ei_native_cycle(
+            relation, transform, nodes, graph, model,
+            context_relation_ids=("context:causal",),
+            parent_state_ref="world:0", branch_id="branch:yx",
+            query_id="query:real-model", scope="worldline:cycle-test",
+            episode_id="episode:cycle", learner_track="classiang-native",
+            split=EvidenceSplit.SUPPORT,
+            constraints=GlobalConstraints(result_limit=2), srok_limit=2,
+        )
+        self.assertGreaterEqual(len(result.candidates), 1)
+        self.assertTrue(all(
+            item.exchange.prediction["model_type"] == MODEL_TYPE
+            and item.exchange.prediction["gold_status"] == "not_gold"
+            for item in result.candidates
+        ))
+
     def test_context_order_is_explicit_and_never_guessed(self):
         graph, nodes, relation, transform = fixture()
         with self.assertRaisesRegex(ValueError, "unknown base relation"):
@@ -112,7 +133,7 @@ class CpgEiNativeCycleTests(unittest.TestCase):
 
     def test_hypothesis_evidence_must_be_present_in_native_graph(self):
         graph, nodes, relation, transform = fixture()
-        incomplete = tuple(node for node in nodes if node.node_id != "actor-b")
+        incomplete = tuple(node for node in nodes if node.node_id != "actor-a")
         with self.assertRaisesRegex(ValueError, "missing from workspace"):
             run_cpg_ei_native_cycle(
                 relation, transform, incomplete, graph, FakeNativeModel(),
