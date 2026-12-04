@@ -9,13 +9,13 @@ if torch is not None:
 
 def write_fixture(root,license_id="CC0-1.0",leak=False,status="weak"):
     train=[
-      {"example_id":"tr1","source_id":"src1","source_family_id":"fam1","group_id":"g1","generator_version":"rules1","annotation_status":status,"reviewed":False,"label":1,"confidence":.9,"license_id":license_id,"features":["relation:causes","role:agent","symbol:force"]},
-      {"example_id":"tr2","source_id":"src2","source_family_id":"fam2","group_id":"g2","generator_version":"model1","annotation_status":"pseudo","reviewed":False,"label":0,"confidence":.7,"license_id":license_id,"features":["relation:blocks","role:patient","symbol:object"]},
-      {"example_id":"tr3","source_id":"src3","source_family_id":"fam3","group_id":"g3","generator_version":"rules1","annotation_status":"unreviewed","reviewed":False,"label":1,"confidence":.6,"license_id":license_id,"features":["relation:causes","role:agent","symbol:energy"]},
-      {"example_id":"tr4","source_id":"src4","source_family_id":"fam4","group_id":"g4","generator_version":"model1","annotation_status":"pseudo","reviewed":False,"label":0,"confidence":.8,"license_id":license_id,"features":["relation:blocks","role:patient","symbol:object"]}]
+      {"example_id":"tr1","source_id":"src1","source_locator":"book-a:p1","source_family_id":"fam1","group_id":"g1","generator_version":"rules1","annotation_status":status,"reviewed":False,"label":1,"confidence":.9,"license_id":license_id,"features":["relation:causes","role:agent","symbol:force"]},
+      {"example_id":"tr2","source_id":"src2","source_locator":"book-b:p1","source_family_id":"fam2","group_id":"g2","generator_version":"model1","annotation_status":"pseudo","reviewed":False,"label":0,"confidence":.7,"license_id":license_id,"features":["relation:blocks","role:patient","symbol:object"]},
+      {"example_id":"tr3","source_id":"src3","source_locator":"book-c:p1","source_family_id":"fam3","group_id":"g3","generator_version":"rules1","annotation_status":"unreviewed","reviewed":False,"label":1,"confidence":.6,"license_id":license_id,"features":["relation:causes","role:agent","symbol:energy"]},
+      {"example_id":"tr4","source_id":"src4","source_locator":"book-d:p1","source_family_id":"fam4","group_id":"g4","generator_version":"model1","annotation_status":"pseudo","reviewed":False,"label":0,"confidence":.8,"license_id":license_id,"features":["relation:blocks","role:patient","symbol:object"]}]
     dev=[
-      {"example_id":"dv1","source_id":"src5","source_family_id":"fam5","group_id":"g5","generator_version":"model1","annotation_status":"weak","reviewed":False,"label":1,"confidence":.8,"license_id":license_id,"features":["relation:causes","role:agent"]},
-      {"example_id":"dv2","source_id":"src6","source_family_id":"fam6","group_id":"g6","generator_version":"rules1","annotation_status":"pseudo","reviewed":False,"label":0,"confidence":.8,"license_id":license_id,"features":["relation:blocks","role:patient"]}]
+      {"example_id":"dv1","source_id":"src5","source_locator":"book-e:p1","source_family_id":"fam5","group_id":"g5","generator_version":"model1","annotation_status":"weak","reviewed":False,"label":1,"confidence":.8,"license_id":license_id,"features":["relation:causes","role:agent"]},
+      {"example_id":"dv2","source_id":"src6","source_locator":"book-f:p1","source_family_id":"fam6","group_id":"g6","generator_version":"rules1","annotation_status":"pseudo","reviewed":False,"label":0,"confidence":.8,"license_id":license_id,"features":["relation:blocks","role:patient"]}]
     if leak: dev[0]["source_family_id"]=train[0]["source_family_id"]
     specs={}
     for split,rows in (("train",train),("dev",dev)):

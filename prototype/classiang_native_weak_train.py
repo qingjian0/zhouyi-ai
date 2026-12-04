@@ -34,7 +34,7 @@ def _load_split(root:Path,spec:dict,split:str,license_id:str)->list[dict]:
         row=json.loads(line)
         if not isinstance(row,dict): raise ValueError(f"{split} row {n} must be an object")
         if row.get("license_id")!=license_id: raise ValueError(f"{split} row {n} crosses license cohort")
-        for key in ("example_id","source_id","source_family_id","group_id","generator_version"):
+        for key in ("example_id","source_id","source_locator","source_family_id","group_id","generator_version"):
             if not isinstance(row.get(key),str) or not row[key].strip(): raise ValueError(f"{split} row {n} lacks {key}")
         if row.get("annotation_status") not in STATUSES: raise ValueError(f"{split} row {n} must be weak/pseudo/unreviewed, never Gold")
         if row.get("reviewed") is True or row.get("label_basis") in {"gold","human_adjudicated","m19"}: raise ValueError(f"{split} row {n} attempts to enter Gold lane")
@@ -63,7 +63,7 @@ def load_weak_corpus(corpus_dir:str|Path,*,license_cohort:str):
     specs=manifest.get("splits")
     if not isinstance(specs,dict) or set(specs)!={"train","dev"}: raise ValueError("only train/dev accepted; locked_test is never loaded")
     train=_load_split(root,specs["train"],"train",license_cohort); dev=_load_split(root,specs["dev"],"dev",license_cohort)
-    if {r["source_family_id"] for r in train}&{r["source_family_id"] for r in dev}: raise ValueError("source-family leakage between train and dev")
+    if {r["source_family_id"] for r in train}&{r["source_family_id"] for r in dev}: raise ValueError("source-family leakage between train and dev")\n    if {r["group_id"] for r in train}&{r["group_id"] for r in dev}: raise ValueError("group leakage between train and dev")
     ids=[r["example_id"] for r in train+dev]
     if len(ids)!=len(set(ids)): raise ValueError("example IDs must be unique across train/dev")
     return manifest,_sha(raw),train,dev
