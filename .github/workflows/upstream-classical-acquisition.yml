@@ -7,6 +7,7 @@ on:
       - 'prototype/upstream_classical_corpus.py'
       - 'prototype/nopuzzle_zhouyi_witness.py'
       - 'tests/test_nopuzzle_zhouyi_witness.py'
+      - 'tests/test_nopuzzle_zhiyi_archived_witness.py'
       - 'data/external/cc-by-sa-4.0/nopuzzle-zhiyi/**'
       - 'prototype/classical_text_seed.py'
       - 'prototype/classical_gold_review_queue.py'
