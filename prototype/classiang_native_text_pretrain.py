@@ -1,0 +1,262 @@
+"""Unsupervised byte-LM pretraining from an isolated existing source-text license cohort.
+
+This fast lane is independent of semantic Gold/M19/M2 admission. It preserves
+the existing source-family train/dev split and never opens locked_test.
+"""
+from __future__ import annotations
+import argparse, hashlib, json, math, random
+from pathlib import Path
+from typing import Sequence
+try:
+    import torch
+except ImportError as exc:
+    raise ImportError("Install the optional model extra: pip install -e '.[model]'") from exc
+from prototype.classiang_native_language import (
+    PAD_ID, NativeClassiangLanguageModel, NativeLanguageConfig,
+    causal_language_loss, encode_utf8_bytes, save_native_language_checkpoint,
+)
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+def _sha_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+def iter_windows(text: str, max_seq_len: int):
+    ids = encode_utf8_bytes(text)
+    start = 0
+    while start < len(ids) - 1:
+        row = ids[start:start + max_seq_len]
+        if len(row) >= 2:
+            yield row
+        if start + max_seq_len >= len(ids):
+            break
+        start += max_seq_len - 1
+
+def collate(windows: Sequence[Sequence[int]]):
+    width = max(map(len, windows))
+    batch = torch.full((len(windows), width), PAD_ID, dtype=torch.long)
+    for i, row in enumerate(windows):
+        batch[i, :len(row)] = torch.tensor(row, dtype=torch.long)
+    return batch
+
+def _load_split(root: Path, split_specs: dict, split: str, license_id: str) -> list[dict]:
+    spec = split_specs[split]
+    rel = spec["path"]
+    if Path(rel).name != rel:
+        raise ValueError("unsafe split path")
+    path = root / rel
+    if _sha_file(path) != spec["sha256"]:
+        raise ValueError(f"{split} split SHA-256 mismatch")
+    rows = []
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        text = row.get("text")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError(f"{split} row {n} has empty text")
+        raw = text.encode("utf-8")
+        if row.get("text_sha256") != _sha(raw):
+            raise ValueError(f"{split} row {n} text digest mismatch")
+        if row.get("utf8_bytes") != len(raw):
+            raise ValueError(f"{split} row {n} UTF-8 byte count mismatch")
+        if row.get("license_id") != license_id:
+            raise ValueError(f"{split} row {n} is outside the requested license cohort")
+        if not row.get("source_family_id"):
+            raise ValueError(f"{split} row {n} lacks source-family identity")
+        rows.append(row)
+    if len(rows) != spec["record_count"]:
+        raise ValueError(f"{split} record count mismatch")
+    if {r["source_family_id"] for r in rows} != set(spec["source_families"]):
+        raise ValueError(f"{split} source-family manifest mismatch")
+    return rows
+
+def load_source_text_seed(corpus_dir, license_cohort="CC0-1.0"):
+    root = Path(corpus_dir)
+    raw = (root / "manifest.json").read_bytes()
+    manifest = json.loads(raw.decode("utf-8"))
+    if manifest.get("release_tier") != "provisional_source_text_seed":
+        raise ValueError("unsupported source-text seed release tier")
+    if manifest.get("status") != "candidate_source_text_package_ready":
+        raise ValueError("source-text seed is not ready")
+    if license_cohort == "CC0-1.0":
+        if manifest.get("source_license_declaration") != "CC0-1.0 (primary cohort)":
+            raise ValueError("CC0 primary cohort declaration is missing")
+        split_root = root
+        split_specs = manifest["splits"]
+        cohort = {"license": "CC0-1.0", "source_repository": manifest.get("upstream_source"),
+                  "source_commit": manifest.get("upstream_commit"),
+                  "attribution_required": False, "share_alike_required": False}
+    elif license_cohort == "CC-BY-SA-4.0":
+        cohort = manifest.get("licensed_sets", {}).get("CC-BY-SA-4.0")
+        if not isinstance(cohort, dict) or cohort.get("source_license") != "CC BY-SA 4.0":
+            raise ValueError("CC BY-SA 4.0 cohort metadata is missing")
+        if cohort.get("attribution_required") is not True or cohort.get("share_alike_required") is not True:
+            raise ValueError("CC BY-SA attribution and share-alike requirements must be preserved")
+        split_root = root / "cc_by_sa_4.0"
+        split_specs = cohort["splits"]
+        cohort = {"license": "CC-BY-SA-4.0",
+                  "source_repository": cohort.get("source_repository"),
+                  "source_commit": cohort.get("source_commit"),
+                  "attribution_required": True, "share_alike_required": True}
+    else:
+        raise ValueError("unsupported source-text license cohort")
+    train = _load_split(split_root, split_specs, "train", license_cohort)
+    dev = _load_split(split_root, split_specs, "dev", license_cohort)
+    train_families = {r["source_family_id"] for r in train}
+    dev_families = {r["source_family_id"] for r in dev}
+    if train_families & dev_families:
+        raise ValueError("source-family leakage between train and dev")
+    return {"manifest": manifest, "manifest_sha256": _sha(raw), **cohort}, train, dev
+
+def _batches(rows, *, max_seq_len, batch_size, seed, epoch, shuffle):
+    ordered = list(rows)
+    if shuffle:
+        random.Random(seed + epoch).shuffle(ordered)
+    pending = []
+    for row in ordered:
+        for window in iter_windows(row["text"], max_seq_len):
+            pending.append(window)
+            if len(pending) == batch_size:
+                yield collate(pending)
+                pending = []
+    if pending:
+        yield collate(pending)
+
+def _evaluate(model, rows, *, max_seq_len, batch_size):
+    was_training = model.training
+    model.eval()
+    loss_sum = targets = windows = 0
+    try:
+        with torch.no_grad():
+            for batch in _batches(rows, max_seq_len=max_seq_len, batch_size=batch_size,
+                                  seed=0, epoch=0, shuffle=False):
+                loss = causal_language_loss(model(batch)["logits"], batch)
+                count = int((batch[:, 1:] != PAD_ID).sum().item())
+                loss_sum += float(loss.item()) * count
+                targets += count
+                windows += int(batch.shape[0])
+    finally:
+        model.train(was_training)
+    if not targets:
+        raise ValueError("validation produced no next-byte targets")
+    mean = loss_sum / targets
+    return {"mean_next_byte_cross_entropy": mean,
+            "perplexity": math.exp(min(mean, 30.0)),
+            "target_byte_count": targets, "window_count": windows,
+            "record_count": len(rows)}
+
+def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
+        license_cohort="CC0-1.0", train_work=None,
+        dimension=64, layers=1, slots=8, max_seq_len=256, batch_size=8,
+        epochs=1, learning_rate=2e-4, weight_decay=0.01, seed=17,
+        max_train_records=0, max_dev_records=0):
+    if min(dimension, layers, slots, batch_size, epochs) < 1 or max_seq_len < 2:
+        raise ValueError("invalid model dimensions or training settings")
+    if learning_rate <= 0 or weight_decay < 0:
+        raise ValueError("invalid optimizer settings")
+    if Path(checkpoint_path).resolve() == Path(report_path).resolve():
+        raise ValueError("checkpoint and report paths must differ")
+    snapshot, train, dev = load_source_text_seed(corpus_dir, license_cohort=license_cohort)
+    if train_work is not None:
+        train = [row for row in train if row.get("work_id") == train_work]
+    if max_train_records > 0:
+        train = train[:max_train_records]
+    if max_dev_records > 0:
+        dev = dev[:max_dev_records]
+    if not train or not dev:
+        raise ValueError("source-text train and dev splits must both be non-empty")
+    torch.manual_seed(seed)
+    random.seed(seed)
+    model = NativeClassiangLanguageModel(NativeLanguageConfig(
+        d_model=dimension, n_layers=layers, num_classiang_slots=slots,
+        max_seq_len=max_seq_len))
+    optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate,
+                                  weight_decay=weight_decay)
+    epoch_metrics = []
+    for epoch in range(epochs):
+        model.train()
+        loss_sum = targets = windows = 0
+        for batch in _batches(train, max_seq_len=max_seq_len, batch_size=batch_size,
+                              seed=seed, epoch=epoch, shuffle=True):
+            optimizer.zero_grad(set_to_none=True)
+            loss = causal_language_loss(model(batch)["logits"], batch)
+            if not torch.isfinite(loss):
+                raise FloatingPointError("non-finite source-text language loss")
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            optimizer.step()
+            count = int((batch[:, 1:] != PAD_ID).sum().item())
+            loss_sum += float(loss.detach().item()) * count
+            targets += count
+            windows += int(batch.shape[0])
+        if not targets:
+            raise ValueError("training produced no next-byte targets")
+        epoch_metrics.append({"epoch": epoch + 1, "train_cross_entropy": loss_sum / targets,
+                              "train_target_bytes": targets, "train_windows": windows})
+    validation = _evaluate(model, dev, max_seq_len=max_seq_len, batch_size=batch_size)
+    save_native_language_checkpoint(model, checkpoint_path)
+    report = {
+        "format": "zhouyi-ai.native-classiang-source-text-pretraining-report",
+        "schema_version": 1, "model_type": model.model_type,
+        "architecture": model.architecture, "parameter_count": model.parameter_count(),
+        "seed": seed, "config": {"dimension": dimension, "layers": layers, "slots": slots,
+        "max_seq_len_bytes": max_seq_len, "batch_size": batch_size, "epochs": epochs,
+        "learning_rate": learning_rate, "weight_decay": weight_decay},
+        "corpus_manifest_sha256": snapshot["manifest_sha256"],
+        "seed_manifest_upstream_commit": snapshot["manifest"].get("upstream_commit"),
+        "license_cohort": snapshot["license"],
+        "source_repository": snapshot.get("source_repository"),
+        "source_commit": snapshot.get("source_commit"),
+        "attribution_required": snapshot["attribution_required"],
+        "share_alike_required": snapshot["share_alike_required"],
+        "train_records": len(train), "dev_records": len(dev), "train_work_filter": train_work,
+        "train_source_families": sorted({r["source_family_id"] for r in train}),
+        "dev_source_families": sorted({r["source_family_id"] for r in dev}),
+        "epoch_metrics": epoch_metrics, "validation_metrics": validation,
+        "checkpoint_sha256": _sha_file(Path(checkpoint_path)),
+        "locked_test_loaded": False, "cc_by_sa_cohort_loaded": snapshot["license"] == "CC-BY-SA-4.0",
+        "semantic_gold_used": False, "m19_review_required": False,
+        "claim_boundary": (f"Unsupervised byte-LM pretraining on a pinned, declared {snapshot['license']} source-text cohort; not semantic Gold, source authentication, or proof of CPG-EI reasoning capability."),
+    }
+    target = Path(report_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+                      encoding="utf-8")
+    return report
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--corpus-dir", required=True)
+    p.add_argument("--license-cohort", choices=("CC0-1.0", "CC-BY-SA-4.0"), default="CC0-1.0")
+    p.add_argument("--train-work", default=None, help="optionally train only records from this work_id")
+    p.add_argument("--checkpoint", default="artifacts/classiang-source-text-pretrain.pt")
+    p.add_argument("--report", default="artifacts/classiang-source-text-pretrain-report.json")
+    p.add_argument("--dimension", type=int, default=64)
+    p.add_argument("--layers", type=int, default=1)
+    p.add_argument("--slots", type=int, default=8)
+    p.add_argument("--max-seq-len", type=int, default=256)
+    p.add_argument("--batch-size", type=int, default=8)
+    p.add_argument("--epochs", type=int, default=1)
+    p.add_argument("--learning-rate", type=float, default=2e-4)
+    p.add_argument("--weight-decay", type=float, default=0.01)
+    p.add_argument("--seed", type=int, default=17)
+    p.add_argument("--max-train-records", type=int, default=0)
+    p.add_argument("--max-dev-records", type=int, default=0)
+    a = p.parse_args(argv)
+    report = train_from_source_text_seed(corpus_dir=a.corpus_dir, license_cohort=a.license_cohort, train_work=a.train_work,
+        checkpoint_path=a.checkpoint, report_path=a.report, dimension=a.dimension,
+        layers=a.layers, slots=a.slots, max_seq_len=a.max_seq_len,
+        batch_size=a.batch_size, epochs=a.epochs, learning_rate=a.learning_rate,
+        weight_decay=a.weight_decay, seed=a.seed,
+        max_train_records=a.max_train_records, max_dev_records=a.max_dev_records)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

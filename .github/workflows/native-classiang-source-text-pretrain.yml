@@ -1,0 +1,103 @@
+name: native-classiang-source-text-pretrain
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'prototype/classiang_native_text_pretrain.py'
+      - 'tests/test_classiang_native_text_pretrain.py'
+      - '.github/workflows/native-classiang-source-text-pretrain.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: native-classiang-source-text-pretrain-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pretrain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+      - name: Download the already-built pinned source-text seed artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: classical-source-text-seed-candidates-m1
+          path: .cache/upstream-classical-gold
+          repository: ${{ github.repository }}
+          run-id: 47323689607
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify the reused seed manifest and both license cohorts
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path(".cache/upstream-classical-gold/source_text_seed")
+          m = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          assert m["release_tier"] == "provisional_source_text_seed"
+          assert m["record_count"] == 9983 and m["work_count"] == 28
+          assert m["licensed_sets"]["CC-BY-SA-4.0"]["record_count"] == 705
+          assert m["licensed_sets"]["CC-BY-SA-4.0"]["work_count"] == 50
+          assert "laozi" in m["licensed_sets"]["CC-BY-SA-4.0"]["source_family_assignments"]
+          assert m["licensed_sets"]["CC-BY-SA-4.0"]["attribution_required"] is True
+          assert m["licensed_sets"]["CC-BY-SA-4.0"]["share_alike_required"] is True
+          print(json.dumps({"cc0_records": m["record_count"],
+                            "cc0_works": m["work_count"],
+                            "cc_by_sa_records": m["licensed_sets"]["CC-BY-SA-4.0"]["record_count"],
+                            "cc_by_sa_works": m["licensed_sets"]["CC-BY-SA-4.0"]["work_count"],
+                            "laozi_included": True}, ensure_ascii=False))
+          PY
+      - name: Test direct source-text pretraining without Gold review
+        run: python -m unittest tests.test_classiang_native_text_pretrain -v
+      - name: Smoke-pretrain native byte LM on existing CC0 text
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-smoke.pt \
+            --report artifacts/classiang-source-text-pretrain-cc0-smoke-report.json \
+            --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
+            --batch-size 4 --epochs 1 --max-train-records 4 --max-dev-records 2
+      - name: Smoke-pretrain native byte LM on separate CC BY-SA text including Laozi
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --license-cohort CC-BY-SA-4.0 --train-work laozi \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-smoke.pt \
+            --report artifacts/classiang-source-text-pretrain-cc-by-sa-smoke-report.json \
+            --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
+            --batch-size 4 --epochs 1 --max-dev-records 8
+      - name: Full one-epoch native pretraining on all existing CC0 source text
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-full.pt \
+            --report artifacts/classiang-source-text-pretrain-cc0-full-report.json \
+            --dimension 32 --layers 1 --slots 8 --max-seq-len 128 \
+            --batch-size 64 --epochs 1
+      - name: Full one-epoch native pretraining on all existing CC BY-SA text including Laozi
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --license-cohort CC-BY-SA-4.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt \
+            --report artifacts/classiang-source-text-pretrain-cc-by-sa-full-report.json \
+            --dimension 32 --layers 1 --slots 8 --max-seq-len 128 \
+            --batch-size 32 --epochs 1
+      - name: Upload both isolated checkpoints and reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-smoke
+          path: artifacts/classiang-source-text-pretrain-*
+          if-no-files-found: error
+          retention-days: 30
