@@ -14,12 +14,12 @@ if torch is not None:
         load_source_text_seed, train_from_source_text_seed,
     )
 
-def row(work, text):
+def row(work, text, license_id="CC0-1.0"):
     raw = text.encode("utf-8")
     return {"source_text_id": f"CC0-1.0:{work}:1", "work_id": work,
             "work_title": work, "source_family_id": work, "text": text,
             "text_sha256": hashlib.sha256(raw).hexdigest(), "utf8_bytes": len(raw),
-            "license_id": "CC0-1.0", "semantic_gold_admitted": False,
+            "license_id": license_id, "semantic_gold_admitted": False,
             "training_eligible": False}
 
 @unittest.skipIf(torch is None, "install the optional model extra")
@@ -40,10 +40,32 @@ class SourceTextPretrainingTests(unittest.TestCase):
                 "sha256": hashlib.sha256(payload).hexdigest(),
                 "record_count": len(values),
                 "source_families": sorted({x["source_family_id"] for x in values})}
+        cc_root = root / "cc_by_sa_4.0"
+        cc_root.mkdir()
+        cc_rows = {
+            "train": [row("laozi", "道可道，非常道。", "CC-BY-SA-4.0")],
+            "dev": [row("cc-dev", "上善若水。", "CC-BY-SA-4.0")],
+            "locked_test": [row("cc-test", "锁定测试。", "CC-BY-SA-4.0")],
+        }
+        cc_splits = {}
+        for split, values in cc_rows.items():
+            payload = "".join(json.dumps(x, ensure_ascii=False) + "\n"
+                              for x in values).encode()
+            (cc_root / f"{split}.jsonl").write_bytes(payload)
+            cc_splits[split] = {"path": f"{split}.jsonl",
+                "sha256": hashlib.sha256(payload).hexdigest(),
+                "record_count": len(values),
+                "source_families": sorted({x["source_family_id"] for x in values})}
         manifest = {"release_tier": "provisional_source_text_seed",
             "status": "candidate_source_text_package_ready",
             "source_license_declaration": "CC0-1.0 (primary cohort)",
-            "upstream_commit": "test-pinned-commit", "splits": splits}
+            "upstream_commit": "test-pinned-commit", "splits": splits,
+            "licensed_sets": {"CC-BY-SA-4.0": {
+                "source_license": "CC BY-SA 4.0",
+                "source_repository": "https://example.invalid/ect-krp",
+                "source_commit": "cc-by-sa-pinned-commit",
+                "attribution_required": True, "share_alike_required": True,
+                "splits": cc_splits}}}
         (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
     def test_accepts_unreviewed_source_text_without_gold_promotion(self):
@@ -55,6 +77,18 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertFalse(train[0]["semantic_gold_admitted"])
             self.assertFalse(train[0]["training_eligible"])
             self.assertTrue(snapshot["manifest_sha256"])
+
+    def test_loads_laozi_from_isolated_cc_by_sa_cohort_with_attribution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            snapshot, train, dev = load_source_text_seed(root, license_cohort="CC-BY-SA-4.0")
+            self.assertEqual(train[0]["work_id"], "laozi")
+            self.assertEqual(train[0]["license_id"], "CC-BY-SA-4.0")
+            self.assertEqual(snapshot["source_commit"], "cc-by-sa-pinned-commit")
+            self.assertTrue(snapshot["attribution_required"])
+            self.assertTrue(snapshot["share_alike_required"])
+            self.assertEqual(len(dev), 1)
 
     def test_trains_and_does_not_load_locked_test(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -82,7 +116,7 @@ class SourceTextPretrainingTests(unittest.TestCase):
             manifest = json.loads((root / "manifest.json").read_text())
             manifest["splits"]["train"]["sha256"] = hashlib.sha256(payload).hexdigest()
             (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "outside the CC0 cohort"):
+            with self.assertRaisesRegex(ValueError, "outside the requested license cohort"):
                 load_source_text_seed(root)
 
     def test_rejects_changed_text_digest(self):
