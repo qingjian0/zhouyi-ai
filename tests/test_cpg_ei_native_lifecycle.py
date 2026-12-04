@@ -405,8 +405,8 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(database.parent.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(database.stat().st_mode), 0o600)
 
-        socket_dir = Path(self.tmp.name) / "e09-ipc"
-        socket_dir.mkdir(mode=0o700)
+        socket_tmp = tempfile.TemporaryDirectory(prefix="e09-ipc-")
+        socket_dir = Path(socket_tmp.name)
         os.chmod(socket_dir, 0o710)
         chgrp = subprocess.run(
             [sudo, "-n", "chgrp", str(nobody.pw_gid), str(socket_dir)],
@@ -425,8 +425,9 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
             parent_mode=0o710,
             socket_mode=0o660,
             socket_gid=nobody.pw_gid,
-        ).start()
+        )
         try:
+            server.start()
             evaluator_view = request_e09_evidence(
                 socket_path,
                 episode_id=self.episode,
@@ -473,7 +474,10 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
         finally:
-            server.close()
+            try:
+                server.close()
+            finally:
+                socket_tmp.cleanup()
 
 
 if __name__ == "__main__":
