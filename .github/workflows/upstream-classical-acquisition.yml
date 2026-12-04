@@ -219,7 +219,7 @@ jobs:
             --checkpoint artifacts/classiang-source-text-pretrain-smoke.pt \
             --report artifacts/classiang-source-text-pretrain-smoke-report.json \
             --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
-            --batch-size 4 --epochs 1 --max-train-records 256 --max-dev-records 16
+            --batch-size 4 --epochs 1 --max-train-records 128 --max-dev-records 8
       - name: Upload source-text pretraining smoke checkpoint and report
         uses: actions/upload-artifact@v4
         with:
