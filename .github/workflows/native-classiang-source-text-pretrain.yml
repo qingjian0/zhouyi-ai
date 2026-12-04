@@ -1,13 +1,15 @@
 name: native-classiang-source-text-pretrain
 
 on:
-  pull_request:
-    branches: [dev]
-    paths:
-      - 'prototype/classiang_native_text_pretrain.py'
-      - 'tests/test_classiang_native_text_pretrain.py'
-      - '.github/workflows/native-classiang-source-text-pretrain.yml'
+  workflow_run:
+    workflows: ["upstream-classical-candidate-acquisition"]
+    types: [completed]
   workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Successful upstream-classical-candidate-acquisition run ID"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -19,6 +21,7 @@ concurrency:
 
 jobs:
   pretrain:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -34,7 +37,7 @@ jobs:
           name: classical-source-text-seed-candidates-m1
           path: .cache/upstream-classical-gold
           repository: ${{ github.repository }}
-          run-id: 47323689607
+          run-id: ${{ github.event.workflow_run.id || inputs.source_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify the reused seed manifest and both license cohorts
         run: |
@@ -77,6 +80,15 @@ jobs:
             --license-cohort CC-BY-SA-4.0 --train-work laozi \
             --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-smoke.pt \
             --report artifacts/classiang-source-text-pretrain-cc-by-sa-smoke-report.json \
+            --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
+            --batch-size 4 --epochs 1 --max-dev-records 8
+      - name: Smoke-pretrain native byte LM on the pinned Zhouyi witness
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --license-cohort CC-BY-SA-4.0 --train-work zhouyi \
+            --checkpoint artifacts/classiang-source-text-pretrain-zhouyi-smoke.pt \
+            --report artifacts/classiang-source-text-pretrain-zhouyi-smoke-report.json \
             --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
             --batch-size 4 --epochs 1 --max-dev-records 8
       - name: Full one-epoch native pretraining on all existing CC0 source text
