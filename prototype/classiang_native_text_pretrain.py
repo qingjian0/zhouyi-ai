@@ -1,4 +1,4 @@
-"""Unsupervised byte-LM pretraining from the existing CC0 source-text seed.
+"""Unsupervised byte-LM pretraining from an isolated existing source-text license cohort.
 
 This fast lane is independent of semantic Gold/M19/M2 admission. It preserves
 the existing source-family train/dev split and never opens locked_test.
@@ -66,7 +66,7 @@ def _load_split(root: Path, split_specs: dict, split: str, license_id: str) -> l
         if row.get("utf8_bytes") != len(raw):
             raise ValueError(f"{split} row {n} UTF-8 byte count mismatch")
         if row.get("license_id") != license_id:
-            raise ValueError(f"{split} row {n} is outside the CC0 cohort")
+            raise ValueError(f"{split} row {n} is outside the requested license cohort")
         if not row.get("source_family_id"):
             raise ValueError(f"{split} row {n} lacks source-family identity")
         rows.append(row)
