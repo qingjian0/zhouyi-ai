@@ -116,6 +116,21 @@ Zhouyi-AI 的主体是 **CPG-EI（组合并行生成与易象启发式认知架�
 - [E02-I 关系演化原型](prototype/e02i_relation_evolution.py)
 - [原型代码](prototype/)
 
+
+## CPG-EI 原生认知纵向切片（最小验收）
+
+在仓库根目录执行以下单条命令，可运行易象/SROK → CSG-GCR → 原生 Classiang → E09/E12-A6 的最小集成测试。测试包含真实原生模型入口、E09 Observation/PredictionCommit/EvidenceReveal、E12-A6 持久化，以及 E12 写入失败后的幂等恢复：
+
+```bash
+python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3" && python -m unittest tests.test_cpg_ei_native_cycle tests.test_cpg_ei_native_lifecycle tests.test_classiang_native_interop tests.test_e09_authority_services -v
+```
+
+这条命令验证的是工程集成契约，不代表 CPG-EI 已具备通用认知能力。
+
+LOCKED_TEST 的读取现由 `E09EvidenceReadService` 与 `E09EvidenceAccessServer` 控制，复用现有 Linux `SO_PEERCRED` UDS 传输：服务端按内核 peer UID 映射服务端持有的 workload credential，不接受请求体自报角色；Learner 仅可读 TRAIN，Selector 可读 TRAIN/GATE_DEV，Evaluator 可读全部 split；返回的仅是脱敏 E12-A6 Evidence DTO。跨 UID 测试验证 learner 进程可经 IPC 读取 SUPPORT、不能读取 LOCKED_TEST，且无法直接读取 E09 SQLite 文件。
+
+生产部署必须把 `E09EvidenceAccessServer` 放在独立 Authority 服务进程/服务账户中，E09 数据目录设为 0700、数据库文件设为 0600，并按授权 UID/组配置 UDS 目录与 socket 权限。原生 cycle runner 不会自行启动或管理该系统服务；部署侧仍须配置实际 workload credential 与 UID 映射。
+
 ## 快速开始（当前原型）
 
 当前原型优先验证组合策略和跨位置组合，不代表完整模型：
