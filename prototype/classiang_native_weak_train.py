@@ -124,7 +124,7 @@ def train_weak_structural_research(*,corpus_dir,license_cohort,checkpoint_path,r
       "formal_evaluation_claim":False,
       "claim_boundary":"Exploratory confidence-weighted weak/pseudo structural classification only; not Gold or formal capability evaluation."}
     target=Path(report_path); target.parent.mkdir(parents=True,exist_ok=True)
-    target.write_text(json.dumps(report,ensure_ascii=False,sort_keys=True,indent=2)+"\\n",encoding="utf-8")
+    target.write_text(json.dumps(report,ensure_ascii=False,sort_keys=True,indent=2)+"\n",encoding="utf-8")
     return report
 
 def main(argv=None):

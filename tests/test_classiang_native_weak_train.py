@@ -15,7 +15,7 @@ def write_fixture(root,license_id="CC0-1.0",leak=False,status="weak"):
     if leak: dev[0]["source_family_id"]=train[0]["source_family_id"]
     specs={}
     for split,rows in (("train",train),("dev",dev)):
-        raw="".join(json.dumps(r)+"\\n" for r in rows).encode()
+        raw="".join(json.dumps(r)+"\n" for r in rows).encode()
         (root/f"{split}.jsonl").write_bytes(raw)
         specs[split]={"path":f"{split}.jsonl","sha256":hashlib.sha256(raw).hexdigest(),"record_count":len(rows)}
     manifest={"format":FORMAT,"schema_version":1,"license_id":license_id,"training_permitted":True,
