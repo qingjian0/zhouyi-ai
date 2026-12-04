@@ -105,7 +105,7 @@ class NoPuzzleZhouyiWitnessTests(unittest.TestCase):
         self.assertIn("Training eligibility: **false**", self.notice)
         self.assertIn("M1: candidate-only, layer-separated evidence staging", self.notice)
         self.assertIn("M2 spans and Gold admission are not performed", self.notice)
-        self.assertIn("not a critical edition", self.notice.lower())
+        self.assertIn("critical-edition status: **not claimed**", self.notice)
 
 
 if __name__ == "__main__":
