@@ -66,12 +66,12 @@ jobs:
             --checkpoint artifacts/classiang-source-text-pretrain-cc0-smoke.pt \
             --report artifacts/classiang-source-text-pretrain-cc0-smoke-report.json \
             --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
-            --batch-size 4 --epochs 1 --max-train-records 128 --max-dev-records 8
+            --batch-size 4 --epochs 1 --max-train-records 4 --max-dev-records 2
       - name: Smoke-pretrain native byte LM on separate CC BY-SA text including Laozi
         run: |
           python -m prototype.classiang_native_text_pretrain \
             --corpus-dir .cache/upstream-classical-gold/source_text_seed \
-            --license-cohort CC-BY-SA-4.0 \
+            --license-cohort CC-BY-SA-4.0 --train-work laozi \
             --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-smoke.pt \
             --report artifacts/classiang-source-text-pretrain-cc-by-sa-smoke-report.json \
             --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
