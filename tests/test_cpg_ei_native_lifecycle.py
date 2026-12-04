@@ -123,9 +123,12 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
         relation = Relation(
             "r1", "causes", (("actor", "s1"), ("effect", "s2")), ("e1", "e2"),
         )
-        self.graph = SymbolGraph(evidence, symbols, (relation,))
+        relation_context = Relation(
+            "r2", "supports", (("source", "s1"), ("target", "s2")), ("e1", "e2"),
+        )
+        self.graph = SymbolGraph(evidence, symbols, (relation, relation_context))
         self.exchange = build_native_interop_exchange(
-            _NativeModel(), self.graph, NativeCompositionQuery(("r1",), ("domain:causal",)),
+            _NativeModel(), self.graph, NativeCompositionQuery(("r1", "r2"), ("domain:causal",)),
             query_id="native-query-1", scope=self.scope,
             episode_id=self.episode, learner_track=self.track,
             split=EvidenceSplit.SUPPORT, budget_used={"relation_evaluations": 1},

@@ -5,7 +5,7 @@ import unittest
 from dataclasses import replace
 
 from prototype.cpg_interop import (
-    ConsumerRole, EvidenceSplit, InferenceStatus, evidence_visible_to,
+    ConsumerRole, EvidenceSplit, InferenceStatus, digest_json, evidence_visible_to,
     validate_reveal_binding,
 )
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
