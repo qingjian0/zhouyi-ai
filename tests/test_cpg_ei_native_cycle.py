@@ -2,12 +2,14 @@ import unittest
 
 from prototype.classiang_native import EvidenceRef, Relation as NativeRelation, Symbol, SymbolGraph
 from prototype.classiang_native_parallel import MODEL_TYPE, ParallelSparseHyperedgeModel
+from prototype.classiang_native_context import yixiang_state_context, yixiang_transition_context
 from prototype.cpg_ei_native_cycle import run_cpg_ei_native_cycle
 from prototype.cpg_interop import EvidenceSplit
 from prototype.csg_gcr_coordinator import GlobalConstraints
 from prototype.srok0_kernel import Node as SrokNode
 from prototype.yixiang_analogy import Relation as YixiangRelation
 from prototype.yixiang_role_transform import RoleTransform
+from prototype.yixiang_encoding import encode_hexagram, transition_hexagram
 
 
 class FakeNativeModel:
@@ -33,6 +35,7 @@ class FakeNativeModel:
             "ordered_relation_ids": list(query.ordered_relation_ids),
             "evidence_ids": sorted(evidence_ids),
             "evidence_reviewed": all(row.reviewed for row in graph.evidence if row.evidence_id in evidence_ids),
+            "context": list(query.context),
         }
 
 
@@ -102,7 +105,12 @@ class CpgEiNativeCycleTests(unittest.TestCase):
 
     def test_real_native_parallel_model_runs_through_the_cycle(self):
         graph, nodes, relation, transform = fixture()
-        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=4, seed=29)
+        state = encode_hexagram((1, 0, 1, 0, 1, 0))
+        transition = transition_hexagram(state.lines_bottom_to_top, (0, 4))
+        context_values = yixiang_state_context(state) + yixiang_transition_context(transition)
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=4, seed=29, context_values=context_values,
+        )
         result = run_cpg_ei_native_cycle(
             relation, transform, nodes, graph, model,
             context_relation_ids=("context:causal",),
@@ -110,6 +118,8 @@ class CpgEiNativeCycleTests(unittest.TestCase):
             query_id="query:real-model", scope="worldline:cycle-test",
             episode_id="episode:cycle", learner_track="classiang-native",
             split=EvidenceSplit.SUPPORT,
+            yixiang_state=state,
+            yixiang_transition=transition,
             constraints=GlobalConstraints(result_limit=2), srok_limit=2,
         )
         self.assertGreaterEqual(len(result.candidates), 1)
@@ -118,6 +128,47 @@ class CpgEiNativeCycleTests(unittest.TestCase):
             and item.exchange.prediction["gold_status"] == "not_gold"
             for item in result.candidates
         ))
+
+    def test_explicit_yixiang_state_and_transition_enter_native_context(self):
+        graph, nodes, relation, transform = fixture()
+        state = encode_hexagram((1, 0, 1, 0, 1, 0))
+        transition = transition_hexagram(state.lines_bottom_to_top, (0, 4))
+        result = run_cpg_ei_native_cycle(
+            relation, transform, nodes, graph, FakeNativeModel(),
+            context_relation_ids=("context:causal",),
+            parent_state_ref="world:0", branch_id="branch:yx",
+            query_id="query:yixiang-context", scope="worldline:cycle-test",
+            episode_id="episode:cycle", learner_track="classiang-native",
+            split=EvidenceSplit.SUPPORT,
+            query_context=("domain:causal-relations",),
+            yixiang_state=state,
+            yixiang_transition=transition,
+            constraints=GlobalConstraints(result_limit=2), srok_limit=2,
+        )
+        self.assertGreaterEqual(len(result.candidates), 1)
+        for item in result.candidates:
+            context = item.exchange.prediction["context"]
+            self.assertIn("domain:causal-relations", context)
+            self.assertIn(f"yixiang:v1:binary_id:{state.binary_id}", context)
+            self.assertIn("yixiang:v1:transition", context)
+            self.assertIn("yixiang:v1:moving_line:0", context)
+            self.assertIn("yixiang:v1:moving_line:4", context)
+
+    def test_duplicate_explicit_and_encoded_context_is_rejected(self):
+        graph, nodes, relation, transform = fixture()
+        state = encode_hexagram((1, 0, 1, 0, 1, 0))
+        token = yixiang_state_context(state)[0]
+        with self.assertRaisesRegex(ValueError, "must be unique"):
+            run_cpg_ei_native_cycle(
+                relation, transform, nodes, graph, FakeNativeModel(),
+                context_relation_ids=("context:causal",),
+                parent_state_ref="world:0", branch_id="branch:yx",
+                query_id="query:duplicate-context", scope="worldline:cycle-test",
+                episode_id="episode:cycle", learner_track="classiang-native",
+                split=EvidenceSplit.SUPPORT,
+                query_context=(token,),
+                yixiang_state=state,
+            )
 
     def test_context_order_is_explicit_and_never_guessed(self):
         graph, nodes, relation, transform = fixture()
