@@ -69,6 +69,8 @@ def _part(field: str, value: Any, position: str | None = None) -> list[dict[str,
         values = [value]
     elif isinstance(value, list):
         values = value
+    elif isinstance(value, dict) and isinstance(value.get("original"), str):
+        values = [value]
     else:
         raise ValueError(f"unsupported text field shape: {field}")
     result = []
