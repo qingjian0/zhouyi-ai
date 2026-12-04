@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -73,6 +74,12 @@ def persist_native_interop_exchange(
         raise TypeError("authority must be E09AuthorityService")
     if not isinstance(e09_store, SQLiteEvidenceStore):
         raise TypeError("e09_store must be SQLiteEvidenceStore")
+    if getattr(authority, "_store", None) is not e09_store:
+        raise NativeLifecycleIngestionError("E09 Authority and evidence resolver must share the same store")
+    if getattr(authority, "_domain_registry", None) is not domain_registry:
+        raise NativeLifecycleIngestionError("E09 Authority and evidence resolver must share the same trusted domain registry")
+    if not isinstance(feature_schema_version, str) or not feature_schema_version.strip():
+        raise NativeLifecycleIngestionError("feature_schema_version must be non-empty")
     if not isinstance(ledger, PersistentLifecycleLedger):
         raise TypeError("ledger must be PersistentLifecycleLedger")
     if domain_registry is None or not callable(getattr(domain_registry, "resolve", None)):
@@ -110,8 +117,11 @@ def persist_native_interop_exchange(
     for value in feedback_by_evidence_id.values():
         canonical_json(value)
     for value in costs.values():
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
-            raise NativeLifecycleIngestionError("measurement costs must be non-negative numbers")
+        if (
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(float(value)) or value < 0
+        ):
+            raise NativeLifecycleIngestionError("measurement costs must be finite, non-negative numbers")
 
     try:
         input_payload = json.loads(exchange.input_payload_json)
@@ -122,6 +132,14 @@ def persist_native_interop_exchange(
     input_digest = hashlib.sha256(exchange.input_payload_json.encode("utf-8")).hexdigest()
     if input_digest != commit.input_digest:
         raise NativeLifecycleIngestionError("native input payload does not match committed input digest")
+
+    try:
+        candidate_id, version_text = candidate_proposal.candidate_ref.rsplit("@", 1)
+        candidate_version = int(version_text)
+        if not candidate_id or candidate_version < 1:
+            raise ValueError
+    except (ValueError, TypeError) as exc:
+        raise NativeLifecycleIngestionError("native candidate reference must contain an immutable @version") from exc
 
     try:
         authority.validate_adapter_workloads(
@@ -230,14 +248,6 @@ def persist_native_interop_exchange(
         raise NativeLifecycleIngestionError(
             f"native E09 commit/reveal persistence or verification failed: {exc}"
         ) from exc
-
-    try:
-        candidate_id, version_text = candidate_proposal.candidate_ref.rsplit("@", 1)
-        candidate_version = int(version_text)
-        if not candidate_id or candidate_version < 1:
-            raise ValueError
-    except (ValueError, TypeError) as exc:
-        raise NativeLifecycleIngestionError("native candidate reference must contain an immutable @version") from exc
 
     candidate_definition = {
         "schema": "cpg-ei-native-prediction@1",
