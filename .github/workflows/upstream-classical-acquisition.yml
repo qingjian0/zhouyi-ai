@@ -5,6 +5,12 @@ on:
     branches: [dev]
     paths:
       - 'prototype/upstream_classical_corpus.py'
+      - 'prototype/nopuzzle_zhouyi_witness.py'
+      - 'prototype/nopuzzle_zhouyi_m19_queue.py'
+      - 'tests/test_nopuzzle_zhouyi_m19_queue.py'
+      - 'tests/test_nopuzzle_zhouyi_witness.py'
+      - 'tests/test_nopuzzle_zhiyi_archived_witness.py'
+      - 'data/external/cc-by-sa-4.0/nopuzzle-zhiyi/**'
       - 'prototype/classical_text_seed.py'
       - 'prototype/classical_gold_review_queue.py'
       - 'prototype/classical_gold_claim_reuse.py'
@@ -38,8 +44,51 @@ jobs:
           python-version: "3.11"
       - name: Download selected Gujilab CC0 and ECT-KRP CC BY-SA candidates into M1
         run: python -m prototype.upstream_classical_corpus
+      - name: Stage pinned NoPuzzle/zhiyi Zhouyi and Ten Wings layers into M1
+        run: |
+          python -m prototype.nopuzzle_zhouyi_witness \
+            --source-dir data/external/cc-by-sa-4.0/nopuzzle-zhiyi \
+            --output-dir .cache/upstream-classical-gold/nopuzzle-zhiyi \
+            --m1-db .cache/upstream-classical-gold/m1-evidence.sqlite3
       - name: Build provisional source-text seed with exact M1 byte anchors
         run: python -m prototype.classical_text_seed --candidate-dir .cache/upstream-classical-gold --output-dir .cache/upstream-classical-gold/source_text_seed
+      - name: Build NoPuzzle M19 review packets from verified M1 byte spans
+        run: |
+          python -m prototype.nopuzzle_zhouyi_m19_queue \
+            --candidate-manifest .cache/upstream-classical-gold/nopuzzle-zhiyi/manifest.json \
+            --m1-database .cache/upstream-classical-gold/m1-evidence.sqlite3 \
+            --output-dir .cache/upstream-classical-gold/nopuzzle-zhiyi/m19_review_queue
+      - name: Verify NoPuzzle 296-record M19 queue remains non-Gold
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          root = Path(".cache/upstream-classical-gold/nopuzzle-zhiyi/m19_review_queue")
+          report = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          assert report["record_count"] == 296, report["record_count"]
+          assert report["layer_count"] == 12, report["layer_count"]
+          assert report["source_revision_count"] == 133, report["source_revision_count"]
+          assert report["m1_verified_record_count"] == 296
+          assert report["m19_pending_packet_count"] == 296
+          assert report["m19_status_counts"] == {"source_unverified": 296}
+          assert report["ai_reviews_completed"] == 0
+          assert report["ai_adjudicated_records"] == 0
+          assert report["source_verification_complete"] is False
+          assert report["training_rights_cleared"] is False
+          assert report["gold_admitted"] == 0
+          assert report["training_eligible"] == 0
+          for filename, metadata in report["files"].items():
+              payload = (root / filename).read_bytes()
+              assert hashlib.sha256(payload).hexdigest() == metadata["sha256"]
+              rows = [json.loads(line) for line in payload.splitlines() if line]
+              assert len(rows) == metadata["record_count"] == 296
+              assert all(row["m19_assessment"]["status"] == "source_unverified" for row in rows)
+              assert all(row["gold_admitted"] is False for row in rows)
+              assert all(row["training_eligible"] is False for row in rows)
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
       - name: Build 16-book M19 review queue from exact M1 evidence spans
         run: |
           python -m prototype.classical_gold_review_queue \
@@ -205,5 +254,6 @@ jobs:
             .cache/upstream-classical-gold/candidate_manifest.json
             .cache/upstream-classical-gold/m1-evidence.sqlite3
             .cache/upstream-classical-gold/source_text_seed/
+            .cache/upstream-classical-gold/nopuzzle-zhiyi/
           if-no-files-found: error
           retention-days: 90

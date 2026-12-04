@@ -1,0 +1,251 @@
+{
+  "schema_version": "1.0",
+  "registry_id": "zhouyi-ai.core-classical-text-witnesses.v1",
+  "policy": "docs/CORE_CLASSICAL_TEXT_POLICY.md",
+  "rule": "Keep every acquired text version immutable and separately addressable. A source candidate is not automatically a verified witness, Gold record, or training-eligible corpus.",
+  "canonical_works": [
+    {
+      "canonical_work_id": "zhouyi",
+      "titles": [
+        "周易",
+        "易經",
+        "易经"
+      ],
+      "source_families": [
+        {
+          "source_family_id": "nopuzzle_zhiyi_wikisource",
+          "witness_id": "nopuzzle_zhiyi_wuyingdian_13jing_zhushu_text_v1",
+          "display_name": "NoPuzzle/zhiyi《周易正義》数字转写",
+          "status": "archived_candidate_text",
+          "text_assets": [
+            "data/external/cc-by-sa-4.0/nopuzzle-zhiyi/classical-text.json",
+            "data/external/cc-by-sa-4.0/nopuzzle-zhiyi/classical-wings.json"
+          ],
+          "upstream": {
+            "repository": "NoPuzzle/zhiyi",
+            "commit": "9c88a30a2f625286fa8bae5127d16765199cf917",
+            "files": [
+              {
+                "path": "data/classical-text.json",
+                "git_blob_sha1": "3e4d207f65d444d4b4cbf5ca86dedc3430d3ab6d"
+              },
+              {
+                "path": "data/classical-wings.json",
+                "git_blob_sha1": "e03f84205989972509e361f789509111345f46b2"
+              }
+            ]
+          },
+          "edition": "《武英殿十三經注疏》本《周易正義》",
+          "transcription": "Wikisource fixed-revision text records; not a critical edition",
+          "license": "CC-BY-SA-4.0",
+          "layer_count": 12,
+          "candidate_record_count": 296,
+          "gold_admitted": false,
+          "training_eligible": false,
+          "notice": "data/external/cc-by-sa-4.0/nopuzzle-zhiyi/SOURCE-NOTICE.md"
+        },
+        {
+          "source_family_id": "gujilab_zhouyi_aggregate",
+          "witness_id": "gujilab_wujing_zhouyi_aggregate_candidate",
+          "display_name": "Gujilab《周易》结构化聚合文本候选",
+          "status": "source_quality_audit_required",
+          "text_assets": [],
+          "upstream": {
+            "repository": "gujilab/chinese-classical-corpus",
+            "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
+            "path": "output/wujing/zhouyi.json"
+          },
+          "candidate_record_count": 69,
+          "known_quality_findings": [
+            "记录zhouyi#2合并坤与屯",
+            "屯另见zhouyi#68",
+            "五个十翼层曾嵌入卦记录",
+            "版本、见证和页码定位不完整"
+          ],
+          "gold_admitted": false,
+          "training_eligible": false,
+          "note": "仅作为待修复/拆层的独立聚合来源候选；不得与NoPuzzle数字转写视为同一见证或静默合并。"
+        },
+        {
+          "source_family_id": "fushimi_1605_zhouyi_catalog_candidate",
+          "witness_id": "ndljp_2543692_2543693_fushimi_1605",
+          "display_name": "1605年伏见活字本《周易》书目/文本候选",
+          "status": "bibliographic_candidate_text_not_acquired",
+          "text_assets": [],
+          "upstream": {
+            "institution": "National Diet Library Japan",
+            "catalog_pids": [
+              "2543692",
+              "2543693",
+              "2605998"
+            ]
+          },
+          "known_limit": "书目记录提及纯文本可访问形式，但与两册扫描的对应关系、文本完整性、层次和具体复用条件尚未核实。",
+          "gold_admitted": false,
+          "training_eligible": false
+        }
+      ]
+    },
+    {
+      "canonical_work_id": "laozi",
+      "titles": [
+        "老子",
+        "道德經",
+        "道德经",
+        "老子道德經"
+      ],
+      "aliases": {
+        "daodejing": "laozi"
+      },
+      "source_families": [
+        {
+          "source_family_id": "kanripo_kr5c0057",
+          "witness_id": "ect_krp_kr5c0057_cleaned_v1",
+          "display_name": "ECT-KRP / Kanripo《老子》81章清洁文本",
+          "status": "archived_candidate_text",
+          "text_assets": [
+            "data/external/cc-by-sa-4.0/ect-krp-laozi/KR5c0057.jsonl"
+          ],
+          "upstream": {
+            "repository": "direct-phonology/ect-krp",
+            "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+            "path": "jsonl/KR5c0057.jsonl",
+            "git_blob_sha1": "14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5"
+          },
+          "record_count": 81,
+          "processing": "去除旁注、标点、空白和非汉字的计算型清洁文本；不是外交式转录。",
+          "license": "CC-BY-SA-4.0",
+          "gold_admitted": false,
+          "training_eligible": false,
+          "notice": "data/external/cc-by-sa-4.0/ect-krp-laozi/SOURCE-NOTICE.md"
+        },
+        {
+          "source_family_id": "mawangdui_laozi_a",
+          "witness_id": "mawangdui_silk_laozi_jia",
+          "display_name": "马王堆帛书《老子》甲本",
+          "status": "pinned_text_revision_not_yet_archived",
+          "text_assets": [],
+          "upstream": {
+            "transcription": "Wikisource Chinese page transcription",
+            "page_title": "老子 (帛書甲本)",
+            "revision_id": 11135289,
+            "revision_url": "https://zh.wikisource.org/w/index.php?oldid=11135289&title=%E8%80%81%E5%AD%90_%28%E5%B8%9B%E6%9B%B8%E7%94%B2%E6%9C%AC%29",
+            "license": "CC-BY-SA-4.0",
+            "edition_reference": "《长沙马王堆汉墓简帛集成》2014年版，第1册甲本图版",
+            "description": "按帛书章序分章转录，行号依据《长沙马王堆汉墓简帛集成》；项目尚未下载并保存固定修订的原始文本字节。"
+          },
+          "known_limit": "修订号已固定，但原始 wikitext/HTML 字节、逐章/逐栏映射与项目 SHA-256 尚未归档；项目级字词校核未完成。保留帛书缺字标记、异体字和符号，不规范化覆盖。",
+          "gold_admitted": false,
+          "training_eligible": false
+        },
+        {
+          "source_family_id": "mawangdui_laozi_b",
+          "witness_id": "mawangdui_silk_laozi_yi",
+          "display_name": "马王堆帛书《老子》乙本",
+          "status": "pinned_text_revision_not_yet_archived",
+          "text_assets": [],
+          "upstream": {
+            "transcription": "Wikisource Chinese page transcription",
+            "page_title": "老子 (帛書乙本)",
+            "revision_id": 11135282,
+            "revision_url": "https://zh.wikisource.org/w/index.php?oldid=11135282&title=%E8%80%81%E5%AD%90_%28%E5%B8%9B%E6%9B%B8%E4%B9%99%E6%9C%AC%29",
+            "license": "CC-BY-SA-4.0",
+            "edition_reference": "《长沙马王堆汉墓简帛集成》2014年版，第1册乙本图版",
+            "description": "按帛书章序分章转录，行号依据《长沙马王堆汉墓简帛集成》；项目尚未下载并保存固定修订的原始文本字节。"
+          },
+          "known_limit": "修订号已固定，但原始 wikitext/HTML 字节、逐章/逐栏映射与项目 SHA-256 尚未归档；项目级字词校核未完成。保留帛书缺字标记、异体字和符号，不规范化覆盖。",
+          "gold_admitted": false,
+          "training_eligible": false
+        },
+        {
+          "source_family_id": "guodian_laozi_a",
+          "witness_id": "guodian_bamboo_laozi_a",
+          "display_name": "郭店楚简《老子》A组",
+          "status": "discovery_only_character_metadata_not_full_text",
+          "text_assets": [],
+          "upstream": {
+            "institution": "Universität Hamburg Asien-Afrika-Institut",
+            "locator": "https://www1.aai.uni-hamburg.de/MPC/datab.html",
+            "datasets": [
+              "GD1-4+18_char_no_150306",
+              "GD1-4+18_char_pron_150306"
+            ]
+          },
+          "known_limit": "目录提及字符级数据与元数据；完整连续文本、简序/编联和该组的逐字来源尚未独立固定，不能当作已获取的全文版本。",
+          "gold_admitted": false,
+          "training_eligible": false
+        },
+        {
+          "source_family_id": "guodian_laozi_b",
+          "witness_id": "guodian_bamboo_laozi_b",
+          "display_name": "郭店楚简《老子》B组",
+          "status": "discovery_only_character_metadata_not_full_text",
+          "text_assets": [],
+          "upstream": {
+            "institution": "Universität Hamburg Asien-Afrika-Institut",
+            "locator": "https://www1.aai.uni-hamburg.de/MPC/datab.html",
+            "datasets": [
+              "GD1-4+18_char_no_150306",
+              "GD1-4+18_char_pron_150306"
+            ]
+          },
+          "known_limit": "目录提及字符级数据与元数据；完整连续文本、简序/编联和该组的逐字来源尚未独立固定，不能当作已获取的全文版本。",
+          "gold_admitted": false,
+          "training_eligible": false
+        },
+        {
+          "source_family_id": "guodian_laozi_c",
+          "witness_id": "guodian_bamboo_laozi_c",
+          "display_name": "郭店楚简《老子》C组",
+          "status": "discovery_only_character_metadata_not_full_text",
+          "text_assets": [],
+          "upstream": {
+            "institution": "Universität Hamburg Asien-Afrika-Institut",
+            "locator": "https://www1.aai.uni-hamburg.de/MPC/datab.html",
+            "datasets": [
+              "GD1-4+18_char_no_150306",
+              "GD1-4+18_char_pron_150306"
+            ]
+          },
+          "known_limit": "目录提及字符级数据与元数据；完整连续文本、简序/编联和该组的逐字来源尚未独立固定，不能当作已获取的全文版本。",
+          "gold_admitted": false,
+          "training_eligible": false
+        },
+        {
+          "source_family_id": "tls_laozi_composite_interpretative",
+          "witness_id": "tls_kr5c0057_interpretative_composite",
+          "display_name": "TLS/KR5c0057 解释性 TEI 复合文本",
+          "status": "audited_composite_derivative_not_independent_witness",
+          "text_assets": [],
+          "upstream": {
+            "repository": "tls-kr/tls-texts",
+            "commit": "98f1486497029b79b6407294b7165b6e3851d52c",
+            "path": "data/tls/KR5c0057.xml"
+          },
+          "components": [
+            "正统《道藏》本王弼注《老子》正文候选",
+            "《四部丛刊》影常熟瞿氏藏宋本河上公注《老子》正文候选",
+            "河上公注层"
+          ],
+          "known_limit": "复合来源不能当作单一物理见证；TEI含编辑介入标记，且不同文件的许可证声明范围不一致。只用于来源链/异文研究，不计为ECT-KRP之外的独立物理见证。",
+          "audit": "data/laozi_tls_source_audit_v1.json",
+          "gold_admitted": false,
+          "training_eligible": false
+        }
+      ]
+    }
+  ],
+  "split_policy": {
+    "group_by": "canonical_work_id plus verified source_family_id and exact/derived text lineage",
+    "rule": "同一作品的近重复版本及其派生副本不得跨train/dev/locked_test。不同见证可在同一训练分区内并存；版本级留出评测必须以完整来源家族/文本谱系为单位，避免近重复泄漏。",
+    "license_cohorts": "按实际许可与义务分区，不因同属一个经典而混合不同许可条件。"
+  },
+  "global_status": {
+    "candidate_or_discovery_only_families": 8,
+    "gold_admitted": false,
+    "training_eligible": false,
+    "note": "本注册表是来源与资产盘点，不是训练准入证明。",
+    "archived_witnesses": 2,
+    "archived_text_files": 3
+  }
+}

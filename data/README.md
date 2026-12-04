@@ -52,3 +52,19 @@
 ### 2026-12-04 GPT-6《荀子》文本候选二次语义审阅
 
 `classical_m19_xunzi_ai_second_pass_review_2026-12-04.json` 对既有 8 条 M19 已接受精确片段候选执行 GPT-6 第二轮语义与上下文审阅：6 条保留为有边界候选，1 条标记“傳/得”内部异文待核，1 条保留但明确“傳曰”引述边界。该审阅仅为 AI 评议，不修改原 M19 决定、来源状态、M1/M2、权利回执或准入状态；实体见证核验仍为 0，Gold/训练资格仍为 0。
+
+
+## 独立 Git 文本见证（候选，非 Gold）
+
+- `external/cc-by-sa-4.0/nopuzzle-zhiyi/classical-text.json` 与 `classical-wings.json`：复用 NoPuzzle/zhiyi 固定提交 `9c88a30a2f625286fa8bae5127d16765199cf917` 的现成 UTF-8 文本资产，分别包含 64 个卦记录、384 条爻辞文本，以及 64 个卦级传文记录和 5 篇通论。逐页 oldid、版本说明和 CC BY-SA 4.0 署名链保留在原始 JSON 中。
+- 该来源是独立数字转写见证，不是校勘定本；现已通过 `prototype/nopuzzle_zhouyi_witness.py` 拆分为 12 个文本层、296 条层级候选记录，并接入现有 SQLite M1，逐条保留 UTF-8 字节跨度、字段映射和 SHA-256。M1 仅为不可变候选证据存储；M2 Gold span、独立盲审、仲裁、训练用途权利回执和 Gold/训练准入仍未完成。根目录 MIT 许可不覆盖该目录的 CC BY-SA 4.0 数据文件。
+- 完整署名、固定 commit、上游 blob SHA 与使用边界见 `external/cc-by-sa-4.0/nopuzzle-zhiyi/SOURCE-NOTICE.md`。
+
+
+## 《周易》与《老子》核心原典多版本文本注册表
+
+- `core_classical_text_witness_registry_v1.json` 是两部核心原典的机器可读来源注册表。规范作品 ID 分别为 `zhouyi` 和 `laozi`；`daodejing` 仅为 `laozi` 的别名。每个文本版本按独立 witness/source-family 登记，不把不同版本合并成一份“标准文本”。
+- `external/cc-by-sa-4.0/ect-krp-laozi/KR5c0057.jsonl` 已归档固定 ECT-KRP commit 的《老子》81章纯文本，保留原始 JSONL 记录边界。上游文件 Git blob SHA-1 为 `14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5`，CC BY-SA 4.0；上游已去除标点、空白、旁注和非汉字，故它是清洁计算文本而非外交式转录。署名、版本和训练准入边界见同目录 `SOURCE-NOTICE.md`。
+- 马王堆帛书甲本、乙本已分别登记为独立来源家族，并固定 Wikisource 文本修订号：甲本 oldid=11135289、乙本 oldid=11135282。它们是可直接读取的文本转录入口，不需要 OCR；但固定修订的原始字节、项目 SHA-256 和逐栏映射尚未归档，项目级逐字校核未完成，因此仍是已定位、未归档候选。
+- 郭店甲乙丙组及 TLS 复合 TEI 只保留来源发现/审计状态。TLS 的 A/B/C 组件不能合并成一个物理见证；ECT-KRP 与其同源/派生的包装版本不能重复计为独立见证。
+- 所有已归档或待获取文本目前均不自动成为 Gold 或训练数据。训练前仍须通过项目现有的对象级来源、许可/用途回执、数据分区与防泄漏门禁。
