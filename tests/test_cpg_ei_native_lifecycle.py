@@ -2,6 +2,7 @@ import hashlib
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_interop import build_native_interop_exchange
@@ -222,6 +223,71 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(candidate.state, CandidateState.OBSERVED)
         self.assertIn('"semantic_status":"HYPOTHESIS_ONLY"', candidate.canonical_expression)
         self.assertEqual(set(candidate.evidence_ids), set(ingestion.reveal_event_ids))
+
+    def test_cycle_retries_after_e09_success_and_e12_bundle_failure_without_duplicate_events(self):
+        nodes = (
+            SrokNode("s1", "actor", evidence_ids=("e1",)),
+            SrokNode("s2", "state", evidence_ids=("e2",)),
+        )
+        relation = YixiangRelation("causes", ("s1", "s2"))
+        transform = RoleTransform(
+            "cause-effect-role-view", "1.0.0", "causes", "effect_of", (1, 0),
+            scope_conditions=("domain:causal-relations",),
+            evidence_refs=("prior:transform-v1",),
+        )
+        services = NativeLifecycleServices(
+            authority=self.authority,
+            e09_store=self.e09,
+            ledger=self.ledger,
+            domain_registry=self.registry,
+            observer_credential="observer",
+            learner_credential="learner",
+            evaluator_credential="evaluator",
+            feedback_by_evidence_id={
+                "e1": {"adjudicated": "supports", "review_id": "retry-review-e1"},
+                "e2": {"adjudicated": "supports", "review_id": "retry-review-e2"},
+            },
+        )
+
+        def run_cycle():
+            return run_cpg_ei_native_cycle(
+                relation, transform, nodes, self.graph, _NativeModel(),
+                context_relation_ids=("r1", "r2"),
+                parent_state_ref="world:0",
+                branch_id="branch:native-lifecycle-retry",
+                query_id="native-cycle-e12-retry",
+                scope=self.scope,
+                episode_id=self.episode,
+                learner_track=self.track,
+                split=EvidenceSplit.SUPPORT,
+                lifecycle_services=services,
+                constraints=GlobalConstraints(result_limit=1),
+                srok_limit=1,
+            )
+
+        with patch.object(
+            self.ledger,
+            "register_candidate_bundle",
+            side_effect=RuntimeError("injected E12-A6 write failure"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "lifecycle persistence failed"):
+                run_cycle()
+
+        first_attempt_events = self.e09.replay_episode(self.episode)
+        self.assertEqual(
+            [event["event_type"] for event in first_attempt_events],
+            ["observation", "prediction_commit", "evidence_reveal"],
+        )
+
+        retried = run_cycle()
+        self.assertEqual(retried.lifecycle_status, "PERSISTED")
+        self.assertEqual(len(retried.lifecycle_ingestions), 1)
+        self.assertEqual(len(self.e09.replay_episode(self.episode)), 3)
+        ingestion = retried.lifecycle_ingestions[0]
+        self.assertIn(
+            (ingestion.candidate_id, ingestion.candidate_version),
+            self.ledger.ledger.candidates,
+        )
 
     def test_abstention_uses_a_valid_e09_decision_status_without_fabricating_prediction(self):
         exchange = build_native_interop_exchange(
