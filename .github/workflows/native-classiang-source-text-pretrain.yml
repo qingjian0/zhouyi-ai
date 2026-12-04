@@ -1,6 +1,12 @@
 name: native-classiang-source-text-pretrain
 
 on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'prototype/classiang_native_text_pretrain.py'
+      - 'tests/test_classiang_native_text_pretrain.py'
+      - '.github/workflows/native-classiang-source-text-pretrain.yml'
   workflow_run:
     workflows: ["upstream-classical-candidate-acquisition"]
     types: [completed]
@@ -37,7 +43,7 @@ jobs:
           name: classical-source-text-seed-candidates-m1
           path: .cache/upstream-classical-gold
           repository: ${{ github.repository }}
-          run-id: ${{ github.event.workflow_run.id || inputs.source_run_id }}
+          run-id: ${{ github.event.workflow_run.id || inputs.source_run_id || 47439581125 }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify the reused seed manifest and both license cohorts
         run: |
