@@ -47,3 +47,12 @@ The Zhouyi and Laozi canonical works must never be merged into one source family
 ## Non-goals
 
 This policy does not claim that any one digital transcription is a critical edition, that source authenticity has been independently established, or that every public-domain work's modern transcription is unrestricted. It does not authorize OCR as a substitute for source provenance or rights review.
+
+
+## Current provisional source-text seed integration (2026-12-04)
+
+- NoPuzzle/zhiyi《周易》 is now included through the existing M1 adapter: 12 preserved text layers and 296 records, kept under one source family and assigned to the train split.
+- ECT-KRP《老子》's existing 81-chapter text cohort is reused; the newly archived repository copy is not added as a duplicate training copy.
+- Latest seed artifact: CC0 9,983 records / 28 works; CC BY-SA 4.0 1,001 records / 51 works; total 10,984 records / 79 works. Splits are grouped by connected canonical-work and source-family identity.
+- Both core works remain provisional source-text byte-LM inputs only. They are not semantic Gold and are not formally training-eligible. Smoke pretraining for the NoPuzzle《周易》 witness and ECT-KRP《老子》 cohort passed.
+- Artifact source: upstream acquisition workflow run `47440017405`. Full-cohort one-epoch results are tracked separately by the native Classiang pretraining workflow.
