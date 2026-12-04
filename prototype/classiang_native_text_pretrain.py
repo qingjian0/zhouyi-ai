@@ -44,8 +44,8 @@ def collate(windows: Sequence[Sequence[int]]):
         batch[i, :len(row)] = torch.tensor(row, dtype=torch.long)
     return batch
 
-def _load_split(root: Path, manifest: dict, split: str) -> list[dict]:
-    spec = manifest["splits"][split]
+def _load_split(root: Path, split_specs: dict, split: str, license_id: str) -> list[dict]:
+    spec = split_specs[split]
     rel = spec["path"]
     if Path(rel).name != rel:
         raise ValueError("unsafe split path")
@@ -65,7 +65,7 @@ def _load_split(root: Path, manifest: dict, split: str) -> list[dict]:
             raise ValueError(f"{split} row {n} text digest mismatch")
         if row.get("utf8_bytes") != len(raw):
             raise ValueError(f"{split} row {n} UTF-8 byte count mismatch")
-        if row.get("license_id") != "CC0-1.0":
+        if row.get("license_id") != license_id:
             raise ValueError(f"{split} row {n} is outside the CC0 cohort")
         if not row.get("source_family_id"):
             raise ValueError(f"{split} row {n} lacks source-family identity")
@@ -76,7 +76,7 @@ def _load_split(root: Path, manifest: dict, split: str) -> list[dict]:
         raise ValueError(f"{split} source-family manifest mismatch")
     return rows
 
-def load_source_text_seed(corpus_dir):
+def load_source_text_seed(corpus_dir, license_cohort="CC0-1.0"):
     root = Path(corpus_dir)
     raw = (root / "manifest.json").read_bytes()
     manifest = json.loads(raw.decode("utf-8"))
@@ -84,15 +84,35 @@ def load_source_text_seed(corpus_dir):
         raise ValueError("unsupported source-text seed release tier")
     if manifest.get("status") != "candidate_source_text_package_ready":
         raise ValueError("source-text seed is not ready")
-    if manifest.get("source_license_declaration") != "CC0-1.0 (primary cohort)":
-        raise ValueError("fast lane accepts only the declared CC0 primary cohort")
-    train = _load_split(root, manifest, "train")
-    dev = _load_split(root, manifest, "dev")
+    if license_cohort == "CC0-1.0":
+        if manifest.get("source_license_declaration") != "CC0-1.0 (primary cohort)":
+            raise ValueError("CC0 primary cohort declaration is missing")
+        split_root = root
+        split_specs = manifest["splits"]
+        cohort = {"license": "CC0-1.0", "source_repository": manifest.get("upstream_source"),
+                  "source_commit": manifest.get("upstream_commit"),
+                  "attribution_required": False, "share_alike_required": False}
+    elif license_cohort == "CC-BY-SA-4.0":
+        cohort = manifest.get("licensed_sets", {}).get("CC-BY-SA-4.0")
+        if not isinstance(cohort, dict) or cohort.get("source_license") != "CC BY-SA 4.0":
+            raise ValueError("CC BY-SA 4.0 cohort metadata is missing")
+        if cohort.get("attribution_required") is not True or cohort.get("share_alike_required") is not True:
+            raise ValueError("CC BY-SA attribution and share-alike requirements must be preserved")
+        split_root = root / "cc_by_sa_4.0"
+        split_specs = cohort["splits"]
+        cohort = {"license": "CC-BY-SA-4.0",
+                  "source_repository": cohort.get("source_repository"),
+                  "source_commit": cohort.get("source_commit"),
+                  "attribution_required": True, "share_alike_required": True}
+    else:
+        raise ValueError("unsupported source-text license cohort")
+    train = _load_split(split_root, split_specs, "train", license_cohort)
+    dev = _load_split(split_root, split_specs, "dev", license_cohort)
     train_families = {r["source_family_id"] for r in train}
     dev_families = {r["source_family_id"] for r in dev}
     if train_families & dev_families:
         raise ValueError("source-family leakage between train and dev")
-    return {"manifest": manifest, "manifest_sha256": _sha(raw)}, train, dev
+    return {"manifest": manifest, "manifest_sha256": _sha(raw), **cohort}, train, dev
 
 def _batches(rows, *, max_seq_len, batch_size, seed, epoch, shuffle):
     ordered = list(rows)
@@ -132,6 +152,7 @@ def _evaluate(model, rows, *, max_seq_len, batch_size):
             "record_count": len(rows)}
 
 def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
+        license_cohort="CC0-1.0",
         dimension=64, layers=1, slots=8, max_seq_len=256, batch_size=8,
         epochs=1, learning_rate=2e-4, weight_decay=0.01, seed=17,
         max_train_records=0, max_dev_records=0):
@@ -141,7 +162,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         raise ValueError("invalid optimizer settings")
     if Path(checkpoint_path).resolve() == Path(report_path).resolve():
         raise ValueError("checkpoint and report paths must differ")
-    snapshot, train, dev = load_source_text_seed(corpus_dir)
+    snapshot, train, dev = load_source_text_seed(corpus_dir, license_cohort=license_cohort)
     if max_train_records > 0:
         train = train[:max_train_records]
     if max_dev_records > 0:
@@ -187,7 +208,11 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         "learning_rate": learning_rate, "weight_decay": weight_decay},
         "corpus_manifest_sha256": snapshot["manifest_sha256"],
         "upstream_commit": snapshot["manifest"].get("upstream_commit"),
-        "license_cohort": "CC0-1.0 primary cohort only",
+        "license_cohort": snapshot["license"],
+        "source_repository": snapshot.get("source_repository"),
+        "source_commit": snapshot.get("source_commit"),
+        "attribution_required": snapshot["attribution_required"],
+        "share_alike_required": snapshot["share_alike_required"],
         "train_records": len(train), "dev_records": len(dev),
         "train_source_families": sorted({r["source_family_id"] for r in train}),
         "dev_source_families": sorted({r["source_family_id"] for r in dev}),
@@ -206,6 +231,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--corpus-dir", required=True)
+    p.add_argument("--license-cohort", choices=("CC0-1.0", "CC-BY-SA-4.0"), default="CC0-1.0")
     p.add_argument("--checkpoint", default="artifacts/classiang-source-text-pretrain.pt")
     p.add_argument("--report", default="artifacts/classiang-source-text-pretrain-report.json")
     p.add_argument("--dimension", type=int, default=64)
@@ -220,7 +246,7 @@ def main(argv=None):
     p.add_argument("--max-train-records", type=int, default=0)
     p.add_argument("--max-dev-records", type=int, default=0)
     a = p.parse_args(argv)
-    report = train_from_source_text_seed(corpus_dir=a.corpus_dir,
+    report = train_from_source_text_seed(corpus_dir=a.corpus_dir, license_cohort=a.license_cohort,
         checkpoint_path=a.checkpoint, report_path=a.report, dimension=a.dimension,
         layers=a.layers, slots=a.slots, max_seq_len=a.max_seq_len,
         batch_size=a.batch_size, epochs=a.epochs, learning_rate=a.learning_rate,
