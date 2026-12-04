@@ -44,7 +44,10 @@ def verify_scan_file(task: dict[str, Any], scan_dir: Path) -> None:
     filename = task.get("page_image_local_file")
     if not isinstance(filename, str) or not filename or Path(filename).name != filename:
         raise M67IntakeError("manifest page image filename must be a safe basename")
-    path = scan_dir / filename
+    root = scan_dir.resolve()
+    path = root / filename
+    if path.resolve().parent != root:
+        raise M67IntakeError("page image must remain inside the supplied scan directory")
     if not path.is_file():
         raise M67IntakeError(f"pinned page image is missing: {filename}")
     raw = path.read_bytes()
