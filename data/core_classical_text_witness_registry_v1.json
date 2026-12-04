@@ -150,9 +150,9 @@
           "training_eligible": false
         },
         {
-          "source_family_id": "guodian_laozi_a_b_c",
-          "witness_id": "guodian_bamboo_laozi_a_b_c",
-          "display_name": "郭店楚简《老子》甲、乙、丙组",
+          "source_family_id": "guodian_laozi_a",
+          "witness_id": "guodian_bamboo_laozi_a",
+          "display_name": "郭店楚简《老子》A组",
           "status": "discovery_only_character_metadata_not_full_text",
           "text_assets": [],
           "upstream": {
@@ -163,7 +163,43 @@
               "GD1-4+18_char_pron_150306"
             ]
           },
-          "known_limit": "现有目录描述为字符级数据与元数据，不等同于已取得完整连续文本转录；需单独确定各组编联和来源权利。",
+          "known_limit": "目录提及字符级数据与元数据；完整连续文本、简序/编联和该组的逐字来源尚未独立固定，不能当作已获取的全文版本。",
+          "gold_admitted": false,
+          "training_eligible": false
+        },
+        {
+          "source_family_id": "guodian_laozi_b",
+          "witness_id": "guodian_bamboo_laozi_b",
+          "display_name": "郭店楚简《老子》B组",
+          "status": "discovery_only_character_metadata_not_full_text",
+          "text_assets": [],
+          "upstream": {
+            "institution": "Universität Hamburg Asien-Afrika-Institut",
+            "locator": "https://www1.aai.uni-hamburg.de/MPC/datab.html",
+            "datasets": [
+              "GD1-4+18_char_no_150306",
+              "GD1-4+18_char_pron_150306"
+            ]
+          },
+          "known_limit": "目录提及字符级数据与元数据；完整连续文本、简序/编联和该组的逐字来源尚未独立固定，不能当作已获取的全文版本。",
+          "gold_admitted": false,
+          "training_eligible": false
+        },
+        {
+          "source_family_id": "guodian_laozi_c",
+          "witness_id": "guodian_bamboo_laozi_c",
+          "display_name": "郭店楚简《老子》C组",
+          "status": "discovery_only_character_metadata_not_full_text",
+          "text_assets": [],
+          "upstream": {
+            "institution": "Universität Hamburg Asien-Afrika-Institut",
+            "locator": "https://www1.aai.uni-hamburg.de/MPC/datab.html",
+            "datasets": [
+              "GD1-4+18_char_no_150306",
+              "GD1-4+18_char_pron_150306"
+            ]
+          },
+          "known_limit": "目录提及字符级数据与元数据；完整连续文本、简序/编联和该组的逐字来源尚未独立固定，不能当作已获取的全文版本。",
           "gold_admitted": false,
           "training_eligible": false
         },
@@ -198,7 +234,7 @@
   },
   "global_status": {
     "archived_text_assets": 2,
-    "candidate_or_discovery_only_families": 6,
+    "candidate_or_discovery_only_families": 8,
     "gold_admitted": false,
     "training_eligible": false,
     "note": "本注册表是来源与资产盘点，不是训练准入证明。"
