@@ -58,13 +58,49 @@ def _split_families(family_ids: list[str]) -> dict[str, str]:
     return assigned
 
 
+def _work_family_split_groups(rows: list[dict]) -> dict[str, str]:
+    """Keep every witness of one canonical work and every shared source family together."""
+    parent: dict[str, str] = {}
+
+    def find(item: str) -> str:
+        parent.setdefault(item, item)
+        while parent[item] != item:
+            parent[item] = parent[parent[item]]
+            item = parent[item]
+        return item
+
+    def union(left: str, right: str) -> None:
+        a, b = find(left), find(right)
+        if a != b:
+            low, high = sorted((a, b))
+            parent[high] = low
+
+    row_keys = []
+    for row in rows:
+        work_id = row.get("canonical_work_id") or row.get("work_id")
+        family_id = row.get("source_family_id")
+        if not isinstance(work_id, str) or not work_id:
+            raise ValueError("source-text row lacks canonical work identity")
+        if not isinstance(family_id, str) or not family_id:
+            raise ValueError("source-text row lacks source-family identity")
+        work_key, family_key = f"work:{work_id}", f"family:{family_id}"
+        union(work_key, family_key)
+        row_keys.append((work_id, family_id, work_key))
+
+    return {
+        family_id: find(work_key)
+        for _, family_id, work_key in row_keys
+    }
+
+
 def _write_license_splits(rows: list[dict], output_dir: Path) -> tuple[dict, dict]:
     if not rows:
         raise ValueError("cannot write an empty license cohort")
-    family_splits = _split_families([row["source_family_id"] for row in rows])
+    family_groups = _work_family_split_groups(rows)
+    group_splits = _split_families(list(set(family_groups.values())))
     grouped = {"train": [], "dev": [], "locked_test": []}
     for row in rows:
-        grouped[family_splits[row["source_family_id"]]].append(row)
+        grouped[group_splits[family_groups[row["source_family_id"]]]].append(row)
     output_dir.mkdir(parents=True, exist_ok=True)
     split_manifest = {}
     for split_name in ("train", "dev", "locked_test"):
@@ -86,19 +122,26 @@ def _write_license_splits(rows: list[dict], output_dir: Path) -> tuple[dict, dic
             "record_count": len(split_rows),
             "utf8_bytes": len(payload),
             "source_families": sorted({row["source_family_id"] for row in split_rows}),
+            "canonical_works": sorted({row.get("canonical_work_id") or row["work_id"] for row in split_rows}),
             "works": sorted({row["work_id"] for row in split_rows}),
         }
 
     family_to_split = {}
+    work_to_split = {}
     for split_name, split_rows in grouped.items():
         for family in {row["source_family_id"] for row in split_rows}:
             if family in family_to_split:
                 raise ValueError(f"source family leaked across splits: {family}")
             family_to_split[family] = split_name
+        for work_id in {row.get("canonical_work_id") or row["work_id"] for row in split_rows}:
+            if work_id in work_to_split:
+                raise ValueError(f"canonical work leaked across splits: {work_id}")
+            work_to_split[work_id] = split_name
     return split_manifest, dict(sorted(family_to_split.items()))
 
 
-def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
+def build_source_text_seed(candidate_dir: Path, output_dir: Path, *,
+                            nopuzzle_witness_manifest: Path | None = None) -> dict:
     candidate_path = candidate_dir / "candidate_manifest.json"
     if not candidate_path.is_file():
         raise FileNotFoundError(f"candidate manifest not found: {candidate_path}")
@@ -106,6 +149,53 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
     works = candidate.get("works")
     if not isinstance(works, list) or not works:
         raise ValueError("candidate manifest must contain a non-empty works list")
+
+    if nopuzzle_witness_manifest is not None:
+        witness_path = Path(nopuzzle_witness_manifest)
+        witness = json.loads(witness_path.read_text(encoding="utf-8"))
+        if witness.get("status") != "m1_candidate_evidence_only" or witness.get("m1_ingested") is not True:
+            raise ValueError("NoPuzzle witness manifest must contain M1-ingested candidate evidence")
+        if witness.get("license_id") != "CC-BY-SA-4.0" or witness.get("source_family_id") != "nopuzzle_zhiyi_wikisource":
+            raise ValueError("unexpected NoPuzzle source family or license")
+        if witness.get("ocr_used") is not False or witness.get("normalization_performed") is not False:
+            raise ValueError("NoPuzzle text seed requires direct, unnormalized, non-OCR source text")
+        records = []
+        for layer in witness.get("layers", []):
+            if not layer.get("m1_manifest_verified"):
+                raise ValueError(f"NoPuzzle layer lacks verified M1 manifest: {layer.get('layer_id')}")
+            for record in layer.get("records", []):
+                records.append({
+                    "upstream_record_id": f"{layer['layer_id']}:{record['upstream_record_id']}",
+                    "source_title": layer.get("title") or "周易",
+                    "chapter": record.get("locator"),
+                    "section": record.get("upstream_record_id"),
+                    "text_path": record["text_path"],
+                    "text_sha256": record["text_sha256"],
+                    "utf8_bytes": record["utf8_bytes"],
+                    "m1_document_id": record["m1_document_id"],
+                    "m1_byte_start": record["m1_byte_start"],
+                    "m1_byte_end": record["m1_byte_end"],
+                    "m1_span_sha256": record["m1_span_sha256"],
+                    "upstream_series_id": layer.get("layer_id"),
+                })
+        if len(records) != witness.get("record_count") or witness.get("layer_count") != len(witness.get("layers", [])):
+            raise ValueError("NoPuzzle witness manifest layer/record counts do not match")
+        works.append({
+            "work_id": "zhouyi",
+            "catalog_work_id": "zhouyi",
+            "canonical_work_id": "zhouyi",
+            "title": "周易（武英殿十三經注疏本，NoPuzzle/Wikisource 固定修订文本）",
+            "source_family": "nopuzzle_zhiyi",
+            "source_family_id": witness["source_family_id"],
+            "upstream_license_declaration": "CC BY-SA 4.0 (NoPuzzle/zhiyi repository and fixed-revision Wikisource text)",
+            "upstream_attribution": witness.get("attribution", []),
+            "upstream_commit": witness["source_commit"],
+            "upstream_url": witness["source_repository"],
+            "upstream_processing_note": "12 preserved text layers; direct UTF-8 extraction; no OCR and no normalization",
+            "records": records,
+            "gold_admitted": False,
+            "training_eligible": False,
+        })
 
     exclusions = dict(EXCLUDED_WORKS)
     exclusions["non_reusable_or_unlicensed_source_family"] = "other discovery sources remain quarantined or discovery-only"
@@ -131,7 +221,7 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
                 "Gujilab output dataset declares CC0-1.0; the exact source-lineage caveat "
                 "remains recorded on the work and must be preserved in downstream releases."
             )
-        elif source_family == "ect_krp" and "CC BY-SA 4.0" in license_note:
+        elif "CC BY-SA 4.0" in license_note and source_family in {"ect_krp", "nopuzzle_zhiyi"}:
             license_id = "CC-BY-SA-4.0"
             rights_basis = (
                 "ECT-KRP README/LICENSE declare CC BY-SA 4.0; preserve attribution and "
@@ -185,6 +275,7 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
             item = {
                 "source_text_id": record_key,
                 "work_id": work.get("catalog_work_id") or work_id,
+                "canonical_work_id": work.get("canonical_work_id") or work.get("catalog_work_id") or work_id,
                 "catalog_work_id": work.get("catalog_work_id") or work_id,
                 "source_candidate_id": work_id,
                 "work_title": work.get("title"),
@@ -241,8 +332,8 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
         )
         licensed_sets["CC-BY-SA-4.0"] = {
             "source_license": "CC BY-SA 4.0",
-            "source_repository": "https://github.com/direct-phonology/ect-krp",
-            "source_commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+            "source_repository": "multiple pinned repositories; see included_works",
+            "source_commit": None,
             "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
             "attribution_required": True,
             "share_alike_required": True,
@@ -279,7 +370,7 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path) -> dict:
         "record_count": len(cc0["records"]),
         "work_count": len(cc0["works"]),
         "source_family_count": len(family_to_split),
-        "split_policy": "deterministic_source_family_disjoint_v1",
+        "split_policy": "deterministic_canonical_work_and_source_family_disjoint_v2",
         "splits": split_manifest,
         "source_family_assignments": family_to_split,
         "included_works": dict(sorted(cc0["source_notes"].items())),
@@ -305,8 +396,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate-dir", type=Path, default=Path(".cache/upstream-classical-gold"))
     parser.add_argument("--output-dir", type=Path, default=Path(".cache/upstream-classical-gold/source_text_seed"))
+    parser.add_argument("--nopuzzle-witness-manifest", type=Path, default=None,
+                        help="optional M1-verified NoPuzzle/zhiyi text-layer manifest")
     args = parser.parse_args(argv)
-    manifest = build_source_text_seed(args.candidate_dir, args.output_dir)
+    manifest = build_source_text_seed(args.candidate_dir, args.output_dir,
+                                      nopuzzle_witness_manifest=args.nopuzzle_witness_manifest)
     print(json.dumps({
         "manifest": str(args.output_dir / "manifest.json"),
         "record_count": manifest["record_count"],
