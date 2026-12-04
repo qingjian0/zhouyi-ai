@@ -300,5 +300,39 @@ class CpgEiNativeCycleTests(unittest.TestCase):
         ))
 
 
+    def test_cycle_surfaces_rejected_and_budget_exhausted_coordination_outcomes(self):
+        graph, nodes, relation, transform = fixture()
+        common = dict(
+            relation=relation,
+            transform=transform,
+            workspace_nodes=nodes,
+            base_graph=graph,
+            model=FakeNativeModel(),
+            context_relation_ids=("context:causal",),
+            parent_state_ref="world:0",
+            branch_id="branch:yx",
+            query_id="query:cycle-outcomes",
+            scope="worldline:cycle-test",
+            episode_id="episode:cycle",
+            learner_track="classiang-native",
+            split=EvidenceSplit.SUPPORT,
+            srok_limit=4,
+        )
+
+        rejected = run_cpg_ei_native_cycle(
+            **common,
+            constraints=GlobalConstraints(max_cost=1, result_limit=4),
+        )
+        self.assertEqual(rejected.coordination.coordination.status, "NO_FEASIBLE_SET")
+        self.assertEqual(rejected.candidates, ())
+
+        exhausted = run_cpg_ei_native_cycle(
+            **{**common, "query_id": "query:cycle-budget"},
+            constraints=GlobalConstraints(max_states=1, result_limit=4),
+        )
+        self.assertEqual(exhausted.coordination.coordination.status, "BUDGET_EXHAUSTED")
+        self.assertEqual(exhausted.candidates, ())
+        self.assertEqual(exhausted.lifecycle_status, "NOT_PERSISTED")
+
 if __name__ == "__main__":
     unittest.main()
