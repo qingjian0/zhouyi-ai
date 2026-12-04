@@ -58,6 +58,11 @@ class E09EvidenceReadService:
         self._domain_registry = domain_registry
         self._learner_binding_resolver = learner_binding_resolver
 
+    @property
+    def database_path(self) -> Path:
+        """The exact SQLite path opened by this reader."""
+        return Path(self._store.path)
+
     def read_reveal(
         self,
         credential: object,
@@ -231,6 +236,18 @@ class E09EvidenceAccessRuntime:
         if not isinstance(reader, E09EvidenceReadService):
             raise TypeError("reader must be E09EvidenceReadService")
         self.database_path = Path(database_path)
+        reader_path = reader.database_path
+        try:
+            if (
+                reader_path.is_symlink()
+                or self.database_path.is_symlink()
+                or reader_path.resolve(strict=True) != self.database_path.resolve(strict=True)
+            ):
+                raise E09EvidenceAccessError(
+                    "runtime database path must identify the exact file opened by the reader"
+                )
+        except OSError as exc:
+            raise E09EvidenceAccessError("runtime database path is unavailable") from exc
         self._server = E09EvidenceAccessServer(
             reader,
             socket_path,
@@ -248,8 +265,14 @@ class E09EvidenceAccessRuntime:
             database_stat = path.lstat()
         except OSError as exc:
             raise E09EvidenceAccessError("private E09 database path is unavailable") from exc
+        parent_absolute = Path(os.path.abspath(path.parent))
+        try:
+            parent_real = path.parent.resolve(strict=True)
+        except OSError as exc:
+            raise E09EvidenceAccessError("E09 database directory cannot be canonicalized") from exc
         if (
-            not stat.S_ISDIR(parent_stat.st_mode)
+            parent_real != parent_absolute
+            or not stat.S_ISDIR(parent_stat.st_mode)
             or stat.S_ISLNK(parent_stat.st_mode)
             or parent_stat.st_uid != os.geteuid()
             or stat.S_IMODE(parent_stat.st_mode) != 0o700
