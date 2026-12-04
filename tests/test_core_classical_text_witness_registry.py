@@ -15,7 +15,7 @@ EXPECTED_ECT_BLOB = "14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5"
 
 
 def git_blob_sha1(raw: bytes) -> str:
-    header = b"blob " + str(len(raw)).encode("ascii") + b"\\0"
+    header = b"blob " + str(len(raw)).encode("ascii") + b"\0"
     return hashlib.sha1(header + raw).hexdigest()
 
 
