@@ -123,14 +123,18 @@
           "source_family_id": "mawangdui_laozi_a",
           "witness_id": "mawangdui_silk_laozi_jia",
           "display_name": "马王堆帛书《老子》甲本",
-          "status": "discovered_text_locator_not_pinned_or_archived",
+          "status": "pinned_text_revision_not_yet_archived",
           "text_assets": [],
           "upstream": {
-            "transcription": "Wikisource《老子（帛書甲本）》",
-            "locator": "https://zh.wikisource.org/wiki/老子_(帛書甲本)",
-            "edition_reference": "《长沙马王堆汉墓简帛集成》2014年版，第1册甲本图版，约第95–102页"
+            "transcription": "Wikisource Chinese page transcription",
+            "page_title": "老子 (帛書甲本)",
+            "revision_id": 11135289,
+            "revision_url": "https://zh.wikisource.org/w/index.php?oldid=11135289&title=%E8%80%81%E5%AD%90_%28%E5%B8%9B%E6%9B%B8%E7%94%B2%E6%9C%AC%29",
+            "license": "CC-BY-SA-4.0",
+            "edition_reference": "《长沙马王堆汉墓简帛集成》2014年版，第1册甲本图版",
+            "description": "按帛书章序分章转录，行号依据《长沙马王堆汉墓简帛集成》；项目尚未下载并保存固定修订的原始文本字节。"
           },
-          "known_limit": "已有逐栏文本转录入口；本仓库尚未固定逐页修订号、逐栏映射和字节摘要。先作为独立见证待获取，不把第三方聚合展示页当作原始版本。",
+          "known_limit": "修订号已固定，但原始 wikitext/HTML 字节、逐章/逐栏映射与项目 SHA-256 尚未归档；项目级字词校核未完成。保留帛书缺字标记、异体字和符号，不规范化覆盖。",
           "gold_admitted": false,
           "training_eligible": false
         },
@@ -138,14 +142,18 @@
           "source_family_id": "mawangdui_laozi_b",
           "witness_id": "mawangdui_silk_laozi_yi",
           "display_name": "马王堆帛书《老子》乙本",
-          "status": "discovered_text_locator_not_pinned_or_archived",
+          "status": "pinned_text_revision_not_yet_archived",
           "text_assets": [],
           "upstream": {
-            "transcription": "Wikisource《老子（帛書乙本）》",
-            "locator": "https://zh.wikisource.org/wiki/老子_(帛書乙本)",
-            "edition_reference": "《长沙马王堆汉墓简帛集成》2014年版，第1册乙本图版，约第142–149页"
+            "transcription": "Wikisource Chinese page transcription",
+            "page_title": "老子 (帛書乙本)",
+            "revision_id": 11135282,
+            "revision_url": "https://zh.wikisource.org/w/index.php?oldid=11135282&title=%E8%80%81%E5%AD%90_%28%E5%B8%9B%E6%9B%B8%E4%B9%99%E6%9C%AC%29",
+            "license": "CC-BY-SA-4.0",
+            "edition_reference": "《长沙马王堆汉墓简帛集成》2014年版，第1册乙本图版",
+            "description": "按帛书章序分章转录，行号依据《长沙马王堆汉墓简帛集成》；项目尚未下载并保存固定修订的原始文本字节。"
           },
-          "known_limit": "与甲本分别保存；本仓库尚未固定逐页修订号、逐栏映射和字节摘要。不得与甲本或传世本合并。",
+          "known_limit": "修订号已固定，但原始 wikitext/HTML 字节、逐章/逐栏映射与项目 SHA-256 尚未归档；项目级字词校核未完成。保留帛书缺字标记、异体字和符号，不规范化覆盖。",
           "gold_admitted": false,
           "training_eligible": false
         },
