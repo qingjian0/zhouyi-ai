@@ -1,10 +1,12 @@
-# 原生 Classiang 联合训练运行手册 v1
+# 原生 Classiang 核心 Gold 联合训练运行手册 v1
+
+> **定位：这是核心 Gold 的高置信度联合训练/正式评测路径，不是 Zhouyi-AI 的唯一训练入口，也不是主模型开工的前置条件。** 宽语料无监督预训练直接使用原生文本预训练入口；弱标注/AI 候选可进入独立标记的探索性结构训练。二者不等待本手册的 M19/M2 Gold 门禁。
 
 ## 目标与边界
 
 本入口把已合并的原生 UTF-8 byte 语言模型、NativeStructureEncoder、联合梯度目标、M19/M1/M2 admission、双用途来源权利预检和 epoch runner 组装成一次可复现的 train → validation selection → checkpoint seal → isolated locked-test 流程。
 
-它只接受已经完成 M19 独立审阅与仲裁、M2 Gold span 校验、M1 不可变字节验证，并且对语言模型训练和结构模型训练分别取得来源级授权的记录。上游候选、未审阅 claims、OCR 草稿、合成夹具均不能通过此入口冒充真实 Gold。
+它只接受已经完成 M19 独立审阅与仲裁、M2 Gold span 校验、M1 不可变字节验证，并且对语言模型训练和结构模型训练分别取得来源级授权的记录。**该限制只适用于本 Gold 联合训练入口**；上游候选、未审阅 claims、OCR 草稿和合成夹具仍可在对应的非 Gold 研究路径中使用，但必须保留其候选/弱标注/合成身份，不能冒充正式 Gold。
 
 ## 命令
 

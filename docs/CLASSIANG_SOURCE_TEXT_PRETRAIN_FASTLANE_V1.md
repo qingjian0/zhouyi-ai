@@ -31,7 +31,7 @@ This is unsupervised byte-language pretraining on an existing declared source-te
 
 The command writes a native language checkpoint and JSON report binding the checkpoint to the source manifest digest, upstream commit, license cohort, source-family split, training configuration, validation loss/perplexity, and exact record/window counts. The workflow uploads the two isolated checkpoints and reports as a GitHub Actions artifact.
 
-The result is a language-model pretraining checkpoint, not a claim that CPG-EI has learned reliable semantic reasoning. The current byte-LM is a small native baseline; it is not yet the graph-reasoning model used by the CPG-EI native cycle. Structural supervision, graph-model integration, and semantic Gold remain separate work and must not block this text-only training path.
+The result is a language-model pretraining checkpoint, not a claim that CPG-EI has learned reliable semantic reasoning. The current byte-LM is a small native baseline; it is not yet the graph-reasoning model used by the CPG-EI native cycle. **This is the default broad-corpus training lane, not a temporary exception.** The strict M19/M1/M2 joint trainer is retained for a small, high-confidence core Gold lane and must not block language pretraining, weakly supervised structure experiments, or CPG-EI architecture work.
 
 ## Run
 
