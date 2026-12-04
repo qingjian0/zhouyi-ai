@@ -224,8 +224,9 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path, *,
         elif "CC BY-SA 4.0" in license_note and source_family in {"ect_krp", "nopuzzle_zhiyi"}:
             license_id = "CC-BY-SA-4.0"
             rights_basis = (
-                "ECT-KRP README/LICENSE declare CC BY-SA 4.0; preserve attribution and "
-                "share-alike notices, and keep this license cohort physically separate."
+                f"{source_family} upstream source declares CC BY-SA 4.0; preserve its "
+                "specific attribution and share-alike obligations, and keep this license "
+                "cohort physically separate."
             )
         else:
             continue
