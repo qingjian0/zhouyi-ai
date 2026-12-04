@@ -30,11 +30,13 @@ if torch is not None:
         evaluate_locked_test_from_files,
         _preflight_fingerprint,
         _locked_test_receipt_path,
+        _load_cc0_source_text_initialization,
     )
     from prototype.classiang_native_language import (
         NativeClassiangLanguageModel,
         NativeLanguageConfig,
         encode_utf8_bytes,
+        save_native_language_checkpoint,
     )
     from prototype.classiang_native_language_train import collate_token_windows
     from prototype.classiang_native_foundation import NativeStructureEncoder
@@ -251,6 +253,106 @@ class NativeJointGradientTests(unittest.TestCase):
 
 
 
+
+    def test_cc0_source_text_warmstart_updates_joint_language_branch(self):
+        torch.manual_seed(23)
+        config = NativeLanguageConfig(
+            vocab_size=259, d_model=8, n_layers=1,
+            num_classiang_slots=2, max_seq_len=24, dropout=0.0,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_checkpoint = root / "cc0-source.pt"
+            source_report = root / "cc0-source-report.json"
+            source_model = NativeClassiangLanguageModel(config)
+            save_native_language_checkpoint(source_model, source_checkpoint)
+            source_report.write_text(json.dumps({
+                "format": "zhouyi-ai.native-classiang-source-text-pretraining-report",
+                "schema_version": 1,
+                "model_type": source_model.model_type,
+                "license_cohort": "CC0-1.0",
+                "config": {
+                    "dimension": 8, "layers": 1, "slots": 2,
+                    "max_seq_len_bytes": 24,
+                },
+                "checkpoint_sha256": hashlib.sha256(
+                    source_checkpoint.read_bytes()
+                ).hexdigest(),
+                "corpus_manifest_sha256": "a" * 64,
+                "semantic_gold_used": False,
+                "locked_test_loaded": False,
+                "attribution_required": False,
+                "share_alike_required": False,
+            }, sort_keys=True), encoding="utf-8")
+
+            language_model, provenance = _load_cc0_source_text_initialization(
+                checkpoint_path=source_checkpoint,
+                report_path=source_report,
+                config=config,
+                device="cpu",
+            )
+            self.assertTrue(provenance["enabled"])
+            self.assertEqual(provenance["license_cohort"], "CC0-1.0")
+            before = language_model.token_embedding.weight.detach().clone()
+
+            graph = make_graph()
+            examples = (
+                make_example("warm-1", "warm-case-1", 1, ("season:spring",)),
+                make_example("warm-2", "warm-case-2", 0, ("season:autumn",)),
+            )
+            encoder = NativeStructureEncoder.initialize(
+                graph, dimension=8, max_order=2, seed=29,
+                context_values=("season:spring", "season:autumn"),
+            )
+            structure_model = TorchNativeStructureEncoder(
+                encoder, output_dimension=8,
+            )
+            admission_path = root / "admission.jsonl"
+            rights_path = root / "rights.json"
+            admission_path.write_bytes(b"synthetic-admission-fixture")
+            rights_path.write_bytes(b"synthetic-dual-purpose-rights-fixture")
+            digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+            batch = VerifiedJointTextBatch(
+                input_ids=collate_token_windows([
+                    encode_utf8_bytes("乾元亨利貞"),
+                    encode_utf8_bytes("坤元亨利貞"),
+                ]),
+                example_ids=("warm-1", "warm-2"),
+                m1_chunk_ids=("synthetic-m1-1", "synthetic-m1-2"),
+                span_sha256s=(
+                    hashlib.sha256("乾元亨利貞".encode("utf-8")).hexdigest(),
+                    hashlib.sha256("坤元亨利貞".encode("utf-8")).hexdigest(),
+                ),
+                split="train",
+                admission_sha256=digest(admission_path),
+                rights_sha256=digest(rights_path),
+                required_uses=(LANGUAGE_USE, STRUCTURE_USE),
+                native_preflight_sha256="c" * 64,
+                rights_preflight_sha256="d" * 64,
+            )
+            optimizer = torch.optim.AdamW(
+                list(language_model.parameters()) + list(structure_model.parameters()),
+                lr=1e-3,
+            )
+            report = joint_train_step(
+                language_model=language_model,
+                structure_model=structure_model,
+                graph=graph,
+                examples=examples,
+                batch=batch,
+                optimizer=optimizer,
+                admission_path=admission_path,
+                rights_receipts_path=rights_path,
+                weights=JointLossWeights(),
+            )
+            self.assertTrue(report["joint_gradient_path_verified"])
+            self.assertGreater(report["language_gradient_norm"], 0)
+            self.assertGreater(report["structure_gradient_norm"], 0)
+            self.assertFalse(report["gold_generation"])
+            self.assertFalse(report["locked_test_used"])
+            self.assertFalse(torch.equal(
+                before, language_model.token_embedding.weight.detach(),
+            ))
 
     def test_joint_split_adapter_reuses_canonical_admission_builder(self):
         graph = make_graph()
