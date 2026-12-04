@@ -20,7 +20,7 @@ concurrency:
 jobs:
   pretrain:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -76,6 +76,24 @@ jobs:
             --report artifacts/classiang-source-text-pretrain-cc-by-sa-smoke-report.json \
             --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
             --batch-size 4 --epochs 1 --max-dev-records 8
+      - name: Full one-epoch native pretraining on all existing CC0 source text
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-full.pt \
+            --report artifacts/classiang-source-text-pretrain-cc0-full-report.json \
+            --dimension 32 --layers 1 --slots 8 --max-seq-len 128 \
+            --batch-size 64 --epochs 1
+      - name: Full one-epoch native pretraining on all existing CC BY-SA text including Laozi
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --license-cohort CC-BY-SA-4.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt \
+            --report artifacts/classiang-source-text-pretrain-cc-by-sa-full-report.json \
+            --dimension 32 --layers 1 --slots 8 --max-seq-len 128 \
+            --batch-size 32 --epochs 1
       - name: Upload both isolated checkpoints and reports
         uses: actions/upload-artifact@v4
         with:
