@@ -131,12 +131,29 @@ class CpgEiNativeCycleTests(unittest.TestCase):
                 split=EvidenceSplit.SUPPORT,
             )
 
-    def test_hypothesis_evidence_must_be_present_in_native_graph(self):
+    def test_missing_source_member_is_rejected_before_native_inference(self):
         graph, nodes, relation, transform = fixture()
         incomplete = tuple(node for node in nodes if node.node_id != "actor-a")
         with self.assertRaisesRegex(ValueError, "missing from workspace"):
             run_cpg_ei_native_cycle(
                 relation, transform, incomplete, graph, FakeNativeModel(),
+                context_relation_ids=("context:causal",),
+                parent_state_ref="world:0", branch_id="branch:yx",
+                query_id="query:cycle", scope="worldline:cycle-test",
+                episode_id="episode:cycle", learner_track="classiang-native",
+                split=EvidenceSplit.SUPPORT,
+            )
+
+    def test_hypothesis_evidence_must_already_exist_in_native_graph(self):
+        graph, nodes, relation, transform = fixture()
+        foreign_nodes = tuple(
+            SrokNode(node.node_id, node.node_type, tags=node.tags,
+                     score=node.score, evidence_ids=("foreign-evidence",))
+            for node in nodes
+        )
+        with self.assertRaisesRegex(ValueError, "evidence must already exist"):
+            run_cpg_ei_native_cycle(
+                relation, transform, foreign_nodes, graph, FakeNativeModel(),
                 context_relation_ids=("context:causal",),
                 parent_state_ref="world:0", branch_id="branch:yx",
                 query_id="query:cycle", scope="worldline:cycle-test",
