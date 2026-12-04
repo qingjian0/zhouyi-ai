@@ -1,4 +1,3 @@
-import grp
 import hashlib
 import os
 import pwd
@@ -408,8 +407,7 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
 
         socket_tmp = tempfile.TemporaryDirectory(prefix="e09-ipc-")
         socket_dir = Path(socket_tmp.name)
-        os.chmod(socket_dir, 0o710)
-        client_group = grp.getgrgid(os.getgid()).gr_name
+        os.chmod(socket_dir, 0o700)
         socket_path = socket_dir / "e09.sock"
         server = E09EvidenceAccessServer(
             reader,
@@ -419,12 +417,19 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
                 os.geteuid(): "evaluator",
                 nobody.pw_uid: "learner",
             },
-            parent_mode=0o710,
-            socket_mode=0o660,
-            socket_gid=os.getgid(),
         )
         try:
             server.start()
+            for command in (
+                [sudo, "-n", "chgrp", str(nobody.pw_gid), str(socket_dir)],
+                [sudo, "-n", "chmod", "0710", str(socket_dir)],
+                [sudo, "-n", "chgrp", str(nobody.pw_gid), str(socket_path)],
+                [sudo, "-n", "chmod", "0660", str(socket_path)],
+            ):
+                changed = subprocess.run(
+                    command, capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(changed.returncode, 0, changed.stderr)
             evaluator_view = request_e09_evidence(
                 socket_path,
                 episode_id=self.episode,
@@ -460,7 +465,7 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
             )
             result = subprocess.run(
                 [
-                    sudo, "-n", "-u", "nobody", "-g", client_group, "--", sys.executable,
+                    sudo, "-n", "-u", "nobody", "--", sys.executable,
                     "-c", probe, str(socket_path), str(database), self.episode,
                     self.scope, self.track, support_ref, locked_ref,
                 ],
