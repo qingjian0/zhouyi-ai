@@ -134,14 +134,6 @@ def persist_native_interop_exchange(
         raise NativeLifecycleIngestionError("native input payload does not match committed input digest")
 
     try:
-        candidate_id, version_text = candidate_proposal.candidate_ref.rsplit("@", 1)
-        candidate_version = int(version_text)
-        if not candidate_id or candidate_version < 1:
-            raise ValueError
-    except (ValueError, TypeError) as exc:
-        raise NativeLifecycleIngestionError("native candidate reference must contain an immutable @version") from exc
-
-    try:
         authority.validate_adapter_workloads(
             episode_id=episode_id,
             scope=commit.scope,
@@ -157,6 +149,8 @@ def persist_native_interop_exchange(
         (commit.commit_id + ":" + commit.commit_digest).encode("utf-8")
     ).hexdigest()[:32]
     prediction_id = f"cpg-ei-native-{identity}"
+    candidate_id = f"cpg-ei-native-prediction:{identity}"
+    candidate_version = 1
     observation_id = f"cpg-ei-observation-{identity}"
     observation_event_id = f"{episode_id}:observation:{observation_id}"
     prediction_event_id = f"{episode_id}:prediction:{prediction_id}"
