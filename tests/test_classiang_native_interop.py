@@ -2,7 +2,12 @@ import hashlib
 import json
 import unittest
 
-from prototype.cpg_interop import EvidenceSplit, InferenceStatus, validate_reveal_binding
+from dataclasses import replace
+
+from prototype.cpg_interop import (
+    ConsumerRole, EvidenceSplit, InferenceStatus, evidence_visible_to,
+    validate_reveal_binding,
+)
 from prototype.classiang_native import EvidenceRef, Relation, Symbol, SymbolGraph
 from prototype.classiang_native_operator_model import NativeCompositionQuery
 from prototype.classiang_native_parallel import MODEL_TYPE as PARALLEL_MODEL_TYPE, ParallelSparseHyperedgeModel
@@ -183,6 +188,29 @@ class NativeCpgInteropTests(unittest.TestCase):
     def test_budget_contract_rejects_duplicate_resources(self):
         with self.assertRaisesRegex(ValueError, "unique"):
             _exchange(budget_used=[("cpu", 1), ("cpu", 2)])
+
+
+    def test_locked_test_reveal_is_hidden_from_learner_and_selector_metadata(self):
+        exchange = _exchange(split=EvidenceSplit.LOCKED_TEST)
+        reveal = bind_native_evidence_reveal(
+            exchange, evidence_id="e1",
+            outcome={"adjudicated": "supports"},
+            source_ref="m19://locked-test-review/1",
+        )
+        self.assertFalse(evidence_visible_to(reveal, ConsumerRole.LEARNER))
+        self.assertFalse(evidence_visible_to(reveal, ConsumerRole.SELECTOR))
+        self.assertTrue(evidence_visible_to(reveal, ConsumerRole.EVALUATOR))
+
+    def test_reveal_split_cannot_be_changed_after_prediction_commit(self):
+        exchange = _exchange(split=EvidenceSplit.SUPPORT)
+        reveal = bind_native_evidence_reveal(
+            exchange, evidence_id="e1",
+            outcome={"adjudicated": "supports"},
+            source_ref="m19://review-packet/2",
+        )
+        tampered = replace(reveal, split=EvidenceSplit.LOCKED_TEST)
+        with self.assertRaisesRegex(ValueError, "split does not match"):
+            validate_reveal_binding(exchange.commit, tampered, require_context=True)
 
 
 if __name__ == "__main__":
