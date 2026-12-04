@@ -12,6 +12,10 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
 from prototype.classiang_native import Relation as NativeRelation, SymbolGraph
+from prototype.classiang_native_context import (
+    yixiang_state_context,
+    yixiang_transition_context,
+)
 from prototype.classiang_native_interop import (
     NativeInteropExchange,
     build_native_interop_exchange,
@@ -27,6 +31,7 @@ from prototype.yixiang_csg_gcr_adapter import (
     coordinate_yixiang_compositions,
 )
 from prototype.yixiang_role_transform import RoleTransform
+from prototype.yixiang_encoding import HexagramState, HexagramTransition
 from prototype.yixiang_srok_adapter import (
     YixiangCompositionResult,
     propose_yixiang_compositions,
@@ -66,6 +71,8 @@ def run_cpg_ei_native_cycle(
     learner_track: str,
     split: EvidenceSplit,
     query_context: tuple[str, ...] = (),
+    yixiang_state: HexagramState | None = None,
+    yixiang_transition: HexagramTransition | None = None,
     node_scores: Mapping[str, float] | None = None,
     constraints: GlobalConstraints = GlobalConstraints(),
     coordinator: TypedCandidateCoordinator | None = None,
@@ -104,6 +111,15 @@ def run_cpg_ei_native_cycle(
     ):
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{name} must be non-empty text")
+
+    context_tokens = list(query_context)
+    if yixiang_state is not None:
+        context_tokens.extend(yixiang_state_context(yixiang_state))
+    if yixiang_transition is not None:
+        context_tokens.extend(yixiang_transition_context(yixiang_transition))
+    if len(context_tokens) != len(set(context_tokens)):
+        raise ValueError("query_context and encoded Yixiang context tokens must be unique")
+    effective_context = tuple(context_tokens)
 
     base_graph.validate(require_reviewed=False)
     known_relation_ids = {item.relation_id for item in base_graph.relations}
@@ -175,7 +191,7 @@ def run_cpg_ei_native_cycle(
         inference_graph.validate(require_reviewed=False)
         query = NativeCompositionQuery(
             ordered_relation_ids=context_relation_ids + (relation_id,),
-            context=query_context,
+            context=effective_context,
         )
         exchange = build_native_interop_exchange(
             model,
