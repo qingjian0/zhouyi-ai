@@ -248,7 +248,7 @@ class ClassicalTextSeedTests(unittest.TestCase):
         self.assertIn("zhouyi", licensed["included_works"])
         self.assertEqual(
             licensed["source_family_assignments"]["nopuzzle_zhiyi_wikisource"],
-            "train",
+            "dev",
         )
         rows = []
         for split, spec in licensed["splits"].items():
