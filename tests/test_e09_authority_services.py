@@ -516,13 +516,14 @@ class E09AuthorityServiceTests(unittest.TestCase):
         commit_digest = hashlib.sha256(b"native-commit").hexdigest()
         prediction_id = "bridge-prediction"
         commit_event = f"{self.episode}:prediction:{prediction_id}"
+        model_version = "classiang-native@sha256:" + hashlib.sha256(b"model").hexdigest()
         commit = authority.append_prediction_commit(
             "learner-cert", episode_id=self.episode, event_id=commit_event,
             idempotency_key=commit_event, causation_refs=[observation_event],
             payload={
                 "prediction_id": prediction_id, "observation_id": observation_id,
                 "query_id": "bridge-query", "scope": self.scope, "split": "SUPPORT",
-                "model_version": "classiang-native@sha256:" + hashlib.sha256(b"model").hexdigest(),
+                "model_version": model_version,
                 "learner_track": self.track, "decision_status": "PREDICT",
                 "interop_commit_digest": commit_digest,
             },
@@ -544,7 +545,7 @@ class E09AuthorityServiceTests(unittest.TestCase):
             scope=self.scope, learner_track=self.track, domain_registry=self.domain_registry,
         )
         self.assertEqual(evidence.split_role.value, "train")
-        self.assertEqual(evidence.model_version, commit.payload["model_version"])
+        self.assertEqual(evidence.model_version, model_version)
         self.assertNotIn("PRIVATE_NATIVE_LABEL", str(evidence))
 
     def test_secure_binding_requires_track_and_known_assignment(self):
