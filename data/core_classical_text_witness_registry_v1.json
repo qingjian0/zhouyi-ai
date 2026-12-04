@@ -181,17 +181,21 @@
           "source_family_id": "guodian_laozi_a",
           "witness_id": "guodian_bamboo_laozi_a",
           "display_name": "郭店楚简《老子》A组",
-          "status": "discovery_only_character_metadata_not_full_text",
+          "status": "pinned_machine_readable_text_revision_not_yet_archived",
           "text_assets": [],
           "upstream": {
-            "institution": "Universität Hamburg Asien-Afrika-Institut",
-            "locator": "https://www1.aai.uni-hamburg.de/MPC/datab.html",
-            "datasets": [
-              "GD1-4+18_char_no_150306",
-              "GD1-4+18_char_pron_150306"
-            ]
+            "institution": "Wikisource contributors; transcription page cites Guodian Chu Slips materials",
+            "page_title": "郭店楚墓竹簡",
+            "revision_id": 1705904,
+            "revision_url": "https://zh.wikisource.org/w/index.php?title=%E9%83%AD%E5%BA%97%E6%A5%9A%E5%A2%93%E7%AB%B9%E7%B0%A1&oldid=1705904",
+            "license": "CC-BY-SA-4.0",
+            "attribution": "Wikisource contributors",
+            "segment": "section A / 甲",
+            "strip_count": 39,
+            "edition_reference": "荆门市博物馆编《郭店楚墓竹简》，文物出版社，1998",
+            "description": "A/B/C are separately identified physical manuscript groups on one machine-readable Wikisource transcription page; preserve the exact group boundary and strip numbering."
           },
-          "known_limit": "目录提及字符级数据与元数据；完整连续文本、简序/编联和该组的逐字来源尚未独立固定，不能当作已获取的全文版本。",
+          "known_limit": "Pinned page revision and CC BY-SA 4.0 terms verified; original wikitext bytes, extracted group text files, per-group SHA-256 and M1 byte anchors are not yet archived. Do not treat the web page view as an archived repository asset or training input.",
           "gold_admitted": false,
           "training_eligible": false
         },
@@ -199,17 +203,21 @@
           "source_family_id": "guodian_laozi_b",
           "witness_id": "guodian_bamboo_laozi_b",
           "display_name": "郭店楚简《老子》B组",
-          "status": "discovery_only_character_metadata_not_full_text",
+          "status": "pinned_machine_readable_text_revision_not_yet_archived",
           "text_assets": [],
           "upstream": {
-            "institution": "Universität Hamburg Asien-Afrika-Institut",
-            "locator": "https://www1.aai.uni-hamburg.de/MPC/datab.html",
-            "datasets": [
-              "GD1-4+18_char_no_150306",
-              "GD1-4+18_char_pron_150306"
-            ]
+            "institution": "Wikisource contributors; transcription page cites Guodian Chu Slips materials",
+            "page_title": "郭店楚墓竹簡",
+            "revision_id": 1705904,
+            "revision_url": "https://zh.wikisource.org/w/index.php?title=%E9%83%AD%E5%BA%97%E6%A5%9A%E5%A2%93%E7%AB%B9%E7%B0%A1&oldid=1705904",
+            "license": "CC-BY-SA-4.0",
+            "attribution": "Wikisource contributors",
+            "segment": "section B / 乙",
+            "strip_count": 18,
+            "edition_reference": "荆门市博物馆编《郭店楚墓竹简》，文物出版社，1998",
+            "description": "A/B/C are separately identified physical manuscript groups on one machine-readable Wikisource transcription page; preserve the exact group boundary and strip numbering."
           },
-          "known_limit": "目录提及字符级数据与元数据；完整连续文本、简序/编联和该组的逐字来源尚未独立固定，不能当作已获取的全文版本。",
+          "known_limit": "Pinned page revision and CC BY-SA 4.0 terms verified; original wikitext bytes, extracted group text files, per-group SHA-256 and M1 byte anchors are not yet archived. Do not treat the web page view as an archived repository asset or training input.",
           "gold_admitted": false,
           "training_eligible": false
         },
@@ -217,17 +225,21 @@
           "source_family_id": "guodian_laozi_c",
           "witness_id": "guodian_bamboo_laozi_c",
           "display_name": "郭店楚简《老子》C组",
-          "status": "discovery_only_character_metadata_not_full_text",
+          "status": "pinned_machine_readable_text_revision_not_yet_archived",
           "text_assets": [],
           "upstream": {
-            "institution": "Universität Hamburg Asien-Afrika-Institut",
-            "locator": "https://www1.aai.uni-hamburg.de/MPC/datab.html",
-            "datasets": [
-              "GD1-4+18_char_no_150306",
-              "GD1-4+18_char_pron_150306"
-            ]
+            "institution": "Wikisource contributors; transcription page cites Guodian Chu Slips materials",
+            "page_title": "郭店楚墓竹簡",
+            "revision_id": 1705904,
+            "revision_url": "https://zh.wikisource.org/w/index.php?title=%E9%83%AD%E5%BA%97%E6%A5%9A%E5%A2%93%E7%AB%B9%E7%B0%A1&oldid=1705904",
+            "license": "CC-BY-SA-4.0",
+            "attribution": "Wikisource contributors",
+            "segment": "section C / 丙",
+            "strip_count": 14,
+            "edition_reference": "荆门市博物馆编《郭店楚墓竹简》，文物出版社，1998",
+            "description": "A/B/C are separately identified physical manuscript groups on one machine-readable Wikisource transcription page; preserve the exact group boundary and strip numbering."
           },
-          "known_limit": "目录提及字符级数据与元数据；完整连续文本、简序/编联和该组的逐字来源尚未独立固定，不能当作已获取的全文版本。",
+          "known_limit": "Pinned page revision and CC BY-SA 4.0 terms verified; original wikitext bytes, extracted group text files, per-group SHA-256 and M1 byte anchors are not yet archived. Do not treat the web page view as an archived repository asset or training input.",
           "gold_admitted": false,
           "training_eligible": false
         },
