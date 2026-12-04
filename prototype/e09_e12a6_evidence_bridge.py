@@ -192,8 +192,13 @@ def resolve_e09_reveal(
     op = observation.get("payload")
     if observation.get("protocol_version") != protocol_version:
         raise E09EvidenceBindingError("observation protocol version differs from prediction commit")
-    if protocol_version == DOMAIN_BOUND_PROTOCOL_VERSION and observation.get("payload_schema") != "observation@4":
-        raise E09EvidenceBindingError("v0.4 observation requires the closed observation@4 schema")
+    observation_schema = observation.get("payload_schema")
+    if protocol_version == DOMAIN_BOUND_PROTOCOL_VERSION and observation_schema not in {
+        "observation@4", "observation@5", "observation@6", "observation@7",
+    }:
+        raise E09EvidenceBindingError(
+            "v0.4 observation requires a supported closed observation@4..@7 schema"
+        )
     if observation.get("sequence_no", 0) >= commit.get("sequence_no", 0):
         raise E09EvidenceBindingError("observation must precede prediction commit")
     for field in ("query_id", "scope", "split"):
@@ -201,6 +206,40 @@ def resolve_e09_reveal(
             raise E09EvidenceBindingError(f"E09 observation/commit/reveal {field} mismatch")
     if commit.get("event_id") != expected_commit_event:
         raise E09EvidenceBindingError("prediction event identity mismatch")
+
+    # Authority-bound observation schemas @5/@7 carry a trusted learner
+    # assignment. Verify it against both the committed track and the
+    # authenticated learner workload that appended the prediction. Without
+    # this check, secure Authority observations are rejected by the bridge,
+    # or a substituted track could be accepted by a weaker downstream path.
+    if observation_schema in ("observation@5", "observation@7"):
+        observed_track = op.get("learner_track")
+        observed_workload = op.get("learner_workload_id")
+        commit_identity = commit.get("integrity_metadata", {}).get("authenticated_workload", {})
+        committed_workload = commit_identity.get("workload_id")
+        if (
+            observed_track != cp.get("learner_track")
+            or observed_track != rp.get("learner_track")
+            or not isinstance(observed_workload, str) or not observed_workload
+            or observed_workload != committed_workload
+        ):
+            raise E09EvidenceBindingError(
+                "Authority-resolved learner assignment does not match the authenticated prediction workload"
+            )
+
+    # Payload-vault observation schemas @6/@7 must still resolve to the
+    # immutable digest-verified input before their reveal can enter E12-A6.
+    if observation_schema in ("observation@6", "observation@7"):
+        payload_ref = op.get("payload_ref")
+        feature_schema = op.get("feature_schema_version")
+        if not isinstance(payload_ref, str) or not isinstance(feature_schema, str) or not feature_schema:
+            raise E09EvidenceBindingError("payload-vault observation binding is incomplete")
+        try:
+            store.get_payload(payload_ref)
+        except Exception as exc:
+            raise E09EvidenceBindingError(
+                "observation payload reference is missing or fails digest verification"
+            ) from exc
 
     domain_id = domain_registry_id = domain_registry_version = ""
     if protocol_version == DOMAIN_BOUND_PROTOCOL_VERSION:

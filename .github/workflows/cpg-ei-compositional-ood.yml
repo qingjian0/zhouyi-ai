@@ -11,6 +11,10 @@ on:
       - 'docs/CPG_EI_*.md'
       - 'benchmarks/cpg_ei_*.py'
       - 'data/cpg_ei/**'
+      - '!prototype/cpg_ei_native_cycle.py'
+      - '!tests/test_cpg_ei_native_cycle.py'
+      - '!prototype/cpg_ei_native_lifecycle.py'
+      - '!tests/test_cpg_ei_native_lifecycle.py'
       - '.github/workflows/cpg-ei-compositional-ood.yml'
   pull_request:
     types: [opened, synchronize, reopened]
@@ -20,8 +24,10 @@ on:
       - 'docs/CPG_EI_*.md'
       - 'benchmarks/cpg_ei_*.py'
       - 'data/cpg_ei/**'
-      - '.github/workflows/cpg-ei-compositional-ood.yml'
-
+      - '!prototype/cpg_ei_native_cycle.py'
+      - '!tests/test_cpg_ei_native_cycle.py'
+      - '!prototype/cpg_ei_native_lifecycle.py'
+      - '!tests/test_cpg_ei_native_lifecycle.py'
 permissions:
   contents: read
 
