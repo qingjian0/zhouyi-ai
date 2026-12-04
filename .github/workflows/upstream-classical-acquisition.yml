@@ -5,6 +5,9 @@ on:
     branches: [dev]
     paths:
       - 'prototype/upstream_classical_corpus.py'
+      - 'prototype/nopuzzle_zhouyi_witness.py'
+      - 'tests/test_nopuzzle_zhouyi_witness.py'
+      - 'data/external/cc-by-sa-4.0/nopuzzle-zhiyi/**'
       - 'prototype/classical_text_seed.py'
       - 'prototype/classical_gold_review_queue.py'
       - 'prototype/classical_gold_claim_reuse.py'
@@ -38,6 +41,12 @@ jobs:
           python-version: "3.11"
       - name: Download selected Gujilab CC0 and ECT-KRP CC BY-SA candidates into M1
         run: python -m prototype.upstream_classical_corpus
+      - name: Stage pinned NoPuzzle/zhiyi Zhouyi and Ten Wings layers into M1
+        run: |
+          python -m prototype.nopuzzle_zhouyi_witness \
+            --source-dir data/external/cc-by-sa-4.0/nopuzzle-zhiyi \
+            --output-dir .cache/upstream-classical-gold/nopuzzle-zhiyi \
+            --m1-db .cache/upstream-classical-gold/m1-evidence.sqlite3
       - name: Build provisional source-text seed with exact M1 byte anchors
         run: python -m prototype.classical_text_seed --candidate-dir .cache/upstream-classical-gold --output-dir .cache/upstream-classical-gold/source_text_seed
       - name: Build 16-book M19 review queue from exact M1 evidence spans
@@ -205,5 +214,6 @@ jobs:
             .cache/upstream-classical-gold/candidate_manifest.json
             .cache/upstream-classical-gold/m1-evidence.sqlite3
             .cache/upstream-classical-gold/source_text_seed/
+            .cache/upstream-classical-gold/nopuzzle-zhiyi/
           if-no-files-found: error
           retention-days: 90
