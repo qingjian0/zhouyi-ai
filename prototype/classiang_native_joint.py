@@ -30,6 +30,7 @@ from prototype.classiang_native_language import (
     NativeLanguageConfig,
     causal_language_loss,
     encode_utf8_bytes,
+    load_native_language_checkpoint,
 )
 from prototype.classiang_native_operator_model import (
     AdmittedCompositionExample, _tokens, build_examples_from_verified_admission,
@@ -1368,6 +1369,70 @@ def evaluate_locked_test_from_files(
     return result
 
 
+
+def _load_cc0_source_text_initialization(
+    *, checkpoint_path: str | Path, report_path: str | Path,
+    config: NativeLanguageConfig, device: str,
+) -> tuple[NativeClassiangLanguageModel, dict]:
+    """Load only a hash-bound CC0 source-text checkpoint for joint fine-tuning.
+
+    The sidecar is provenance metadata, not a cryptographic signature. This
+    path rejects CC BY-SA checkpoints so differently licensed cohorts are
+    never silently combined in a joint model.
+    """
+    checkpoint, report_file = Path(checkpoint_path), Path(report_path)
+    if not checkpoint.is_file() or not report_file.is_file():
+        raise ValueError("source-text checkpoint and its report must both exist")
+    report_bytes = report_file.read_bytes()
+    try:
+        source_report = json.loads(report_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("source-text initialization report must be valid UTF-8 JSON") from exc
+    if (
+        not isinstance(source_report, dict)
+        or source_report.get("format") != "zhouyi-ai.native-classiang-source-text-pretraining-report"
+        or source_report.get("schema_version") != 1
+        or source_report.get("model_type") != NativeClassiangLanguageModel.model_type
+    ):
+        raise ValueError("unsupported source-text initialization report")
+    if source_report.get("license_cohort") != "CC0-1.0":
+        raise ValueError("joint warm-start accepts only an isolated CC0-1.0 source-text checkpoint")
+    if source_report.get("semantic_gold_used") is not False or source_report.get("locked_test_loaded") is not False:
+        raise ValueError("source-text warm-start report violates non-Gold or locked-test boundaries")
+    checkpoint_sha = _sha256_file(checkpoint)
+    if source_report.get("checkpoint_sha256") != checkpoint_sha:
+        raise ValueError("source-text checkpoint SHA-256 does not match its report")
+    expected_config = {
+        "dimension": config.d_model,
+        "layers": config.n_layers,
+        "slots": config.num_classiang_slots,
+        "max_seq_len_bytes": config.max_seq_len,
+    }
+    source_config = source_report.get("config")
+    if not isinstance(source_config, dict) or any(
+        source_config.get(key) != value for key, value in expected_config.items()
+    ):
+        raise ValueError("source-text checkpoint dimensions must exactly match joint training configuration")
+    model = load_native_language_checkpoint(checkpoint, map_location=device)
+    if model.config != config:
+        raise ValueError("source-text checkpoint model config differs from joint training configuration")
+    return model, {
+        "enabled": True,
+        "checkpoint_sha256": checkpoint_sha,
+        "source_report_sha256": hashlib.sha256(report_bytes).hexdigest(),
+        "license_cohort": source_report["license_cohort"],
+        "corpus_manifest_sha256": source_report.get("corpus_manifest_sha256"),
+        "source_repository": source_report.get("source_repository"),
+        "source_commit": source_report.get("source_commit"),
+        "attribution_required": source_report.get("attribution_required") is True,
+        "share_alike_required": source_report.get("share_alike_required") is True,
+        "semantic_gold_used": False,
+        "locked_test_loaded": False,
+        "claim_boundary": "CC0 byte-LM initialization only; joint M19/M1/M2 training still requires its independent dual-purpose rights preflight.",
+    }
+
+
+
 def run_joint_training_from_files(
     *,
     graph_path: str | Path,
@@ -1401,6 +1466,8 @@ def run_joint_training_from_files(
     alignment_loss_weight: float = 0.25,
     max_grad_norm: float = 1.0,
     device: str = "cpu",
+    initial_language_checkpoint_path: str | Path | None = None,
+    initial_language_report_path: str | Path | None = None,
 ) -> dict:
     """Run verified train/validation learning, then spawn the locked-test evaluator."""
     import subprocess
@@ -1520,7 +1587,21 @@ def run_joint_training_from_files(
         seed=seed,
         context_values=train_context_values,
     )
-    language_model = NativeClassiangLanguageModel(config).to(selected_device)
+    if (initial_language_checkpoint_path is None) != (initial_language_report_path is None):
+        raise ValueError("initial language checkpoint and report must be supplied together")
+    if initial_language_checkpoint_path is None:
+        language_model = NativeClassiangLanguageModel(config).to(selected_device)
+        language_initialization = {"enabled": False}
+    else:
+        if Path(initial_language_checkpoint_path).resolve() == Path(checkpoint_path).resolve():
+            raise ValueError("initial language checkpoint cannot be overwritten by the joint output")
+        language_model, language_initialization = _load_cc0_source_text_initialization(
+            checkpoint_path=initial_language_checkpoint_path,
+            report_path=initial_language_report_path,
+            config=config,
+            device=selected_device,
+        )
+        language_model = language_model.to(selected_device)
     structure_model = TorchNativeStructureEncoder(
         encoder, output_dimension=config.d_model,
     ).to(selected_device)
@@ -1574,6 +1655,7 @@ def run_joint_training_from_files(
             "loss_weights": asdict(weights),
             "max_grad_norm": max_grad_norm,
         },
+        "language_initialization": language_initialization,
         "training": training_report,
         "preflight_sha256": preflight_sha,
         "preflight": {
@@ -1700,6 +1782,10 @@ def main(argv: list[str] | None = None) -> int:
     train.add_argument("--batch-size", type=int, default=8)
     train.add_argument("--seed", type=int, default=17)
     train.add_argument("--patience", type=int, default=8)
+    train.add_argument("--initial-language-checkpoint", type=Path, default=None,
+                       help="optional hash-verified CC0 source-text pretraining checkpoint")
+    train.add_argument("--initial-language-report", type=Path, default=None,
+                       help="matching source-text pretraining report; required with checkpoint")
     train.add_argument("--d-model", type=int, default=128)
     train.add_argument("--layers", type=int, default=2)
     train.add_argument("--slots", type=int, default=16)
@@ -1756,6 +1842,8 @@ def main(argv: list[str] | None = None) -> int:
         alignment_loss_weight=args.alignment_loss_weight,
         max_grad_norm=args.max_grad_norm,
         device=args.device,
+        initial_language_checkpoint_path=args.initial_language_checkpoint,
+        initial_language_report_path=args.initial_language_report,
     )
     print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
     return 0
