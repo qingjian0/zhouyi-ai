@@ -19,6 +19,7 @@ from prototype.e09_authority_services import (
 from prototype.e09_ed25519_keyring import E09Ed25519IssuerKeyring
 from prototype.e09_verification_receipt import verify_e09_verification_receipt
 from prototype.e09_observation_receipt import E09ObservationReceiptVerifier
+from prototype.e09_e12a6_evidence_bridge import resolve_e09_reveal
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
 from prototype.shared_evidence_protocol import STRICT_PROTOCOL_VERSION, SQLiteEvidenceStore, digest_payload
 from prototype.observation_contract import (
@@ -460,6 +461,59 @@ class E09AuthorityServiceTests(unittest.TestCase):
         stored = self.store.replay_episode(self.episode)[0]["payload"]
         self.assertEqual(stored["learner_track"], self.track)
         self.assertEqual(stored["learner_workload_id"], "spiffe://zhouyi/learner")
+
+        # The secure observation@7 schema combines Authority-resolved learner
+        # assignment with a digest-verified immutable input payload. The E09 →
+        # E12-A6 bridge must accept it and re-check the assigned workload.
+        uploaded = authority.put_observation_input(
+            "observer-cert", episode_id=self.episode, scope=self.scope,
+            learner_track=self.track, feature_schema_version="native-query-v1",
+            payload={"query": "native-classiang-fixture"},
+        )
+        observation_id = "bound-obs"
+        observation_event = f"{self.episode}:observation:{observation_id}"
+        authority.append_observation(
+            "observer-cert", episode_id=self.episode, event_id=observation_event,
+            idempotency_key=observation_event,
+            payload={
+                "observation_id": observation_id, "query_id": "bound-query",
+                "scope": self.scope, "split": "SUPPORT",
+                "learner_track": self.track, **uploaded,
+            },
+        )
+        commit_digest = hashlib.sha256(b"native-commit").hexdigest()
+        prediction_id = "bound-prediction"
+        commit_event = f"{self.episode}:prediction:{prediction_id}"
+        commit = authority.append_prediction_commit(
+            "learner-cert", episode_id=self.episode, event_id=commit_event,
+            idempotency_key=commit_event, causation_refs=[observation_event],
+            payload={
+                "prediction_id": prediction_id, "observation_id": observation_id,
+                "query_id": "bound-query", "scope": self.scope, "split": "SUPPORT",
+                "model_version": "classiang-native@sha256:" + hashlib.sha256(b"model").hexdigest(),
+                "learner_track": self.track, "decision_status": "PREDICT",
+                "interop_commit_digest": commit_digest,
+            },
+        )
+        reveal_event = f"{self.episode}:reveal:{prediction_id}"
+        authority.append_evidence_reveal(
+            "evaluator-cert", episode_id=self.episode, event_id=reveal_event,
+            idempotency_key=reveal_event,
+            causation_refs=[commit_event],
+            payload={
+                "prediction_id": prediction_id, "learner_track": self.track,
+                "target_or_feedback": "PRIVATE_NATIVE_LABEL",
+                "query_id": "bound-query", "scope": self.scope, "split": "SUPPORT",
+                "commit_digest": commit_digest, "event_digest": commit.payload_digest,
+            },
+        )
+        evidence = resolve_e09_reveal(
+            self.store, episode_id=self.episode, evidence_ref=reveal_event,
+            scope=self.scope, learner_track=self.track, domain_registry=self.domain_registry,
+        )
+        self.assertEqual(evidence.split_role.value, "train")
+        self.assertEqual(evidence.model_version, commit.payload["model_version"])
+        self.assertNotIn("PRIVATE_NATIVE_LABEL", str(evidence))
 
         commit_payload = {
             "prediction_id": "bound-prediction", "observation_id": "bound-obs",
