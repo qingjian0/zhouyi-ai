@@ -4,7 +4,7 @@ Status: executable unsupervised byte-language pretraining from the existing pinn
 
 ## Purpose
 
-Reuse existing text immediately so source-review queues do not block model engineering. The first lane consumes only the primary CC0-declared cohort in \`source_text_seed/\` and trains the existing \`NativeClassiangLanguageModel\` from scratch with next-byte prediction.
+Reuse existing text immediately so source-review queues do not block model engineering. The CC0 and CC BY-SA cohorts are consumed in separate, independently reported runs in \`source_text_seed/\` and trains the existing \`NativeClassiangLanguageModel\` from scratch with next-byte prediction.
 
 ## Inputs and split policy
 
@@ -33,6 +33,8 @@ The command writes a native language checkpoint and JSON report binding the chec
 The result is a language-model pretraining checkpoint, not a claim that CPG-EI has learned reliable semantic reasoning. Structural supervision and semantic Gold remain separate optional work and must not block this text-only training path.
 
 ## Run
+
+CC0 primary cohort:
 
 \`\`\`bash
 python -m prototype.classiang_native_text_pretrain \\
