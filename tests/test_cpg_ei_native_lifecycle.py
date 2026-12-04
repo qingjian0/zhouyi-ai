@@ -420,6 +420,10 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
             },
         )
         try:
+            os.chmod(database.parent, 0o755)
+            with self.assertRaises(E09EvidenceAccessError):
+                server.start()
+            os.chmod(database.parent, 0o700)
             server.start()
             for command in (
                 [sudo, "-n", "chgrp", str(nobody.pw_gid), str(socket_dir)],
