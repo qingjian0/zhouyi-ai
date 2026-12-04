@@ -52,3 +52,10 @@
 ### 2026-12-04 GPT-6《荀子》文本候选二次语义审阅
 
 `classical_m19_xunzi_ai_second_pass_review_2026-12-04.json` 对既有 8 条 M19 已接受精确片段候选执行 GPT-6 第二轮语义与上下文审阅：6 条保留为有边界候选，1 条标记“傳/得”内部异文待核，1 条保留但明确“傳曰”引述边界。该审阅仅为 AI 评议，不修改原 M19 决定、来源状态、M1/M2、权利回执或准入状态；实体见证核验仍为 0，Gold/训练资格仍为 0。
+
+
+## 独立 Git 文本见证（候选，非 Gold）
+
+- `external/cc-by-sa-4.0/nopuzzle-zhiyi/classical-text.json` 与 `classical-wings.json`：复用 NoPuzzle/zhiyi 固定提交 `9c88a30a2f625286fa8bae5127d16765199cf917` 的现成 UTF-8 文本资产，分别包含 64 个卦记录、384 条爻辞文本，以及 64 个卦级传文记录和 5 篇通论。逐页 oldid、版本说明和 CC BY-SA 4.0 署名链保留在原始 JSON 中。
+- 该来源是独立数字转写见证，不是校勘定本；来源状态仍为候选，未完成本项目 M1/M2、独立盲审、仲裁、训练用途审查或 Gold 准入。根目录 MIT 许可不覆盖该目录的 CC BY-SA 4.0 数据文件。
+- 完整署名、固定 commit、上游 blob SHA 与使用边界见 `external/cc-by-sa-4.0/nopuzzle-zhiyi/SOURCE-NOTICE.md`。
