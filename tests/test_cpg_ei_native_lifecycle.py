@@ -159,7 +159,7 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
     def test_abstention_uses_a_valid_e09_decision_status_without_fabricating_prediction(self):
         exchange = build_native_interop_exchange(
             _AbstainingNativeModel(), self.graph,
-            NativeCompositionQuery(("r1",), ("domain:causal",)),
+            NativeCompositionQuery(("r1", "r2"), ("domain:causal",)),
             query_id="native-query-abstain", scope=self.scope,
             episode_id=self.episode, learner_track=self.track,
             split=EvidenceSplit.SUPPORT, budget_used={"relation_evaluations": 1},
