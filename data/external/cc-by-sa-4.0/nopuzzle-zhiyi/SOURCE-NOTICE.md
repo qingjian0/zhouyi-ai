@@ -5,7 +5,7 @@
 - Classification: **candidate textual witness / discovery material only**.
 - Gold admission: **false**.
 - Training eligibility: **false**.
-- M1/M2 ingestion: **not performed by this import**.
+- M1: candidate-only, layer-separated evidence staging is implemented through the existing SQLite M1 ingestor; M2 spans and Gold admission are not performed by this import.
 - Source authentication: **not independently completed**.
 - Critical-edition status: **not claimed**.
 - Image/OCR processing: **none**; only existing UTF-8 Git text assets were reused.
@@ -49,8 +49,8 @@ Upstream commit: `9c88a30a2f625286fa8bae5127d16765199cf917`.
 - The upstream project labels these records `source-recorded`. Its source documentation explicitly says this is fixed-revision traceability, **not** a critical edition, completed cross-edition collation, or independent scan verification.
 - Preserve the source's traditional characters, punctuation, record boundaries and extraction corrections. Any normalized derivative must be stored separately with reversible mapping.
 - Do not silently treat this witness as identical to Gujilab, ECT-KRP, Wang Bi commentary, or any other textual witness.
-- Before any M1/M2/Gold or training use, separately resolve source-family identity, edition/witness sufficiency, exact text integrity, rights/training-use scope, blind review, adjudication and leakage-safe splits.
+- Before any M2/Gold or training use, separately resolve source-family identity, edition/witness sufficiency, exact text integrity, rights/training-use scope, blind review, adjudication and leakage-safe splits.
 
 ## Change record
 
-The two JSON payloads are archived as separate CC BY-SA 4.0 source assets. No content normalization, textual correction, or semantic annotation is performed by this import. The only project-side addition is this provenance/license notice and the index entry in `data/README.md`.
+The two JSON payloads remain unchanged as separate CC BY-SA 4.0 source assets. The project adapter extracts 12 field-separated UTF-8 candidate layers (296 layer-scoped records) and stages them as 12 immutable M1 candidate documents. Each record and field retains exact UTF-8 offsets and SHA-256 mappings to the project-owned candidate text; the source JSON Git blob identities are checked before ingestion. This is evidence staging only: it creates no M2 Gold spans, independent review, adjudication, training-rights receipt, Gold admission, or training eligibility. No text normalization, correction, OCR, or image processing is performed.
