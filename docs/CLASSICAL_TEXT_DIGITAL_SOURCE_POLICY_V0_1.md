@@ -59,3 +59,49 @@
 - 训练/测试按作品、版本和注疏谱系隔离的泄漏率。
 
 项目的目标不是尽可能快地堆积古文，而是使每条类象主张可定位、可复核、可质疑、可撤回。
+
+
+## 2026-12-04 operational decision: text-only source workflow
+
+This dated decision supersedes the image-first discovery and image-recognition steps above for ongoing Zhouyi-AI corpus work. It does not rewrite historical provenance records or waive existing evidence, rights, or Gold-admission requirements.
+
+- **Input scope:** use textual materials already present in Git repositories first: project-owned text files, structured corpus records, source catalogs, existing textual witnesses, and their commit history.
+- **No image-recognition work:** do not run OCR, image-to-text extraction, scan segmentation, visual transcription, or image-based review for future corpus tasks. Existing scan artifacts and prior image-triage notes remain archival records only.
+- **Text-source audit:** record repository URL, immutable commit/ref, file path, work/title, edition or witness when known, locator (juan/chapter/section/paragraph), exact source text, transcription/editorial status, and license/rights statement.
+- **Reuse before acquisition:** search the current repository and relevant public Git repositories for an existing text before creating or importing a duplicate. Preserve source text and normalized text separately; retain variants rather than silently choosing one.
+- **Quality boundary:** repository presence is not proof of textual correctness or permission. Unproofread, OCR-derived, unattributed, or rights-unclear text remains candidate/discovery material and cannot be promoted by convenience.
+- **Gold boundary:** this workflow preference does not silently change M1/M2 or M62 validators. If a text-only witness cannot satisfy an existing Gold gate, keep it outside Gold and report the precise unmet gate; do not bypass the gate or claim admission.
+
+### Existing in-repository text assets to reuse first
+
+- `data/classical_xiang_corpus.v0.1.json`: existing claim-level classical-text corpus.
+- `data/classical_yixiang_casebook.v0.1.json`: existing yixiang casebook.
+- `data/classical_yixiang_source_catalog.json`: 148-entry candidate work/source catalog; candidate listing is not proof that source text is ingested.
+- `docs/CLASSICAL_YIXIANG_CORPUS_AND_RESEARCH_PROTOCOL.md`: corpus scope, source-layer separation, and staged collection protocol.
+- `docs/YIXIANG_M62_GOLD_ADMISSION_GATES_V0_1.md`: current Gold admission boundary and source-provenance requirements.
+
+The next corpus pass must inventory these existing text records and search Git repositories for reusable full-text witnesses before considering any new acquisition.
+
+
+## 2026-12-04 Git text-source reconnaissance
+
+The following repositories were inspected as text-reuse candidates. These are source leads, not automatic Gold admissions.
+
+| Repository | Pinned inspected ref | Existing text assets | Assessment |
+|---|---|---|---|
+| [NoPuzzle/zhiyi](https://github.com/NoPuzzle/zhiyi) | `9c88a30a2f625286fa8bae5127d16765199cf917` | `data/classical-text.json`, `data/classical-wings.json`; 64 hexagram judgments, 384 line statements, Tuan/Image/Wenyan and five transmitted treatises | **Best first comparison candidate.** Its source documentation records fixed Wikisource revision IDs/oldid URLs and CC BY-SA 4.0 transcription terms. It deliberately separates scripture from transmitted texts and excludes Wang Bi/Kong Yingda commentary from scripture fields. Its own `source-recorded` status explicitly does not claim a critical edition or full scan-based collation. Check attribution/share-alike compatibility before copying any content into this MIT-licensed repository. |
+| [muyen/decoding-iching](https://github.com/muyen/decoding-iching) | `88d464be4fb0320687c10b849188fbb91493f1b5` | `data/ctext/zhouyi_64gua.json`, `data/commentaries/zhouyi_zhengyi_wikisource.txt`, `data/commentaries/zhouyi_jijie/zhouyi_jijie_complete.txt`, `data/commentaries/zhouyi_benyi/` | Useful broad text bundle, but repository license is CC BY-NC-SA 4.0 and its README says third-party assets have separate licenses. The inspected `周易正义` text begins with Qianlong imperial prefaces and is not a clean isolated early-text layer. Use only as a discovery/cross-check lead until each file's provenance and compatibility are resolved; do not bulk-import. |
+| [open-guji/book-text](https://github.com/open-guji/book-text) | `791f7e4a98a5072b262880cdbc260b46e0c4a827` | Structured `Work/Book` text store with `manifest.json`, default text, alternate `wikisource/kanripo/collated` versions, fragments and source captures | Strong metadata architecture: manifests are designed to carry version/source/license/chapter metadata. The repository tree response was truncated during reconnaissance, so a specific Zhouyi full-text record and its manifest have **not yet been validated**. Search its index and manifests before reuse. |
+
+### Findings in Zhouyi-AI itself
+
+- The current source catalog already lists `zhouyi_jing`, `zhouyi_shiyi`, `wangbi_zhouyi_zhu`, `zhouyi_zhengyi`, and `zhouyi_jijie`, but all are marked `candidate_not_ingested`.
+- `data/classical_xiang_corpus.v0.1.json` already contains located quotation fragments for 《系辞上传》《说卦传》《系辞下传》 and a distinct 《周易正义》 commentary record. The inspected records remain `candidate` / `unreviewed`, with unresolved base-edition and database-license fields.
+- `data/classical_yixiang_casebook.v0.1.json` contains existing case material but does not replace full-text ingestion or source verification.
+
+### Immediate reuse order
+
+1. Audit the existing project claim fragments and source catalog against the fixed-revision text structure in `NoPuzzle/zhiyi`; reuse source metadata and text only where license terms are compatible and attribution can be preserved.
+2. Locate the exact 《周易》 / 王弼注 text records and per-version manifests in `open-guji/book-text`; prefer a version whose manifest explicitly identifies its source and license.
+3. Treat `muyen/decoding-iching` as a secondary comparison source unless its specific file-level license and edition lineage are independently cleared.
+4. Keep all imported or compared material in discovery/review-pending until the existing M1/M2/M62 validators accept its source, rights, text-layer, locator, and adjudication evidence. No image recognition is part of this workflow.
