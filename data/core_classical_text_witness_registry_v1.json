@@ -241,10 +241,11 @@
     "license_cohorts": "按实际许可与义务分区，不因同属一个经典而混合不同许可条件。"
   },
   "global_status": {
-    "archived_text_assets": 2,
     "candidate_or_discovery_only_families": 8,
     "gold_admitted": false,
     "training_eligible": false,
-    "note": "本注册表是来源与资产盘点，不是训练准入证明。"
+    "note": "本注册表是来源与资产盘点，不是训练准入证明。",
+    "archived_witnesses": 2,
+    "archived_text_files": 3
   }
 }
