@@ -42,7 +42,17 @@
           "candidate_record_count": 296,
           "gold_admitted": false,
           "training_eligible": false,
-          "notice": "data/external/cc-by-sa-4.0/nopuzzle-zhiyi/SOURCE-NOTICE.md"
+          "notice": "data/external/cc-by-sa-4.0/nopuzzle-zhiyi/SOURCE-NOTICE.md",
+          "provisional_source_text_seed": {
+            "dataset_id": "zhouyi-ai.provisional-classical-source-text-seed-v1",
+            "license_cohort": "CC-BY-SA-4.0",
+            "record_count": 296,
+            "layer_count": 12,
+            "split": "train",
+            "formal_semantic_gold_admitted": false,
+            "formal_training_eligible": false,
+            "source_text_pretrain_smoke_verified": true
+          }
         },
         {
           "source_family_id": "gujilab_zhouyi_aggregate",
@@ -117,7 +127,17 @@
           "license": "CC-BY-SA-4.0",
           "gold_admitted": false,
           "training_eligible": false,
-          "notice": "data/external/cc-by-sa-4.0/ect-krp-laozi/SOURCE-NOTICE.md"
+          "notice": "data/external/cc-by-sa-4.0/ect-krp-laozi/SOURCE-NOTICE.md",
+          "provisional_source_text_seed": {
+            "dataset_id": "zhouyi-ai.provisional-classical-source-text-seed-v1",
+            "license_cohort": "CC-BY-SA-4.0",
+            "record_count": 81,
+            "layer_count": 1,
+            "split": "train",
+            "formal_semantic_gold_admitted": false,
+            "formal_training_eligible": false,
+            "source_text_pretrain_smoke_verified": true
+          }
         },
         {
           "source_family_id": "mawangdui_laozi_a",
@@ -246,6 +266,20 @@
     "training_eligible": false,
     "note": "本注册表是来源与资产盘点，不是训练准入证明。",
     "archived_witnesses": 2,
-    "archived_text_files": 3
+    "archived_text_files": 3,
+    "provisional_source_text_seed": {
+      "cc0_records": 9983,
+      "cc0_works": 28,
+      "cc_by_sa_4_0_records": 1001,
+      "cc_by_sa_4_0_works": 51,
+      "total_records": 10984,
+      "total_works": 79,
+      "zhouyi_nopuzzle_records": 296,
+      "zhouyi_nopuzzle_layers": 12,
+      "laozi_ect_krp_records": 81,
+      "formal_semantic_gold_admitted": false,
+      "formal_training_eligible": false,
+      "seed_artifact_run_id": 47440017405
+    }
   }
 }
