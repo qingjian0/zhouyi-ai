@@ -117,6 +117,7 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertEqual(report["license_cohort"], "CC-BY-SA-4.0")
             self.assertTrue(report["attribution_required"])
             self.assertTrue(report["share_alike_required"])
+            self.assertTrue(report["cc_by_sa_cohort_loaded"])
 
     def test_rejects_license_cohort_mixing(self):
         with tempfile.TemporaryDirectory() as tmp:
