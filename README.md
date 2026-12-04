@@ -61,6 +61,8 @@ Zhouyi-AI 的主体是 **CPG-EI（组合并行生成与易象启发式认知架�
 
 ## 文档导航
 
+- [仓库结构与研发导航](docs/REPOSITORY_MAP.md) — 目录职责、核心模块入口、数据分层、分支/PR/CI 整理规则。
+
 - [权限、授权与执行限制记录](docs/ACCESS_AND_EXECUTION_LIMITATIONS.md)
 - [M19 有界 AI 古籍审核执行手册](docs/M19_AI_REVIEW_EXECUTION_V1.md)
 - [历史：Classiang Gold 数据准入 v2（已废弃）](docs/CLASSIANG_GOLD_DATASET_ADMISSION_V2.md)
