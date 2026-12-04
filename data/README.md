@@ -57,5 +57,5 @@
 ## 独立 Git 文本见证（候选，非 Gold）
 
 - `external/cc-by-sa-4.0/nopuzzle-zhiyi/classical-text.json` 与 `classical-wings.json`：复用 NoPuzzle/zhiyi 固定提交 `9c88a30a2f625286fa8bae5127d16765199cf917` 的现成 UTF-8 文本资产，分别包含 64 个卦记录、384 条爻辞文本，以及 64 个卦级传文记录和 5 篇通论。逐页 oldid、版本说明和 CC BY-SA 4.0 署名链保留在原始 JSON 中。
-- 该来源是独立数字转写见证，不是校勘定本；来源状态仍为候选，未完成本项目 M1/M2、独立盲审、仲裁、训练用途审查或 Gold 准入。根目录 MIT 许可不覆盖该目录的 CC BY-SA 4.0 数据文件。
+- 该来源是独立数字转写见证，不是校勘定本；现已通过 `prototype/nopuzzle_zhouyi_witness.py` 拆分为 12 个文本层、296 条层级候选记录，并接入现有 SQLite M1，逐条保留 UTF-8 字节跨度、字段映射和 SHA-256。M1 仅为不可变候选证据存储；M2 Gold span、独立盲审、仲裁、训练用途权利回执和 Gold/训练准入仍未完成。根目录 MIT 许可不覆盖该目录的 CC BY-SA 4.0 数据文件。
 - 完整署名、固定 commit、上游 blob SHA 与使用边界见 `external/cc-by-sa-4.0/nopuzzle-zhiyi/SOURCE-NOTICE.md`。
