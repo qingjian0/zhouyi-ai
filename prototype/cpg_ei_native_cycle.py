@@ -1,10 +1,10 @@
-"""Minimal executable CPG-EI vertical slice from Yixiang to native Classiang.
+"""Executable CPG-EI vertical slice from Yixiang to native Classiang.
 
-The cycle keeps the existing subsystem boundaries:
 Yixiang/SROK proposes hypotheses, typed CSG-GCR coordinates alternatives,
-the native Classiang model scores an explicit relation order, and the shared
-CPG interop contract records an immutable prediction. Nothing here promotes a
-hypothesis to fact, writes E09/E12-A6 lifecycle state, or creates Gold data.
+and native Classiang scores an explicit relation order. When the caller
+supplies NativeLifecycleServices, each immutable exchange is persisted through
+the existing E09/E12-A6 authority and ledger. Hypotheses remain hypotheses;
+this path never promotes them to facts or creates Gold data.
 """
 from __future__ import annotations
 
@@ -21,6 +21,11 @@ from prototype.classiang_native_interop import (
     build_native_interop_exchange,
 )
 from prototype.classiang_native_operator_model import NativeCompositionQuery
+from prototype.cpg_ei_native_lifecycle import (
+    NativeLifecycleIngestion,
+    NativeLifecycleServices,
+    persist_native_interop_exchange,
+)
 from prototype.cpg_interop import EvidenceSplit
 from prototype.csg_gcr_coordinator import GlobalConstraints
 from prototype.srok0_kernel import Node as SrokNode
@@ -51,6 +56,7 @@ class CpgEiNativeCycleResult:
     yixiang: YixiangCompositionResult
     coordination: YixiangCsgGcrResult
     candidates: tuple[CpgEiNativeCandidate, ...]
+    lifecycle_ingestions: tuple[NativeLifecycleIngestion, ...] = ()
     semantic_status: str = "HYPOTHESIS_ONLY"
     lifecycle_status: str = "NOT_PERSISTED"
 
@@ -70,6 +76,7 @@ def run_cpg_ei_native_cycle(
     episode_id: str,
     learner_track: str,
     split: EvidenceSplit,
+    lifecycle_services: NativeLifecycleServices | None = None,
     query_context: tuple[str, ...] = (),
     yixiang_state: HexagramState | None = None,
     yixiang_transition: HexagramTransition | None = None,
@@ -86,6 +93,8 @@ def run_cpg_ei_native_cycle(
     caller. The function never sorts or guesses semantic relation order.
     Every Yixiang alternative is evaluated separately after global
     coordination; alternatives are not combined as simultaneous facts.
+    Supplying lifecycle_services enables E09 commit/reveal and E12-A6
+    persistence. Evaluator feedback is mandatory and is never synthesized.
     """
     if not isinstance(base_graph, SymbolGraph):
         raise TypeError("base_graph must be a SymbolGraph")
@@ -213,8 +222,68 @@ def run_cpg_ei_native_cycle(
             exchange=exchange,
         ))
 
+    lifecycle_ingestions = []
+    lifecycle_status = "NOT_PERSISTED"
+    if lifecycle_services is not None:
+        if not outputs:
+            lifecycle_status = "NO_CANDIDATES"
+        else:
+            feedback = lifecycle_services.feedback_by_evidence_id
+            if not isinstance(feedback, Mapping):
+                raise TypeError("lifecycle feedback_by_evidence_id must be a mapping")
+            source_refs = {
+                evidence_ref
+                for item in outputs
+                for evidence_ref in item.exchange.candidate.evidence_refs
+            }
+            missing = sorted(source_refs - set(feedback))
+            if missing:
+                raise ValueError(
+                    "lifecycle evaluator feedback must cover exactly the cycle evidence "
+                    f"slice; missing={missing}"
+                )
+            costs = lifecycle_services.measurement_cost_by_evidence
+            if costs is not None and (
+                not isinstance(costs, Mapping) or set(costs) - source_refs
+            ):
+                raise ValueError("lifecycle measurement costs may only reference cycle evidence")
+            for item in outputs:
+                item_refs = item.exchange.candidate.evidence_refs
+                item_feedback = {ref: feedback[ref] for ref in item_refs}
+                item_costs = (
+                    None if costs is None
+                    else {ref: costs[ref] for ref in item_refs if ref in costs}
+                )
+                try:
+                    ingestion = persist_native_interop_exchange(
+                        item.exchange,
+                        authority=lifecycle_services.authority,
+                        e09_store=lifecycle_services.e09_store,
+                        ledger=lifecycle_services.ledger,
+                        domain_registry=lifecycle_services.domain_registry,
+                        episode_id=episode_id,
+                        observer_credential=lifecycle_services.observer_credential,
+                        learner_credential=lifecycle_services.learner_credential,
+                        evaluator_credential=lifecycle_services.evaluator_credential,
+                        feedback_by_evidence_id=item_feedback,
+                        measurement_cost_by_evidence=item_costs,
+                        feature_schema_version=lifecycle_services.feature_schema_version,
+                    )
+                except Exception as exc:
+                    completed = len(lifecycle_ingestions)
+                    raise RuntimeError(
+                        "native cycle lifecycle persistence failed for proposal "
+                        f"{item.proposal_id}; {completed} earlier candidate(s) completed; "
+                        "retrying the same cycle is safe through E09 event idempotency "
+                        "and E12-A6 bundle replay"
+                    ) from exc
+                lifecycle_ingestions.append(ingestion)
+            lifecycle_status = "PERSISTED"
+
     return CpgEiNativeCycleResult(
         yixiang=yixiang,
         coordination=coordination,
         candidates=tuple(outputs),
+        lifecycle_ingestions=tuple(lifecycle_ingestions),
+        lifecycle_status=lifecycle_status,
     )

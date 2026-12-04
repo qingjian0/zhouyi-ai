@@ -1,9 +1,11 @@
 import unittest
+from unittest.mock import patch
 
 from prototype.classiang_native import EvidenceRef, Relation as NativeRelation, Symbol, SymbolGraph
 from prototype.classiang_native_parallel import MODEL_TYPE, ParallelSparseHyperedgeModel
 from prototype.classiang_native_context import yixiang_state_context, yixiang_transition_context
 from prototype.cpg_ei_native_cycle import run_cpg_ei_native_cycle
+from prototype.cpg_ei_native_lifecycle import NativeLifecycleServices
 from prototype.cpg_interop import EvidenceSplit
 from prototype.csg_gcr_coordinator import GlobalConstraints
 from prototype.srok0_kernel import Node as SrokNode
@@ -102,6 +104,64 @@ class CpgEiNativeCycleTests(unittest.TestCase):
                 item.exchange.candidate.evidence_refs,
                 item.exchange.inference.evidence_refs,
             )
+
+    @patch("prototype.cpg_ei_native_cycle.persist_native_interop_exchange")
+    def test_cycle_automatically_persists_each_candidate_when_services_are_supplied(self, persist):
+        graph, nodes, relation, transform = fixture()
+        services = NativeLifecycleServices(
+            authority=object(), e09_store=object(), ledger=object(),
+            domain_registry=object(), observer_credential=object(),
+            learner_credential=object(), evaluator_credential=object(),
+            feedback_by_evidence_id={
+                row.evidence_id: {"reviewed": True}
+                for row in graph.evidence
+            },
+        )
+        persist.side_effect = lambda exchange, **kwargs: {
+            "commit_id": exchange.commit.commit_id,
+            "feedback_refs": tuple(sorted(kwargs["feedback_by_evidence_id"])),
+        }
+        result = run_cpg_ei_native_cycle(
+            relation, transform, nodes, graph, FakeNativeModel(),
+            context_relation_ids=("context:causal",),
+            parent_state_ref="world:0", branch_id="branch:yx",
+            query_id="query:cycle-persist", scope="worldline:cycle-test",
+            episode_id="episode:cycle", learner_track="classiang-native",
+            split=EvidenceSplit.SUPPORT,
+            lifecycle_services=services,
+            constraints=GlobalConstraints(result_limit=3), srok_limit=3,
+        )
+        self.assertEqual(result.lifecycle_status, "PERSISTED")
+        self.assertEqual(len(result.lifecycle_ingestions), len(result.candidates))
+        self.assertEqual(persist.call_count, len(result.candidates))
+        for call, candidate in zip(persist.call_args_list, result.candidates):
+            self.assertIs(call.args[0], candidate.exchange)
+            self.assertEqual(
+                set(call.kwargs["feedback_by_evidence_id"]),
+                set(candidate.exchange.candidate.evidence_refs),
+            )
+
+    def test_cycle_rejects_incomplete_evaluator_feedback_before_any_persistence(self):
+        graph, nodes, relation, transform = fixture()
+        services = NativeLifecycleServices(
+            authority=object(), e09_store=object(), ledger=object(),
+            domain_registry=object(), observer_credential=object(),
+            learner_credential=object(), evaluator_credential=object(),
+            feedback_by_evidence_id={},
+        )
+        with patch("prototype.cpg_ei_native_cycle.persist_native_interop_exchange") as persist:
+            with self.assertRaisesRegex(ValueError, "cover exactly the cycle evidence"):
+                run_cpg_ei_native_cycle(
+                    relation, transform, nodes, graph, FakeNativeModel(),
+                    context_relation_ids=("context:causal",),
+                    parent_state_ref="world:0", branch_id="branch:yx",
+                    query_id="query:cycle-feedback-gap", scope="worldline:cycle-test",
+                    episode_id="episode:cycle", learner_track="classiang-native",
+                    split=EvidenceSplit.SUPPORT,
+                    lifecycle_services=services,
+                    constraints=GlobalConstraints(result_limit=2), srok_limit=2,
+                )
+            persist.assert_not_called()
 
     def test_real_native_parallel_model_runs_through_the_cycle(self):
         graph, nodes, relation, transform = fixture()

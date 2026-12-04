@@ -36,6 +36,22 @@ class NativeLifecycleIngestionError(ValueError):
 
 
 @dataclass(frozen=True)
+class NativeLifecycleServices:
+    """Caller-owned E09/E12-A6 dependencies and evaluator-supplied feedback."""
+
+    authority: E09AuthorityService
+    e09_store: SQLiteEvidenceStore
+    ledger: PersistentLifecycleLedger
+    domain_registry: E09DomainRegistry
+    observer_credential: object
+    learner_credential: object
+    evaluator_credential: object
+    feedback_by_evidence_id: Mapping[str, Any]
+    measurement_cost_by_evidence: Mapping[str, float] | None = None
+    feature_schema_version: str = "cpg-ei-native-input-v1"
+
+
+@dataclass(frozen=True)
 class NativeLifecycleIngestion:
     observation_event_id: str
     prediction_event_id: str
