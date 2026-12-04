@@ -38,7 +38,10 @@ The Zhouyi and Laozi canonical works must never be merged into one source family
 
 - The pinned NoPuzzle/zhiyi 《周易正義》 text witness is already archived as UTF-8 source data under `data/external/cc-by-sa-4.0/nopuzzle-zhiyi/`; its adapter stages 12 separate textual layers and 296 candidate records into M1 without OCR.
 - Its CC BY-SA 4.0 license, upstream commit, page revision IDs, and attribution are retained. It remains candidate evidence, not Gold and not yet training-eligible.
-- The existing ECT-KRP 《老子》通行本 is retained as a separate CC BY-SA 4.0 text cohort. It must not be silently conflated with a Mawangdui manuscript witness or any other Laozi recension.
+- The pinned ECT-KRP 《老子》81章 JSONL is now archived as a separate CC BY-SA 4.0 text asset at `data/external/cc-by-sa-4.0/ect-krp-laozi/KR5c0057.jsonl`; its upstream blob SHA, 81-record structure, cleaned-text limitations and attribution are recorded in its `SOURCE-NOTICE.md`. It is a candidate text asset, not a diplomatic transcription, Gold, or training-eligible corpus.
+- Mawangdui Laozi A and B are registered as two separate discovered text witnesses, not as one merged Mawangdui version. Their Wikisource text entry points are known, but exact page revisions, column mappings and content digests are not yet pinned; they are not archived or training eligible.
+- Guodian A/B/C character metadata and the TLS A/B/C composite remain discovery/audit records, not complete independent text assets. Do not count alternative packaging of the same Kanripo sequence as another witness.
+- The machine-readable registry `data/core_classical_text_witness_registry_v1.json` is the current inventory of archived assets and unacquired candidates. It distinguishes work identity, witness identity, source family, text asset, license and admission status.
 - Additional editions/manuscript witnesses should be added as separate immutable text assets when a machine-readable source and its provenance/license are verified. Do not invent a witness or infer its license from the age/public-domain status of the underlying work.
 
 ## Non-goals
