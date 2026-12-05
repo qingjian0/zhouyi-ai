@@ -320,6 +320,14 @@ class NativeClassiangLanguageTests(unittest.TestCase):
                 tuple(restored.shared_structure_classifier.weight.shape),
                 (3, self.model.config.d_model),
             )
+            self.assertEqual(
+                restored.checkpoint_migrations,
+                ("initialized_new_shared_core_parameters",),
+            )
+            migrated_path = Path(directory) / "migrated-native-language.pt"
+            save_native_language_checkpoint(restored, migrated_path)
+            reloaded = load_native_language_checkpoint(migrated_path)
+            self.assertEqual(reloaded.checkpoint_migrations, restored.checkpoint_migrations)
 
     def test_parallel_heads_predict_multiple_future_offsets(self):
         ids = torch.tensor([[1, 20, 21, 22, 23, 24, 0]], dtype=torch.long)

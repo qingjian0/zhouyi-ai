@@ -817,6 +817,7 @@ def save_native_language_checkpoint(model: NativeClassiangLanguageModel, path: s
         "config": asdict(model.config),
         "state_dict": model.state_dict(),
         "parameter_count": model.parameter_count(),
+        "checkpoint_migrations": list(getattr(model, "checkpoint_migrations", ())),
     }, temporary)
     temporary.replace(target)
 
@@ -839,6 +840,8 @@ def load_native_language_checkpoint(path: str | Path, *, map_location: str = "cp
     legacy_count = expected_count - legacy_parameter_count
     if payload.get("parameter_count") not in {expected_count, legacy_count}:
         raise ValueError("checkpoint parameter-count mismatch")
+    migrations = list(payload.get("checkpoint_migrations", ()))
     if missing:
-        payload["checkpoint_migrations"] = ["initialized_shared_structure_classifier"]
+        migrations.append("initialized_new_shared_core_parameters")
+    model.checkpoint_migrations = tuple(dict.fromkeys(migrations))
     return model
