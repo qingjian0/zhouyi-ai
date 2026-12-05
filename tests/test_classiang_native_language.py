@@ -101,6 +101,33 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertEqual(state.position_offset, ids.shape[1])
         self.assertEqual(state.batch_size, 1)
 
+    def test_prefill_stream_consumes_prompt_beyond_position_window_without_history_cache(self):
+        prompt = torch.tensor([[1] + [20 + (i % 30) for i in range(73)]], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            state = self.model.prefill_stream(prompt)
+        self.assertEqual(state.position_offset, prompt.shape[1])
+        self.assertEqual(tuple(state.next_token_logits.shape), (1, 259))
+        self.assertEqual(len(state.recurrent_states), self.model.config.n_layers)
+        retained = sum(value.numel() for value in state.recurrent_states) + state.next_token_logits.numel()
+        expected_retained = self.model.config.n_layers * self.model.config.d_model + self.model.config.vocab_size
+        self.assertEqual(retained, expected_retained)
+        self.assertTrue(torch.isfinite(state.next_token_logits).all())
+
+    def test_prefill_stream_can_continue_from_a_saved_recurrent_state(self):
+        first = torch.tensor([[1] + [21 + (i % 20) for i in range(25)]], dtype=torch.long)
+        second = torch.tensor([[22 + (i % 20) for i in range(31)]], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            state = self.model.prefill_stream(first)
+            restored = NativeLanguageStreamState.from_payload(state.to_payload(self.model), model=self.model)
+            continued = self.model.prefill_stream(second, state=restored)
+            combined = self.model.prefill_stream(torch.cat((first, second), dim=1))
+        self.assertEqual(continued.position_offset, first.shape[1] + second.shape[1])
+        self.assertTrue(torch.allclose(
+            continued.next_token_logits, combined.next_token_logits, atol=1e-5, rtol=1e-5,
+        ))
+
     def test_stream_state_round_trip_preserves_exact_continuation(self):
         ids = torch.tensor([encode_utf8_bytes("状态恢复")], dtype=torch.long)
         continuation = torch.tensor([encode_utf8_bytes("精确续写")], dtype=torch.long)

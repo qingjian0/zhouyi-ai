@@ -306,6 +306,53 @@ class NativeClassiangLanguageModel(nn.Module):
         )
         return output, next_state
 
+    @torch.no_grad()
+    def prefill_stream(
+        self, input_ids: Tensor, *, state: NativeLanguageStreamState | None = None,
+    ) -> NativeLanguageStreamState:
+        """Consume an arbitrarily long prompt one token at a time.
+
+        Only fixed-size recurrent tensors and the latest next-token logits are
+        retained. Historical tokens, hidden-state sequences, and KV caches are
+        never accumulated. Position embeddings wrap modulo max_seq_len.
+        """
+        if input_ids.ndim != 2 or input_ids.shape[1] < 1:
+            raise ValueError("prefill input must have shape [batch, non-empty time]")
+        if input_ids.dtype not in (torch.int32, torch.int64):
+            raise ValueError("prefill input must use an integer token dtype")
+        if torch.any(input_ids < 0) or torch.any(input_ids >= self.config.vocab_size):
+            raise ValueError("prefill token is outside the configured vocabulary")
+        if torch.any(input_ids == PAD_ID):
+            raise ValueError("prefill input must not contain padding")
+        if state is not None:
+            state.validate_for(self)
+            if state.batch_size != input_ids.shape[0]:
+                raise ValueError("stream-state batch size mismatch")
+            if state.next_token_logits.device != input_ids.device:
+                raise ValueError("stream-state and input must be on the same device")
+        was_training = self.training
+        self.eval()
+        try:
+            next_state = state
+            offset = 0 if state is None else state.position_offset
+            for index in range(input_ids.shape[1]):
+                token = input_ids[:, index:index + 1]
+                output, recurrent_states = self._forward_with_state(
+                    token, state=next_state, position_offset=offset,
+                )
+                offset += 1
+                next_state = NativeLanguageStreamState(
+                    recurrent_states=recurrent_states,
+                    position_offset=offset,
+                    batch_size=input_ids.shape[0],
+                    next_token_logits=output["logits"][:, -1, :],
+                )
+            if next_state is None:
+                raise RuntimeError("non-empty prefill did not produce a stream state")
+            return next_state
+        finally:
+            self.train(was_training)
+
     def parameter_count(self) -> int:
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
 
@@ -336,14 +383,12 @@ class NativeClassiangLanguageModel(nn.Module):
         was_training = self.training
         self.eval()
         try:
-            logits = state.next_token_logits if state is not None else None
             next_state = state
-            for start in range(0, input_ids.shape[1], self.config.max_seq_len):
-                chunk = input_ids[:, start:start + self.config.max_seq_len]
-                output, next_state = self.forward_stream(chunk, next_state)
-                logits = output["logits"][:, -1, :]
-            if logits is None or next_state is None:
+            if input_ids.shape[1] > 0:
+                next_state = self.prefill_stream(input_ids, state=state)
+            if next_state is None:
                 raise ValueError("generation requires a prompt or a resumable stream state")
+            logits = next_state.next_token_logits
             generated = []
             for _ in range(max_new_tokens):
                 token = torch.argmax(logits / temperature, dim=-1, keepdim=True)
