@@ -408,6 +408,13 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertFalse(state.next_parallel_logits.requires_grad)
         self.assertTrue(all(not value.requires_grad for value in state.recurrent_states))
 
+    def test_parallel_generation_validates_sampling_flag_before_zero_length_return(self):
+        prompt = torch.tensor([encode_utf8_bytes("并行")], dtype=torch.long)
+        with self.assertRaisesRegex(ValueError, "do_sample"):
+            self.model.generate_parallel_stream(
+                prompt, max_new_tokens=0, do_sample="yes",
+            )
+
     def test_parallel_generation_rejects_invalid_block_size(self):
         prompt = torch.tensor([encode_utf8_bytes("并行")], dtype=torch.long)
         with self.assertRaisesRegex(ValueError, "block_size"):
