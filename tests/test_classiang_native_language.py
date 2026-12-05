@@ -293,6 +293,31 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         zero = parallel_span_loss(short_logits, short_ids)
         self.assertEqual(float(zero), 0.0)
 
+    def test_parallel_generation_commits_blocks_and_resumes_exactly(self):
+        prompt = torch.tensor([encode_utf8_bytes("类象组合生成")], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            complete, complete_state = self.model.generate_parallel_stream(
+                prompt, max_new_tokens=9, block_size=3,
+            )
+            rows = list(self.model.iter_generate_parallel_stream(
+                prompt, max_new_tokens=3, block_size=3,
+            ))
+            self.assertEqual(len(rows), 1)
+            first, state = rows[0]
+            restored = NativeLanguageStreamState.from_payload(state.to_payload(self.model), model=self.model)
+            rest_rows = list(self.model.iter_generate_parallel_stream(
+                prompt.new_empty((1, 0)), state=restored, max_new_tokens=6, block_size=3,
+            ))
+            resumed = torch.cat([row[0] for row in rest_rows], dim=1)
+            self.assertTrue(torch.equal(complete, torch.cat((first, resumed), dim=1)))
+            self.assertEqual(complete_state.position_offset, prompt.shape[1] + complete.shape[1])
+
+    def test_parallel_generation_rejects_invalid_block_size(self):
+        prompt = torch.tensor([encode_utf8_bytes("并行")], dtype=torch.long)
+        with self.assertRaisesRegex(ValueError, "block_size"):
+            self.model.generate_parallel_stream(prompt, max_new_tokens=4, block_size=99)
+
     def test_checkpoint_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "native-language.pt"
