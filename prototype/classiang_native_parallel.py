@@ -28,6 +28,89 @@ from prototype.classiang_native_operator_model import (
 MODEL_TYPE = "zhouyi-classiang-parallel-sparse-hyperedge-v1"
 
 
+@dataclass(frozen=True)
+class WeakCompositionExample:
+    """Provenance-bound exploratory label; deliberately not a Gold/admission DTO."""
+
+    example_id: str
+    relation_ids: tuple[str, ...]
+    evidence_ids: tuple[str, ...]
+    context: tuple[str, ...]
+    label: int
+    confidence: float
+    annotation_status: str
+    source_id: str
+    source_locator: str
+    source_family_id: str
+    group_id: str
+    generator_version: str
+    license_id: str
+    split: str = "train"
+
+    def validate(self, graph: SymbolGraph, *, max_order: int) -> None:
+        for name in (
+            "example_id", "source_id", "source_locator", "source_family_id",
+            "group_id", "generator_version", "license_id",
+        ):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"weak example {name} must be non-empty")
+        if self.annotation_status not in {"weak", "pseudo", "unreviewed"}:
+            raise ValueError("weak examples must remain weak/pseudo/unreviewed")
+        if self.split != "train":
+            raise ValueError("weak fitting accepts train split only")
+        if isinstance(self.label, bool) or not isinstance(self.label, int) or self.label not in {0, 1, 2}:
+            raise ValueError("weak label must be one of the three composition classes")
+        if (
+            isinstance(self.confidence, bool)
+            or not isinstance(self.confidence, (int, float))
+            or not math.isfinite(self.confidence)
+            or not 0.0 < self.confidence <= 1.0
+        ):
+            raise ValueError("weak confidence must be finite and in (0, 1]")
+        if (
+            not isinstance(self.relation_ids, tuple)
+            or not 2 <= len(self.relation_ids) <= max_order
+            or len(set(self.relation_ids)) != len(self.relation_ids)
+            or any(not isinstance(value, str) or not value for value in self.relation_ids)
+        ):
+            raise ValueError("weak relation_ids must be unique and fit configured max_order")
+        if (
+            not isinstance(self.evidence_ids, tuple)
+            or not self.evidence_ids
+            or len(set(self.evidence_ids)) != len(self.evidence_ids)
+        ):
+            raise ValueError("weak evidence_ids must be a non-empty unique tuple")
+        if not isinstance(self.context, tuple) or any(not isinstance(v, str) or not v for v in self.context):
+            raise ValueError("weak context must be a tuple of non-empty strings")
+        evidence_map = {item.evidence_id: item for item in graph.evidence}
+        if not set(self.evidence_ids) <= set(evidence_map):
+            raise ValueError("weak example references unknown evidence")
+        selected = [evidence_map[item] for item in self.evidence_ids]
+        if any(item.reviewed for item in selected):
+            raise ValueError("weak lane cannot consume reviewed evidence")
+        if any(
+            item.source_id != self.source_id
+            or item.source_family != self.source_family_id
+            or item.locator != self.source_locator
+            or item.license_id != self.license_id
+            for item in selected
+        ):
+            raise ValueError("weak example provenance does not match graph evidence")
+        relation_map = {item.relation_id: item for item in graph.relations}
+        if not set(self.relation_ids) <= set(relation_map):
+            raise ValueError("weak example references unknown relation")
+        referenced = set()
+        symbol_map = {item.symbol_id: item for item in graph.symbols}
+        for relation_id in self.relation_ids:
+            relation = relation_map[relation_id]
+            referenced.update(relation.evidence_ids)
+            for _role, symbol_id in relation.roles:
+                referenced.update(symbol_map[symbol_id].evidence_ids)
+        if referenced != set(self.evidence_ids):
+            raise ValueError("weak example evidence_ids must exactly cover its relation slots")
+
+
 def _softmax(values: Sequence[float]) -> list[float]:
     peak = max(values)
     exps = [math.exp(max(-60.0, min(0.0, value - peak))) for value in values]
@@ -64,14 +147,15 @@ class ParallelSparseHyperedgeModel:
     minimum_vocabulary_coverage: float = 0.8
     target_decision_coverage: float = 0.8
     revision_history: list[dict] = field(default_factory=list)
+    weak_trained_examples: int = 0
 
     @classmethod
     def initialize(
         cls, graph: SymbolGraph, *, dimension: int = 16,
         max_order: int = 8, seed: int = 17,
-        context_values: Sequence[str] = (),
+        context_values: Sequence[str] = (), require_reviewed: bool = True,
     ) -> "ParallelSparseHyperedgeModel":
-        graph.validate()
+        graph.validate(require_reviewed=require_reviewed)
         if isinstance(dimension, bool) or not isinstance(dimension, int) or not 4 <= dimension <= 128:
             raise ValueError("dimension must be between 4 and 128")
         if isinstance(max_order, bool) or not isinstance(max_order, int) or not 2 <= max_order <= 32:
@@ -362,6 +446,130 @@ class ParallelSparseHyperedgeModel:
                             gradient[j] + l2 * self.embeddings[token][j]
                         )
             losses.append(total_loss / len(examples))
+        self.epochs += epochs
+        return losses
+
+    def fit_weak(
+        self, graph: SymbolGraph, examples: Sequence[WeakCompositionExample], *,
+        epochs: int = 20, learning_rate: float = 0.01,
+        l2: float = 1e-5, seed: int = 17,
+    ) -> list[float]:
+        """Confidence-weighted exploratory fit on provenance-bound, unreviewed evidence.
+
+        This path updates the same slot embeddings, position projections, pair
+        interactions, full-order hyperedge and classifier as Gold fit(). It
+        cannot create or consume M19/M1/M2 admission receipts and does not alter
+        the stricter Gold fit() contract.
+        """
+        graph.validate(require_reviewed=False)
+        if not examples:
+            raise ValueError("weak training examples must not be empty")
+        if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
+            raise ValueError("epochs must be a positive integer")
+        if (
+            isinstance(learning_rate, bool) or not math.isfinite(learning_rate) or learning_rate <= 0
+            or isinstance(l2, bool) or not math.isfinite(l2) or l2 < 0
+        ):
+            raise ValueError("invalid weak optimizer configuration")
+        for example in examples:
+            if not isinstance(example, WeakCompositionExample):
+                raise TypeError("weak fitting accepts WeakCompositionExample only")
+            example.validate(graph, max_order=self.max_order)
+        if len({item.label for item in examples}) < 2:
+            raise ValueError("weak training requires at least two target classes")
+
+        rng = random.Random(seed)
+        losses: list[float] = []
+        for _epoch in range(epochs):
+            indices = list(range(len(examples)))
+            rng.shuffle(indices)
+            total_loss = 0.0
+            for index in indices:
+                example = examples[index]
+                features, projected, slot_vectors, _coverage, slot_tokens = self._forward_features(
+                    graph, example.relation_ids, example.context,
+                )
+                probabilities = self._probabilities(features)
+                weight = float(example.confidence)
+                total_loss -= weight * math.log(max(1e-12, probabilities[example.label]))
+                delta = [value * weight for value in probabilities]
+                delta[example.label] -= weight
+
+                classifier_weights_before = [row[:] for row in self.output_weights]
+                feature_gradient = [0.0] * len(features)
+                for c in range(3):
+                    for j, feature in enumerate(features):
+                        feature_gradient[j] += delta[c] * classifier_weights_before[c][j]
+                        self.output_weights[c][j] -= learning_rate * (
+                            delta[c] * feature + l2 * self.output_weights[c][j]
+                        )
+                    self.output_bias[c] -= learning_rate * delta[c]
+
+                rank = self.dimension
+                projected_gradient = [[0.0] * rank for _ in projected]
+                for position in range(len(projected)):
+                    offset = position * rank
+                    for k in range(rank):
+                        projected_gradient[position][k] += feature_gradient[offset + k]
+
+                pair_offset = self.max_order * rank
+                pair_index = 0
+                for left in range(len(projected)):
+                    for right in range(left + 1, len(projected)):
+                        offset = pair_offset + pair_index * rank
+                        for k in range(rank):
+                            grad = feature_gradient[offset + k]
+                            projected_gradient[left][k] += grad * projected[right][k]
+                            projected_gradient[right][k] += grad * projected[left][k]
+                        pair_index += 1
+
+                high_offset = pair_offset + (
+                    self.max_order * (self.max_order - 1) // 2
+                ) * rank
+                for k in range(rank):
+                    grad = feature_gradient[high_offset + k]
+                    for position in range(len(projected)):
+                        other_product = math.prod(
+                            1.0 + projected[other][k]
+                            for other in range(len(projected)) if other != position
+                        )
+                        projected_gradient[position][k] += grad * other_product
+
+                factor_gradient = [[0.0] * self.dimension for _ in range(rank)]
+                position_gradient = [[0.0] * rank for _ in range(self.max_order)]
+                embedding_gradient: dict[str, list[float]] = {}
+                for position, vector in enumerate(slot_vectors):
+                    tokens = slot_tokens[position]
+                    known = [token for token in tokens if token in self.embeddings]
+                    if not known:
+                        continue
+                    for k in range(rank):
+                        u = projected[position][k]
+                        pre_gradient = projected_gradient[position][k] * (1.0 - u * u)
+                        position_gradient[position][k] += pre_gradient
+                        for j in range(self.dimension):
+                            factor_gradient[k][j] += pre_gradient * vector[j]
+                        for token in known:
+                            grad = embedding_gradient.setdefault(token, [0.0] * self.dimension)
+                            for j in range(self.dimension):
+                                grad[j] += pre_gradient * self.factors[k][j] / len(known)
+
+                for k in range(rank):
+                    for j in range(self.dimension):
+                        self.factors[k][j] -= learning_rate * (
+                            factor_gradient[k][j] + l2 * self.factors[k][j]
+                        )
+                for position in range(self.max_order):
+                    for k in range(rank):
+                        self.position_bias[position][k] -= learning_rate * position_gradient[position][k]
+                for token, gradient in embedding_gradient.items():
+                    for j in range(self.dimension):
+                        self.embeddings[token][j] -= learning_rate * (
+                            gradient[j] + l2 * self.embeddings[token][j]
+                        )
+            losses.append(total_loss / len(examples))
+            self._assert_finite_parameters()
+        self.weak_trained_examples += len(examples)
         self.epochs += epochs
         return losses
 
@@ -664,6 +872,7 @@ class ParallelSparseHyperedgeModel:
             "minimum_vocabulary_coverage": self.minimum_vocabulary_coverage,
             "target_decision_coverage": self.target_decision_coverage,
             "revision_history": self.revision_history,
+            "weak_trained_examples": self.weak_trained_examples,
         }
 
     def save(self, path: str | Path) -> str:
@@ -721,6 +930,7 @@ class ParallelSparseHyperedgeModel:
             minimum_vocabulary_coverage=payload.get("minimum_vocabulary_coverage", 0.8),
             target_decision_coverage=payload.get("target_decision_coverage", 0.8),
             revision_history=payload.get("revision_history", []),
+            weak_trained_examples=payload.get("weak_trained_examples", 0),
         )
         if len(model.output_weights) != 3 or len(model.output_bias) != 3:
             raise ValueError("invalid classifier dimensions")
