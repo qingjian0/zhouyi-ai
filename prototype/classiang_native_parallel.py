@@ -44,17 +44,38 @@ class WeakCompositionExample:
     source_family_id: str
     group_id: str
     generator_version: str
+    source_repository: str
+    source_revision: str
+    corpus_manifest_sha256: str
     license_id: str
+    training_permitted: bool
+    attribution_required: bool
+    share_alike_required: bool
     split: str = "train"
 
     def validate(self, graph: SymbolGraph, *, max_order: int) -> None:
         for name in (
             "example_id", "source_id", "source_locator", "source_family_id",
-            "group_id", "generator_version", "license_id",
+            "group_id", "generator_version", "source_repository", "source_revision",
+            "corpus_manifest_sha256", "license_id",
         ):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"weak example {name} must be non-empty")
+        if len(self.corpus_manifest_sha256) != 64 or any(
+            char not in "0123456789abcdef" for char in self.corpus_manifest_sha256
+        ):
+            raise ValueError("weak corpus manifest SHA-256 must be lowercase hexadecimal")
+        if self.license_id not in {"CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0"}:
+            raise ValueError("weak training license is not in the supported allowlist")
+        if self.training_permitted is not True:
+            raise ValueError("weak corpus manifest must explicitly permit training")
+        if not isinstance(self.attribution_required, bool) or not isinstance(self.share_alike_required, bool):
+            raise ValueError("weak license obligations must be explicit booleans")
+        if self.license_id in {"CC-BY-4.0", "CC-BY-SA-4.0"} and not self.attribution_required:
+            raise ValueError("CC BY weak training must retain attribution")
+        if self.license_id == "CC-BY-SA-4.0" and not self.share_alike_required:
+            raise ValueError("CC BY-SA weak training must retain share-alike")
         if self.annotation_status not in {"weak", "pseudo", "unreviewed"}:
             raise ValueError("weak examples must remain weak/pseudo/unreviewed")
         if self.split != "train":
@@ -156,6 +177,8 @@ class ParallelSparseHyperedgeModel:
         context_values: Sequence[str] = (), require_reviewed: bool = True,
     ) -> "ParallelSparseHyperedgeModel":
         graph.validate(require_reviewed=require_reviewed)
+        if not require_reviewed and any(item.reviewed for item in graph.evidence):
+            raise ValueError("weak initialization graph must contain unreviewed evidence only")
         if isinstance(dimension, bool) or not isinstance(dimension, int) or not 4 <= dimension <= 128:
             raise ValueError("dimension must be between 4 and 128")
         if isinstance(max_order, bool) or not isinstance(max_order, int) or not 2 <= max_order <= 32:
@@ -462,6 +485,8 @@ class ParallelSparseHyperedgeModel:
         the stricter Gold fit() contract.
         """
         graph.validate(require_reviewed=False)
+        if any(item.reviewed for item in graph.evidence):
+            raise ValueError("weak fit graph must contain unreviewed evidence only")
         if not examples:
             raise ValueError("weak training examples must not be empty")
         if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:

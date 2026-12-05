@@ -107,7 +107,10 @@ def weak_example(example_id, label, *, confidence=0.8, status="weak"):
         confidence=confidence, annotation_status=status,
         source_id="weak-src", source_locator="book:p1",
         source_family_id="weak-family", group_id=f"group-{example_id}",
-        generator_version="weak-rules-v1", license_id="CC0-1.0",
+        generator_version="weak-rules-v1", source_repository="fixture://weak-corpus",
+        source_revision="fixture-rev", corpus_manifest_sha256="d" * 64,
+        license_id="CC0-1.0", training_permitted=True,
+        attribution_required=False, share_alike_required=False,
     )
 
 
@@ -152,6 +155,30 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             weak_example("reviewed", 1).validate(weak_graph_fixture(reviewed=True), max_order=4)
         with self.assertRaisesRegex(ValueError, "weak/pseudo/unreviewed"):
             weak_example("gold-status", 1, status="gold").validate(weak_graph_fixture(), max_order=4)
+
+    def test_weak_lane_requires_explicit_training_permission_and_license_obligations(self):
+        from dataclasses import replace
+        graph = weak_graph_fixture()
+        with self.assertRaisesRegex(ValueError, "explicitly permit training"):
+            replace(weak_example("no-permission", 1), training_permitted=False).validate(graph, max_order=4)
+        with self.assertRaisesRegex(ValueError, "retain attribution"):
+            replace(
+                weak_example("no-attribution", 1),
+                license_id="CC-BY-4.0", attribution_required=False,
+            ).validate(graph, max_order=4)
+        with self.assertRaisesRegex(ValueError, "retain share-alike"):
+            replace(
+                weak_example("no-share-alike", 1),
+                license_id="CC-BY-SA-4.0", attribution_required=True,
+                share_alike_required=False,
+            ).validate(graph, max_order=4)
+
+    def test_weak_initialization_rejects_mixed_reviewed_and_unreviewed_graphs(self):
+        with self.assertRaisesRegex(ValueError, "unreviewed evidence only"):
+            ParallelSparseHyperedgeModel.initialize(
+                weak_graph_fixture(reviewed=True), dimension=8, max_order=4,
+                require_reviewed=False,
+            )
 
     def test_default_initialization_still_rejects_unreviewed_graph(self):
         with self.assertRaisesRegex(ValueError, "unreviewed evidence"):
