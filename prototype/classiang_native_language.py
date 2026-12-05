@@ -483,7 +483,6 @@ class NativeClassiangLanguageModel(nn.Module):
             self.train(was_training)
 
     @torch.no_grad()
-    @torch.no_grad()
     def generate_parallel_stream(
         self, input_ids: Tensor, *, state: NativeLanguageStreamState | None = None,
         max_new_tokens: int = 64, temperature: float = 1.0,
