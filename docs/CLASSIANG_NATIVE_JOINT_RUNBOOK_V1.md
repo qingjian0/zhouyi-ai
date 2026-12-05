@@ -85,3 +85,45 @@ python -m prototype.classiang_native_joint train \
 ## 科学验收
 
 一次训练成功只证明工程路径可执行。真实类象能力仍需多随机种子、source-family/object-family/context-family holdout、组合 OOD、跨域迁移、反例修正、校准、拒绝质量、消融和预算匹配强基线。合成训练结果不能表述为已经理解《周易》或《道德经》。
+
+
+## CC0 source-text warm-start (native language pretraining → joint CPG-EI Gold)
+
+The source-text pretraining checkpoint can initialize the language branch of the joint model. This is a parameter warm-start, not a promotion of source text into semantic Gold. The joint run must still pass its independent M19/M1/M2 and dual-purpose language/structure rights preflight.
+
+For the current full source-text pretraining workflow, the CC0 checkpoint configuration is:
+
+- `d_model=32`
+- `layers=1`
+- `slots=8`
+- `max_seq_len=128`
+- canonical vocabulary size 259
+- parallel prediction horizon 4
+
+The joint trainer requires an exact configuration match. Its defaults (128/2/16/512) therefore **must not** be used with this checkpoint. Supply the matching dimensions and both the checkpoint and its exact report sidecar:
+
+```bash
+python -m prototype.classiang_native_joint train \
+  --graph artifacts/train-validation.graph.json \
+  --test-graph artifacts/locked-test.graph.json \
+  --train-labels artifacts/train-labels.jsonl \
+  --validation-labels artifacts/validation-labels.jsonl \
+  --test-labels artifacts/locked-test-labels.jsonl \
+  --train-admission artifacts/train-admission.jsonl \
+  --validation-admission artifacts/validation-admission.jsonl \
+  --test-admission artifacts/locked-test-admission.jsonl \
+  --m1-database artifacts/m1-evidence.sqlite3 \
+  --train-rights-receipts artifacts/train-rights.jsonl \
+  --validation-rights-receipts artifacts/validation-rights.jsonl \
+  --test-rights-receipts artifacts/locked-test-rights.jsonl \
+  --initial-language-checkpoint artifacts/classiang-source-text-pretrain-cc0-full.pt \
+  --initial-language-report artifacts/classiang-source-text-pretrain-cc0-full-report.json \
+  --d-model 32 --layers 1 --slots 8 --max-seq-len 128 \
+  --checkpoint artifacts/classiang-native-joint.pt \
+  --report artifacts/classiang-native-joint-report.json \
+  --device auto
+```
+
+The filenames above refer to the isolated CC0 artifact produced by the pinned source-text workflow; verify the actual downloaded artifact names and report/checkpoint SHA-256 pairing before use. The CC-BY-SA checkpoint is deliberately rejected by this CC0 warm-start path. Keep it in its own licensed cohort and do not combine it into a CC0 joint checkpoint without a separately reviewed licensing and distribution design.
+
+The joint trainer then updates the initialized language model together with the differentiable native structure encoder under the existing language, structure, and alignment losses. This is the intended route for testing whether unsupervised byte-language representations become useful to the CPG-EI structural branch. It is not evidence of semantic reasoning until the Gold admission and held-out capability evaluations are complete.
