@@ -65,7 +65,9 @@
         "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR1a0001.jsonl",
         "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
       },
-      "layer_policy": "Preserve the complete ECT-KRP source record and its textual divisions. Do not use it as a canonical witness until the exact Kanseki source edition is verified not to be a Siku Quanshu edition and the text layers are checked."
+      "layer_policy": "Preserve the complete ECT-KRP source record and its textual divisions. Do not use it as a canonical witness until the exact Kanseki source edition is verified not to be a Siku Quanshu edition and the text layers are checked.",
+      "catalog_status": "edition_unresolved",
+      "catalog_evidence": "KR1a0001 catalog entry has title and ID but no SOURCE/edition field."
     },
     {
       "work_id": "laozi",
@@ -82,7 +84,9 @@
         "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
         "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
-      "layer_policy": "Received text; keep separate from Mawangdui and Guodian witnesses and all commentaries."
+      "layer_policy": "Received text; keep separate from Mawangdui and Guodian witnesses and all commentaries.",
+      "catalog_status": "candidate_non_siku_lineage_unverified",
+      "catalog_evidence": "KR5c0057: 《道藏》王弼《注》本《老子》正文；BASEEDITION=ZHW，需解析ZHW具体版本。"
     },
     {
       "work_id": "daxue",
@@ -130,7 +134,9 @@
         "provenance": "Repository's 四书五经/论语/诗经 files; source edition is not identified in the inspected README; retain as candidate only.",
         "processing": "Structured JSON paragraphs; preserve original file and record/chapter boundaries."
       },
-      "layer_policy": "Received text; preserve chapter boundaries and source record IDs."
+      "layer_policy": "Received text; preserve chapter boundaries and source record IDs.",
+      "catalog_status": "non_siku_source_identified",
+      "catalog_evidence": "KR1h0004: 據清嘉慶二十年(1816)江西南昌府學重刊之宋本《論語注疏》。"
     },
     {
       "work_id": "mengzi",
@@ -146,7 +152,9 @@
         "provenance": "Repository's 四书五经/论语/诗经 files; source edition is not identified in the inspected README; retain as candidate only.",
         "processing": "Structured JSON paragraphs; preserve original file and record/chapter boundaries."
       },
-      "layer_policy": "Received text; keep Zhao Qi and later commentary separate."
+      "layer_policy": "Received text; keep Zhao Qi and later commentary separate.",
+      "catalog_status": "non_siku_source_identified",
+      "catalog_evidence": "KR1h0001: 據清嘉慶二十年(1816)江西南昌府學重刊之宋本《孟子注疏》。"
     },
     {
       "work_id": "shijing",
@@ -162,7 +170,9 @@
         "provenance": "Repository's 四书五经/论语/诗经 files; source edition is not identified in the inspected README; retain as candidate only.",
         "processing": "Structured JSON paragraphs; preserve original file and record/chapter boundaries."
       },
-      "layer_policy": "Poem-level segmentation; separate poem text from prefaces, Mao commentary and later annotations."
+      "layer_policy": "Poem-level segmentation; separate poem text from prefaces, Mao commentary and later annotations.",
+      "catalog_status": "edition_unresolved",
+      "catalog_evidence": "KR1c0001 catalog entry has title and ID but no SOURCE/edition field."
     },
     {
       "work_id": "shangshu",
@@ -179,7 +189,9 @@
         "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
         "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
-      "layer_policy": "Preserve chapter and textual-tradition distinctions; do not flatten different transmitted recensions."
+      "layer_policy": "Preserve chapter and textual-tradition distinctions; do not flatten different transmitted recensions.",
+      "catalog_status": "edition_unresolved",
+      "catalog_evidence": "KR1b0001 catalog entry has title and ID but no SOURCE/edition field."
     },
     {
       "work_id": "liji",
@@ -196,7 +208,9 @@
         "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
         "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
-      "layer_policy": "Preserve chapter-level text and layered dating/attribution uncertainty."
+      "layer_policy": "Preserve chapter-level text and layered dating/attribution uncertainty.",
+      "catalog_status": "non_siku_source_identified",
+      "catalog_evidence": "KR1d0052: 正文據清嘉慶二十年（1816）江西南昌府學重刊之宋本《禮記注疏》。"
     },
     {
       "work_id": "chunqiu",
@@ -235,7 +249,9 @@
           "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
         }
       ],
-      "layer_policy": "KR1e0001 records contain explicit 经 and 传 markers in the same source record (e.g. 隐公元年经…隱公元年傳…). Preserve the complete upstream record, then extract the 经 segment and Zuo Zhuan 传 segment into separate derived files with byte offsets/source record IDs; do not treat the entire combined record as pure 经文. Gongyang and Guliang remain separate commentary witnesses."
+      "layer_policy": "KR1e0001 records contain explicit 经 and 传 markers in the same source record (e.g. 隐公元年经…隱公元年傳…). Preserve the complete upstream record, then extract the 经 segment and Zuo Zhuan 传 segment into separate derived files with byte offsets/source record IDs; do not treat the entire combined record as pure 经文. Gongyang and Guliang remain separate commentary witnesses.",
+      "catalog_status": "non_siku_source_identified",
+      "catalog_evidence": "KR1e0001: 據清嘉慶二十年(1816)江西南昌府學重刊之宋本《春秋左傳注疏》。注意该记录标题为《春秋左传》正文，不是单独纯经文。"
     },
     {
       "work_id": "mozi",
@@ -252,7 +268,9 @@
         "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
         "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
-      "layer_policy": "Keep individual chapters and any embedded/inline commentary separate where detectable."
+      "layer_policy": "Keep individual chapters and any embedded/inline commentary separate where detectable.",
+      "catalog_status": "excluded_siku_quanshu",
+      "catalog_evidence": "KR3j0002: 四庫全書文淵閣版 V848.2 p19。"
     },
     {
       "work_id": "zhuangzi",
@@ -269,7 +287,9 @@
         "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
         "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
-      "layer_policy": "Preserve Inner, Outer and Miscellaneous Chapters; do not imply uniform authorship or dating."
+      "layer_policy": "Preserve Inner, Outer and Miscellaneous Chapters; do not imply uniform authorship or dating.",
+      "catalog_status": "edition_unresolved",
+      "catalog_evidence": "KR5c0126 catalog entry currently lacks resolved SOURCE/BASEEDITION lineage."
     },
     {
       "work_id": "xunzi",
@@ -286,7 +306,9 @@
         "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
         "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
-      "layer_policy": "Received text candidate; review inline Yang Liang annotation traces and chapter provenance."
+      "layer_policy": "Received text candidate; review inline Yang Liang annotation traces and chapter provenance.",
+      "catalog_status": "excluded_siku_quanshu",
+      "catalog_evidence": "KR3a0002: 四庫全書文淵閣版 V695.2 p115。"
     },
     {
       "work_id": "hanfeizi",
@@ -303,7 +325,9 @@
         "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
         "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
-      "layer_policy": "Keep chapter boundaries; distinguish argument, historical anecdote and parable."
+      "layer_policy": "Keep chapter boundaries; distinguish argument, historical anecdote and parable.",
+      "catalog_status": "excluded_siku_quanshu",
+      "catalog_evidence": "KR3c0005: 四庫全書文淵閣版 V729.5 p597。"
     },
     {
       "work_id": "sunzi",
@@ -320,7 +344,9 @@
         "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
         "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
-      "layer_policy": "Preserve thirteen-chapter structure; keep received text separate from excavated variants and later commentary."
+      "layer_policy": "Preserve thirteen-chapter structure; keep received text separate from excavated variants and later commentary.",
+      "catalog_status": "excluded_siku_quanshu",
+      "catalog_evidence": "KR3b0003: 四庫全書文淵閣版 V726.3 p43。"
     },
     {
       "work_id": "huainanzi",
@@ -337,7 +363,9 @@
         "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
         "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
-      "layer_policy": "Preserve 21 chapter divisions and internal textual structure; keep Gao You commentary separate."
+      "layer_policy": "Preserve 21 chapter divisions and internal textual structure; keep Gao You commentary separate.",
+      "catalog_status": "excluded_siku_quanshu",
+      "catalog_evidence": "KR3j0010: 四庫全書文淵閣版 V848.10 p505。"
     }
   ],
   "acquisition": {
@@ -356,5 +384,10 @@
       "repository": "garychowcmu/daizhigev20",
       "reason": "Excluded because the source set includes 四库版 material; do not use as an upstream for this corpus."
     }
-  ]
+  ],
+  "catalog_audit_policy": {
+    "excluded_source_rule": "Any catalog record explicitly identifying 四庫全書/文淵閣版 is excluded from Core-16 source ingestion.",
+    "non_siku_not_equal_gold": "A non-Siku source description is only edition-lineage evidence; rights, transcription fidelity, completeness and layer separation remain separate gates.",
+    "unresolved_rule": "Missing catalog SOURCE metadata is unresolved, never presumed non-Siku."
+  }
 }
