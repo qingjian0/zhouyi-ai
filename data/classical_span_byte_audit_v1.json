@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0.0",
+  "purpose": "Reproducible byte-coordinate audit for the six immutable source spans in classical_text_span_pilot_v1.jsonl.",
+  "method": {
+    "encoding": "UTF-8",
+    "offset_unit": "bytes",
+    "range_convention": "zero-based half-open [byte_start, byte_end)",
+    "verification": "For each record, locate original_text in the exact pinned source file, compute UTF-8 byte length of the prefix and slice, and compare both boundaries with the declared coordinates.",
+    "scope_limit": "Verifies digital transcription blob identity and text-slice coordinates only; does not verify facsimile correspondence, attribution, textual correctness, rights, Gold admission, or training eligibility."
+  },
+  "summary": {
+    "records_checked": 6,
+    "exact_slice_matches": 6,
+    "blob_sha_matches": 6,
+    "facsimile_verified": 0,
+    "rights_verified": 0,
+    "gold_admitted": 0,
+    "training_eligible": 0
+  },
+  "records": [
+    {
+      "record_id": "taixuan-juan1-fanwang-preface-candidate-001",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 336,
+      "byte_end": 2037,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-xuanshou-text-candidate-001",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 2068,
+      "byte_end": 2098,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-xuanshou-gloss-candidate-001",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 2098,
+      "byte_end": 2143,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "jingyi-juan-shang-hexagram-symbol-001",
+      "repository": "kanripo/KR3g0030",
+      "commit": "42da545025dbfb453cc7503a5e9793d3a3a09377",
+      "path": "KR3g0030_001.txt",
+      "blob_sha": "ff4248cb466664e9ba2c166be4226f4144e44167",
+      "byte_start": 1409,
+      "byte_end": 1412,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "jingyi-juan-shang-trigram-note-001",
+      "repository": "kanripo/KR3g0030",
+      "commit": "42da545025dbfb453cc7503a5e9793d3a3a09377",
+      "path": "KR3g0030_001.txt",
+      "blob_sha": "ff4248cb466664e9ba2c166be4226f4144e44167",
+      "byte_start": 1412,
+      "byte_end": 1427,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "jingyi-juan-shang-gou-explanation-candidate-001",
+      "repository": "kanripo/KR3g0030",
+      "commit": "42da545025dbfb453cc7503a5e9793d3a3a09377",
+      "path": "KR3g0030_001.txt",
+      "blob_sha": "ff4248cb466664e9ba2c166be4226f4144e44167",
+      "byte_start": 1427,
+      "byte_end": 1472,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    }
+  ]
+}
