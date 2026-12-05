@@ -25,7 +25,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: native-classiang-checkpoint-eval-\${{ github.event.pull_request.number || github.ref }}
+  group: native-classiang-checkpoint-eval-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -33,11 +33,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SOURCE_RUN_ID: \${{ inputs.source_run_id || '47513963738' }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47513963738' }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -48,9 +48,9 @@ jobs:
         with:
           name: classiang-source-text-pretraining-smoke
           path: artifacts
-          repository: \${{ github.repository }}
-          run-id: \${{ env.SOURCE_RUN_ID }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify both existing full checkpoints are present
         run: |
           test -s artifacts/classiang-source-text-pretrain-cc0-full.pt
