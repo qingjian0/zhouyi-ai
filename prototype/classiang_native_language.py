@@ -200,13 +200,14 @@ class NativeLanguageStreamState:
     batch_size: int
     next_token_logits: Tensor
     next_parallel_logits: Tensor | None = None
+    utf8_states: tuple[tuple[int, int, int] | None, ...] | None = None
 
     def to_payload(self, model: "NativeClassiangLanguageModel") -> dict:
         if not isinstance(model, NativeClassiangLanguageModel):
             raise TypeError("model must be NativeClassiangLanguageModel")
         self.validate_for(model)
         return {
-            "format": "zhouyi-classiang-native-stream-state-v2",
+            "format": "zhouyi-classiang-native-stream-state-v3",
             "model_type": model.model_type,
             "model_config": asdict(model.config),
             "model_sha256": native_language_model_sha256(model),
@@ -218,6 +219,10 @@ class NativeLanguageStreamState:
                 None if self.next_parallel_logits is None
                 else self.next_parallel_logits.detach().cpu().clone()
             ),
+            "utf8_states": (
+                None if self.utf8_states is None
+                else [None if item is None else list(item) for item in self.utf8_states]
+            ),
         }
 
     def validate_for(self, model: "NativeClassiangLanguageModel") -> None:
@@ -227,6 +232,18 @@ class NativeLanguageStreamState:
             raise ValueError("stream-state batch_size must be a positive integer")
         if len(self.recurrent_states) != len(model.blocks):
             raise ValueError("stream-state recurrent layer count mismatch")
+        if self.utf8_states is not None:
+            if not isinstance(self.utf8_states, tuple) or len(self.utf8_states) != self.batch_size:
+                raise ValueError("stream-state UTF-8 DFA rows do not match the batch size")
+            for state in self.utf8_states:
+                if state is None:
+                    continue
+                if (
+                    not isinstance(state, tuple) or len(state) != 3
+                    or any(isinstance(value, bool) or not isinstance(value, int) for value in state)
+                    or state not in _UTF8_CONTINUATION_RANGES | {_UTF8_BOUNDARY_STATE}
+                ):
+                    raise ValueError("stream-state contains an invalid UTF-8 DFA state")
         parameter = next(model.parameters())
         if self.next_token_logits.ndim != 2 or tuple(self.next_token_logits.shape) != (
             self.batch_size, model.config.vocab_size
@@ -257,7 +274,10 @@ class NativeLanguageStreamState:
         cls, payload: dict, *, model: "NativeClassiangLanguageModel",
         map_location: str | torch.device = "cpu",
     ) -> "NativeLanguageStreamState":
-        if not isinstance(payload, dict) or payload.get("format") != "zhouyi-classiang-native-stream-state-v2":
+        if not isinstance(payload, dict) or payload.get("format") not in {
+            "zhouyi-classiang-native-stream-state-v2",
+            "zhouyi-classiang-native-stream-state-v3",
+        }:
             raise ValueError("unsupported native language stream-state payload")
         if not isinstance(model, NativeClassiangLanguageModel):
             raise TypeError("model must be NativeClassiangLanguageModel")
@@ -268,6 +288,7 @@ class NativeLanguageStreamState:
         offset, batch_size = payload.get("position_offset"), payload.get("batch_size")
         states, logits = payload.get("recurrent_states"), payload.get("next_token_logits")
         parallel_logits = payload.get("next_parallel_logits")
+        raw_utf8_states = payload.get("utf8_states") if payload.get("format") == "zhouyi-classiang-native-stream-state-v3" else None
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
             raise ValueError("stream-state position_offset must be a non-negative integer")
         if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
@@ -278,10 +299,29 @@ class NativeLanguageStreamState:
             raise ValueError("stream-state next_token_logits must be a tensor")
         if parallel_logits is not None and not torch.is_tensor(parallel_logits):
             raise ValueError("stream-state next_parallel_logits must be a tensor when present")
+        if raw_utf8_states is not None:
+            if not isinstance(raw_utf8_states, list) or len(raw_utf8_states) != batch_size:
+                raise ValueError("stream-state UTF-8 DFA state must be a batch-sized list")
+            parsed_utf8_states = []
+            for item in raw_utf8_states:
+                if item is None:
+                    parsed_utf8_states.append(None)
+                elif isinstance(item, list) and len(item) == 3 and all(
+                    isinstance(value, int) and not isinstance(value, bool) for value in item
+                ):
+                    parsed_utf8_states.append(tuple(item))
+                else:
+                    raise ValueError("stream-state UTF-8 DFA row is malformed")
+            restored_utf8_states = tuple(parsed_utf8_states)
+        else:
+            restored_utf8_states = None
         restored_states = tuple(value.to(map_location) for value in states)
         restored_logits = logits.to(map_location)
         restored_parallel = None if parallel_logits is None else parallel_logits.to(map_location)
-        result = cls(restored_states, offset, batch_size, restored_logits, restored_parallel)
+        result = cls(
+            restored_states, offset, batch_size, restored_logits, restored_parallel,
+            restored_utf8_states,
+        )
         result.validate_for(model)
         return result
 
