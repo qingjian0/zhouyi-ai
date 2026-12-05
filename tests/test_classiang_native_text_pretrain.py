@@ -13,6 +13,7 @@ if torch is not None:
     from prototype.classiang_native_text_pretrain import (
         load_source_text_seed, train_from_source_text_seed,
     )
+    from prototype.classiang_native_language import NativeClassiangLanguageModel, NativeLanguageConfig
 
 def row(work, text, license_id="CC0-1.0"):
     raw = text.encode("utf-8")
@@ -67,6 +68,15 @@ class SourceTextPretrainingTests(unittest.TestCase):
                 "attribution_required": True, "share_alike_required": True,
                 "splits": cc_splits}}}
         (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_scaled_native_model_configuration_has_greater_capacity(self):
+        baseline = NativeClassiangLanguageModel(
+            NativeLanguageConfig(d_model=32, n_layers=1, num_classiang_slots=8, max_seq_len=128)
+        )
+        candidate = NativeClassiangLanguageModel(
+            NativeLanguageConfig(d_model=64, n_layers=2, num_classiang_slots=16, max_seq_len=128)
+        )
+        self.assertGreater(candidate.parameter_count(), baseline.parameter_count())
 
     def test_accepts_unreviewed_source_text_without_gold_promotion(self):
         with tempfile.TemporaryDirectory() as tmp:
