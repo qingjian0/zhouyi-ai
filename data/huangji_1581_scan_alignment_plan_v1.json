@@ -449,7 +449,8 @@
     "前五十篇表格须保留表格结构及图像坐标锚点，禁止扁平化为连续散文。",
     "对照《道藏》本与《性理大全》本时，记录逐条文本差异；不得预设刘本等同于其中任一版本。",
     "记录缺叶、错装、重复页、补版、异体字和后加批点；原貌转录与规范化文本分层存储。",
-    "每个映射结论必须有可复核图像证据；无证据字段保持null或not_examined。"
+    "每个映射结论必须有可复核图像证据；无证据字段保持null或not_examined。",
+    "将 NLC 13799 的二十册明万历残本作为独立平行见证；先核验其题名页/序跋/版心/刻工，再判断与06424刘尧晦本的具体关系。仅在确认为同版或同一版系后用于前十卷对勘，且不得合并两套馆藏册次。"
   ],
   "lineage_findings": {
     "preface_claim": "刘尧晦序称曾检读《道藏》本，后购善本并称与道藏本无异；这是序文中的自述，不是逐叶校勘结论。",
@@ -472,5 +473,164 @@
     "verified_fascicle_boundaries": 0,
     "verified_printed_folio_ranges": 0,
     "warning": "PDF页数、印本叶数、馆藏册数、卷数是不同计量单位；不得互相推算。"
-  }
+  },
+  "related_parallel_witnesses": [
+    {
+      "witness_id": "NLC-13799-MING-WANLI-FRAGMENT",
+      "institution": "National Library of China",
+      "catalog_number": "13799",
+      "digital_collection_id": "NLC data_892,411999023276",
+      "edition_description": "明萬曆刻本《皇極經世》；Commons 檔案描述存十卷（卷一至卷十），二十冊。",
+      "bibliographic_relation": "谢辉（2024）指出馆藏号13799的明万历刻本实际为刘尧诲本的零种；此判断作为学术来源线索记录，仍须核对题名页、序跋、版心、刻工和正文异文，暂不与06424全本合并。",
+      "use_in_project": "可作为刘本前十卷（《皇极经世》五十篇表格部分）的平行残本见证，辅助核对表格结构、缺叶、版心叶码和异文；不得将其卷册序号映射到06424的25册。",
+      "commons_category_url": "https://commons.wikimedia.org/wiki/Category:%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96",
+      "total_pdf_files": 20,
+      "total_pdf_pages": 1125,
+      "files": [
+        {
+          "physical_fascicle_label": "第1冊",
+          "file": "NLC892-411999023276-105119_皇極經世_第1冊.pdf",
+          "pdf_pages": 58,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第2冊",
+          "file": "NLC892-411999023276-105120_皇極經世_第2冊.pdf",
+          "pdf_pages": 45,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第3冊",
+          "file": "NLC892-411999023276-105121_皇極經世_第3冊.pdf",
+          "pdf_pages": 47,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第4冊",
+          "file": "NLC892-411999023276-105173_皇極經世_第4冊.pdf",
+          "pdf_pages": 50,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第5冊",
+          "file": "NLC892-411999023276-105169_皇極經世_第5冊.pdf",
+          "pdf_pages": 46,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第6冊",
+          "file": "NLC892-411999023276-105170_皇極經世_第6冊.pdf",
+          "pdf_pages": 49,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第7冊",
+          "file": "NLC892-411999023276-105171_皇極經世_第7冊.pdf",
+          "pdf_pages": 55,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第8冊",
+          "file": "NLC892-411999023276-105172_皇極經世_第8冊.pdf",
+          "pdf_pages": 56,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第9冊",
+          "file": "NLC892-411999023276-105224_皇極經世_第9冊.pdf",
+          "pdf_pages": 59,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第10冊",
+          "file": "NLC892-411999023276-105225_皇極經世_第10冊.pdf",
+          "pdf_pages": 54,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第11冊",
+          "file": "NLC892-411999023276-105226_皇極經世_第11冊.pdf",
+          "pdf_pages": 54,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第12冊",
+          "file": "NLC892-411999023276-105227_皇極經世_第12冊.pdf",
+          "pdf_pages": 45,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第13冊",
+          "file": "NLC892-411999023276-105273_皇極經世_第13冊.pdf",
+          "pdf_pages": 61,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第14冊",
+          "file": "NLC892-411999023276-105274_皇極經世_第14冊.pdf",
+          "pdf_pages": 65,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第15冊",
+          "file": "NLC892-411999023276-105275_皇極經世_第15冊.pdf",
+          "pdf_pages": 61,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第16冊",
+          "file": "NLC892-411999023276-105276_皇極經世_第16冊.pdf",
+          "pdf_pages": 65,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第17冊",
+          "file": "NLC892-411999023276-105325_皇極經世_第17冊.pdf",
+          "pdf_pages": 64,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第18冊",
+          "file": "NLC892-411999023276-105326_皇極經世_第18冊.pdf",
+          "pdf_pages": 62,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第19冊",
+          "file": "NLC892-411999023276-105327_皇極經世_第19冊.pdf",
+          "pdf_pages": 67,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        },
+        {
+          "physical_fascicle_label": "第20冊",
+          "file": "NLC892-411999023276-105328_皇極經世_第20冊.pdf",
+          "pdf_pages": 62,
+          "sha1": null,
+          "alignment_status": "not_examined"
+        }
+      ],
+      "identity_confidence": "medium",
+      "verification_status": "catalog_and_scholarly_candidate_only",
+      "do_not_conflate_with_primary_scan": true
+    }
+  ]
 }
