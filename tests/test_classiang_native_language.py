@@ -10,7 +10,7 @@ except ImportError:
 if torch is not None:
     from prototype.classiang_native_language import (
         NativeClassiangLanguageModel, NativeLanguageConfig, NativeLanguageStreamState,
-        causal_language_loss, decode_utf8_bytes, encode_utf8_bytes,
+        causal_language_loss, parallel_span_loss, decode_utf8_bytes, encode_utf8_bytes,
         load_native_language_checkpoint, save_native_language_checkpoint,
         load_native_language_stream_state, save_native_language_stream_state,
     )
@@ -268,6 +268,29 @@ class NativeClassiangLanguageTests(unittest.TestCase):
                 tuple(restored.shared_structure_classifier.weight.shape),
                 (3, self.model.config.d_model),
             )
+
+    def test_parallel_heads_predict_multiple_future_offsets(self):
+        ids = torch.tensor([[1, 20, 21, 22, 23, 24, 0]], dtype=torch.long)
+        output = self.model(ids)
+        horizon = self.model.config.parallel_prediction_horizon
+        self.assertEqual(tuple(output["parallel_logits"].shape), (1, 7, horizon, 259))
+        loss = parallel_span_loss(output["parallel_logits"], ids)
+        self.assertTrue(torch.isfinite(loss))
+        loss.backward()
+        self.assertTrue(all(head.weight.grad is not None for head in self.model.parallel_token_heads))
+
+    def test_parallel_span_loss_ignores_right_padding_and_short_sequences(self):
+        ids = torch.tensor([[1, 20, 21, 0, 0]], dtype=torch.long)
+        logits = torch.zeros((1, 5, 3, 259), dtype=torch.float32)
+        baseline = parallel_span_loss(logits, ids)
+        changed = logits.clone()
+        changed[:, 2:, :, :] = 1000.0
+        self.assertTrue(torch.isfinite(baseline))
+        self.assertAlmostEqual(float(parallel_span_loss(changed, ids)), float(baseline), places=6)
+        short_ids = torch.tensor([[1]], dtype=torch.long)
+        short_logits = torch.zeros((1, 1, 3, 259), dtype=torch.float32, requires_grad=True)
+        zero = parallel_span_loss(short_logits, short_ids)
+        self.assertEqual(float(zero), 0.0)
 
     def test_checkpoint_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
