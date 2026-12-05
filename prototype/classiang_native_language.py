@@ -678,6 +678,10 @@ class NativeClassiangLanguageModel(nn.Module):
             state.validate_for(self)
             if state.batch_size != input_ids.shape[0]:
                 raise ValueError("stream-state batch size mismatch")
+            if state.eos_finished:
+                if input_ids.shape[1] > 0:
+                    raise ValueError("cannot append input to an EOS-finished stream")
+                return input_ids.new_empty((input_ids.shape[0], 0)), state
         fresh_prompt = state is None
         was_training = self.training
         self.eval()
@@ -702,8 +706,10 @@ class NativeClassiangLanguageModel(nn.Module):
                 ).unsqueeze(-1)
                 generated.append(token)
                 output, next_state = self.forward_stream(token, next_state)
-                logits = output["logits"][:, -1, :]
                 if bool(torch.all(token == eos_token_id)):
+                    next_state = replace(next_state, eos_finished=True)
+                logits = output["logits"][:, -1, :]
+                if next_state.eos_finished:
                     break
             if generated:
                 return torch.cat(generated, dim=1), next_state
@@ -749,6 +755,10 @@ class NativeClassiangLanguageModel(nn.Module):
                 raise ValueError("stream-state batch size mismatch")
             if state.next_token_logits.device != input_ids.device:
                 raise ValueError("stream-state and input must be on the same device")
+            if state.eos_finished:
+                if input_ids.shape[1] > 0:
+                    raise ValueError("cannot append input to an EOS-finished stream")
+                return input_ids.new_empty((input_ids.shape[0], 0)), state
         fresh_prompt = state is None
         was_training = self.training
         self.eval()
@@ -795,9 +805,11 @@ class NativeClassiangLanguageModel(nn.Module):
                         break
                 block = proposed[:, :commit_width]
                 _, current = self.forward_stream(block, current)
+                if bool(torch.all(block[:, -1] == eos_token_id)):
+                    current = replace(current, eos_finished=True)
                 blocks.append(block)
                 remaining -= commit_width
-                if bool(torch.all(block[:, -1] == eos_token_id)):
+                if current.eos_finished:
                     break
             generated = torch.cat(blocks, dim=1) if blocks else input_ids.new_empty((input_ids.shape[0], 0))
             return generated, current
@@ -827,6 +839,10 @@ class NativeClassiangLanguageModel(nn.Module):
             state.validate_for(self)
             if state.batch_size != input_ids.shape[0] or state.next_token_logits.device != input_ids.device:
                 raise ValueError("stream-state batch size or device mismatch")
+            if state.eos_finished:
+                if input_ids.shape[1] > 0:
+                    raise ValueError("cannot append input to an EOS-finished stream")
+                return
         elif input_ids.shape[1] == 0:
             raise ValueError("an empty generation input requires an existing stream state")
         horizon = self.config.parallel_prediction_horizon
@@ -875,9 +891,11 @@ class NativeClassiangLanguageModel(nn.Module):
                             break
                     block = proposed[:, :commit_width]
                     _, current = self.forward_stream(block, current)
+                    if bool(torch.all(block[:, -1] == eos_token_id)):
+                        current = replace(current, eos_finished=True)
                     yield block, current
                     remaining -= commit_width
-                    if bool(torch.all(block[:, -1] == eos_token_id)):
+                    if current.eos_finished:
                         break
         finally:
             self.train(was_training)
@@ -916,6 +934,10 @@ class NativeClassiangLanguageModel(nn.Module):
                 raise ValueError("stream-state batch size mismatch")
             if state.next_token_logits.device != input_ids.device:
                 raise ValueError("stream-state and input must be on the same device")
+            if state.eos_finished:
+                if input_ids.shape[1] > 0:
+                    raise ValueError("cannot append input to an EOS-finished stream")
+                return
         fresh_prompt = state is None
         was_training = self.training
         self.eval()
@@ -939,9 +961,11 @@ class NativeClassiangLanguageModel(nn.Module):
                         remaining_steps_after=max_new_tokens - step_index - 1,
                     ).unsqueeze(-1)
                     _, next_state = self.forward_stream(token, next_state)
+                    if bool(torch.all(token == eos_token_id)):
+                        next_state = replace(next_state, eos_finished=True)
                     logits = next_state.next_token_logits
                     yield token, next_state
-                    if bool(torch.all(token == eos_token_id)):
+                    if next_state.eos_finished:
                         break
         finally:
             self.train(was_training)
