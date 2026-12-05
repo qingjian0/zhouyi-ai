@@ -115,10 +115,64 @@ jobs:
             --report artifacts/classiang-source-text-pretrain-cc-by-sa-full-report.json \
             --dimension 32 --layers 1 --slots 8 --max-seq-len 128 \
             --batch-size 32 --epochs 1
-      - name: Upload both isolated checkpoints and reports
+      - name: Verify full native checkpoints and joint-warmstart compatibility
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import math
+          from pathlib import Path
+
+          expected = {
+              "dimension": 32,
+              "layers": 1,
+              "slots": 8,
+              "max_seq_len_bytes": 128,
+          }
+          cohorts = {
+              "CC0-1.0": (
+                  "classiang-source-text-pretrain-cc0-full.pt",
+                  "classiang-source-text-pretrain-cc0-full-report.json",
+              ),
+              "CC-BY-SA-4.0": (
+                  "classiang-source-text-pretrain-cc-by-sa-full.pt",
+                  "classiang-source-text-pretrain-cc-by-sa-full-report.json",
+              ),
+          }
+          for license_id, (checkpoint_name, report_name) in cohorts.items():
+              checkpoint = Path("artifacts") / checkpoint_name
+              report_path = Path("artifacts") / report_name
+              assert checkpoint.is_file() and report_path.is_file()
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              assert report["format"] == "zhouyi-ai.native-classiang-source-text-pretraining-report"
+              assert report["license_cohort"] == license_id
+              assert {key: report["config"][key] for key in expected} == expected
+              assert report["locked_test_loaded"] is False
+              assert report["semantic_gold_used"] is False
+              assert report["train_records"] > 0 and report["dev_records"] > 0
+              assert len(report["corpus_manifest_sha256"]) == 64
+              digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+              assert digest == report["checkpoint_sha256"]
+              metrics = report["validation_metrics"]
+              assert math.isfinite(metrics["mean_next_byte_cross_entropy"])
+              assert metrics["target_byte_count"] > 0
+              if license_id == "CC-BY-SA-4.0":
+                  assert report["attribution_required"] is True
+                  assert report["share_alike_required"] is True
+              print(json.dumps({
+                  "license_cohort": license_id,
+                  "checkpoint": str(checkpoint),
+                  "checkpoint_sha256": digest,
+                  "config": expected,
+                  "train_records": report["train_records"],
+                  "dev_records": report["dev_records"],
+                  "validation_perplexity": metrics["perplexity"],
+              }, ensure_ascii=False, sort_keys=True))
+          PY
+      - name: Upload isolated native language checkpoints and reports
         uses: actions/upload-artifact@v4
         with:
-          name: classiang-source-text-pretraining-smoke
+          name: classiang-native-language-checkpoints-v1
           path: artifacts/classiang-source-text-pretrain-*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 90
