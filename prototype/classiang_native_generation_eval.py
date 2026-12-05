@@ -1,0 +1,100 @@
+"""Canonical prompt-conditioned generation probe for native Classiang checkpoints.
+
+This evaluates checkpoints through the repository's production model loader and
+streaming generation API. It is a diagnostic, not a semantic capability score.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import torch
+
+from prototype.classiang_native_language import (
+    decode_utf8_bytes,
+    encode_utf8_bytes,
+    load_native_language_checkpoint,
+)
+
+DEFAULT_PROMPTS = (
+    "天地有道，万物有序。所谓",
+    "人工智能是一种能够",
+    "请解释什么是阴阳。",
+    "《道德经》曰：道可道，非常道。其意是",
+    "如果今天下雨，那么地面可能会",
+)
+
+
+def _repeat_rate(text: str, n: int) -> float:
+    grams = [text[i:i+n] for i in range(max(0, len(text)-n+1))]
+    if not grams:
+        return 0.0
+    return 1.0 - len(set(grams)) / len(grams)
+
+
+def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) -> dict:
+    if max_new_tokens < 1:
+        raise ValueError("max_new_tokens must be positive")
+    model = load_native_language_checkpoint(checkpoint, map_location="cpu")
+    model.eval()
+    rows = []
+    with torch.no_grad():
+        for prompt in DEFAULT_PROMPTS:
+            prompt_ids = torch.tensor([encode_utf8_bytes(prompt)], dtype=torch.long)
+            generated, _ = model.generate_stream(
+                prompt_ids, max_new_tokens=max_new_tokens, temperature=1.0,
+                do_sample=False,
+            )
+            token_ids = generated[0].tolist()
+            text = decode_utf8_bytes(token_ids)
+            rows.append({
+                "prompt": prompt,
+                "generated": text,
+                "generated_token_count": len(token_ids),
+                "unique_character_ratio": (
+                    len(set(text)) / len(text) if text else 0.0
+                ),
+                "bigram_repeat_rate": _repeat_rate(text, 2),
+                "trigram_repeat_rate": _repeat_rate(text, 3),
+                "contains_replacement_character": "\\ufffd" in text,
+            })
+    outputs = [row["generated"] for row in rows]
+    return {
+        "format": "zhouyi-ai.native-classiang-generation-evaluation",
+        "schema_version": 1,
+        "checkpoint": str(checkpoint),
+        "parameter_count": model.parameter_count(),
+        "architecture": model.architecture,
+        "decode": "greedy",
+        "max_new_tokens": max_new_tokens,
+        "prompt_count": len(rows),
+        "distinct_output_count": len(set(outputs)),
+        "mean_unique_character_ratio": sum(r["unique_character_ratio"] for r in rows) / len(rows),
+        "mean_bigram_repeat_rate": sum(r["bigram_repeat_rate"] for r in rows) / len(rows),
+        "mean_trigram_repeat_rate": sum(r["trigram_repeat_rate"] for r in rows) / len(rows),
+        "rows": rows,
+        "claim_boundary": (
+            "Deterministic generation diagnostic through the canonical checkpoint "
+            "loader and streaming API; not a semantic Gold evaluation or proof of "
+            "general language/reasoning capability."
+        ),
+    }
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--report", required=True)
+    parser.add_argument("--max-new-tokens", type=int, default=160)
+    args = parser.parse_args(argv)
+    report = evaluate_checkpoint(args.checkpoint, max_new_tokens=args.max_new_tokens)
+    target = Path(args.report)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
