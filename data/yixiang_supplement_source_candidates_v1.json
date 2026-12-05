@@ -164,7 +164,25 @@
           },
           "lineage_note": "刘尧诲序称其曾于武当山检读《道藏》，出山后于衡郡购得善本，并称与道藏本无异；这是序文所述的版本关系线索，不等于已完成逐字校勘。",
           "scholarly_caution": "研究指出刘尧诲1581本与徐必达1606本并非相因袭；刘本不可简单视为道藏本的机械翻刻，也不能在未逐叶对勘前称其为完全独立的文本谱系。",
-          "structure_verified_against_scan": false
+          "structure_verified_against_scan": false,
+          "additional_findings": {
+            "article_date": "2024-08-26",
+            "article_url": "https://www.sohu.com/a/803599385_523187",
+            "dao_zang_structure": "12卷；前十卷为前五十篇表格，卷十一为观物篇五十一至六十二，卷十二为观物外篇上下；其中卷十一篇号存在误标。",
+            "1581_liu_textual_relationship": "谢辉指出刘尧诲本前五十篇表格部分与《道藏》本文字出入较多；《观物内篇》分段与文字更接近《性理大全》本。",
+            "preface_claim_vs_collation": "刘尧诲序称与《道藏》本无异，但这只是序文自述，不能替代实际校勘。",
+            "implication": "将刘本登记为独立见证；按表格锚点、篇名、文本异文及版心叶码进行分层对勘，不得预设其等同于《道藏》本或《性理大全》本。",
+            "verified_against_scan": false
+          }
+        },
+        "alignment_plan": {
+          "path": "data/huangji_1581_scan_alignment_plan_v1.json",
+          "status": "mapping_not_started",
+          "page_index_convention": "zero-based within each PDF part",
+          "physical_fascicle_slots": 25,
+          "mapped_pages": 0,
+          "verified_fascicle_boundaries": 0,
+          "verified_printed_folio_ranges": 0
         }
       }
     },
@@ -216,7 +234,9 @@
     "gold_admitted": 0,
     "training_eligible": 0,
     "fixed_git_text_file_count": 39,
-    "fixed_git_text_total_bytes": 1524434
+    "fixed_git_text_total_bytes": 1524434,
+    "scan_alignment_plans": 1,
+    "mapped_1581_scan_pages": 0
   },
   "repository_manifests": [
     {
