@@ -190,7 +190,7 @@ class E09DomainProvenanceTests(unittest.TestCase):
                 event_type="prediction_commit", idempotency_key="commit-bad",
                 payload=payload, actor_role="learner",
                 causation_refs=[observation_event], integrity_metadata=metadata,
-                payload_schema="prediction_commit@4",
+                payload_schema="prediction_commit@5",
                 protocol_version=DOMAIN_BOUND_PROTOCOL_VERSION,
             )
 
