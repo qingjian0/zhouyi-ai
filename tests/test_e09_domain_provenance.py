@@ -123,7 +123,7 @@ class E09DomainProvenanceTests(unittest.TestCase):
         event_id, _ = self.append_observation()
         event = next(e for e in self.store.replay_episode(self.episode) if e["event_id"] == event_id)
         self.assertEqual(event["protocol_version"], DOMAIN_BOUND_PROTOCOL_VERSION)
-        self.assertEqual(event["payload_schema"], "observation@4")
+        self.assertEqual(event["payload_schema"], "observation@6")
         self.assertEqual(event["actor_role"], "observer")
         self.assertEqual(event["payload"]["domain_id"], "domain:trusted-a")
         self.assertEqual(event["payload"]["world_family"], "family:trusted-a")
