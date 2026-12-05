@@ -165,9 +165,9 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             torch.save(payload, path)
             restored = load_native_language_checkpoint(path)
             self.assertEqual(restored.parameter_count(), self.model.parameter_count())
-            self.assertIn(
-                "initialized_shared_structure_classifier",
-                torch.load(path, weights_only=True).get("checkpoint_migrations", []),
+            self.assertEqual(
+                tuple(restored.shared_structure_classifier.weight.shape),
+                (3, self.model.config.d_model),
             )
 
     def test_checkpoint_round_trip(self):
