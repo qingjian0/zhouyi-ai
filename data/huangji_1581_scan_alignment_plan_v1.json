@@ -1,0 +1,749 @@
+{
+  "schema_version": "1.0.0",
+  "audit_date": "2026-12-06",
+  "witness_id": "NCL-06424-1581-LIU",
+  "title": "1581年刘尧晦刊《皇极经世全书》扫描映射计划",
+  "status": "mapping_not_started",
+  "source_identity": {
+    "institution": "National Central Library Taiwan",
+    "catalog_record_id": "06424",
+    "edition": "明萬曆辛巳九年（1581）臨武劉堯晦刊本《皇極經世全書》",
+    "extent": {
+      "juan": 16,
+      "physical_fascicles": 25
+    },
+    "catalog_url": "https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=2322a8d6da0143bc9527bbc7cf1cf4b1fDcyNjcw0.l8jFTAHsq9uQS1YRQIsctPmaiVo_CkVPmjcq7_WqpA8_&page="
+  },
+  "scan_parts": [
+    {
+      "part_id": "NCL-06424-1",
+      "file": "NCL-06424_1_皇極經世全書.pdf",
+      "url": "https://commons.wikimedia.org/wiki/File:NCL-06424_1_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96%E5%85%A8%E6%9B%B8.pdf",
+      "pdf_page_count": 1000,
+      "pdf_page_index_base": 0,
+      "human_page_number_base": 1,
+      "size_bytes": 73253580,
+      "sha1": null,
+      "sha256": null,
+      "pixel_width": 1754,
+      "pixel_height": 1835,
+      "dimensions_source": "Wikimedia Commons file page: https://commons.wikimedia.org/wiki/File:NCL-06424_1_皇極經世全書.pdf",
+      "size_source": "Wikimedia Commons file page (69.86 MB displayed; exact bytes already recorded in catalog record)",
+      "metadata_status": "commons_file_page_metadata_checked"
+    },
+    {
+      "part_id": "NCL-06424-2",
+      "file": "NCL-06424_2_皇極經世全書.pdf",
+      "url": "https://commons.wikimedia.org/wiki/File:NCL-06424_2_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96%E5%85%A8%E6%9B%B8.pdf",
+      "pdf_page_count": 457,
+      "pdf_page_index_base": 0,
+      "human_page_number_base": 1,
+      "size_bytes": 39135936,
+      "sha1": "fcf8b4af8405e439be4ebaece518ee1c738e8dff",
+      "sha256": null,
+      "pixel_width": 1754,
+      "pixel_height": 1247,
+      "dimensions_source": "Wikimedia Commons file page: https://commons.wikimedia.org/wiki/File:NCL-06424_2_皇極經世全書.pdf",
+      "size_source": "Wikimedia Commons file page (37.32 MB displayed; exact bytes already recorded in catalog record)",
+      "metadata_status": "commons_file_page_metadata_checked"
+    }
+  ],
+  "page_numbering_policy": {
+    "pdf_page_index": "zero-based index within the individual PDF part",
+    "pdf_page_number": "one-based display page number within the individual PDF part",
+    "printed_folio": "transcribe the actual printed leaf/folio mark exactly; do not derive from PDF page number",
+    "physical_fascicle_number": "1-25, assigned only after identifying scan boundaries",
+    "juan_number": "1-16 according to this 1581 edition's own printed structure",
+    "cross_edition_alignment": "align by chapter/title, table content, textual anchors, preface/appendix, and printed folio; never assume equal juan numbers across editions"
+  },
+  "edition_structure": [
+    {
+      "juan_range": [
+        1,
+        10
+      ],
+      "section": "皇極經世",
+      "unit": "chapter",
+      "known_extent": "50篇",
+      "chapter_numbers_by_juan": null,
+      "scan_alignment_status": "not_examined"
+    },
+    {
+      "juan_range": [
+        11,
+        11
+      ],
+      "section": "觀物內篇",
+      "unit": "chapter",
+      "known_extent": "12篇",
+      "chapter_numbers_by_juan": null,
+      "scan_alignment_status": "not_examined"
+    },
+    {
+      "juan_range": [
+        12,
+        14
+      ],
+      "section": "觀物外篇衍義",
+      "unit": "subsection",
+      "known_extent": "3卷；每卷分上、中、下",
+      "chapter_numbers_by_juan": null,
+      "scan_alignment_status": "not_examined"
+    },
+    {
+      "juan_range": [
+        15,
+        15
+      ],
+      "section": "漁樵問對",
+      "unit": "work",
+      "known_extent": "1卷",
+      "scan_alignment_status": "not_examined"
+    },
+    {
+      "juan_range": [
+        16,
+        16
+      ],
+      "section": "附集",
+      "unit": "work",
+      "known_extent": "1卷；含七種附篇",
+      "scan_alignment_status": "not_examined"
+    }
+  ],
+  "physical_fascicle_slots": [
+    {
+      "physical_fascicle_number": 1,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 2,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 3,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 4,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 5,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 6,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 7,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 8,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 9,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 10,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 11,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 12,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 13,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 14,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 15,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 16,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 17,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 18,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 19,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 20,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 21,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 22,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 23,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 24,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 25,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    }
+  ],
+  "alignment_record_fields": {
+    "scan_part_id": "required string",
+    "pdf_page_index": "required non-negative integer; zero-based within scan_part_id",
+    "image_sha256": "nullable; must be computed from the exact downloaded page image",
+    "physical_fascicle_number": "nullable integer 1-25 until verified",
+    "printed_folio_mark": "nullable exact transcription; preserve front/back markers",
+    "juan_number": "nullable integer 1-16",
+    "section_title": "nullable exact title",
+    "chapter_or_table_anchor": "nullable exact visible anchor",
+    "page_type": "cover|title_page|preface|目录|正文|表格|图式|跋|空白|其他|unknown",
+    "alignment_confidence": "unassessed|low|medium|high",
+    "evidence": "array of observable cues; no inferred page mappings",
+    "reviewer_note": "string"
+  },
+  "collation_requirements": [
+    "先确认两份PDF各自是否包含封面、目录、序跋、正文和重复/空白页，再确定分件边界。",
+    "逐册识别25册物理册次；PDF页序不得直接视为馆藏册序。",
+    "逐页记录版心叶码、卷次、篇名、表格/图式起讫和页型。",
+    "前五十篇表格须保留表格结构及图像坐标锚点，禁止扁平化为连续散文。",
+    "对照《道藏》本与《性理大全》本时，记录逐条文本差异；不得预设刘本等同于其中任一版本。",
+    "记录缺叶、错装、重复页、补版、异体字和后加批点；原貌转录与规范化文本分层存储。",
+    "每个映射结论必须有可复核图像证据；无证据字段保持null或not_examined。",
+    "将 NLC 13799 的二十册明万历残本作为独立平行见证；先核验其题名页/序跋/版心/刻工，再判断与06424刘尧晦本的具体关系。仅在确认为同版或同一版系后用于前十卷对勘，且不得合并两套馆藏册次。"
+  ],
+  "lineage_findings": {
+    "preface_claim": "刘尧晦序称曾检读《道藏》本，后购善本并称与道藏本无异；这是序文中的自述，不是逐叶校勘结论。",
+    "scholarly_correction": "谢辉（2024）指出刘本前五十篇表格文字与《道藏》本出入较多；《观物内篇》分段和文字更接近《性理大全》本。",
+    "consequence": "刘本应作为独立见证登记；文本亲缘关系须通过分层对勘判断，不能仅凭序文或卷数认定。",
+    "source": "https://www.sohu.com/a/803599385_523187"
+  },
+  "rights_and_admission": {
+    "commons_scan_labels": "PDM 1.0 / PD-scan (PD-old), as asserted on Commons",
+    "project_level_training_rights": "not_reviewed",
+    "rights_receipt": false,
+    "gold_admitted": false,
+    "training_eligible": false
+  },
+  "validation_guardrails": {
+    "total_pdf_pages": 1457,
+    "physical_fascicle_count": 25,
+    "juan_count": 16,
+    "mapped_pages": 0,
+    "verified_fascicle_boundaries": 0,
+    "verified_printed_folio_ranges": 0,
+    "warning": "PDF页数、印本叶数、馆藏册数、卷数是不同计量单位；不得互相推算。"
+  },
+  "related_parallel_witnesses": [
+    {
+      "witness_id": "NLC-13799-MING-WANLI-FRAGMENT",
+      "institution": "National Library of China",
+      "catalog_number": "13799",
+      "digital_collection_id": "NLC data_892,411999023276",
+      "edition_description": "明萬曆刻本《皇極經世》；Commons 檔案描述存十卷（卷一至卷十），二十冊。",
+      "bibliographic_relation": "谢辉（2024）指出馆藏号13799的明万历刻本实际为刘尧诲本的零种；此判断作为学术来源线索记录，仍须核对题名页、序跋、版心、刻工和正文异文，暂不与06424全本合并。",
+      "use_in_project": "可作为刘本前十卷（《皇极经世》五十篇表格部分）的平行残本见证，辅助核对表格结构、缺叶、版心叶码和异文；不得将其卷册序号映射到06424的25册。",
+      "commons_category_url": "https://commons.wikimedia.org/wiki/Category:%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96",
+      "total_pdf_files": 20,
+      "total_pdf_pages": 1125,
+      "files": [
+        {
+          "physical_fascicle_label": "第1冊",
+          "file": "NLC892-411999023276-105119 皇極經世 第1冊.pdf",
+          "pdf_pages": 58,
+          "sha1": "1df99ef698ab32d20829fd41195ad9dedd210807",
+          "alignment_status": "not_examined",
+          "sha1_source": "Wikimedia Commons structured metadata for File:NLC892-411999023276-105119 皇極經世 第1冊.pdf",
+          "dimensions_px": "4789×7762",
+          "size_bytes": 18291603,
+          "source_description": "卷首；存《皇極經世》卷一至卷十（馆藏整体说明），十二行，白口，四周单边。",
+          "metadata_status": "commons_file_page_metadata_checked"
+        },
+        {
+          "physical_fascicle_label": "第2冊",
+          "file": "NLC892-411999023276-105120 皇極經世 第2冊.pdf",
+          "pdf_pages": 45,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4806×7816",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第3冊",
+          "file": "NLC892-411999023276-105121 皇極經世 第3冊.pdf",
+          "pdf_pages": 47,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4835×7843",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第4冊",
+          "file": "NLC892-411999023276-105173 皇極經世 第4冊.pdf",
+          "pdf_pages": 50,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4864×7793",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第5冊",
+          "file": "NLC892-411999023276-105169 皇極經世 第5冊.pdf",
+          "pdf_pages": 46,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4904×7804",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第6冊",
+          "file": "NLC892-411999023276-105170 皇極經世 第6冊.pdf",
+          "pdf_pages": 49,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4854×7772",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第7冊",
+          "file": "NLC892-411999023276-105171 皇極經世 第7冊.pdf",
+          "pdf_pages": 55,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4897×7806",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第8冊",
+          "file": "NLC892-411999023276-105172 皇極經世 第8冊.pdf",
+          "pdf_pages": 56,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4772×7814",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第9冊",
+          "file": "NLC892-411999023276-105224 皇極經世 第9冊.pdf",
+          "pdf_pages": 59,
+          "sha1": "2a8eb467b701efa1e5bfb77a4954cee5a6410f2e",
+          "alignment_status": "not_examined",
+          "sha1_source": "Wikimedia Commons structured metadata for File:NLC892-411999023276-105224 皇極經世 第9冊.pdf",
+          "dimensions_px": "4862×7814",
+          "size_bytes": 18602505,
+          "metadata_status": "commons_file_page_metadata_checked",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)"
+        },
+        {
+          "physical_fascicle_label": "第10冊",
+          "file": "NLC892-411999023276-105225 皇極經世 第10冊.pdf",
+          "pdf_pages": 54,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4835×7783",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第11冊",
+          "file": "NLC892-411999023276-105226 皇極經世 第11冊.pdf",
+          "pdf_pages": 54,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4835×7806",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第12冊",
+          "file": "NLC892-411999023276-105227 皇極經世 第12冊.pdf",
+          "pdf_pages": 45,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4893×7793",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第13冊",
+          "file": "NLC892-411999023276-105273 皇極經世 第13冊.pdf",
+          "pdf_pages": 61,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4843×7827",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第14冊",
+          "file": "NLC892-411999023276-105274 皇極經世 第14冊.pdf",
+          "pdf_pages": 65,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4885×7825",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第15冊",
+          "file": "NLC892-411999023276-105275 皇極經世 第15冊.pdf",
+          "pdf_pages": 61,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4831×7833",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第16冊",
+          "file": "NLC892-411999023276-105276 皇極經世 第16冊.pdf",
+          "pdf_pages": 65,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4833×7825",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第17冊",
+          "file": "NLC892-411999023276-105325 皇極經世 第17冊.pdf",
+          "pdf_pages": 64,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4862×7804",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第18冊",
+          "file": "NLC892-411999023276-105326 皇極經世 第18冊.pdf",
+          "pdf_pages": 62,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4845×7837",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第19冊",
+          "file": "NLC892-411999023276-105327 皇極經世 第19冊.pdf",
+          "pdf_pages": 67,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4812×7814",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        },
+        {
+          "physical_fascicle_label": "第20冊",
+          "file": "NLC892-411999023276-105328 皇極經世 第20冊.pdf",
+          "pdf_pages": 62,
+          "sha1": null,
+          "alignment_status": "not_examined",
+          "dimensions_px": "4883×7825",
+          "dimensions_source": "Wikimedia Commons Category:皇極經世 listing (retrieved 2026-12-06)",
+          "metadata_status": "commons_category_dimensions_checked"
+        }
+      ],
+      "identity_confidence": "medium",
+      "verification_status": "catalog_and_scholarly_candidate_only",
+      "do_not_conflate_with_primary_scan": true,
+      "indexed_page_observations": [
+        {
+          "fascicle_label": "第13冊",
+          "file": "NLC892-411999023276-105273 皇極經世 第13冊.pdf",
+          "pdf_page_number": 2,
+          "pdf_page_index": 1,
+          "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/NLC892-411999023276-105273_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96_%E7%AC%AC13%E5%86%8A.pdf#page=2",
+          "evidence_type": "search_indexed_visual_extraction",
+          "indexed_observation": "索引描述提及《皇極經世之七》及觀物篇之三十五、三十六；可见竖排表格、声韵分类、小字注记及圆点/方块符号。",
+          "manual_image_inspection": false,
+          "alignment_status": "discovery_only",
+          "printed_folio": null,
+          "juan_number": null,
+          "note": "仅为Wikimedia搜索索引的页面级视觉提取；原始PDF页面未能在本次环境下载或截图核验，不构成印本叶码、卷次或文字校勘证据。"
+        },
+        {
+          "fascicle_label": "第15冊",
+          "file": "NLC892-411999023276-105275 皇極經世 第15冊.pdf",
+          "pdf_page_number": 2,
+          "pdf_page_index": 1,
+          "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/51/NLC892-411999023276-105275_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96_%E7%AC%AC15%E5%86%8A.pdf#page=2",
+          "evidence_type": "search_indexed_visual_extraction",
+          "indexed_observation": "索引描述提及《皇極經世之八》及觀物篇之三十九、四十；可见竖排表格、声韵分类和圆点符号。",
+          "manual_image_inspection": false,
+          "alignment_status": "discovery_only",
+          "printed_folio": null,
+          "juan_number": null,
+          "note": "仅为Wikimedia搜索索引的页面级视觉提取；原始PDF页面未能在本次环境下载或截图核验，不构成印本叶码、卷次或文字校勘证据。"
+        }
+      ],
+      "metadata_summary": {
+        "total_files": 20,
+        "pdf_page_count": 1125,
+        "dimensions_checked": 20,
+        "exact_sha1_checked": 2,
+        "exact_size_bytes_checked": 2,
+        "source": "https://commons.wikimedia.org/wiki/Category:皇極經世",
+        "limitation": "Category listing supplies pixel dimensions and page counts; it does not supply exact byte sizes or SHA-1 for all files. Missing checksums and byte sizes remain null/unrecorded."
+      }
+    }
+  ]
+}

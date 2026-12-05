@@ -1,0 +1,407 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Zhouyi-AI Immutable Classical Source Span",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "record_id",
+    "work_id",
+    "witness_id",
+    "record_type",
+    "text_layer",
+    "source",
+    "original_text",
+    "admission"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "record_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "work_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "witness_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "record_type": {
+      "enum": [
+        "text_span",
+        "variant",
+        "diagram",
+        "concept",
+        "relation",
+        "reasoning_sample"
+      ]
+    },
+    "text_layer": {
+      "enum": [
+        "base_text",
+        "commentary",
+        "subcommentary",
+        "preface",
+        "catalog",
+        "phonetic_gloss",
+        "variant_note",
+        "editorial_note",
+        "diagram_caption",
+        "uncertain",
+        "derived"
+      ]
+    },
+    "attribution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "author": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commentator": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "editor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "date_or_period": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "certainty": {
+          "enum": [
+            "attested",
+            "probable",
+            "disputed",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "commit",
+        "path",
+        "blob_sha"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "path": {
+          "type": "string"
+        },
+        "blob_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "page_marker": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line_start": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "line_end": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "byte_start": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Zero-based UTF-8 byte offset from the beginning of the exact pinned source blob; inclusive start of a half-open range."
+        },
+        "byte_end": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Zero-based UTF-8 byte offset from the beginning of the exact pinned source blob; exclusive end of a half-open range."
+        },
+        "byte_offset_encoding": {
+          "const": "UTF-8",
+          "description": "Encoding used to count byte_start and byte_end. Omit only for legacy records whose offsets have not yet been audited."
+        },
+        "byte_range_convention": {
+          "const": "half_open",
+          "description": "byte_start is inclusive and byte_end is exclusive. Omit only for legacy records whose offsets have not yet been audited."
+        }
+      }
+    },
+    "original_text": {
+      "type": "string",
+      "description": "Immutable exact source slice. Never overwritten by normalization or AI correction."
+    },
+    "normalized_text": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "normalization": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "operation",
+          "reversible"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "reversible": {
+            "type": "boolean"
+          },
+          "mapping_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "variants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "reading",
+          "witness_id",
+          "evidence_status"
+        ],
+        "properties": {
+          "reading": {
+            "type": "string"
+          },
+          "witness_id": {
+            "type": "string"
+          },
+          "evidence_status": {
+            "enum": [
+              "observed",
+              "candidate",
+              "unverified"
+            ]
+          },
+          "evidence_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    "structure": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "juan": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "chapter": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "section": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hexagram": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line_position": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "symbol_sequence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "reference"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "facsimile",
+              "catalog",
+              "parallel_witness",
+              "scholarship",
+              "internal_textual_marker",
+              "human_review",
+              "ai_analysis"
+            ]
+          },
+          "reference": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "license": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "unknown",
+            "public_domain_work_only",
+            "repository_license_claim",
+            "verified_for_training",
+            "restricted",
+            "denied"
+          ]
+        },
+        "license_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attribution_required": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "share_alike_required": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "admission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_verified",
+        "text_integrity_verified",
+        "rights_verified",
+        "gold_status",
+        "training_eligible"
+      ],
+      "properties": {
+        "source_verified": {
+          "type": "boolean"
+        },
+        "text_integrity_verified": {
+          "type": "boolean"
+        },
+        "rights_verified": {
+          "type": "boolean"
+        },
+        "gold_status": {
+          "enum": [
+            "not_reviewed",
+            "candidate",
+            "admitted",
+            "rejected"
+          ]
+        },
+        "training_eligible": {
+          "type": "boolean"
+        },
+        "blockers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$id": "https://github.com/qingjian0/zhouyi-ai/blob/main/schemas/classical-source-span.schema.json",
+  "description": "Low-level immutable source span and provenance envelope. Compose with classical-xiang-corpus.schema.json for source-grounded claims and classical-lexical-occurrence.schema.json for lexical annotations; this schema does not replace those semantic records or create a parallel Gold admission policy."
+}

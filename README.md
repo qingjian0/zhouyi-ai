@@ -40,6 +40,27 @@ Zhouyi-AI 的主体是 **CPG-EI（组合并行生成与易象启发式认知架�
 - CI 按变更路径执行必要验证；dev 集成提交仍须通过全量测试。研究评测只在对应研究路径变更时触发。
 - 科学边界：合成基准、有限规则语法和声明审计原型不等同于真实古籍 Gold 证据、自然语言能力、因果发现或通用认知能力。
 
+## Classical Core-16 古籍来源映射
+
+- [核心十六典籍 GitHub 来源映射](data/classical_core16_source_map_v1.json)：固定上游仓库、提交、原文路径、许可声明与文本层边界；《史记》已由《淮南子》替代。《春秋》经文可从固定版本的 ECT-KRP《左传》记录中按明确的“经／传”标记分离，公羊传、穀梁传作为独立传本保留。该映射是候选来源登记，不代表 Gold 或训练准入。
+- [核心十六典籍固定提交与版本核验](data/classical_core16_integrity_report_v1.json)：16/16 候选路径存在且格式可解析；对照 Kanseki 目录后，4 部找到非四库来源描述，5 部当前候选明确为四库文渊阁本并排除，《道德经》有待解析的非四库谱系线索，其余6部底本/见证未证实；权利仍未核实，当前无任何典籍获准 Gold 或训练。
+- [易学、河洛与类象补充典籍优先级](docs/YIXIANG_CLASSICAL_SUPPLEMENT_V1.md)：独立于 Core-16 的小型高价值补充层；明确典籍用途、经传注疏分层、河洛材料的来源处理和后续版本/权利核验门槛，不预先宣称已找到可用底本。
+- [易学补充典籍来源候选与版本审计](data/yixiang_supplement_source_candidates_v1.json)：固定《太玄经》《京氏易传》《皇极经世》的 Kanripo 文本提交与文件摘要；登记《焦氏易林》明嘉靖刊本馆藏影像候选；明确四库排除项、版本链冲突及权利/Gold 阻塞。
+- [易学、河洛补充典籍来源核验记录](docs/YIXIANG_CLASSICAL_SOURCE_AUDIT_2026-12-05.md)：整合馆藏目录、非四库版本、Git 固定提交和逐项阻塞状态。
+
+### 原文候选来源与底本约束
+
+**禁止使用《四库全书》版本及来源不明、混有四库本的聚合语料。** 当前核心十六的候选来源见 [来源映射](data/classical_core16_source_map_v1.json)，逐部固定仓库与提交版本，并明确标注版本/权利待核验状态。
+
+注意：当前 `prototype/upstream_classical_corpus.py` 的部分既有映射仍指向已排除的 gujilab 聚合语料，**不得直接用该适配器采集核心十六**。须先逐部核验来源映射中的具体底本，确认并留存证据证明其不是四库本，再执行候选采集。任何候选文本在底本、来源和文本权利核验完成前，不得进入 Gold 或训练集。
+
+- [《太玄经》《京氏易传》固定文本结构审计](docs/CLASSICAL_TEXT_STRUCTURE_AUDIT_2026-12-05.md)：已读取固定 commit 的 15 个文件，记录卷次、页标、混合文本层及待核验问题；不代表 Gold/训练准入。
+- [古籍不可变原文跨度 Schema](schemas/classical-source-span.schema.json)：定义原文跨度、Git 来源定位和权利/准入状态，并与既有类象语料、词汇出现 Schema 衔接。
+- [古籍文本结构机器审计](data/classical_text_structure_audit_2026-12-05.json)：逐文件记录 blob SHA、卷次、页标及结构计数。
+- [首批原文跨度拆分试点](data/classical_text_span_pilot_v1.jsonl)：《太玄经》卷一与《京氏易传》上卷的 6 条原文/注文/符号候选 span，保留 Git blob、行号和 UTF-8 字节偏移；全部未准入 Gold/训练。
+- [卷一/上卷逐行原文索引](data/classical_text_line_inventory_v1.jsonl)：《太玄经》卷一 658 条、《京氏易传》上卷 410 条，共 1,068 条逐行 span，逐条绑定来源 blob、页标、行号和 UTF-8 byte range；混合层默认标为 uncertain，不把行级索引冒充正文注释拆分。
+- [京氏易传上卷卦象索引](data/jing_shi_yi_juan_shang_hexagram_index_v1.jsonl)：从 30 个卦符行提取符号、上下卦标识和卦名候选，全部回链原始行与页标；仅为结构候选，尚未做影印核验或 Gold 准入。
+
 ## CPG-EI 核心研究问题
 
 1. **观象与取象**：能否从不同模态和领域的观测中，按任务选择有证据依据的特征、关系、过程与状态？
