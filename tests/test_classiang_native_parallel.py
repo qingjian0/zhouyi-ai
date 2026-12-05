@@ -78,11 +78,11 @@ def admitted_train_example(example_id, label_value):
 
 
 
-def weak_graph_fixture(reviewed=False):
+def weak_graph_fixture(reviewed=False, license_id="CC0-1.0"):
     evidence = (
-        EvidenceRef("we1", "weak-src", "weak-family", "book:p1", "CC0-1.0", reviewed),
-        EvidenceRef("we2", "weak-src", "weak-family", "book:p1", "CC0-1.0", reviewed),
-        EvidenceRef("we3", "weak-src", "weak-family", "book:p1", "CC0-1.0", reviewed),
+        EvidenceRef("we1", "weak-src", "weak-family", "book:p1", license_id, reviewed),
+        EvidenceRef("we2", "weak-src", "weak-family", "book:p1", license_id, reviewed),
+        EvidenceRef("we3", "weak-src", "weak-family", "book:p1", license_id, reviewed),
     )
     symbols = (
         Symbol("wa", "natural", "agent", (("kind", "active"),), ("we1",)),
@@ -100,7 +100,7 @@ def weak_graph_fixture(reviewed=False):
     return SymbolGraph(evidence, symbols, relations)
 
 
-def weak_example(example_id, label, *, confidence=0.8, status="weak"):
+def weak_example(example_id, label, *, confidence=0.8, status="weak", license_id="CC0-1.0", manifest_sha256="d" * 64):
     return WeakCompositionExample(
         example_id=example_id, relation_ids=("wr1", "wr2"),
         evidence_ids=("we1", "we2"), context=(), label=label,
@@ -108,9 +108,10 @@ def weak_example(example_id, label, *, confidence=0.8, status="weak"):
         source_id="weak-src", source_locator="book:p1",
         source_family_id="weak-family", group_id=f"group-{example_id}",
         generator_version="weak-rules-v1", source_repository="fixture://weak-corpus",
-        source_revision="fixture-rev", corpus_manifest_sha256="d" * 64,
-        license_id="CC0-1.0", training_permitted=True,
-        attribution_required=False, share_alike_required=False,
+        source_revision="fixture-rev", corpus_manifest_sha256=manifest_sha256,
+        license_id=license_id, training_permitted=True,
+        attribution_required=license_id != "CC0-1.0",
+        share_alike_required=license_id == "CC-BY-SA-4.0",
     )
 
 
@@ -143,6 +144,17 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             model.save(path)
             restored = ParallelSparseHyperedgeModel.load(path)
             self.assertEqual(restored.weak_trained_examples, 2)
+            self.assertEqual(restored.weak_training_provenance, model.weak_training_provenance)
+            self.assertEqual(restored.weak_training_provenance[0]["license_id"], "CC0-1.0")
+            self.assertEqual(restored.weak_training_provenance[0]["example_count"], 2)
+
+        by_sa_graph = weak_graph_fixture(license_id="CC-BY-SA-4.0")
+        by_sa_examples = (
+            weak_example("by-sa-positive", 1, license_id="CC-BY-SA-4.0", manifest_sha256="e" * 64),
+            weak_example("by-sa-negative", 0, license_id="CC-BY-SA-4.0", manifest_sha256="e" * 64),
+        )
+        with self.assertRaisesRegex(ValueError, "cannot mix license cohorts"):
+            model.fit_weak(by_sa_graph, by_sa_examples, epochs=1)
 
     def test_gold_fit_does_not_accept_weak_dto(self):
         graph = graph_fixture()
@@ -172,6 +184,35 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
                 license_id="CC-BY-SA-4.0", attribution_required=True,
                 share_alike_required=False,
             ).validate(graph, max_order=4)
+
+    def test_gold_and_weak_training_lanes_cannot_mutate_the_same_model(self):
+        weak_graph = weak_graph_fixture()
+        weak_model = ParallelSparseHyperedgeModel.initialize(
+            weak_graph, dimension=8, max_order=4, require_reviewed=False,
+        )
+        weak_model.fit_weak(
+            weak_graph,
+            (weak_example("weak-a", 0), weak_example("weak-b", 1)),
+            epochs=1,
+        )
+        gold_graph = graph_fixture()
+        with self.assertRaisesRegex(ValueError, "Gold fit cannot update"):
+            weak_model.fit(gold_graph, (
+                admitted_train_example("gold-after-weak-a", 0),
+                admitted_train_example("gold-after-weak-b", 1),
+            ), epochs=1)
+
+        gold_model = ParallelSparseHyperedgeModel.initialize(gold_graph, dimension=8, max_order=4)
+        gold_model.fit(gold_graph, (
+            admitted_train_example("gold-before-weak-a", 0),
+            admitted_train_example("gold-before-weak-b", 1),
+        ), epochs=1)
+        with self.assertRaisesRegex(ValueError, "weak fit requires a model"):
+            gold_model.fit_weak(
+                weak_graph,
+                (weak_example("weak-after-gold-a", 0), weak_example("weak-after-gold-b", 1)),
+                epochs=1,
+            )
 
     def test_weak_initialization_rejects_mixed_reviewed_and_unreviewed_graphs(self):
         with self.assertRaisesRegex(ValueError, "unreviewed evidence only"):
