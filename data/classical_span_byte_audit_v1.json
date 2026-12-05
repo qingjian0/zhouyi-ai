@@ -9,9 +9,9 @@
     "scope_limit": "Verifies digital transcription blob identity and text-slice coordinates only; does not verify facsimile correspondence, attribution, textual correctness, rights, Gold admission, or training eligibility."
   },
   "summary": {
-    "records_checked": 6,
-    "exact_slice_matches": 6,
-    "blob_sha_matches": 6,
+    "records_checked": 10,
+    "exact_slice_matches": 10,
+    "blob_sha_matches": 10,
     "facsimile_verified": 0,
     "rights_verified": 0,
     "gold_admitted": 0,
@@ -81,6 +81,50 @@
       "blob_sha": "ff4248cb466664e9ba2c166be4226f4144e44167",
       "byte_start": 1427,
       "byte_end": 1472,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-xuanshou-line46-marker-001",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 2390,
+      "byte_end": 2402,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-xuanshou-line46-text-001",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 2402,
+      "byte_end": 2414,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-xuanshou-line46-gloss-001",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 2414,
+      "byte_end": 2477,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-xuanshou-line46-text-002",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 2477,
+      "byte_end": 2480,
       "exact_slice_match": true,
       "blob_sha_match": true
     }
