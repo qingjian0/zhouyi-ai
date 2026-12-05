@@ -382,11 +382,17 @@ class NativeClassiangLanguageModel(nn.Module):
                     position_offset=offset,
                     batch_size=input_ids.shape[0],
                     next_token_logits=output["logits"][:, -1, :],
-                    next_parallel_logits=self._parallel_proposals_from_hidden(output["hidden_states"][:, -1, :]),
+                    next_parallel_logits=None,
                 )
             if next_state is None:
                 raise RuntimeError("non-empty prefill did not produce a stream state")
-            return next_state
+            return NativeLanguageStreamState(
+                recurrent_states=next_state.recurrent_states,
+                position_offset=next_state.position_offset,
+                batch_size=next_state.batch_size,
+                next_token_logits=next_state.next_token_logits,
+                next_parallel_logits=self._parallel_proposals_from_hidden(output["hidden_states"][:, -1, :]),
+            )
         finally:
             self.train(was_training)
 
