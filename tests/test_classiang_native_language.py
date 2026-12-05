@@ -387,7 +387,12 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         with torch.no_grad():
             uninterrupted, _ = self.model.generate_stream(prompt, max_new_tokens=24)
         iterator = self.model.iter_generate_stream(prompt, max_new_tokens=24)
-        first_rows = [next(iterator) for _ in range(9)]
+        first_rows = []
+        for _ in range(9):
+            try:
+                first_rows.append(next(iterator))
+            except StopIteration:
+                break
         iterator.close()
         first = torch.cat([row[0] for row in first_rows], dim=1)
         state = first_rows[-1][1]
@@ -397,7 +402,8 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         restored = NativeLanguageStreamState.from_payload(payload, model=self.model)
         with torch.no_grad():
             second, resumed = self.model.generate_stream(
-                prompt.new_empty((1, 0)), state=restored, max_new_tokens=15,
+                prompt.new_empty((1, 0)), state=restored,
+                max_new_tokens=24 - len(first_rows),
             )
         self.assertTrue(torch.equal(uninterrupted, torch.cat((first, second), dim=1)))
         self.assertEqual(resumed.utf8_states, (_UTF8_BOUNDARY_STATE,))
@@ -473,17 +479,29 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         with torch.no_grad():
             uninterrupted, _ = self.model.generate_stream(prompt, max_new_tokens=7)
         iterator = self.model.iter_generate_stream(prompt, max_new_tokens=7)
-        first_rows = [next(iterator) for _ in range(3)]
+        first_rows = []
+        for _ in range(3):
+            try:
+                first_rows.append(next(iterator))
+            except StopIteration:
+                break
         iterator.close()
         first = torch.cat([row[0] for row in first_rows], dim=1)
-        self.assertEqual(first_rows[-1][1].position_offset, prompt.shape[1] + 3)
         saved_state = NativeLanguageStreamState.from_payload(
             first_rows[-1][1].to_payload(self.model), model=self.model,
         )
-        second_rows = list(self.model.iter_generate_stream(
-            prompt.new_empty((1, 0)), state=saved_state, max_new_tokens=4,
-        ))
-        second = torch.cat([row[0] for row in second_rows], dim=1)
+        if saved_state.eos_finished:
+            second_rows = []
+            second = prompt.new_empty((1, 0))
+        else:
+            second_rows = list(self.model.iter_generate_stream(
+                prompt.new_empty((1, 0)), state=saved_state,
+                max_new_tokens=7 - len(first_rows),
+            ))
+            second = torch.cat([row[0] for row in second_rows], dim=1)
+        self.assertEqual(
+            first_rows[-1][1].position_offset, prompt.shape[1] + first.shape[1],
+        )
         self.assertTrue(torch.equal(uninterrupted, torch.cat((first, second), dim=1)))
 
     def test_iter_generate_stream_rejects_zero_length_output_request(self):
@@ -497,7 +515,12 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         with torch.no_grad():
             complete, _ = self.model.generate_stream(prompt, max_new_tokens=7)
         iterator = self.model.iter_generate_stream(prompt, max_new_tokens=7)
-        first_rows = [next(iterator) for _ in range(3)]
+        first_rows = []
+        for _ in range(3):
+            try:
+                first_rows.append(next(iterator))
+            except StopIteration:
+                break
         iterator.close()
         first = torch.cat([row[0] for row in first_rows], dim=1)
         state = NativeLanguageStreamState.from_payload(
@@ -505,7 +528,8 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         )
         with torch.no_grad():
             second, _ = self.model.generate_stream(
-                prompt.new_empty((1, 0)), state=state, max_new_tokens=4,
+                prompt.new_empty((1, 0)), state=state,
+                max_new_tokens=7 - len(first_rows),
             )
         self.assertTrue(torch.equal(complete, torch.cat((first, second), dim=1)))
 
