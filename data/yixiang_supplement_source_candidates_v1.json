@@ -189,13 +189,32 @@
           "institution": "National Library of China",
           "catalog_number": "13799",
           "digital_collection_id": "NLC data_892,411999023276",
-          "description": "明萬曆刻本《皇極經世》存十卷（卷一至卷十）、二十冊；Commons 目录列出20份逐册PDF，共1125页。",
+          "description": "明萬曆刻本《皇極經世》存十卷（卷一至卷十）、二十冊；Commons目录列出20份逐册PDF，共1125页。第1册与第9册文件页已核对元数据和SHA-1。",
           "scholarly_relation": "谢辉（2024）指出馆藏号13799的明万历刻本实际为刘尧诲本的零种；尚需以题名页、序跋、版心、刻工和正文异文复核。",
           "scan_plan_path": "data/huangji_1581_scan_alignment_plan_v1.json",
           "status": "parallel_fragment_candidate_not_collated",
           "identity_confidence": "medium",
           "do_not_merge_with_ncl_06424_25_fascicle_scan": true,
-          "commons_category_url": "https://commons.wikimedia.org/wiki/Category:%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96"
+          "commons_category_url": "https://commons.wikimedia.org/wiki/Category:%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96",
+          "file_metadata_audit": {
+            "commons_file_pages_checked": 2,
+            "fascicle_1": {
+              "file": "NLC892-411999023276-105119 皇極經世 第1冊.pdf",
+              "pages": 58,
+              "size_bytes": 18291603,
+              "sha1": "1df99ef698ab32d20829fd41195ad9dedd210807",
+              "dimensions_px": "4789×7762",
+              "description": "卷首；馆藏说明存卷一至卷十"
+            },
+            "fascicle_9": {
+              "file": "NLC892-411999023276-105224 皇極經世 第9冊.pdf",
+              "pages": 59,
+              "size_bytes": 18602505,
+              "sha1": "2a8eb467b701efa1e5bfb77a4954cee5a6410f2e",
+              "dimensions_px": "4862×7814"
+            },
+            "audit_status": "metadata_only_not_page_image_examined"
+          }
         }
       }
     },
