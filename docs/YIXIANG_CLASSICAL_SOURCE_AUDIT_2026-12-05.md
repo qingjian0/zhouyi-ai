@@ -181,3 +181,29 @@ CText 的《京氏易传》记录将其数字版本标为《汉魏丛书》本�
 - Kanripo 官方目录 `KR/KR3g.txt`：https://github.com/kanripo/KR-Catalog/blob/master/KR/KR3g.txt
 - KR5d0063 Readme（固定 commit）：https://github.com/kanripo/KR5d0063/blob/d2b078b9a28767f69c1cd22c03e5fa00b0cf0c76/Readme.org
 - KR5d0063 卷一文本头（固定 commit）：https://github.com/kanripo/KR5d0063/blob/d2b078b9a28767f69c1cd22c03e5fa00b0cf0c76/KR5d0063_001.txt
+
+
+### 《皇极经世》1581 年明刊本：馆藏扫描见证已定位（2026-12-05）
+
+已将国家图书馆书号 **06424** 的明万历辛巳九年（1581）临武刘尧晦刊《皇极经世全书》十六卷，登记为独立的非四库版本见证。馆方目录明确记录：宋邵雍撰、刘尧诲作序、十六卷、线装二十五册、临武刊、1581 年；并提供“进入影像浏览”入口。
+
+目前已定位到对应的两份 Wikimedia Commons 机械扫描文件：
+
+| 扫描分件 | PDF 页数 | 文件大小 | Commons 权利标记 |
+|---|---:|---:|---|
+| [NCL-06424 1](https://commons.wikimedia.org/wiki/File:NCL-06424_1_皇極經世全書.pdf) | 1,000 | 约 69.86 MiB | PDM 1.0 / PD-scan |
+| [NCL-06424 2](https://commons.wikimedia.org/wiki/File:NCL-06424_2_皇極經世全書.pdf) | 457 | 约 37.32 MiB | PDM 1.0 / PD-scan |
+
+两份 PDF 合计 1,457 个 PDF 页面，约 107.18 MiB。第二份文件的 Commons 元数据提供 SHA-1：`fcf8b4af8405e439be4ebaece518ee1c738e8dff`。完整文件名、URL、页数、大小、像素尺寸和可用哈希已写入候选清单。
+
+**版本与权利边界：**
+- 这两份扫描是 NCL 06424 馆藏记录所指向的 1581 年版本见证，和 KR5d0063 的 HFL/ZTDZ 数字文本是不同对象；目前没有证据证明 KR5d0063 转录与 1581 本同源。
+- Commons 对扫描文件标注 PDM 1.0 / PD-scan，表示其对机械扫描的权利主张；项目仍需独立记录适用司法辖区、来源条款和训练用途判断，不能将 Commons 标记自动等同于项目权利收据。
+- 1,457 是 PDF 页面数，不是印本叶数或卷页数。两份 PDF 与馆藏二十五册、十六卷之间的分册/页码映射尚未完成；未建立映射前，不得将 PDF 页码当作原书叶码。
+- 当前仅固定影像见证元数据，未下载整书、未 OCR、未转录、未对齐、未导入训练集，Gold/训练准入保持 false。
+
+**复核来源：**
+- NCL 06424 书目与版本著录：https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=2322a8d6da0143bc9527bbc7cf1cf4b1fDcyNjcw0.l8jFTAHsq9uQS1YRQIsctPmaiVo_CkVPmjcq7_WqpA8_&page=
+- Commons 第一分件：https://commons.wikimedia.org/wiki/File:NCL-06424_1_皇極經世全書.pdf
+- Commons 第二分件：https://commons.wikimedia.org/wiki/File:NCL-06424_2_皇極經世全書.pdf
+
