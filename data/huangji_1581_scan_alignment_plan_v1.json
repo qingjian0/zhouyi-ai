@@ -639,7 +639,37 @@
       ],
       "identity_confidence": "medium",
       "verification_status": "catalog_and_scholarly_candidate_only",
-      "do_not_conflate_with_primary_scan": true
+      "do_not_conflate_with_primary_scan": true,
+      "indexed_page_observations": [
+        {
+          "fascicle_label": "第13冊",
+          "file": "NLC892-411999023276-105273 皇極經世 第13冊.pdf",
+          "pdf_page_number": 2,
+          "pdf_page_index": 1,
+          "source_url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/NLC892-411999023276-105273_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96_%E7%AC%AC13%E5%86%8A.pdf#page=2",
+          "evidence_type": "search_indexed_visual_extraction",
+          "indexed_observation": "索引描述提及《皇極經世之七》及觀物篇之三十五、三十六；可见竖排表格、声韵分类、小字注记及圆点/方块符号。",
+          "manual_image_inspection": false,
+          "alignment_status": "discovery_only",
+          "printed_folio": null,
+          "juan_number": null,
+          "note": "仅为Wikimedia搜索索引的页面级视觉提取；原始PDF页面未能在本次环境下载或截图核验，不构成印本叶码、卷次或文字校勘证据。"
+        },
+        {
+          "fascicle_label": "第15冊",
+          "file": "NLC892-411999023276-105275 皇極經世 第15冊.pdf",
+          "pdf_page_number": 2,
+          "pdf_page_index": 1,
+          "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/51/NLC892-411999023276-105275_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96_%E7%AC%AC15%E5%86%8A.pdf#page=2",
+          "evidence_type": "search_indexed_visual_extraction",
+          "indexed_observation": "索引描述提及《皇極經世之八》及觀物篇之三十九、四十；可见竖排表格、声韵分类和圆点符号。",
+          "manual_image_inspection": false,
+          "alignment_status": "discovery_only",
+          "printed_folio": null,
+          "juan_number": null,
+          "note": "仅为Wikimedia搜索索引的页面级视觉提取；原始PDF页面未能在本次环境下载或截图核验，不构成印本叶码、卷次或文字校勘证据。"
+        }
+      ]
     }
   ]
 }

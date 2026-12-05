@@ -287,3 +287,13 @@ CText 的《京氏易传》记录将其数字版本标为《汉魏丛书》本�
 - 第1册 Commons 文件页：https://commons.wikimedia.org/wiki/File:NLC892-411999023276-105119_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96_%E7%AC%AC1%E5%86%8A.pdf
 - 第9册 Commons 文件页：https://commons.wikimedia.org/wiki/File:NLC892-411999023276-105224_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96_%E7%AC%AC9%E5%86%8A.pdf
 - 版本考证：https://www.sohu.com/a/803599385_523187
+
+
+### NLC 13799 第13、15册页面级索引线索（2026-12-06）
+
+Wikimedia Commons 的 PDF 页面索引分别为第13册 PDF 第2页和第15册 PDF 第2页提供了视觉文字描述：前者提及《皇极经世之七》及观物篇之三十五、三十六，后者提及《皇极经世之八》及观物篇之三十九、四十；两页描述均显示竖排表格、声韵分类及点/方块符号等版面线索。对应直链：
+
+- [第13册 PDF 第2页](https://upload.wikimedia.org/wikipedia/commons/e/e0/NLC892-411999023276-105273_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96_%E7%AC%AC13%E5%86%8A.pdf#page=2)
+- [第15册 PDF 第2页](https://upload.wikimedia.org/wikipedia/commons/5/51/NLC892-411999023276-105275_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96_%E7%AC%AC15%E5%86%8A.pdf#page=2)
+
+**证据等级：discovery only。** 以上来自搜索索引的页面级视觉提取，不是人工查看原始页图；本次环境中 PDF 截图和直接下载仍失败。因此只登记为 search_indexed_visual_extraction，manual_image_inspection=false，alignment_status=discovery_only；印本叶码、卷次、册界、精确文字和跨页映射均保持 null/未核验。两页属于 NLC 13799 二十册残本，绝不能与台湾 NCL 06424 的二十五册完整本混用页码或册次。
