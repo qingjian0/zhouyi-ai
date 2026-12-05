@@ -406,7 +406,10 @@ class NativeClassiangLanguageTests(unittest.TestCase):
 
     def test_v3_utf8_stream_state_remains_readable_without_eos_flag(self):
         prompt = torch.tensor([encode_utf8_bytes("旧版状态", add_special_tokens=True)], dtype=torch.long)
-        _, state = self.model.forward_stream(prompt)
+        with torch.no_grad():
+            state = self.model._activate_utf8_for_fresh_prompt(
+                self.model.prefill_stream(prompt), prompt, fresh_prompt=True,
+            )
         payload = state.to_payload(self.model)
         payload["format"] = "zhouyi-classiang-native-stream-state-v3"
         payload.pop("eos_finished")
@@ -632,7 +635,13 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             rest_rows = list(self.model.iter_generate_parallel_stream(
                 prompt.new_empty((1, 0)), state=restored, max_new_tokens=6, block_size=3,
             ))
-            resumed = torch.cat([row[0] for row in rest_rows], dim=1)
+            if state.eos_finished:
+                self.assertEqual(rest_rows, [])
+                resumed = prompt.new_empty((1, 0))
+                self.assertTrue(complete_state.eos_finished)
+            else:
+                self.assertGreater(len(rest_rows), 0)
+                resumed = torch.cat([row[0] for row in rest_rows], dim=1)
             self.assertTrue(torch.equal(complete, torch.cat((first, resumed), dim=1)))
             self.assertEqual(complete_state.position_offset, prompt.shape[1] + complete.shape[1])
 
