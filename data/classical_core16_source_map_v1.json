@@ -43,7 +43,7 @@
     {
       "work_id": "zhouyi_jing",
       "title": "周易",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -70,7 +70,7 @@
     {
       "work_id": "laozi",
       "title": "道德经（老子）",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -87,7 +87,7 @@
     {
       "work_id": "daxue",
       "title": "大学",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "chinese-poetry/chinese-poetry",
         "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
@@ -103,7 +103,7 @@
     {
       "work_id": "zhongyong",
       "title": "中庸",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "chinese-poetry/chinese-poetry",
         "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
@@ -119,7 +119,7 @@
     {
       "work_id": "lunyu",
       "title": "论语",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "chinese-poetry/chinese-poetry",
         "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
@@ -135,7 +135,7 @@
     {
       "work_id": "mengzi",
       "title": "孟子",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "chinese-poetry/chinese-poetry",
         "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
@@ -151,7 +151,7 @@
     {
       "work_id": "shijing",
       "title": "诗经",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "chinese-poetry/chinese-poetry",
         "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
@@ -167,7 +167,7 @@
     {
       "work_id": "shangshu",
       "title": "尚书",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -184,7 +184,7 @@
     {
       "work_id": "liji",
       "title": "礼记",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -201,7 +201,7 @@
     {
       "work_id": "chunqiu",
       "title": "春秋",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -240,7 +240,7 @@
     {
       "work_id": "mozi",
       "title": "墨子",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -257,7 +257,7 @@
     {
       "work_id": "zhuangzi",
       "title": "庄子",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -274,7 +274,7 @@
     {
       "work_id": "xunzi",
       "title": "荀子",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -291,7 +291,7 @@
     {
       "work_id": "hanfeizi",
       "title": "韩非子",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -308,7 +308,7 @@
     {
       "work_id": "sunzi",
       "title": "孙子兵法",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -325,7 +325,7 @@
     {
       "work_id": "huainanzi",
       "title": "淮南子",
-      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
+      "status": "candidate_only_provenance_rights_and_witness_review_required_not_gold",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -341,9 +341,9 @@
     }
   ],
   "acquisition": {
-    "status": "manual_pinned_source_staging_required",
+    "status": "blocked_pending_verified_non_siku_provenance",
     "adapter_warning": "Do NOT use the current prototype/upstream_classical_corpus.py --only command for Core-16 acquisition until its gujilab mappings are replaced; those mappings point to the excluded aggregated corpus.",
-    "policy": "Stage only the exact pinned sources listed per work. Keep source files immutable; preserve original encoding and structure; do not promote to Gold or training until exact edition/witness and text-level rights are verified.",
+    "policy": "Do not acquire or admit any source until its exact edition/witness is verified not to be a Siku Quanshu edition. Pinned repository identity alone is insufficient. Keep all candidate texts out of Gold and training until provenance and text-level rights are checked.",
     "no_siku_quanshu": true
   },
   "excluded_sources": [
