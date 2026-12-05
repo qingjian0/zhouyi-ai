@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 try:
@@ -391,7 +392,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         first = torch.cat([row[0] for row in first_rows], dim=1)
         state = first_rows[-1][1]
         payload = state.to_payload(self.model)
-        self.assertEqual(payload["format"], "zhouyi-classiang-native-stream-state-v3")
+        self.assertEqual(payload["format"], "zhouyi-classiang-native-stream-state-v4")
         self.assertIsNotNone(payload["utf8_states"])
         restored = NativeLanguageStreamState.from_payload(payload, model=self.model)
         with torch.no_grad():
@@ -403,12 +404,55 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         raw = bytes(int(token) - 3 for token in torch.cat((first, second), dim=1)[0].tolist() if int(token) >= 3)
         raw.decode("utf-8", errors="strict")
 
+    def test_v3_utf8_stream_state_remains_readable_without_eos_flag(self):
+        prompt = torch.tensor([encode_utf8_bytes("旧版状态", add_special_tokens=True)], dtype=torch.long)
+        _, state = self.model.forward_stream(prompt)
+        payload = state.to_payload(self.model)
+        payload["format"] = "zhouyi-classiang-native-stream-state-v3"
+        payload.pop("eos_finished")
+        restored = NativeLanguageStreamState.from_payload(payload, model=self.model)
+        self.assertIsNotNone(restored.utf8_states)
+        self.assertFalse(restored.eos_finished)
+
+    def test_eos_finished_state_round_trips_and_never_resumes_output(self):
+        prompt = torch.tensor([encode_utf8_bytes("完成字符", add_special_tokens=True)], dtype=torch.long)
+        with torch.no_grad():
+            state = self.model.prefill_stream(prompt)
+        finished = replace(state, eos_finished=True)
+        payload = finished.to_payload(self.model)
+        self.assertEqual(payload["format"], "zhouyi-classiang-native-stream-state-v4")
+        self.assertTrue(payload["eos_finished"])
+        restored = NativeLanguageStreamState.from_payload(payload, model=self.model)
+        empty = prompt.new_empty((1, 0))
+        with torch.no_grad():
+            single, single_state = self.model.generate_stream(
+                empty, state=restored, max_new_tokens=7,
+            )
+            parallel, parallel_state = self.model.generate_parallel_stream(
+                empty, state=restored, max_new_tokens=7,
+            )
+            single_iter = list(self.model.iter_generate_stream(
+                empty, state=restored, max_new_tokens=7,
+            ))
+            parallel_iter = list(self.model.iter_generate_parallel_stream(
+                empty, state=restored, max_new_tokens=7,
+            ))
+        self.assertEqual(tuple(single.shape), (1, 0))
+        self.assertEqual(tuple(parallel.shape), (1, 0))
+        self.assertTrue(single_state.eos_finished)
+        self.assertTrue(parallel_state.eos_finished)
+        self.assertEqual(single_iter, [])
+        self.assertEqual(parallel_iter, [])
+        with self.assertRaisesRegex(ValueError, "after EOS completion"):
+            self.model.forward_stream(torch.tensor([[3 + ord("x")]]), restored)
+
     def test_legacy_v2_stream_state_remains_readable_without_utf8_constraints(self):
         prompt = torch.tensor([encode_utf8_bytes("旧态", add_special_tokens=True)], dtype=torch.long)
         _, state = self.model.forward_stream(prompt)
         payload = state.to_payload(self.model)
         payload["format"] = "zhouyi-classiang-native-stream-state-v2"
         payload.pop("utf8_states")
+        payload.pop("eos_finished")
         restored = NativeLanguageStreamState.from_payload(payload, model=self.model)
         self.assertIsNone(restored.utf8_states)
 
