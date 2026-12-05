@@ -415,6 +415,13 @@ class NativeClassiangLanguageTests(unittest.TestCase):
                 prompt, max_new_tokens=0, do_sample="yes",
             )
 
+    def test_parallel_iterator_validates_sampling_flag_before_first_yield(self):
+        prompt = torch.tensor([encode_utf8_bytes("并行")], dtype=torch.long)
+        with self.assertRaisesRegex(ValueError, "do_sample"):
+            list(self.model.iter_generate_parallel_stream(
+                prompt, max_new_tokens=1, do_sample="yes",
+            ))
+
     def test_parallel_generation_rejects_invalid_block_size(self):
         prompt = torch.tensor([encode_utf8_bytes("并行")], dtype=torch.long)
         with self.assertRaisesRegex(ValueError, "block_size"):
