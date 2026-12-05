@@ -7,6 +7,7 @@ the operations needed by the native lifecycle adapter.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import socket
 from collections.abc import Mapping
@@ -401,6 +402,15 @@ class E09AuthorityIPCClient:
             or result.get("prediction_event_id") != prediction_event_id
         ):
             raise E09AuthorityIPCError("committed execution plan response is malformed or mismatched")
+        try:
+            plan_json = json.dumps(
+                result["plan"], ensure_ascii=False, sort_keys=True,
+                separators=(",", ":"), allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise E09AuthorityIPCError("committed execution plan is not finite JSON data") from exc
+        if hashlib.sha256(plan_json).hexdigest() != result["plan_digest"]:
+            raise E09AuthorityIPCError("committed execution plan digest verification failed")
         return result
 
     def issue_native_prediction_receipt(
