@@ -195,6 +195,50 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertEqual(state.position_offset, prompt.shape[1])
         self.assertEqual(tuple(state.next_token_logits.shape), (1, self.model.config.vocab_size))
 
+    def test_lazy_token_stream_handles_16384_tokens_with_constant_retained_state(self):
+        total_tokens = 16_384
+        chunk_size = self.model.config.max_seq_len
+        chunks_seen = []
+
+        def token_chunks():
+            for start in range(0, total_tokens, chunk_size):
+                end = min(total_tokens, start + chunk_size)
+                values = [
+                    1 if position == 0 else 3 + ((position * 31 + 7) % 256)
+                    for position in range(start, end)
+                ]
+                chunks_seen.append((start, end))
+                yield torch.tensor([values], dtype=torch.long)
+
+        self.model.eval()
+        with torch.no_grad():
+            state = self.model.prefill_token_stream(token_chunks())
+
+        self.assertEqual(len(chunks_seen), total_tokens // chunk_size)
+        self.assertEqual(state.position_offset, total_tokens)
+        self.assertEqual(state.batch_size, 1)
+        self.assertEqual(
+            tuple(state.next_token_logits.shape),
+            (1, self.model.config.vocab_size),
+        )
+        self.assertEqual(
+            tuple(state.next_parallel_logits.shape),
+            (1, self.model.config.parallel_prediction_horizon, self.model.config.vocab_size),
+        )
+        retained_state_elements = (
+            sum(value.numel() for value in state.recurrent_states)
+            + state.next_token_logits.numel()
+            + state.next_parallel_logits.numel()
+        )
+        expected_state_elements = (
+            self.model.config.n_layers * self.model.config.d_model
+            + self.model.config.vocab_size
+            + self.model.config.parallel_prediction_horizon * self.model.config.vocab_size
+        )
+        self.assertEqual(retained_state_elements, expected_state_elements)
+        self.assertTrue(torch.isfinite(state.next_token_logits).all())
+        self.assertTrue(torch.isfinite(state.next_parallel_logits).all())
+
     def test_prefill_stream_can_continue_from_a_saved_recurrent_state(self):
         first = torch.tensor([[1] + [21 + (i % 20) for i in range(25)]], dtype=torch.long)
         second = torch.tensor([[22 + (i % 20) for i in range(31)]], dtype=torch.long)
