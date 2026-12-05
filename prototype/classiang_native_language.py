@@ -786,21 +786,25 @@ class NativeClassiangLanguageModel(nn.Module):
                 width = min(block_size, remaining)
                 proposal_logits = current.next_parallel_logits[:, :width, :]
                 proposal_states = current.utf8_states
-                proposed_rows = []
-                for offset in range(width):
-                    token = _select_generation_tokens(
-                        proposal_logits[:, offset, :],
-                        temperature=temperature,
-                        do_sample=do_sample,
-                        utf8_states=proposal_states,
-                        remaining_steps_after=remaining - offset - 1,
-                    )
-                    proposed_rows.append(token)
-                    if proposal_states is not None:
-                        proposal_states = _advance_utf8_states(
-                            proposal_states, token.unsqueeze(1),
+                if proposal_states is None and not do_sample:
+                    # Exact vectorized equivalent of per-offset greedy selection.
+                    proposed = torch.argmax(proposal_logits, dim=-1)
+                else:
+                    proposed_rows = []
+                    for offset in range(width):
+                        token = _select_generation_tokens(
+                            proposal_logits[:, offset, :],
+                            temperature=temperature,
+                            do_sample=do_sample,
+                            utf8_states=proposal_states,
+                            remaining_steps_after=remaining - offset - 1,
                         )
-                proposed = torch.stack(proposed_rows, dim=1)
+                        proposed_rows.append(token)
+                        if proposal_states is not None:
+                            proposal_states = _advance_utf8_states(
+                                proposal_states, token.unsqueeze(1),
+                            )
+                    proposed = torch.stack(proposed_rows, dim=1)
                 eos_positions = proposed.eq(eos_token_id)
                 # Stop a batch-wide stream at the first all-batch EOS offset.
                 commit_width = width
@@ -874,21 +878,25 @@ class NativeClassiangLanguageModel(nn.Module):
                     width = min(block_size, remaining)
                     proposal_logits = current.next_parallel_logits[:, :width, :]
                     proposal_states = current.utf8_states
-                    proposed_rows = []
-                    for offset in range(width):
-                        token = _select_generation_tokens(
-                            proposal_logits[:, offset, :],
-                            temperature=temperature,
-                            do_sample=do_sample,
-                            utf8_states=proposal_states,
-                            remaining_steps_after=remaining - offset - 1,
-                        )
-                        proposed_rows.append(token)
-                        if proposal_states is not None:
-                            proposal_states = _advance_utf8_states(
-                                proposal_states, token.unsqueeze(1),
+                    if proposal_states is None and not do_sample:
+                        # Exact vectorized equivalent of per-offset greedy selection.
+                        proposed = torch.argmax(proposal_logits, dim=-1)
+                    else:
+                        proposed_rows = []
+                        for offset in range(width):
+                            token = _select_generation_tokens(
+                                proposal_logits[:, offset, :],
+                                temperature=temperature,
+                                do_sample=do_sample,
+                                utf8_states=proposal_states,
+                                remaining_steps_after=remaining - offset - 1,
                             )
-                    proposed = torch.stack(proposed_rows, dim=1)
+                            proposed_rows.append(token)
+                            if proposal_states is not None:
+                                proposal_states = _advance_utf8_states(
+                                        proposal_states, token.unsqueeze(1),
+                                )
+                        proposed = torch.stack(proposed_rows, dim=1)
                     commit_width = width
                     for offset in range(width):
                         if bool(torch.all(proposed[:, offset] == eos_token_id)):
