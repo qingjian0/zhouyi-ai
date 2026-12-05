@@ -578,7 +578,8 @@ class E09AuthorityService:
         """Append a learner commit while copying domain provenance from its observation."""
         required = {
             "prediction_id", "observation_id", "model_version", "learner_track",
-            "decision_status", "query_id", "scope", "split", "interop_commit_digest",
+            "decision_status", "query_id", "scope", "split", "input_digest",
+            "interop_commit_digest",
         }
         if not isinstance(payload, dict) or set(payload) != required:
             raise E09AuthorizationError("prediction commit request must use the exact v0.4 caller schema")
@@ -601,6 +602,13 @@ class E09AuthorityService:
         if observation.get("event_id") not in causation_refs:
             raise E09AuthorizationError("prediction commit must cite its observation event")
         observed = observation["payload"]
+        input_digest = payload["input_digest"]
+        if (not isinstance(input_digest, str) or len(input_digest) != 64
+                or any(char not in "0123456789abcdef" for char in input_digest)
+                or observed.get("payload_ref") != input_digest):
+            raise E09AuthorizationError(
+                "prediction input_digest must exactly match the prior Observation payload_ref"
+            )
         if self._learner_binding_resolver is not None:
             assigned = self._learner_binding_resolver.resolve(
                 episode_id=episode_id, scope=payload["scope"],
@@ -637,6 +645,142 @@ class E09AuthorityService:
             expected_sequence=expected_sequence,
             protocol_version=DOMAIN_BOUND_PROTOCOL_VERSION,
         )
+
+    def read_committed_execution_plan(
+        self,
+        credential: object,
+        *,
+        episode_id: str,
+        observation_event_id: str,
+        prediction_event_id: str,
+        scope: str,
+        learner_track: str,
+    ) -> dict[str, Any]:
+        """Expose only a sealed, committed tool plan to the dedicated executor role.
+
+        The caller must be an exclusively assigned tool_executor workload. The
+        plan is read from the immutable observation payload vault only after a
+        matching learner PredictionCommit has been durably appended.
+        """
+        for field, value in (
+            ("episode_id", episode_id),
+            ("observation_event_id", observation_event_id),
+            ("prediction_event_id", prediction_event_id),
+            ("scope", scope),
+            ("learner_track", learner_track),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise E09AuthorizationError(f"{field} must be non-empty text")
+        principal = self._principal(credential, role="tool_executor", scope=scope)
+        if principal.roles != frozenset({"tool_executor"}):
+            raise E09AuthorizationError("tool executor workload must have exactly the tool_executor role")
+
+        events = self._store.replay_episode(episode_id)
+        observations = [
+            event for event in events
+            if event.get("event_id") == observation_event_id
+            and event.get("event_type") == "observation"
+        ]
+        commits = [
+            event for event in events
+            if event.get("event_id") == prediction_event_id
+            and event.get("event_type") == "prediction_commit"
+        ]
+        if len(observations) != 1 or len(commits) != 1:
+            raise E09AuthorizationError("execution plan requires one exact Observation and PredictionCommit")
+        observation, commit = observations[0], commits[0]
+        if (
+            observation.get("actor_role") != "observer"
+            or commit.get("actor_role") != "learner"
+            or observation.get("protocol_version") != DOMAIN_BOUND_PROTOCOL_VERSION
+            or commit.get("protocol_version") != DOMAIN_BOUND_PROTOCOL_VERSION
+            or observation.get("sequence_no", 0) >= commit.get("sequence_no", 0)
+        ):
+            raise E09AuthorizationError("execution plan requires a valid ordered v0.4 event chain")
+        observed = observation.get("payload", {})
+        committed = commit.get("payload", {})
+        if (
+            observation_event_id not in commit.get("causation_refs", [])
+            or committed.get("observation_id") != observed.get("observation_id")
+            or committed.get("query_id") != observed.get("query_id")
+            or committed.get("scope") != scope
+            or observed.get("scope") != scope
+            or committed.get("learner_track") != learner_track
+            or observed.get("learner_track") != learner_track
+            or committed.get("split") != observed.get("split")
+            or committed.get("decision_status") != "PREDICT"
+        ):
+            raise E09AuthorizationError("PredictionCommit does not authorize this exact execution plan")
+        current_domain = self._domain_payload(self._trusted_domain(scope))
+        if current_domain != {
+            field: observed.get(field) for field in current_domain
+        } or current_domain != {
+            field: committed.get(field) for field in current_domain
+        }:
+            raise E09AuthorizationError("execution plan domain provenance is no longer trusted")
+
+        payload_ref = observed.get("payload_ref")
+        input_digest = committed.get("input_digest")
+        if (
+            not isinstance(payload_ref, str)
+            or len(payload_ref) != 64
+            or any(char not in "0123456789abcdef" for char in payload_ref)
+            or input_digest != payload_ref
+            or not isinstance(observed.get("feature_schema_version"), str)
+            or not observed["feature_schema_version"].strip()
+        ):
+            raise E09AuthorizationError("execution plan is not bound to an immutable input payload")
+        try:
+            input_payload = self._store.get_payload(payload_ref)
+        except Exception as exc:
+            raise E09AuthorizationError("committed execution input is unavailable or corrupt") from exc
+        if not isinstance(input_payload, dict):
+            raise E09AuthorizationError("committed execution input must be an object")
+        plan = input_payload.get("execution_plan")
+        required_plan_fields = {
+            "schema", "plan_id", "tool_id", "arguments", "expected_output_schema", "budget",
+        }
+        if not isinstance(plan, dict) or set(plan) != required_plan_fields:
+            raise E09AuthorizationError("committed input does not contain an exact execution plan")
+        if plan.get("schema") != "cpg-ei-execution-plan@1":
+            raise E09AuthorizationError("unsupported CPG-EI execution plan version")
+        for field in ("plan_id", "tool_id"):
+            value = plan.get(field)
+            if (
+                not isinstance(value, str) or not value or len(value) > 128
+                or not value.isascii()
+                or any(not (char.isalnum() or char in "._-:") for char in value)
+            ):
+                raise E09AuthorizationError(f"execution plan {field} is invalid")
+        if not plan["plan_id"][0].isalnum() or not plan["tool_id"][0].isalpha():
+            raise E09AuthorizationError("execution plan IDs must begin with safe identifier characters")
+        if not isinstance(plan.get("arguments"), dict) or not isinstance(
+            plan.get("expected_output_schema"), dict
+        ):
+            raise E09AuthorizationError("execution plan arguments and output schema must be objects")
+        budget = plan.get("budget")
+        if not isinstance(budget, dict) or set(budget) != {
+            "max_output_bytes", "timeout_ms", "max_calls",
+        }:
+            raise E09AuthorizationError("execution plan budget must use the exact bounded schema")
+        for field, maximum in (
+            ("max_output_bytes", 1_048_576),
+            ("timeout_ms", 60_000),
+            ("max_calls", 1),
+        ):
+            value = budget.get(field)
+            if type(value) is not int or not 1 <= value <= maximum:
+                raise E09AuthorizationError(f"execution plan budget {field} is outside policy bounds")
+        try:
+            canonical_json(plan)
+        except Exception as exc:
+            raise E09AuthorizationError("execution plan must be finite canonical JSON data") from exc
+        return {
+            "plan": plan,
+            "plan_digest": digest_payload(plan),
+            "input_digest": input_digest,
+            "prediction_event_id": prediction_event_id,
+        }
 
     def append_evidence_reveal(
         self,
