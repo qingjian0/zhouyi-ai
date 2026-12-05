@@ -1050,8 +1050,6 @@ class ParallelSparseHyperedgeModel:
                 raise ValueError("checkpoint weak training provenance mixes license cohorts")
             if provenance_count != weak_trained_examples:
                 raise ValueError("checkpoint weak provenance count does not match weak_trained_examples")
-        elif weak_trained_examples == 0:
-            weak_provenance = []
         model = cls(
             dimension=payload["dimension"], max_order=payload["max_order"],
             vocabulary=tuple(payload["vocabulary"]), embeddings=payload["embeddings"],
