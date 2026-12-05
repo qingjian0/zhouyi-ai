@@ -525,6 +525,8 @@ class NativeClassiangLanguageModel(nn.Module):
             raise ValueError("max_new_tokens must be a non-negative integer")
         if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or temperature <= 0:
             raise ValueError("temperature must be positive and finite")
+        if not isinstance(do_sample, bool):
+            raise ValueError("do_sample must be a boolean")
         horizon = self.config.parallel_prediction_horizon
         block_size = horizon if block_size is None else block_size
         if isinstance(block_size, bool) or not isinstance(block_size, int) or not 1 <= block_size <= horizon:
@@ -588,6 +590,8 @@ class NativeClassiangLanguageModel(nn.Module):
             raise ValueError("max_new_tokens must be a positive integer")
         if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or temperature <= 0:
             raise ValueError("temperature must be positive and finite")
+        if not isinstance(do_sample, bool):
+            raise ValueError("do_sample must be a boolean")
         if isinstance(eos_token_id, bool) or not isinstance(eos_token_id, int) or not 0 <= eos_token_id < self.config.vocab_size:
             raise ValueError("eos_token_id is outside the configured vocabulary")
         if torch.any(input_ids == PAD_ID):
