@@ -4,7 +4,8 @@ on:
   pull_request:
     branches: [dev]
     paths:
-      - 'prototype/classiang_native_text_pretrain.py'\n      - 'prototype/classiang_native_generation_eval.py'
+      - 'prototype/classiang_native_text_pretrain.py'
+      - 'prototype/classiang_native_generation_eval.py'
       - 'tests/test_classiang_native_text_pretrain.py'
       - '.github/workflows/native-classiang-source-text-pretrain.yml'
   workflow_run:
@@ -109,8 +110,8 @@ jobs:
             --batch-size 64 --epochs 2
       - name: Evaluate CC0 checkpoint through canonical streaming generation
         run: |
-          python -m prototype.classiang_native_generation_eval \\
-            --checkpoint artifacts/classiang-source-text-pretrain-cc0-full.pt \\
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-full.pt \
             --report artifacts/classiang-source-text-generation-cc0-report.json
       - name: Full two-epoch native pretraining on all existing CC BY-SA text including Laozi
         run: |
@@ -123,8 +124,8 @@ jobs:
             --batch-size 32 --epochs 2
       - name: Evaluate CC BY-SA checkpoint through canonical streaming generation
         run: |
-          python -m prototype.classiang_native_generation_eval \\
-            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt \\
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt \
             --report artifacts/classiang-source-text-generation-cc-by-sa-report.json
       - name: Upload both isolated checkpoints and reports
         uses: actions/upload-artifact@v4
