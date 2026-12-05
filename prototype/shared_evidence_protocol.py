@@ -335,18 +335,21 @@ class SQLiteEvidenceStore:
         elif event_type == "prediction_commit":
             required = {"prediction_id", "observation_id", "model_version", "learner_track", "decision_status"}
             if strict:
-                required |= {"query_id", "scope", "split", "input_digest", "interop_commit_digest"}
+                required |= {"query_id", "scope", "split", "interop_commit_digest"}
+            if protocol_version == DOMAIN_BOUND_PROTOCOL_VERSION:
+                required.add("input_digest")
             if not required.issubset(payload):
                 raise ProtocolError(f"prediction_commit missing fields: {sorted(required - payload.keys())}")
             if not isinstance(payload["learner_track"], str) or not payload["learner_track"].strip():
                 raise ProtocolError("prediction_commit learner_track must be a non-empty string")
             if strict:
+                digest = payload.get("interop_commit_digest")
+                if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+                    raise ProtocolError("strict prediction_commit requires a lowercase SHA-256 interop_commit_digest")
+            if protocol_version == DOMAIN_BOUND_PROTOCOL_VERSION:
                 input_digest = payload.get("input_digest")
                 if not isinstance(input_digest, str) or len(input_digest) != 64 or any(c not in "0123456789abcdef" for c in input_digest):
                     raise ProtocolError("v0.4 prediction_commit requires a lowercase SHA-256 input_digest")
-                digest = payload.get("interop_commit_digest")
-                if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
-                    raise ProtocolError("v0.4 prediction_commit requires a lowercase SHA-256 interop_commit_digest")
             if payload["decision_status"] not in {
                 "PREDICT", "ABSTAIN_AMBIGUOUS", "ABSTAIN_INCONSISTENT", "ABSTAIN_BUDGET"
             }:
@@ -381,6 +384,8 @@ class SQLiteEvidenceStore:
                     if payload.get(field) != observed.get(field):
                         raise ProtocolError(f"prediction_commit {field} does not match observation")
                 if protocol_version == DOMAIN_BOUND_PROTOCOL_VERSION:
+                    if payload.get("input_digest") != observed.get("payload_ref"):
+                        raise ProtocolError("prediction_commit input_digest does not match observation payload_ref")
                     for field in DOMAIN_FIELDS:
                         if payload.get(field) != observed.get(field):
                             raise ProtocolError(f"prediction_commit {field} does not match trusted observation")
