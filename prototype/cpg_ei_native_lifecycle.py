@@ -228,6 +228,7 @@ def persist_native_interop_exchange_in_process_for_tests(
                 "query_id": commit.query_id,
                 "scope": commit.scope,
                 "split": split,
+                "input_digest": commit.input_digest,
                 "interop_commit_digest": commit.commit_digest,
             },
         )
