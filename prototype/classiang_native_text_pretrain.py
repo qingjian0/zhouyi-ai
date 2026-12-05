@@ -216,6 +216,7 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
             "window_count": steps * batch_size,
             "stream_chunk_count": steps,
             "stream_lane_tokens": lane_length,
+            "stream_final_position_offset": state.position_offset,
             "mean_parallel_span_cross_entropy": parallel_loss_sum / max(1, parallel_targets),
             "parallel_span_top1_accuracy": parallel_correct / max(1, parallel_targets),
             "parallel_target_count": parallel_targets}
