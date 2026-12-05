@@ -169,6 +169,25 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertEqual(retained, expected_retained)
         self.assertTrue(torch.isfinite(state.next_token_logits).all())
 
+    def test_prefill_stream_processes_long_prompts_in_bounded_chunks(self):
+        prompt = torch.tensor([[1] + [20 + (i % 30) for i in range(73)]], dtype=torch.long)
+        calls = [0]
+        handle = self.model.blocks[0].recurrent.register_forward_hook(
+            lambda _module, _inputs, _output: calls.__setitem__(0, calls[0] + 1)
+        )
+        try:
+            self.model.eval()
+            with torch.no_grad():
+                state = self.model.prefill_stream(prompt)
+        finally:
+            handle.remove()
+        expected_calls = (
+            prompt.shape[1] + self.model.config.max_seq_len - 1
+        ) // self.model.config.max_seq_len
+        self.assertEqual(calls[0], expected_calls)
+        self.assertEqual(state.position_offset, prompt.shape[1])
+        self.assertEqual(tuple(state.next_token_logits.shape), (1, self.model.config.vocab_size))
+
     def test_prefill_stream_can_continue_from_a_saved_recurrent_state(self):
         first = torch.tensor([[1] + [21 + (i % 20) for i in range(25)]], dtype=torch.long)
         second = torch.tensor([[22 + (i % 20) for i in range(31)]], dtype=torch.long)
