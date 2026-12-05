@@ -21,9 +21,9 @@ class ClassicalSpanByteAuditTests(unittest.TestCase):
 
     def test_audit_records_exact_utf8_half_open_ranges(self) -> None:
         summary = self.audit["summary"]
-        self.assertEqual(summary["records_checked"], 29)
-        self.assertEqual(summary["exact_slice_matches"], 29)
-        self.assertEqual(summary["blob_sha_matches"], 29)
+        self.assertEqual(summary["records_checked"], 46)
+        self.assertEqual(summary["exact_slice_matches"], 46)
+        self.assertEqual(summary["blob_sha_matches"], 46)
         self.assertEqual(self.audit["method"]["encoding"], "UTF-8")
         self.assertEqual(self.audit["method"]["range_convention"], "zero-based half-open [byte_start, byte_end)")
         for record in self.audit["records"]:
@@ -32,18 +32,29 @@ class ClassicalSpanByteAuditTests(unittest.TestCase):
             self.assertLess(record["byte_start"], record["byte_end"])
 
     def test_span_records_declare_offset_semantics(self) -> None:
-        self.assertEqual(len(self.spans), 29)
+        self.assertEqual(len(self.spans), 46)
         record_ids = [span["record_id"] for span in self.spans]
         self.assertEqual(len(record_ids), len(set(record_ids)))
         audit_ids = {record["record_id"] for record in self.audit["records"]}
         self.assertEqual(audit_ids, set(record_ids))
+        audit_by_id = {record["record_id"]: record for record in self.audit["records"]}
+        grouped_ranges = {}
         for span in self.spans:
             source = span["source"]
+            audit_record = audit_by_id[span["record_id"]]
+            for key in ("repository", "commit", "path", "blob_sha", "byte_start", "byte_end"):
+                self.assertEqual(audit_record[key], source[key])
+            group_key = (source["repository"], source["path"], source["commit"])
+            grouped_ranges.setdefault(group_key, []).append((source["byte_start"], source["byte_end"]))
             self.assertEqual(source["byte_offset_encoding"], "UTF-8")
             self.assertEqual(source["byte_range_convention"], "half_open")
             self.assertGreater(source["byte_end"], source["byte_start"])
             self.assertFalse(span["admission"]["training_eligible"])
             self.assertEqual(span["admission"]["gold_status"], "not_reviewed")
+        for ranges in grouped_ranges.values():
+            ranges.sort()
+            for previous, current in zip(ranges, ranges[1:]):
+                self.assertGreaterEqual(current[0], previous[1])
 
     def test_byte_audit_does_not_grant_gold_or_training_admission(self) -> None:
         summary = self.audit["summary"]
