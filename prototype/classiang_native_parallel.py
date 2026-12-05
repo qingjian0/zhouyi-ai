@@ -169,6 +169,7 @@ class ParallelSparseHyperedgeModel:
     target_decision_coverage: float = 0.8
     revision_history: list[dict] = field(default_factory=list)
     weak_trained_examples: int = 0
+    weak_training_provenance: list[dict] | None = None
 
     @classmethod
     def initialize(
@@ -355,6 +356,8 @@ class ParallelSparseHyperedgeModel:
         *, epochs: int = 80, learning_rate: float = 0.02,
         l2: float = 1e-5, seed: int = 17,
     ) -> list[float]:
+        if self.weak_trained_examples:
+            raise ValueError("Gold fit cannot update a model previously trained on weak labels")
         graph.validate()
         if not examples:
             raise ValueError("training examples must not be empty")
@@ -484,6 +487,10 @@ class ParallelSparseHyperedgeModel:
         cannot create or consume M19/M1/M2 admission receipts and does not alter
         the stricter Gold fit() contract.
         """
+        if self.trained_examples or self.revision_history:
+            raise ValueError("weak fit requires a model that has not been updated by Gold training")
+        if self.weak_trained_examples and self.weak_training_provenance is None:
+            raise ValueError("legacy weak checkpoint lacks license provenance; initialize a separate model")
         graph.validate(require_reviewed=False)
         if any(item.reviewed for item in graph.evidence):
             raise ValueError("weak fit graph must contain unreviewed evidence only")
@@ -496,10 +503,33 @@ class ParallelSparseHyperedgeModel:
             or isinstance(l2, bool) or not math.isfinite(l2) or l2 < 0
         ):
             raise ValueError("invalid weak optimizer configuration")
+        example_ids = set()
         for example in examples:
             if not isinstance(example, WeakCompositionExample):
                 raise TypeError("weak fitting accepts WeakCompositionExample only")
             example.validate(graph, max_order=self.max_order)
+            if example.example_id in example_ids:
+                raise ValueError("weak example IDs must be unique within a training batch")
+            example_ids.add(example.example_id)
+        batch_licenses = {item.license_id for item in examples}
+        if len(batch_licenses) != 1:
+            raise ValueError("weak training batch must use one isolated license cohort")
+        existing_licenses = {
+            row["license_id"] for row in (self.weak_training_provenance or [])
+        }
+        if existing_licenses and existing_licenses != batch_licenses:
+            raise ValueError("weak model cannot mix license cohorts across training runs")
+        manifest_bindings = {}
+        manifest_counts = {}
+        for item in examples:
+            identity = (
+                item.source_repository, item.source_revision, item.license_id,
+                item.attribution_required, item.share_alike_required,
+            )
+            previous = manifest_bindings.setdefault(item.corpus_manifest_sha256, identity)
+            if previous != identity:
+                raise ValueError("one weak corpus manifest digest cannot identify conflicting provenance")
+            manifest_counts[item.corpus_manifest_sha256] = manifest_counts.get(item.corpus_manifest_sha256, 0) + 1
         if len({item.label for item in examples}) < 2:
             raise ValueError("weak training requires at least two target classes")
 
@@ -594,6 +624,28 @@ class ParallelSparseHyperedgeModel:
                         )
             losses.append(total_loss / len(examples))
             self._assert_finite_parameters()
+        if self.weak_training_provenance is None:
+            self.weak_training_provenance = []
+        for digest, identity in sorted(manifest_bindings.items()):
+            repository, revision, license_id, attribution, share_alike = identity
+            existing = next((
+                row for row in self.weak_training_provenance
+                if row["corpus_manifest_sha256"] == digest
+            ), None)
+            if existing is None:
+                self.weak_training_provenance.append({
+                    "source_repository": repository,
+                    "source_revision": revision,
+                    "corpus_manifest_sha256": digest,
+                    "license_id": license_id,
+                    "training_permitted": True,
+                    "attribution_required": attribution,
+                    "share_alike_required": share_alike,
+                    "example_count": manifest_counts[digest],
+                })
+            else:
+                existing["example_count"] += manifest_counts[digest]
+        self.weak_training_provenance.sort(key=lambda row: row["corpus_manifest_sha256"])
         self.weak_trained_examples += len(examples)
         self.epochs += epochs
         return losses
@@ -602,6 +654,8 @@ class ParallelSparseHyperedgeModel:
         self, graph: SymbolGraph, validation: Sequence[AdmittedCompositionExample], *,
         target_coverage: float = 0.8,
     ) -> dict:
+        if self.weak_trained_examples:
+            raise ValueError("Gold calibration cannot be applied to a weak-trained model")
         if not validation:
             raise ValueError("validation examples must not be empty")
         if isinstance(target_coverage, bool) or not math.isfinite(target_coverage) or not 0 < target_coverage <= 1:
@@ -672,6 +726,8 @@ class ParallelSparseHyperedgeModel:
         position biases are left untouched; shared factors and the classifier
         remain shared model parameters.
         """
+        if self.weak_trained_examples:
+            raise ValueError("Gold counterexample revision cannot be applied to a weak-trained model")
         example.validate(graph)
         if example.receipt.split != "train":
             raise ValueError("counterexample revision requires a train-split M19/M1/M2 admission")
@@ -898,6 +954,7 @@ class ParallelSparseHyperedgeModel:
             "target_decision_coverage": self.target_decision_coverage,
             "revision_history": self.revision_history,
             "weak_trained_examples": self.weak_trained_examples,
+            "weak_training_provenance": self.weak_training_provenance,
         }
 
     def save(self, path: str | Path) -> str:
@@ -944,6 +1001,55 @@ class ParallelSparseHyperedgeModel:
         revision_history = payload.get("revision_history", [])
         if not isinstance(revision_history, list) or any(not isinstance(row, dict) for row in revision_history):
             raise ValueError("checkpoint revision history must be a list of records")
+        weak_trained_examples = payload.get("weak_trained_examples", 0)
+        if isinstance(weak_trained_examples, bool) or not isinstance(weak_trained_examples, int) or weak_trained_examples < 0:
+            raise ValueError("checkpoint weak training count must be a non-negative integer")
+        weak_provenance = payload.get("weak_training_provenance")
+        if weak_provenance is not None:
+            if not isinstance(weak_provenance, list):
+                raise ValueError("checkpoint weak training provenance must be a list or null")
+            seen_digests = set()
+            seen_licenses = set()
+            provenance_count = 0
+            for row in weak_provenance:
+                required = {
+                    "source_repository", "source_revision", "corpus_manifest_sha256",
+                    "license_id", "training_permitted", "attribution_required",
+                    "share_alike_required", "example_count",
+                }
+                if not isinstance(row, dict) or set(row) != required:
+                    raise ValueError("checkpoint weak training provenance record is malformed")
+                for key in ("source_repository", "source_revision"):
+                    if not isinstance(row[key], str) or not row[key].strip():
+                        raise ValueError("checkpoint weak training provenance source identity is invalid")
+                digest = row["corpus_manifest_sha256"]
+                if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+                    raise ValueError("checkpoint weak training manifest digest is invalid")
+                license_id = row["license_id"]
+                if license_id not in {"CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0"}:
+                    raise ValueError("checkpoint weak training license is unsupported")
+                if row["training_permitted"] is not True:
+                    raise ValueError("checkpoint weak training permission is missing")
+                if not isinstance(row["attribution_required"], bool) or not isinstance(row["share_alike_required"], bool):
+                    raise ValueError("checkpoint weak license obligations are invalid")
+                if license_id in {"CC-BY-4.0", "CC-BY-SA-4.0"} and not row["attribution_required"]:
+                    raise ValueError("checkpoint weak CC BY attribution obligation is missing")
+                if license_id == "CC-BY-SA-4.0" and not row["share_alike_required"]:
+                    raise ValueError("checkpoint weak CC BY-SA share-alike obligation is missing")
+                count = row["example_count"]
+                if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+                    raise ValueError("checkpoint weak provenance example_count is invalid")
+                if digest in seen_digests:
+                    raise ValueError("checkpoint weak training manifest digests must be unique")
+                seen_digests.add(digest)
+                seen_licenses.add(license_id)
+                provenance_count += count
+            if len(seen_licenses) > 1:
+                raise ValueError("checkpoint weak training provenance mixes license cohorts")
+            if provenance_count != weak_trained_examples:
+                raise ValueError("checkpoint weak provenance count does not match weak_trained_examples")
+        elif weak_trained_examples == 0:
+            weak_provenance = []
         model = cls(
             dimension=payload["dimension"], max_order=payload["max_order"],
             vocabulary=tuple(payload["vocabulary"]), embeddings=payload["embeddings"],
@@ -955,7 +1061,8 @@ class ParallelSparseHyperedgeModel:
             minimum_vocabulary_coverage=payload.get("minimum_vocabulary_coverage", 0.8),
             target_decision_coverage=payload.get("target_decision_coverage", 0.8),
             revision_history=payload.get("revision_history", []),
-            weak_trained_examples=payload.get("weak_trained_examples", 0),
+            weak_trained_examples=weak_trained_examples,
+            weak_training_provenance=weak_provenance,
         )
         if len(model.output_weights) != 3 or len(model.output_bias) != 3:
             raise ValueError("invalid classifier dimensions")
