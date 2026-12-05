@@ -35,7 +35,7 @@ class Huangji1581ScanAlignmentPlanTests(unittest.TestCase):
         )
 
     def test_parallel_13799_fragment_is_distinct_and_complete_as_metadata(self) -> None:
-        candidates = plan = self.plan["related_parallel_witnesses"]
+        candidates = self.plan["related_parallel_witnesses"]
         self.assertEqual(len(candidates), 1)
         fragment = candidates[0]
         self.assertEqual(fragment["witness_id"], "NLC-13799-MING-WANLI-FRAGMENT")
