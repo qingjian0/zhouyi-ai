@@ -178,7 +178,7 @@ jobs:
             --checkpoint artifacts/classiang-source-text-pretrain-cc0-scaled-candidate.pt \
             --report artifacts/classiang-source-text-pretrain-cc0-scaled-candidate-report.json \
             --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
-            --batch-size 32 --epochs 1
+            --batch-size 32 --epochs 2
       - name: Evaluate the larger CC0 native capacity candidate
         run: |
           python -m prototype.classiang_native_generation_eval \
@@ -192,7 +192,7 @@ jobs:
             --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-scaled-candidate.pt \
             --report artifacts/classiang-source-text-pretrain-cc-by-sa-scaled-candidate-report.json \
             --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
-            --batch-size 16 --epochs 1
+            --batch-size 16 --epochs 2
       - name: Evaluate the larger isolated CC BY-SA native candidate
         run: |
           python -m prototype.classiang_native_generation_eval \
