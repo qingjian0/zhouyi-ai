@@ -53,6 +53,7 @@ class NativeLanguageConfig:
     num_classiang_slots: int = 16
     max_seq_len: int = 512
     dropout: float = 0.0
+    parallel_prediction_horizon: int = 4
 
     def __post_init__(self) -> None:
         if self.vocab_size != VOCAB_SIZE:
@@ -61,6 +62,8 @@ class NativeLanguageConfig:
             raise ValueError("invalid native language model dimensions")
         if self.max_seq_len < 2 or not 0.0 <= self.dropout < 1.0:
             raise ValueError("invalid sequence length or dropout")
+        if isinstance(self.parallel_prediction_horizon, bool) or not isinstance(self.parallel_prediction_horizon, int) or not 1 <= self.parallel_prediction_horizon <= 16:
+            raise ValueError("parallel_prediction_horizon must be between 1 and 16")
 
 
 
@@ -206,7 +209,7 @@ class NativeClassiangLanguageModel(nn.Module):
     """From-scratch causal byte LM with recurrent and structural latent paths."""
 
     model_type = "zhouyi-classiang-native-language-v1"
-    architecture = "utf8-byte-embedding+causal-gru+shared-classiang-slot-hyperedge-workspace+structure-head"
+    architecture = "utf8-byte-embedding+causal-gru+shared-classiang-slot-hyperedge-workspace+multi-offset-parallel-span-head+structure-head"
 
     def __init__(self, config: NativeLanguageConfig = NativeLanguageConfig()) -> None:
         super().__init__()
@@ -217,6 +220,11 @@ class NativeClassiangLanguageModel(nn.Module):
         self.final_norm = nn.LayerNorm(config.d_model)
         self.structure_projection = nn.Linear(config.d_model, config.d_model, bias=False)
         self.shared_structure_classifier = nn.Linear(config.d_model, 3)
+        # Distinct offsets are proposed from the same causal latent state.
+        self.parallel_token_heads = nn.ModuleList([
+            nn.Linear(config.d_model, config.vocab_size)
+            for _ in range(config.parallel_prediction_horizon)
+        ])
 
     def _forward_with_state(
         self, input_ids: Tensor, *, state: NativeLanguageStreamState | None,
@@ -258,8 +266,10 @@ class NativeClassiangLanguageModel(nn.Module):
         pool_mask = valid_mask.unsqueeze(-1).to(hidden.dtype)
         pooled_text = (hidden * pool_mask).sum(dim=1) / pool_mask.sum(dim=1).clamp_min(1.0)
         logits = F.linear(hidden, self.token_embedding.weight)
+        parallel_logits = torch.stack([head(hidden) for head in self.parallel_token_heads], dim=2)
         return {
             "logits": logits,
+            "parallel_logits": parallel_logits,
             "hidden_states": hidden,
             "pooled_text": pooled_text,
             "relation_logits": torch.stack(relations, dim=0),
@@ -549,6 +559,39 @@ def native_language_model_sha256(model: NativeClassiangLanguageModel) -> str:
     return digest.hexdigest()
 
 
+def parallel_span_loss(
+    parallel_logits: Tensor, input_ids: Tensor, *, ignore_index: int = PAD_ID,
+) -> Tensor:
+    """Train independent future-offset proposals from each causal state."""
+    if parallel_logits.ndim != 4 or input_ids.ndim != 2:
+        raise ValueError("expected parallel_logits [batch,time,horizon,vocab] and input_ids [batch,time]")
+    if parallel_logits.shape[:2] != input_ids.shape:
+        raise ValueError("parallel logits and input token dimensions must match")
+    horizon = parallel_logits.shape[2]
+    if horizon < 1 or parallel_logits.shape[3] < 1:
+        raise ValueError("parallel prediction horizon and vocabulary must be non-empty")
+    total_loss = parallel_logits.new_zeros(())
+    total_targets = 0
+    time = input_ids.shape[1]
+    for offset in range(1, horizon + 1):
+        usable = time - offset
+        if usable <= 0:
+            continue
+        targets = input_ids[:, offset:]
+        count = int(targets.ne(ignore_index).sum().item())
+        if not count:
+            continue
+        logits = parallel_logits[:, :usable, offset - 1, :]
+        total_loss = total_loss + F.cross_entropy(
+            logits.contiguous().view(-1, logits.shape[-1]),
+            targets.contiguous().view(-1), ignore_index=ignore_index, reduction="sum",
+        )
+        total_targets += count
+    if total_targets == 0:
+        return parallel_logits.sum() * 0.0
+    return total_loss / total_targets
+
+
 def causal_language_loss(logits: Tensor, input_ids: Tensor, *, ignore_index: int = PAD_ID) -> Tensor:
     if logits.ndim != 3 or input_ids.ndim != 2 or logits.shape[:2] != input_ids.shape:
         raise ValueError("expected logits [batch,time,vocab] and input_ids [batch,time]")
@@ -606,6 +649,7 @@ def load_native_language_checkpoint(path: str | Path, *, map_location: str = "cp
     legacy_shared_parameters = {
         "shared_structure_classifier.weight", "shared_structure_classifier.bias",
         *(f"blocks.{index}.workspace.hyperedge_projection.weight" for index in range(len(model.blocks))),
+        *(f"parallel_token_heads.{index}.{suffix}" for index in range(model.config.parallel_prediction_horizon) for suffix in ("weight", "bias")),
     }
     if unexpected or not set(missing).issubset(legacy_shared_parameters):
         raise ValueError("checkpoint parameters do not match the native language architecture")
