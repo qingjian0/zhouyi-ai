@@ -299,6 +299,10 @@ class NativeClassiangLanguageModel(nn.Module):
         output, _ = self._forward_with_state(input_ids, state=None, position_offset=0)
         return output
 
+    def _parallel_proposals_from_hidden(self, hidden: Tensor) -> Tensor:
+        """Project only the final committed state into future-offset proposals."""
+        return torch.stack([head(hidden) for head in self.parallel_token_heads], dim=1)
+
     def forward_stream(
         self, input_ids: Tensor, state: NativeLanguageStreamState | None = None,
     ) -> tuple[dict[str, Tensor], NativeLanguageStreamState]:
@@ -326,14 +330,14 @@ class NativeClassiangLanguageModel(nn.Module):
         else:
             offset = 0
         output, recurrent_states = self._forward_with_state(
-            input_ids, state=state, position_offset=offset, include_parallel_logits=True,
+            input_ids, state=state, position_offset=offset, include_parallel_logits=False,
         )
         next_state = NativeLanguageStreamState(
             recurrent_states=recurrent_states,
             position_offset=offset + input_ids.shape[1],
             batch_size=input_ids.shape[0],
             next_token_logits=output["logits"][:, -1, :],
-            next_parallel_logits=output["parallel_logits"][:, -1, :, :],
+            next_parallel_logits=self._parallel_proposals_from_hidden(output["hidden_states"][:, -1, :]),
         )
         return output, next_state
 
@@ -370,7 +374,7 @@ class NativeClassiangLanguageModel(nn.Module):
                 token = input_ids[:, index:index + 1]
                 output, recurrent_states = self._forward_with_state(
                     token, state=next_state, position_offset=offset,
-                    include_parallel_logits=True,
+                    include_parallel_logits=False,
                 )
                 offset += 1
                 next_state = NativeLanguageStreamState(
@@ -378,7 +382,7 @@ class NativeClassiangLanguageModel(nn.Module):
                     position_offset=offset,
                     batch_size=input_ids.shape[0],
                     next_token_logits=output["logits"][:, -1, :],
-                    next_parallel_logits=output["parallel_logits"][:, -1, :, :],
+                    next_parallel_logits=self._parallel_proposals_from_hidden(output["hidden_states"][:, -1, :]),
                 )
             if next_state is None:
                 raise RuntimeError("non-empty prefill did not produce a stream state")
