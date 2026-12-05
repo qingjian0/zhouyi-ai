@@ -917,6 +917,8 @@ class ParallelSparseHyperedgeModel:
 
     def predict(self, graph: SymbolGraph, example: AdmittedCompositionExample) -> dict:
         """Predict an admitted example using the shared native evaluator contract."""
+        if self.weak_trained_examples:
+            raise ValueError("Gold evaluation cannot use a weak-trained model")
         example.validate(graph)
         result = self.predict_query(
             graph, NativeCompositionQuery(example.order.relation_ids, example.context),
