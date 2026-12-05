@@ -50,7 +50,7 @@ class ClassicalCorpusAdmissionGateTests(unittest.TestCase):
         self.assertEqual(summary["admitted"], 0)
         self.assertEqual(len(self.integrity["works"]), 16)
         self.assertTrue(
-            all(item["status"].startswith("blocked_")
+            all(item["admission_status"].startswith("blocked_")
                 for item in self.integrity["works"])
         )
 
