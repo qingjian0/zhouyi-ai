@@ -729,6 +729,7 @@ class NativeClassiangLanguageModel(nn.Module):
                 raise ValueError("stream-state batch size mismatch")
             if state.next_token_logits.device != input_ids.device:
                 raise ValueError("stream-state and input must be on the same device")
+        fresh_prompt = state is None
         was_training = self.training
         self.eval()
         try:
@@ -737,6 +738,9 @@ class NativeClassiangLanguageModel(nn.Module):
                 current = self.prefill_stream(input_ids, state=current)
             if current is None:
                 raise ValueError("generation requires a prompt or resumable state")
+            current = self._activate_utf8_for_fresh_prompt(
+                current, input_ids, fresh_prompt=fresh_prompt,
+            )
             if current.next_parallel_logits is None:
                 raise ValueError("stream state lacks parallel proposals; prefill with this model version first")
             blocks = []
@@ -744,7 +748,22 @@ class NativeClassiangLanguageModel(nn.Module):
             while remaining > 0:
                 width = min(block_size, remaining)
                 proposal_logits = current.next_parallel_logits[:, :width, :]
-                proposed = _select_generation_tokens(proposal_logits, temperature=temperature, do_sample=do_sample)
+                proposal_states = current.utf8_states
+                proposed_rows = []
+                for offset in range(width):
+                    token = _select_generation_tokens(
+                        proposal_logits[:, offset, :],
+                        temperature=temperature,
+                        do_sample=do_sample,
+                        utf8_states=proposal_states,
+                        remaining_steps_after=remaining - offset - 1,
+                    )
+                    proposed_rows.append(token)
+                    if proposal_states is not None:
+                        proposal_states = _advance_utf8_states(
+                            proposal_states, token.unsqueeze(1),
+                        )
+                proposed = torch.stack(proposed_rows, dim=1)
                 eos_positions = proposed.eq(eos_token_id)
                 # Stop a batch-wide stream at the first all-batch EOS offset.
                 commit_width = width
@@ -792,6 +811,7 @@ class NativeClassiangLanguageModel(nn.Module):
         block_size = horizon if block_size is None else block_size
         if isinstance(block_size, bool) or not isinstance(block_size, int) or not 1 <= block_size <= horizon:
             raise ValueError("block_size must be between 1 and parallel_prediction_horizon")
+        fresh_prompt = state is None
         was_training = self.training
         self.eval()
         try:
@@ -800,11 +820,30 @@ class NativeClassiangLanguageModel(nn.Module):
                 current = self.prefill_stream(input_ids, state=current)
             if current is None or current.next_parallel_logits is None:
                 raise ValueError("parallel generation requires a prompt or state with parallel proposals")
+            current = self._activate_utf8_for_fresh_prompt(
+                current, input_ids, fresh_prompt=fresh_prompt,
+            )
             remaining = max_new_tokens
             with torch.no_grad():
                 while remaining > 0:
                     width = min(block_size, remaining)
-                    proposed = _select_generation_tokens(current.next_parallel_logits[:, :width, :], temperature=temperature, do_sample=do_sample)
+                    proposal_logits = current.next_parallel_logits[:, :width, :]
+                    proposal_states = current.utf8_states
+                    proposed_rows = []
+                    for offset in range(width):
+                        token = _select_generation_tokens(
+                            proposal_logits[:, offset, :],
+                            temperature=temperature,
+                            do_sample=do_sample,
+                            utf8_states=proposal_states,
+                            remaining_steps_after=remaining - offset - 1,
+                        )
+                        proposed_rows.append(token)
+                        if proposal_states is not None:
+                            proposal_states = _advance_utf8_states(
+                                proposal_states, token.unsqueeze(1),
+                            )
+                    proposed = torch.stack(proposed_rows, dim=1)
                     commit_width = width
                     for offset in range(width):
                         if bool(torch.all(proposed[:, offset] == eos_token_id)):
@@ -853,6 +892,7 @@ class NativeClassiangLanguageModel(nn.Module):
                 raise ValueError("stream-state batch size mismatch")
             if state.next_token_logits.device != input_ids.device:
                 raise ValueError("stream-state and input must be on the same device")
+        fresh_prompt = state is None
         was_training = self.training
         self.eval()
         try:
@@ -862,9 +902,16 @@ class NativeClassiangLanguageModel(nn.Module):
                     next_state = self.prefill_stream(input_ids, state=state)
                 if next_state is None:
                     raise ValueError("generation requires a prompt or a resumable stream state")
+                next_state = self._activate_utf8_for_fresh_prompt(
+                    next_state, input_ids, fresh_prompt=fresh_prompt,
+                )
                 logits = next_state.next_token_logits
-                for _ in range(max_new_tokens):
-                    token = _select_generation_tokens(logits, temperature=temperature, do_sample=do_sample).unsqueeze(-1)
+                for step_index in range(max_new_tokens):
+                    token = _select_generation_tokens(
+                        logits, temperature=temperature, do_sample=do_sample,
+                        utf8_states=next_state.utf8_states,
+                        remaining_steps_after=max_new_tokens - step_index - 1,
+                    ).unsqueeze(-1)
                     _, next_state = self.forward_stream(token, next_state)
                     logits = next_state.next_token_logits
                     yield token, next_state
