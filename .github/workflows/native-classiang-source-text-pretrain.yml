@@ -170,13 +170,47 @@ jobs:
           python -m prototype.classiang_native_generation_eval \
             --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt \
             --report artifacts/classiang-source-text-generation-cc-by-sa-report.json
-      - name: Upload both isolated checkpoints and reports
+      - name: Bind checkpoints and reports to the exact source manifest
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import shutil
+          from pathlib import Path
+
+          source = Path(".cache/upstream-classical-gold/source_text_seed/manifest.json")
+          raw = source.read_bytes()
+          digest = hashlib.sha256(raw).hexdigest()
+          expected = {
+              "classiang-source-text-pretrain-cc0-full-report.json": "CC0-1.0",
+              "classiang-source-text-pretrain-cc-by-sa-full-report.json": "CC-BY-SA-4.0",
+          }
+          for filename, license_id in expected.items():
+              report = json.loads((Path("artifacts") / filename).read_text(encoding="utf-8"))
+              assert report["corpus_manifest_sha256"] == digest, (filename, "manifest SHA mismatch")
+              assert report["license_cohort"] == license_id, (filename, "license cohort mismatch")
+              assert report["locked_test_loaded"] is False
+              assert report["semantic_gold_used"] is False
+          manifest = json.loads(raw.decode("utf-8"))
+          cc_by_sa = manifest["licensed_sets"]["CC-BY-SA-4.0"]
+          assert cc_by_sa["attribution_required"] is True
+          assert cc_by_sa["share_alike_required"] is True
+          assert "laozi" in cc_by_sa["included_works"]
+          destination = Path("artifacts/provenance/source_text_seed_manifest.json")
+          destination.parent.mkdir(parents=True, exist_ok=True)
+          shutil.copyfile(source, destination)
+          print(json.dumps({"source_manifest_sha256": digest,
+                            "included_works_cc_by_sa": len(cc_by_sa["included_works"]),
+                            "manifest_sidecar": str(destination)}, ensure_ascii=False))
+          PY
+      - name: Upload both isolated checkpoints, reports, and provenance
         uses: actions/upload-artifact@v4
         with:
           name: classiang-source-text-pretraining-results
           path: |
             artifacts/classiang-source-text-pretrain-*
             artifacts/classiang-source-text-generation-*.json
+            artifacts/provenance/source_text_seed_manifest.json
           if-no-files-found: error
           retention-days: 30
 
