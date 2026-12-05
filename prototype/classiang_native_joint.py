@@ -1105,6 +1105,7 @@ def load_joint_checkpoint(
     legacy_shared_parameters = {
         "shared_structure_classifier.weight", "shared_structure_classifier.bias",
         *(f"blocks.{index}.workspace.hyperedge_projection.weight" for index in range(len(language_model.blocks))),
+        *(f"parallel_token_heads.{index}.{suffix}" for index in range(language_model.config.parallel_prediction_horizon) for suffix in ("weight", "bias")),
     }
     if unexpected or not set(missing).issubset(legacy_shared_parameters):
         raise ValueError("joint checkpoint language parameters do not match the native architecture")
