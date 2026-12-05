@@ -49,6 +49,12 @@ class NativeGenerationEvaluationTests(unittest.TestCase):
             self.assertLessEqual(row["bigram_repeat_rate"], 1.0)
             self.assertGreaterEqual(row["trigram_repeat_rate"], 0.0)
             self.assertLessEqual(row["trigram_repeat_rate"], 1.0)
+            self.assertIn("utf8_valid", row)
+            self.assertIsInstance(row["utf8_valid"], bool)
+        self.assertEqual(
+            report["utf8_valid_output_count"],
+            sum(1 for row in report["rows"] if row["utf8_valid"]),
+        )
 
     def test_evaluation_rejects_non_positive_generation_length(self):
         with self.assertRaisesRegex(ValueError, "max_new_tokens"):
