@@ -11,7 +11,8 @@ if torch is not None:
     from prototype.classiang_native_language import (
         NativeClassiangLanguageModel, NativeLanguageConfig, causal_language_loss,
         decode_utf8_bytes, encode_utf8_bytes, load_native_language_checkpoint,
-        save_native_language_checkpoint,
+        save_native_language_checkpoint, save_native_language_stream_state,
+        load_native_language_stream_state,
     )
 
 
@@ -127,6 +128,35 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         first = self.model.forward_step(token, position=0)
         wrapped = self.model.forward_step(token, position=16)
         self.assertTrue(torch.allclose(first["logits"], wrapped["logits"], atol=1e-6, rtol=1e-6))
+
+    def test_stream_state_round_trip_resumes_identically(self):
+        prefix = torch.tensor([[1, 20, 21, 22]], dtype=torch.long)
+        token = torch.tensor([23], dtype=torch.long)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "stream-state.pt"
+            state = self.model.prefill_stream(prefix)
+            save_native_language_stream_state(self.model, state, path)
+            restored = load_native_language_stream_state(self.model, path)
+            expected = self.model.forward_step(
+                token, state["recurrent_states"], position=state["position"]
+            )
+            actual = self.model.forward_step(
+                token, restored["recurrent_states"], position=restored["position"]
+            )
+            self.assertTrue(torch.equal(expected["logits"], actual["logits"]))
+            self.assertEqual(expected["position"], actual["position"])
+
+    def test_stream_state_rejects_model_configuration_mismatch(self):
+        prefix = torch.tensor([[1, 20, 21]], dtype=torch.long)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "stream-state.pt"
+            save_native_language_stream_state(self.model, self.model.prefill_stream(prefix), path)
+            other = NativeClassiangLanguageModel(
+                NativeLanguageConfig(d_model=24, n_layers=1, num_classiang_slots=4,
+                                     max_seq_len=16, dropout=0.0)
+            )
+            with self.assertRaisesRegex(ValueError, "configuration mismatch"):
+                load_native_language_stream_state(other, path)
 
     def test_checkpoint_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -346,6 +346,72 @@ def causal_language_loss(logits: Tensor, input_ids: Tensor, *, ignore_index: int
     )
 
 
+def save_native_language_stream_state(
+    model: NativeClassiangLanguageModel, state: dict[str, object], path: str | Path
+) -> None:
+    """Atomically persist a validated inference state for exact process resume."""
+    position = state.get("position")
+    logits = state.get("next_logits", state.get("logits"))
+    recurrent_states = state.get("recurrent_states")
+    if isinstance(position, bool) or not isinstance(position, int) or position < 0:
+        raise ValueError("stream state position must be a non-negative integer")
+    if not isinstance(logits, Tensor) or logits.ndim != 2:
+        raise ValueError("stream state logits must have shape [batch, vocab]")
+    if logits.shape[1] != model.config.vocab_size:
+        raise ValueError("stream state vocabulary dimension mismatch")
+    if not isinstance(recurrent_states, (list, tuple)) or len(recurrent_states) != len(model.blocks):
+        raise ValueError("stream state must contain one recurrent tensor per block")
+    batch = logits.shape[0]
+    tensors = []
+    for value in recurrent_states:
+        if not isinstance(value, Tensor) or tuple(value.shape) != (1, batch, model.config.d_model):
+            raise ValueError("stream recurrent tensor shape mismatch")
+        tensors.append(value.detach().cpu().contiguous())
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".tmp")
+    torch.save({
+        "model_type": model.model_type,
+        "config": asdict(model.config),
+        "position": position,
+        "next_logits": logits.detach().cpu().contiguous(),
+        "recurrent_states": tensors,
+    }, temporary)
+    temporary.replace(target)
+
+
+def load_native_language_stream_state(
+    model: NativeClassiangLanguageModel, path: str | Path, *, map_location: str = "cpu"
+) -> dict[str, object]:
+    """Load and validate a stream state against the exact model configuration."""
+    payload = torch.load(path, map_location=map_location, weights_only=True)
+    if payload.get("model_type") != model.model_type:
+        raise ValueError("stream state model type mismatch")
+    if payload.get("config") != asdict(model.config):
+        raise ValueError("stream state model configuration mismatch")
+    position = payload.get("position")
+    logits = payload.get("next_logits")
+    states = payload.get("recurrent_states")
+    if isinstance(position, bool) or not isinstance(position, int) or position < 0:
+        raise ValueError("stream state position is invalid")
+    if not isinstance(logits, Tensor) or logits.ndim != 2:
+        raise ValueError("stream state logits are invalid")
+    if tuple(logits.shape[1:]) != (model.config.vocab_size,):
+        raise ValueError("stream state vocabulary dimension mismatch")
+    if not isinstance(states, list) or len(states) != len(model.blocks):
+        raise ValueError("stream state recurrent layer count mismatch")
+    batch = logits.shape[0]
+    for value in states:
+        if not isinstance(value, Tensor) or tuple(value.shape) != (1, batch, model.config.d_model):
+            raise ValueError("stream state recurrent tensor shape mismatch")
+    return {
+        "logits": logits,
+        "next_logits": logits,
+        "recurrent_states": states,
+        "position": position,
+    }
+
+
 def save_native_language_checkpoint(model: NativeClassiangLanguageModel, path: str | Path) -> None:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
