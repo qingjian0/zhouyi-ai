@@ -304,7 +304,8 @@ class NativeClassiangLanguageModel(nn.Module):
         return torch.stack([head(hidden) for head in self.parallel_token_heads], dim=1)
 
     def forward_stream(
-        self, input_ids: Tensor, state: NativeLanguageStreamState | None = None,
+        self, input_ids: Tensor, state: NativeLanguageStreamState | None = None, *,
+        include_parallel_logits: bool = False,
     ) -> tuple[dict[str, Tensor], NativeLanguageStreamState]:
         """Consume the next contiguous chunk without replaying prior tokens.
 
@@ -330,7 +331,8 @@ class NativeClassiangLanguageModel(nn.Module):
         else:
             offset = 0
         output, recurrent_states = self._forward_with_state(
-            input_ids, state=state, position_offset=offset, include_parallel_logits=False,
+            input_ids, state=state, position_offset=offset,
+            include_parallel_logits=include_parallel_logits,
         )
         next_state = NativeLanguageStreamState(
             recurrent_states=recurrent_states,
