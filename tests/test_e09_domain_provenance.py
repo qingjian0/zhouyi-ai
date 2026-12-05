@@ -11,7 +11,7 @@ from prototype.e09_e12a6_evidence_bridge import (
     E09EvidenceBindingError, resolve_e09_reveal,
 )
 from prototype.shared_evidence_protocol import (
-    DOMAIN_BOUND_PROTOCOL_VERSION, ProtocolError, SQLiteEvidenceStore,
+    DOMAIN_BOUND_PROTOCOL_VERSION, ProtocolError, SQLiteEvidenceStore, digest_payload,
 )
 
 
@@ -72,12 +72,16 @@ class E09DomainProvenanceTests(unittest.TestCase):
 
     def append_observation(self):
         event_id = f"{self.episode}:observation:obs-1"
+        input_payload = {"query": "query-1", "episode_id": self.episode}
+        input_digest = digest_payload(input_payload)
+        self.store.put_payload(input_digest, input_payload)
         receipt = self.authority.append_observation(
             "observer", episode_id=self.episode, event_id=event_id,
             idempotency_key=event_id,
             payload={
                 "observation_id": "obs-1", "query_id": "query-1",
                 "scope": self.scope, "split": "SUPPORT",
+                "payload_ref": input_digest, "feature_schema_version": "test-input-v1",
             },
         )
         return event_id, receipt
@@ -94,6 +98,7 @@ class E09DomainProvenanceTests(unittest.TestCase):
                 "model_version": "model-1", "learner_track": "track-1",
                 "decision_status": "PREDICT", "query_id": "query-1",
                 "scope": self.scope, "split": "SUPPORT",
+                "input_digest": self.store.replay_episode(self.episode)[0]["payload"]["payload_ref"],
                 "interop_commit_digest": digest,
             },
         )
