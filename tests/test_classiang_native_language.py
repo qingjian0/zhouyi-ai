@@ -9,9 +9,9 @@ except ImportError:
 
 if torch is not None:
     from prototype.classiang_native_language import (
-        NativeClassiangLanguageModel, NativeLanguageConfig, causal_language_loss,
-        decode_utf8_bytes, encode_utf8_bytes, load_native_language_checkpoint,
-        save_native_language_checkpoint,
+        NativeClassiangLanguageModel, NativeLanguageConfig, NativeLanguageStreamState,
+        causal_language_loss, decode_utf8_bytes, encode_utf8_bytes,
+        load_native_language_checkpoint, save_native_language_checkpoint,
     )
 
 
@@ -87,6 +87,42 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         generated = self.model.generate(prefix, max_new_tokens=4)
         self.assertEqual(tuple(generated.shape), (1, 7))
         self.assertTrue(torch.equal(generated[:, :3], prefix))
+
+    def test_streaming_chunks_match_single_pass_logits(self):
+        ids = torch.tensor([encode_utf8_bytes("连续状态与长距离依赖验证")], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            full = self.model(ids)["logits"]
+            first, state = self.model.forward_stream(ids[:, :7])
+            second, state = self.model.forward_stream(ids[:, 7:], state)
+        streamed = torch.cat((first["logits"], second["logits"]), dim=1)
+        self.assertTrue(torch.allclose(full, streamed, atol=1e-6, rtol=1e-6))
+        self.assertEqual(state.position_offset, ids.shape[1])
+        self.assertEqual(state.batch_size, 1)
+
+    def test_stream_state_round_trip_preserves_exact_continuation(self):
+        ids = torch.tensor([encode_utf8_bytes("状态恢复")], dtype=torch.long)
+        continuation = torch.tensor([encode_utf8_bytes("精确续写")], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            _, state = self.model.forward_stream(ids)
+            restored = NativeLanguageStreamState.from_payload(state.to_payload())
+            expected, _ = self.model.forward_stream(continuation, state)
+            actual, restored_state = self.model.forward_stream(continuation, restored)
+        self.assertTrue(torch.equal(expected["logits"], actual["logits"]))
+        self.assertEqual(restored_state.position_offset, state.position_offset + continuation.shape[1])
+
+    def test_generation_resume_matches_uninterrupted_generation(self):
+        prompt = torch.tensor([encode_utf8_bytes("原生组合生成")], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            complete, _ = self.model.generate_stream(prompt, max_new_tokens=7)
+            first, state = self.model.generate_stream(prompt, max_new_tokens=3)
+            second, _ = self.model.generate_stream(
+                prompt.new_empty((1, 0)), state=NativeLanguageStreamState.from_payload(state.to_payload()),
+                max_new_tokens=4,
+            )
+        self.assertTrue(torch.equal(complete, torch.cat((first, second), dim=1)))
 
     def test_checkpoint_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
