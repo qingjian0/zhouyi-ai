@@ -35,7 +35,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertEqual(tuple(output["logits"].shape), (1, 8, 259))
         self.assertGreater(self.model.parameter_count(), 0)
         self.assertEqual(self.model.architecture,
-                         "utf8-byte-embedding+causal-gru+shared-classiang-slot-hyperedge-workspace+structure-head")
+                         "utf8-byte-embedding+causal-gru+shared-classiang-slot-hyperedge-workspace+multi-offset-parallel-span-head+structure-head")
 
     def test_future_tokens_do_not_change_prior_logits(self):
         left = torch.tensor([[1, 20, 21, 22, 23]], dtype=torch.long)
@@ -256,6 +256,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             legacy_keys = {
                 "shared_structure_classifier.weight", "shared_structure_classifier.bias",
                 *(f"blocks.{index}.workspace.hyperedge_projection.weight" for index in range(len(self.model.blocks))),
+                *(f"parallel_token_heads.{index}.{suffix}" for index in range(self.model.config.parallel_prediction_horizon) for suffix in ("weight", "bias")),
             }
             legacy_count = 0
             for key in legacy_keys:
