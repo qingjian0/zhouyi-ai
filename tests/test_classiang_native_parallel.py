@@ -538,5 +538,69 @@ class ContextInterventionEvaluationTests(unittest.TestCase):
             evaluate_context_interventions(model, graph, (pair,))
 
 
+
+
+class WeakNativeHyperedgeTrainingTests(unittest.TestCase):
+    def _weak_graph(self):
+        from dataclasses import replace
+        graph = graph_fixture()
+        evidence = tuple(replace(item, reviewed=False) for item in graph.evidence)
+        return SymbolGraph(evidence, graph.symbols, graph.relations)
+
+    def _example(self, example_id, label, *, confidence=0.8, status="weak", split="train"):
+        from prototype.classiang_native_parallel import WeakCompositionExample
+        return WeakCompositionExample(
+            example_id=example_id, relation_ids=("r1", "r2"),
+            evidence_ids=("e1", "e2"), source_ids=("src1", "src2"),
+            source_locators=("p.1", "p.2"), source_family_id="family1",
+            license_id="CC-BY-4.0", generator_version="rules-v1",
+            annotation_status=status, confidence=confidence, label=label,
+            split=split, context=(),
+        )
+
+    def test_weak_training_updates_native_embeddings_factors_hyperedge_and_head(self):
+        graph = self._weak_graph()
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=101, require_reviewed=False,
+        )
+        before = json.dumps(model.to_dict(), sort_keys=True)
+        losses = model.fit_weak(
+            graph, (self._example("weak-a", 0), self._example("weak-b", 1, confidence=0.6)),
+            epochs=2, learning_rate=0.03,
+        )
+        after = json.dumps(model.to_dict(), sort_keys=True)
+        self.assertEqual(len(losses), 2)
+        self.assertTrue(all(math.isfinite(value) for value in losses))
+        self.assertNotEqual(before, after)
+        self.assertEqual(model.trained_examples, 2)
+        self.assertEqual(model.epochs, 2)
+
+    def test_weak_lane_rejects_gold_status_and_gold_fit_remains_separate(self):
+        graph = self._weak_graph()
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8, require_reviewed=False)
+        with self.assertRaisesRegex(ValueError, "Gold is forbidden"):
+            model.fit_weak(graph, (self._example("bad", 0, status="gold"), self._example("ok", 1)))
+        with self.assertRaisesRegex(ValueError, "WeakCompositionExample only"):
+            model.fit_weak(graph, (admitted_train_example("gold-a", 0), admitted_train_example("gold-b", 1)))
+
+    def test_weak_lane_rejects_reviewed_evidence_and_dev_rows(self):
+        graph = graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8)
+        with self.assertRaisesRegex(ValueError, "only unreviewed evidence"):
+            model.fit_weak(graph, (self._example("weak-a", 0), self._example("weak-b", 1)))
+        weak_graph = self._weak_graph()
+        weak_model = ParallelSparseHyperedgeModel.initialize(weak_graph, dimension=8, require_reviewed=False)
+        with self.assertRaisesRegex(ValueError, "train split only"):
+            weak_model.fit_weak(weak_graph, (self._example("dev-a", 0, split="dev"), self._example("train-b", 1)))
+
+    def test_weak_lane_rejects_mixed_license_lineage(self):
+        graph = self._weak_graph()
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8, require_reviewed=False)
+        from dataclasses import replace
+        wrong = replace(self._example("wrong-license", 0), license_id="CC0-1.0")
+        with self.assertRaisesRegex(ValueError, "license cohort"):
+            model.fit_weak(graph, (wrong, self._example("valid", 1)))
+
+
 if __name__ == "__main__":
     unittest.main()

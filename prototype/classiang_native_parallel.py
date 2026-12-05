@@ -26,6 +26,76 @@ from prototype.classiang_native_operator_model import (
 )
 
 MODEL_TYPE = "zhouyi-classiang-parallel-sparse-hyperedge-v1"
+WEAK_STATUSES = frozenset({"weak", "pseudo", "unreviewed"})
+
+
+@dataclass(frozen=True)
+class WeakCompositionExample:
+    """Exploratory structural target with explicit provenance; never a Gold receipt."""
+
+    example_id: str
+    relation_ids: tuple[str, ...]
+    evidence_ids: tuple[str, ...]
+    source_ids: tuple[str, ...]
+    source_locators: tuple[str, ...]
+    source_family_id: str
+    license_id: str
+    generator_version: str
+    annotation_status: str
+    confidence: float
+    label: int
+    split: str = "train"
+    context: tuple[str, ...] = ()
+
+    def validate(self, graph: SymbolGraph) -> None:
+        for name in ("example_id", "source_family_id", "license_id", "generator_version"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"weak example {name} must be non-empty")
+        for name in ("relation_ids", "evidence_ids", "source_ids", "source_locators"):
+            values = getattr(self, name)
+            if not isinstance(values, tuple) or not values or any(not isinstance(v, str) or not v.strip() for v in values):
+                raise ValueError(f"weak example {name} must be a non-empty tuple of strings")
+            if len(values) != len(set(values)):
+                raise ValueError(f"weak example {name} must be unique")
+        if len(self.source_ids) != len(self.source_locators):
+            raise ValueError("weak source IDs and locators must have matching lengths")
+        if self.annotation_status not in WEAK_STATUSES:
+            raise ValueError("weak lane accepts weak/pseudo/unreviewed labels only; Gold is forbidden")
+        if self.split != "train":
+            raise ValueError("weak fitting accepts train split only; dev is evaluation-only")
+        if isinstance(self.label, bool) or not isinstance(self.label, int) or self.label not in (0, 1, 2):
+            raise ValueError("weak label must be one of the three structural classes")
+        if isinstance(self.confidence, bool) or not isinstance(self.confidence, (int, float)) or not math.isfinite(self.confidence) or not 0 < self.confidence <= 1:
+            raise ValueError("weak confidence must be finite and in (0, 1]")
+        if not isinstance(self.context, tuple) or any(not isinstance(v, str) or not v.strip() for v in self.context):
+            raise ValueError("weak context must be a tuple of non-empty strings")
+        evidence_map = {item.evidence_id: item for item in graph.evidence}
+        if not set(self.evidence_ids) <= set(evidence_map):
+            raise ValueError("weak example references unknown evidence")
+        selected = [evidence_map[item] for item in self.evidence_ids]
+        if any(item.reviewed for item in selected):
+            raise ValueError("weak training must not consume reviewed/Gold evidence")
+        if {item.source_id for item in selected} != set(self.source_ids):
+            raise ValueError("weak source IDs do not match referenced evidence")
+        if {item.locator for item in selected} != set(self.source_locators):
+            raise ValueError("weak source locators do not match referenced evidence")
+        if any(item.source_family != self.source_family_id for item in selected):
+            raise ValueError("weak example must remain within one source family")
+        if {item.license_id for item in selected} != {self.license_id}:
+            raise ValueError("weak example must remain within one license cohort")
+        relation_map = {item.relation_id: item for item in graph.relations}
+        symbol_map = {item.symbol_id: item for item in graph.symbols}
+        if not set(self.relation_ids) <= set(relation_map):
+            raise ValueError("weak example references unknown relation")
+        required_evidence = set()
+        for relation_id in self.relation_ids:
+            relation = relation_map[relation_id]
+            required_evidence.update(relation.evidence_ids)
+            for _role, symbol_id in relation.roles:
+                required_evidence.update(symbol_map[symbol_id].evidence_ids)
+        if not required_evidence <= set(self.evidence_ids):
+            raise ValueError("weak example omits evidence supporting its selected relations")
 
 
 def _softmax(values: Sequence[float]) -> list[float]:
@@ -69,9 +139,9 @@ class ParallelSparseHyperedgeModel:
     def initialize(
         cls, graph: SymbolGraph, *, dimension: int = 16,
         max_order: int = 8, seed: int = 17,
-        context_values: Sequence[str] = (),
+        context_values: Sequence[str] = (), require_reviewed: bool = True,
     ) -> "ParallelSparseHyperedgeModel":
-        graph.validate()
+        graph.validate(require_reviewed=require_reviewed)
         if isinstance(dimension, bool) or not isinstance(dimension, int) or not 4 <= dimension <= 128:
             raise ValueError("dimension must be between 4 and 128")
         if isinstance(max_order, bool) or not isinstance(max_order, int) or not 2 <= max_order <= 32:
@@ -361,6 +431,133 @@ class ParallelSparseHyperedgeModel:
                         self.embeddings[token][j] -= learning_rate * (
                             gradient[j] + l2 * self.embeddings[token][j]
                         )
+            losses.append(total_loss / len(examples))
+        self.epochs += epochs
+        return losses
+
+    def fit_weak(
+        self, graph: SymbolGraph, examples: Sequence[WeakCompositionExample], *,
+        epochs: int = 40, learning_rate: float = 0.01,
+        l2: float = 1e-5, seed: int = 17,
+    ) -> list[float]:
+        """Train native slot, pair, hyperedge and classifier parameters on weak labels.
+
+        This exploratory lane is intentionally separate from fit(): it accepts no
+        admission receipts, requires unreviewed evidence and weights gradients by
+        provenance confidence. It does not calibrate or create Gold evidence.
+        """
+        graph.validate(require_reviewed=False)
+        if any(item.reviewed for item in graph.evidence):
+            raise ValueError("weak fitting requires a graph containing only unreviewed evidence")
+        if not examples:
+            raise ValueError("weak training examples must not be empty")
+        if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
+            raise ValueError("epochs must be a positive integer")
+        if isinstance(learning_rate, bool) or not isinstance(learning_rate, (int, float)) or not math.isfinite(learning_rate) or learning_rate <= 0:
+            raise ValueError("learning_rate must be finite and positive")
+        if isinstance(l2, bool) or not isinstance(l2, (int, float)) or not math.isfinite(l2) or l2 < 0:
+            raise ValueError("l2 must be finite and non-negative")
+        ids = set()
+        for example in examples:
+            if not isinstance(example, WeakCompositionExample):
+                raise ValueError("weak fitting accepts WeakCompositionExample only; Gold admission examples use fit()")
+            example.validate(graph)
+            if len(example.relation_ids) > self.max_order:
+                raise ValueError("weak example exceeds configured max_order")
+            if example.example_id in ids:
+                raise ValueError("weak example IDs must be unique")
+            ids.add(example.example_id)
+        if len({example.label for example in examples}) < 2:
+            raise ValueError("weak training requires at least two target classes")
+
+        rng = random.Random(seed)
+        losses: list[float] = []
+        self.trained_examples += len(examples)
+        for _epoch in range(epochs):
+            indices = list(range(len(examples)))
+            rng.shuffle(indices)
+            total_loss = 0.0
+            for index in indices:
+                example = examples[index]
+                features, projected, slot_vectors, _coverage, slot_tokens = self._forward_features(
+                    graph, example.relation_ids, example.context,
+                )
+                probabilities = self._probabilities(features)
+                target = example.label
+                confidence = float(example.confidence)
+                total_loss -= confidence * math.log(max(1e-12, probabilities[target]))
+                delta = [value * confidence for value in probabilities]
+                delta[target] -= confidence
+
+                classifier_weights_before = [row[:] for row in self.output_weights]
+                feature_gradient = [0.0] * len(features)
+                for c in range(3):
+                    for j, feature in enumerate(features):
+                        feature_gradient[j] += delta[c] * classifier_weights_before[c][j]
+                        self.output_weights[c][j] -= learning_rate * (
+                            delta[c] * feature + l2 * self.output_weights[c][j]
+                        )
+                    self.output_bias[c] -= learning_rate * delta[c]
+
+                rank = self.dimension
+                projected_gradient = [[0.0] * rank for _ in projected]
+                for position in range(len(projected)):
+                    offset = position * rank
+                    for k in range(rank):
+                        projected_gradient[position][k] += feature_gradient[offset + k]
+
+                pair_offset = self.max_order * rank
+                pair_index = 0
+                for left in range(len(projected)):
+                    for right in range(left + 1, len(projected)):
+                        offset = pair_offset + pair_index * rank
+                        for k in range(rank):
+                            grad = feature_gradient[offset + k]
+                            projected_gradient[left][k] += grad * projected[right][k]
+                            projected_gradient[right][k] += grad * projected[left][k]
+                        pair_index += 1
+
+                high_offset = pair_offset + (self.max_order * (self.max_order - 1) // 2) * rank
+                for k in range(rank):
+                    grad = feature_gradient[high_offset + k]
+                    for position in range(len(projected)):
+                        other_product = math.prod(
+                            1.0 + projected[other][k]
+                            for other in range(len(projected)) if other != position
+                        )
+                        projected_gradient[position][k] += grad * other_product
+
+                factor_gradient = [[0.0] * self.dimension for _ in range(rank)]
+                position_gradient = [[0.0] * rank for _ in range(self.max_order)]
+                embedding_gradient: dict[str, list[float]] = {}
+                for position, vector in enumerate(slot_vectors):
+                    known = [token for token in slot_tokens[position] if token in self.embeddings]
+                    if not known:
+                        continue
+                    for k in range(rank):
+                        pre_gradient = projected_gradient[position][k] * (1.0 - projected[position][k] ** 2)
+                        position_gradient[position][k] += pre_gradient
+                        for j in range(self.dimension):
+                            factor_gradient[k][j] += pre_gradient * vector[j]
+                        for token in known:
+                            grad = embedding_gradient.setdefault(token, [0.0] * self.dimension)
+                            for j in range(self.dimension):
+                                grad[j] += pre_gradient * self.factors[k][j] / len(known)
+
+                for k in range(rank):
+                    for j in range(self.dimension):
+                        self.factors[k][j] -= learning_rate * (
+                            factor_gradient[k][j] + l2 * self.factors[k][j]
+                        )
+                for position in range(self.max_order):
+                    for k in range(rank):
+                        self.position_bias[position][k] -= learning_rate * position_gradient[position][k]
+                for token, gradient in embedding_gradient.items():
+                    for j in range(self.dimension):
+                        self.embeddings[token][j] -= learning_rate * (
+                            gradient[j] + l2 * self.embeddings[token][j]
+                        )
+                self._assert_finite_parameters()
             losses.append(total_loss / len(examples))
         self.epochs += epochs
         return losses
