@@ -470,6 +470,10 @@ class NativeClassiangLanguageModel(nn.Module):
             or not math.isfinite(temperature) or temperature <= 0
         ):
             raise ValueError("max_new_tokens must be a non-negative integer and temperature positive")
+        if not isinstance(do_sample, bool):
+            raise ValueError("do_sample must be a boolean")
+        if isinstance(eos_token_id, bool) or not isinstance(eos_token_id, int) or not 0 <= eos_token_id < self.config.vocab_size:
+            raise ValueError("eos_token_id is outside the configured vocabulary")
         if torch.any(input_ids == PAD_ID):
             raise ValueError("generation input must not contain padding")
         if state is None and input_ids.shape[1] == 0:

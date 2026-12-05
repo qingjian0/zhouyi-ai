@@ -89,6 +89,13 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertEqual(tuple(generated.shape), (1, 7))
         self.assertTrue(torch.equal(generated[:, :3], prefix))
 
+    def test_stream_generation_validates_eos_and_sampling_options_before_loop(self):
+        prefix = torch.tensor([[1, 20, 21]], dtype=torch.long)
+        with self.assertRaisesRegex(ValueError, "eos_token_id"):
+            self.model.generate_stream(prefix, max_new_tokens=0, eos_token_id=True)
+        with self.assertRaisesRegex(ValueError, "do_sample"):
+            self.model.generate_stream(prefix, max_new_tokens=0, do_sample="yes")
+
     def test_streaming_chunks_match_single_pass_logits(self):
         ids = torch.tensor([encode_utf8_bytes("状态流")], dtype=torch.long)
         self.model.eval()
