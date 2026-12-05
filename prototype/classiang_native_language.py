@@ -551,6 +551,18 @@ class NativeClassiangLanguageModel(nn.Module):
             raise ValueError("generation input must have shape [batch, time]")
         if isinstance(max_new_tokens, bool) or not isinstance(max_new_tokens, int) or max_new_tokens < 1:
             raise ValueError("max_new_tokens must be a positive integer")
+        if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or temperature <= 0:
+            raise ValueError("temperature must be positive and finite")
+        if isinstance(eos_token_id, bool) or not isinstance(eos_token_id, int) or not 0 <= eos_token_id < self.config.vocab_size:
+            raise ValueError("eos_token_id is outside the configured vocabulary")
+        if torch.any(input_ids == PAD_ID):
+            raise ValueError("generation input must not contain padding")
+        if state is not None:
+            state.validate_for(self)
+            if state.batch_size != input_ids.shape[0] or state.next_token_logits.device != input_ids.device:
+                raise ValueError("stream-state batch size or device mismatch")
+        elif input_ids.shape[1] == 0:
+            raise ValueError("an empty generation input requires an existing stream state")
         horizon = self.config.parallel_prediction_horizon
         block_size = horizon if block_size is None else block_size
         if isinstance(block_size, bool) or not isinstance(block_size, int) or not 1 <= block_size <= horizon:
