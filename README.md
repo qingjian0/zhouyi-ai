@@ -44,6 +44,16 @@ Zhouyi-AI 的主体是 **CPG-EI（组合并行生成与易象启发式认知架�
 
 - [核心十六典籍 GitHub 来源映射](data/classical_core16_source_map_v1.json)：固定上游仓库、提交、原文路径、许可声明与文本层边界；《史记》已由《淮南子》替代。《春秋》经文可从固定版本的 ECT-KRP《左传》记录中按明确的“经／传”标记分离，公羊传、穀梁传作为独立传本保留。该映射是候选来源登记，不代表 Gold 或训练准入。
 
+### 原文候选采集命令
+
+现有上游采集适配器已覆盖核心十六的来源。先只采集到本地候选目录，不写入 M1、不进入 Gold：
+
+```bash
+python prototype/upstream_classical_corpus.py --output-dir .cache/classical-core16 --skip-m1 --only zhouyi_jing laozi daxue zhongyong lunyu mengzi shijing shangshu liji ect_alt_kr1e0001 mozi zhuangzi xunzi hanfeizi sunzi huainanzi ect_alt_kr1e0007 ect_alt_kr1e0008
+```
+
+其中最后两个 ID 是《春秋》公羊、穀梁传的独立对照见证；它们不额外计入核心典籍数量。采集后仍须保留原始文件、来源提交和许可信息，再做版本与经传分层检查。
+
 ## CPG-EI 核心研究问题
 
 1. **观象与取象**：能否从不同模态和领域的观测中，按任务选择有证据依据的特征、关系、过程与状态？
