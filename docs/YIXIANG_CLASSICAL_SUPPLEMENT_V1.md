@@ -72,6 +72,37 @@
 6. 通过最低来源/权利与完整性门槛后，可作为明确标记的普通预训练候选；只有核心关键概念/关系和正式评测样本进入严格 Gold 审核。
 7. 任何无法证明版本、来源或许可的材料保持隔离，不得以“AI 校正”替代来源证据或授权。
 
+
+## 2026-12-05 来源发现与版本审计增量
+
+本节只记录已经找到的具体数字文本/馆藏版本候选，不等于文本已完成外交式转录、版权授权、Gold 或训练准入。机器可读清单：`data/yixiang_supplement_source_candidates_v1.json`。
+
+| 典籍 | 固定文本/影像候选 | 版本证据 | 处理结论 |
+|---|---|---|---|
+| 《太玄经》 | [kanripo/KR3g0001](https://github.com/kanripo/KR3g0001/tree/1f76013f7d277f3273c994f4ef34bde1cdad8fb3)，文件 `KR3g0001_001.txt`，blob `5b73a9d90b36735cc4e04d6e95637146c56c6205` | 文件头明确 `BASEEDITION=SBCK`、`WITNESS=SBCK`；国立中央图书馆目录另著录明嘉靖三年（1524）郝梁万玉堂覆刊宋两浙茶盐司本（书号 06407）；四部丛刊目录记该书据上海涵芬楼藏明万玉堂翻宋本 | 非四库候选，优先复用固定 Git 文本；须区分扬雄经文、范望解赞、林瑀说玄及其他注文，并保留图表/符号 |
+| 《京氏易传》 | [kanripo/KR3g0030](https://github.com/kanripo/KR3g0030/tree/42da545025dbfb453cc7503a5e9793d3a3a09377)，文件 `KR3g0030_001.txt`，blob `ff4248cb466664e9ba2c166be4226f4144e44167` | 文件头明确 `BASEEDITION=SBCK`、`WITNESS=SBCK`；《中国哲学书电子化计划》目录将四部丛刊初编第43册《京氏易传》描述为景上海涵芬楼藏明天一阁刊本；国立中央图书馆另有明嘉靖间四明范氏刊配补清刊本目录记录（书号 15242-0007），该记录不预设为同一实物见证 | 非四库候选；复用固定 Git 文本前须核对 SBCK 底本身份、陆绩注层和可能的后配页 |
+| 《皇极经世》 | [kanripo/KR5d0063](https://github.com/kanripo/KR5d0063/tree/d2b078b9a28767f69c1cd22c03e5fa00b0cf0c76)，文件 `KR5d0063_001.txt`，blob `967818a271c683797dd6dfc079d9d35b83b42fbd` | 仓库 Readme 将 HFL 标为“正统道藏·涵芬楼版”，并另列 ZTDZ“正统道藏·三家本”；但文件头的 `SOURCE` 写“正统道藏，三家本，1988”，同时 `BASEEDITION/WITNESS=HFL`，存在来源元数据不一致。另有国立中央图书馆明万历九年（1581）临武刘尧晦刊《皇极经世全书》十六卷记录（书号 06424），属于独立版本候选，不等同于 Kanripo HFL 文件 | 非四库方向明确，但当前 Git 文本的底本/见证字段冲突，先暂停作为已确认版本；明刊本可作为独立校勘见证候选 |
+| 《焦氏易林》 | [国立中央图书馆明嘉靖四年姜恩刊本](https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=74115e22bca54ec08a7cb9cb4f4b1f80fDcyNzcy0.8V6vbUML_J8pHvOY_IaJOS4nyJiXzTD6SQjizqXCaAc_&page=)，书号 06544；[馆藏数字扫描 PDF](https://commons.wikimedia.org/wiki/File:NCL-06544_%E7%84%A6%E6%B0%8F%E6%98%93%E6%9E%97.pdf) | 馆藏目录明确为明嘉靖四年（1525）武功知县姜恩刊本，二卷；Commons 文件元数据同样标识该明刊本。Kanripo `KR3g0029` 的固定 Readme/文件头明确为 `WYG`（文渊阁四库全书），卷一正文也出现“钦定四库全书”，必须排除 | 明刊本为非四库影像见证候选；当前未确认可复用的同版 Git 文本。禁止拿 KR3g0029 WYG 替代 |
+| 《京氏易传》补充见证 | [国立中央图书馆明嘉靖间四明范氏刊配补清刊本](https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=8f6da1d26ecd4f2bb68873d51e70161cfDUzNjkw0.F2ScApcqQA7VoWP_iw6V9wL6jBpr7iYiwKqNhZLPqOA_&page=96&sourceWhereString=&whereString=IChEYXRlX0NyZWF0ZWQgbGlrZSAnJTE1MjIlJyBvciBEb2N1bWVudF9ZZWFyIGxpa2UgJyUxNTIyJScgKSA1.cHNKVlDaZLqmac_B_QboEZhR4vv4gJ8MEx7vCx6fK8U_) | 明嘉靖刊本但目录明确注明配补清刊本 | 仅作复核和补缺候选；必须逐叶区分明刊与清配补，不作为无条件纯明本 |
+| 《焦氏易林》补充见证 | [国立中央图书馆明末武林何氏刊本配补清刊本](https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=8f6da1d26ecd4f2bb68873d51e70161cfDUzNjkw0.F2ScApcqQA7VoWP_iw6V9wL6jBpr7iYiwKqNhZLPqOA_&page=96&sourceWhereString=&whereString=IChEYXRlX0NyZWF0ZWQgbGlrZSAnJTE1MjIlJyBvciBEb2N1bWVudF9ZZWFyIGxpa2UgJyUxNTIyJScgKSA1.cHNKVlDaZLqmac_B_QboEZhR4vv4gJ8MEx7vCx6fK8U_) | 明末刊本配补清刊本，四卷 | 混合见证；不进入首选文本，不能把清配补页与明刊页合并成单一版本 |
+
+### 明确排除与版本学注意
+
+1. `kanripo/KR3g0029` 是 WYG 四库本，不得用于非四库训练候选。该仓库不是《焦氏易林》的版本中立文本集合。
+2. `kanripo/KR3g0030` 与 `kanripo/KR3g0001` 的 Readme/文件头声明 SBCK；SBCK 是《四部丛刊》，不能与《四库全书》混为一谈。但仍需将 SBCK 影印本、其所据明刊/宋本、数字化转录分成不同 provenance 对象。
+3. 《皇极经世》Kanripo HFL 的 Readme 与文件头 `SOURCE` 字段不一致。必须查明是“正统道藏涵芬楼版”数字底本还是“1988 三家本”作为实际转录来源，不能仅凭 HFL 标签通过来源门禁。
+4. 《焦氏易林》明嘉靖二卷本与四库本四卷本、清嘉庆士礼居十六卷校宋本是不同文本见证；不可用同名作品聚合。
+5. 国立中央图书馆目录/Commons 扫描页面的开放阅览或 PDM/PD-scan 标记，不自动授权现代数字转录、数据库或模型训练。每个具体数字对象仍需走项目既有 source-rights receipt 门禁。
+
+### 当前状态与执行顺序
+
+- 固定 Git 文本候选：3 部（《太玄经》《京氏易传》《皇极经世》），其中《皇极经世》版本元数据冲突待解决。
+- 明刊影像见证候选：至少 3 部/项（《太玄经》《焦氏易林》《皇极经世》）；《京氏易传》另有明刊目录见证，但需处理清配补。
+- 已确认排除的错误候选：1 项（《焦氏易林》KR3g0029 WYG）。
+- 已获训练权利收据：0；Gold 准入：0；训练资格：0。
+
+下一步先做低成本、可复用的文本核验：固定三个 Kanripo commit 的全文件清单与 blob SHA；批量统计卷次、页标、缺页、重复和注释标记；《皇极经世》单独解决 HFL/ZTDZ 冲突；《焦氏易林》以 1525 年姜恩刊本为影像校勘目标，寻找同版文本而不是转用四库本。若无法获得可核验文本或权利，不阻塞其他作品。
+
 ## 验收状态
 
 本文件新增书目：14 项（含河图洛书见证集合）。当前本文件本身不声明任何新增书目已完成来源核验、权利核验、采集或训练准入。后续每部书应在独立来源审计记录中给出证据，不得仅更新本表状态文字而不附固定来源和证据。
