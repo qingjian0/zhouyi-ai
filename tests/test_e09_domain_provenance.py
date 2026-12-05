@@ -163,6 +163,10 @@ class E09DomainProvenanceTests(unittest.TestCase):
 
     def test_commit_cannot_relabel_observation_domain(self):
         observation_event, _ = self.append_observation()
+        observation_payload = next(
+            event["payload"] for event in self.store.replay_episode(self.episode)
+            if event["event_id"] == observation_event
+        )
         binding = self.registry.resolve(self.scope)
         metadata = {"authenticated_workload": {
             "workload_id": "spiffe://test/learner", "issuer_id": "issuer:learner",
@@ -174,6 +178,7 @@ class E09DomainProvenanceTests(unittest.TestCase):
             "model_version": "model-1", "learner_track": "track-1",
             "decision_status": "PREDICT", "query_id": "query-1",
             "scope": self.scope, "split": "SUPPORT",
+            "input_digest": observation_payload["payload_ref"],
             "interop_commit_digest": hashlib.sha256(b"pred-bad").hexdigest(),
             "domain_id": "domain:attacker", "world_family": "family:attacker",
             "domain_registry_id": binding.registry_id,
