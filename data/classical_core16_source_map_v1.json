@@ -6,22 +6,23 @@
     "core_count": 16,
     "replace": "史记",
     "with": "淮南子",
-    "principle": "Reuse existing pinned GitHub text sources; preserve original bytes and textual layers; do not convert source text into QA pairs or paraphrases."
+    "principle": "Reuse existing pinned GitHub text sources; preserve original bytes and textual layers; do not convert source text into QA pairs or paraphrases.",
+    "source_constraint": "No Siku Quanshu editions or ambiguous gujilab/Daizhige aggregate outputs may be used."
   },
   "source_repositories": [
-    {
-      "repository": "gujilab/chinese-classical-corpus",
-      "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
-      "declared_license": "CC0-1.0",
-      "role": "structured candidate sources",
-      "caveat": "Upstream states CC0 for derived output, but source aggregation, exact edition and transcription provenance still require per-work review."
-    },
     {
       "repository": "direct-phonology/ect-krp",
       "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
       "declared_license": "CC BY-SA 4.0",
-      "role": "early Chinese text candidates",
-      "caveat": "Attribution and ShareAlike obligations must remain attached to each derived/shared text; preprocessing is documented and text is not a diplomatic transcription."
+      "role": "candidate texts from Kanseki Repository digital texts",
+      "caveat": "Not identified as Siku Quanshu in the inspected repository README, but exact witness/edition metadata must be checked against upstream submodule before admission; keep attribution and share-alike obligations."
+    },
+    {
+      "repository": "chinese-poetry/chinese-poetry",
+      "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+      "declared_license": "MIT (repository license)",
+      "role": "direct structured candidate texts for Four Books and Shijing",
+      "caveat": "Inspected README does not identify exact source edition; text-level rights and witness provenance remain unverified. Candidate only."
     }
   ],
   "admission_policy": {
@@ -34,19 +35,25 @@
     "edition_and_textual_layer_review_required": true,
     "no_qa_conversion": true,
     "no_semantic_rewrite": true,
-    "locked_test_isolation_required": true
+    "locked_test_isolation_required": true,
+    "no_siku_quanshu_sources": true,
+    "excluded_aggregated_gujilab_output": true
   },
   "works": [
     {
       "work_id": "zhouyi_jing",
       "title": "周易",
-      "status": "candidate_source_found_layer_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
-        "repository": "gujilab/chinese-classical-corpus",
-        "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
-        "path": "output/wujing/zhouyi.json",
-        "license": "CC0-1.0 (upstream declared; edition/source-lineage review still required)",
-        "url": "https://github.com/gujilab/chinese-classical-corpus/blob/09a6873e46760f20027e20bf48814f5c5cc05d66/output/wujing/zhouyi.json"
+        "repository": "direct-phonology/ect-krp",
+        "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+        "path": "jsonl/KR1a0001.jsonl",
+        "series_id": "KR1a0001",
+        "title": "易经",
+        "license": "CC BY-SA 4.0",
+        "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR1a0001.jsonl",
+        "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
+        "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
       "alternate_source": {
         "repository": "direct-phonology/ect-krp",
@@ -63,7 +70,7 @@
     {
       "work_id": "laozi",
       "title": "道德经（老子）",
-      "status": "candidate_source_found_rights_and_witness_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -72,114 +79,139 @@
         "title": "老子道德经",
         "license": "CC BY-SA 4.0",
         "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR5c0057.jsonl",
-        "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
+        "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
+        "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
       "layer_policy": "Received text; keep separate from Mawangdui and Guodian witnesses and all commentaries."
     },
     {
       "work_id": "daxue",
       "title": "大学",
-      "status": "candidate_source_found_edition_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
-        "repository": "gujilab/chinese-classical-corpus",
-        "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
-        "path": "output/sishu/daxue.json",
-        "license": "CC0-1.0 (upstream declared; edition/source-lineage review still required)",
-        "url": "https://github.com/gujilab/chinese-classical-corpus/blob/09a6873e46760f20027e20bf48814f5c5cc05d66/output/sishu/daxue.json"
+        "repository": "chinese-poetry/chinese-poetry",
+        "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+        "path": "四书五经/daxue.json",
+        "title": "大学",
+        "license": "MIT (repository license; verify text-level source rights and provenance separately)",
+        "url": "https://github.com/chinese-poetry/chinese-poetry/blob/b8594f81a89752241442f2ce267d6f66f96704ee/四书五经/daxue.json",
+        "provenance": "Repository's 四书五经/论语/诗经 files; source edition is not identified in the inspected README; retain as candidate only.",
+        "processing": "Structured JSON paragraphs; preserve original file and record/chapter boundaries."
       },
       "layer_policy": "Received Four Books text; preserve its relation to the Daxue chapter in Liji as a distinct witness/source family."
     },
     {
       "work_id": "zhongyong",
       "title": "中庸",
-      "status": "candidate_source_found_edition_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
-        "repository": "gujilab/chinese-classical-corpus",
-        "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
-        "path": "output/sishu/zhongyong.json",
-        "license": "CC0-1.0 (upstream declared; edition/source-lineage review still required)",
-        "url": "https://github.com/gujilab/chinese-classical-corpus/blob/09a6873e46760f20027e20bf48814f5c5cc05d66/output/sishu/zhongyong.json"
+        "repository": "chinese-poetry/chinese-poetry",
+        "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+        "path": "四书五经/zhongyong.json",
+        "title": "中庸",
+        "license": "MIT (repository license; verify text-level source rights and provenance separately)",
+        "url": "https://github.com/chinese-poetry/chinese-poetry/blob/b8594f81a89752241442f2ce267d6f66f96704ee/四书五经/zhongyong.json",
+        "provenance": "Repository's 四书五经/论语/诗经 files; source edition is not identified in the inspected README; retain as candidate only.",
+        "processing": "Structured JSON paragraphs; preserve original file and record/chapter boundaries."
       },
       "layer_policy": "Received text; preserve chapter boundaries and source record IDs."
     },
     {
       "work_id": "lunyu",
       "title": "论语",
-      "status": "candidate_source_found_edition_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
-        "repository": "gujilab/chinese-classical-corpus",
-        "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
-        "path": "output/sishu/lunyu.json",
-        "license": "CC0-1.0 (upstream declared; edition/source-lineage review still required)",
-        "url": "https://github.com/gujilab/chinese-classical-corpus/blob/09a6873e46760f20027e20bf48814f5c5cc05d66/output/sishu/lunyu.json"
+        "repository": "chinese-poetry/chinese-poetry",
+        "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+        "path": "论语/lunyu.json",
+        "title": "论语",
+        "license": "MIT (repository license; verify text-level source rights and provenance separately)",
+        "url": "https://github.com/chinese-poetry/chinese-poetry/blob/b8594f81a89752241442f2ce267d6f66f96704ee/论语/lunyu.json",
+        "provenance": "Repository's 四书五经/论语/诗经 files; source edition is not identified in the inspected README; retain as candidate only.",
+        "processing": "Structured JSON paragraphs; preserve original file and record/chapter boundaries."
       },
       "layer_policy": "Received text; preserve chapter boundaries and source record IDs."
     },
     {
       "work_id": "mengzi",
       "title": "孟子",
-      "status": "candidate_source_found_edition_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
-        "repository": "gujilab/chinese-classical-corpus",
-        "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
-        "path": "output/sishu/mengzi.json",
-        "license": "CC0-1.0 (upstream declared; edition/source-lineage review still required)",
-        "url": "https://github.com/gujilab/chinese-classical-corpus/blob/09a6873e46760f20027e20bf48814f5c5cc05d66/output/sishu/mengzi.json"
+        "repository": "chinese-poetry/chinese-poetry",
+        "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+        "path": "四书五经/mengzi.json",
+        "title": "孟子",
+        "license": "MIT (repository license; verify text-level source rights and provenance separately)",
+        "url": "https://github.com/chinese-poetry/chinese-poetry/blob/b8594f81a89752241442f2ce267d6f66f96704ee/四书五经/mengzi.json",
+        "provenance": "Repository's 四书五经/论语/诗经 files; source edition is not identified in the inspected README; retain as candidate only.",
+        "processing": "Structured JSON paragraphs; preserve original file and record/chapter boundaries."
       },
       "layer_policy": "Received text; keep Zhao Qi and later commentary separate."
     },
     {
       "work_id": "shijing",
       "title": "诗经",
-      "status": "candidate_source_found_edition_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
-        "repository": "gujilab/chinese-classical-corpus",
-        "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
-        "path": "output/wujing/shijing.json",
-        "license": "CC0-1.0 (upstream declared; edition/source-lineage review still required)",
-        "url": "https://github.com/gujilab/chinese-classical-corpus/blob/09a6873e46760f20027e20bf48814f5c5cc05d66/output/wujing/shijing.json"
+        "repository": "chinese-poetry/chinese-poetry",
+        "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+        "path": "诗经/shijing.json",
+        "title": "诗经",
+        "license": "MIT (repository license; verify text-level source rights and provenance separately)",
+        "url": "https://github.com/chinese-poetry/chinese-poetry/blob/b8594f81a89752241442f2ce267d6f66f96704ee/诗经/shijing.json",
+        "provenance": "Repository's 四书五经/论语/诗经 files; source edition is not identified in the inspected README; retain as candidate only.",
+        "processing": "Structured JSON paragraphs; preserve original file and record/chapter boundaries."
       },
       "layer_policy": "Poem-level segmentation; separate poem text from prefaces, Mao commentary and later annotations."
     },
     {
       "work_id": "shangshu",
       "title": "尚书",
-      "status": "candidate_source_found_edition_and_textual_tradition_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
-        "repository": "gujilab/chinese-classical-corpus",
-        "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
-        "path": "output/wujing/shangshu.json",
-        "license": "CC0-1.0 (upstream declared; edition/source-lineage review still required)",
-        "url": "https://github.com/gujilab/chinese-classical-corpus/blob/09a6873e46760f20027e20bf48814f5c5cc05d66/output/wujing/shangshu.json"
+        "repository": "direct-phonology/ect-krp",
+        "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+        "path": "jsonl/KR1b0001.jsonl",
+        "series_id": "KR1b0001",
+        "title": "尚书",
+        "license": "CC BY-SA 4.0",
+        "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR1b0001.jsonl",
+        "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
+        "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
       "layer_policy": "Preserve chapter and textual-tradition distinctions; do not flatten different transmitted recensions."
     },
     {
       "work_id": "liji",
       "title": "礼记",
-      "status": "candidate_source_found_layer_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
-        "repository": "gujilab/chinese-classical-corpus",
-        "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
-        "path": "output/wujing/liji.json",
-        "license": "CC0-1.0 (upstream declared; edition/source-lineage review still required)",
-        "url": "https://github.com/gujilab/chinese-classical-corpus/blob/09a6873e46760f20027e20bf48814f5c5cc05d66/output/wujing/liji.json"
+        "repository": "direct-phonology/ect-krp",
+        "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+        "path": "jsonl/KR1d0052.jsonl",
+        "series_id": "KR1d0052",
+        "title": "礼记",
+        "license": "CC BY-SA 4.0",
+        "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR1d0052.jsonl",
+        "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
+        "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
       "layer_policy": "Preserve chapter-level text and layered dating/attribution uncertainty."
     },
     {
       "work_id": "chunqiu",
       "title": "春秋",
-      "status": "candidate_source_found_layer_extraction_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
         "path": "jsonl/KR1e0001.jsonl",
         "series_id": "KR1e0001",
-        "title": "春秋左传（含经文段）",
+        "title": "春秋左传（经传合载，需拆分经/传）",
         "license": "CC BY-SA 4.0",
         "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR1e0001.jsonl",
-        "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
+        "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
+        "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
       "related_sources": [
         {
@@ -208,7 +240,7 @@
     {
       "work_id": "mozi",
       "title": "墨子",
-      "status": "candidate_source_found_rights_and_text_layer_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -217,14 +249,15 @@
         "title": "墨子",
         "license": "CC BY-SA 4.0",
         "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR3j0002.jsonl",
-        "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
+        "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
+        "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
       "layer_policy": "Keep individual chapters and any embedded/inline commentary separate where detectable."
     },
     {
       "work_id": "zhuangzi",
       "title": "庄子",
-      "status": "candidate_source_found_rights_and_text_layer_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -233,14 +266,15 @@
         "title": "庄子",
         "license": "CC BY-SA 4.0",
         "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR5c0126.jsonl",
-        "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
+        "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
+        "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
       "layer_policy": "Preserve Inner, Outer and Miscellaneous Chapters; do not imply uniform authorship or dating."
     },
     {
       "work_id": "xunzi",
       "title": "荀子",
-      "status": "candidate_source_found_rights_and_text_layer_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -249,14 +283,15 @@
         "title": "荀子",
         "license": "CC BY-SA 4.0",
         "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR3a0002.jsonl",
-        "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
+        "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
+        "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
       "layer_policy": "Received text candidate; review inline Yang Liang annotation traces and chapter provenance."
     },
     {
       "work_id": "hanfeizi",
       "title": "韩非子",
-      "status": "candidate_source_found_rights_and_text_layer_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -265,14 +300,15 @@
         "title": "韩非子",
         "license": "CC BY-SA 4.0",
         "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR3c0005.jsonl",
-        "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
+        "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
+        "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
       "layer_policy": "Keep chapter boundaries; distinguish argument, historical anecdote and parable."
     },
     {
       "work_id": "sunzi",
       "title": "孙子兵法",
-      "status": "candidate_source_found_rights_and_text_layer_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -281,14 +317,15 @@
         "title": "孙子兵法",
         "license": "CC BY-SA 4.0",
         "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR3b0003.jsonl",
-        "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
+        "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
+        "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
       "layer_policy": "Preserve thirteen-chapter structure; keep received text separate from excavated variants and later commentary."
     },
     {
       "work_id": "huainanzi",
       "title": "淮南子",
-      "status": "candidate_source_found_rights_and_text_layer_review_required",
+      "status": "candidate_only_non_siku_source_rights_and_witness_review_required",
       "primary_source": {
         "repository": "direct-phonology/ect-krp",
         "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -297,37 +334,27 @@
         "title": "淮南子",
         "license": "CC BY-SA 4.0",
         "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR3j0010.jsonl",
-        "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
+        "provenance": "Kanseki Repository digital text; verify exact witness/edition against upstream submodule metadata before Gold admission.",
+        "processing": "Preprocessed: paratext, punctuation, whitespace and non-Chinese characters removed; not a diplomatic transcription."
       },
       "layer_policy": "Preserve 21 chapter divisions and internal textual structure; keep Gao You commentary separate."
     }
   ],
   "acquisition": {
-    "adapter": "prototype/upstream_classical_corpus.py",
-    "source_manifest": "data/upstream_classical_gold_reuse_v1.json",
-    "primary_adapter_work_ids": [
-      "zhouyi_jing",
-      "laozi",
-      "daxue",
-      "zhongyong",
-      "lunyu",
-      "mengzi",
-      "shijing",
-      "shangshu",
-      "liji",
-      "ect_alt_kr1e0001",
-      "mozi",
-      "zhuangzi",
-      "xunzi",
-      "hanfeizi",
-      "sunzi",
-      "huainanzi"
-    ],
-    "supporting_witness_adapter_work_ids": [
-      "ect_alt_kr1e0007",
-      "ect_alt_kr1e0008"
-    ],
-    "command": "python prototype/upstream_classical_corpus.py --output-dir .cache/classical-core16 --skip-m1 --only zhouyi_jing laozi daxue zhongyong lunyu mengzi shijing shangshu liji ect_alt_kr1e0001 mozi zhuangzi xunzi hanfeizi sunzi huainanzi ect_alt_kr1e0007 ect_alt_kr1e0008",
-    "rationale": "The existing adapter already supports all selected upstream sources. --skip-m1 stages pinned source files and a candidate manifest without writing candidate text into M1; perform rights, edition, and 经/传 layer checks before any later admission."
-  }
+    "status": "manual_pinned_source_staging_required",
+    "adapter_warning": "Do NOT use the current prototype/upstream_classical_corpus.py --only command for Core-16 acquisition until its gujilab mappings are replaced; those mappings point to the excluded aggregated corpus.",
+    "policy": "Stage only the exact pinned sources listed per work. Keep source files immutable; preserve original encoding and structure; do not promote to Gold or training until exact edition/witness and text-level rights are verified.",
+    "no_siku_quanshu": true
+  },
+  "excluded_sources": [
+    {
+      "repository": "gujilab/chinese-classical-corpus",
+      "commit": "09a6873e46760f20027e20bf48814f5c5cc05d66",
+      "reason": "Excluded from Core-16 acquisition: its README explicitly identifies some texts as 殆知阁四库版 (e.g. 史记/后汉书), and the aggregated output contains mixed provenance. Avoid ambiguous consolidated output even when a particular file's upstream lineage is not fully stated."
+    },
+    {
+      "repository": "garychowcmu/daizhigev20",
+      "reason": "Excluded because the source set includes 四库版 material; do not use as an upstream for this corpus."
+    }
+  ]
 }
