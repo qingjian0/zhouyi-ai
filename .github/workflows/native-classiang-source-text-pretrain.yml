@@ -7,6 +7,7 @@ on:
       - 'prototype/classiang_native_text_pretrain.py'
       - 'prototype/classiang_native_generation_eval.py'
       - 'tests/test_classiang_native_text_pretrain.py'
+      - 'tests/test_classiang_native_generation_eval.py'
       - '.github/workflows/native-classiang-source-text-pretrain.yml'
   workflow_run:
     workflows: ["upstream-classical-candidate-acquisition"]
@@ -131,6 +132,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: classiang-source-text-pretraining-smoke
-          path: artifacts/classiang-source-text-pretrain-*
+          path: |
+            artifacts/classiang-source-text-pretrain-*
+            artifacts/classiang-source-text-generation-*.json
           if-no-files-found: error
           retention-days: 30
