@@ -13,6 +13,7 @@ if torch is not None:
         causal_language_loss, parallel_span_loss, decode_utf8_bytes, encode_utf8_bytes,
         load_native_language_checkpoint, save_native_language_checkpoint,
         load_native_language_stream_state, save_native_language_stream_state,
+        _UTF8_BOUNDARY_STATE, _utf8_advance_state, _select_generation_tokens,
     )
 
 
@@ -318,6 +319,93 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             actual, restored_state = self.model.forward_stream(continuation, restored)
         self.assertTrue(torch.equal(expected["logits"], actual["logits"]))
         self.assertEqual(restored_state.position_offset, state.position_offset + continuation.shape[1])
+
+    def test_utf8_dfa_rejects_overlong_surrogates_and_out_of_range_codepoints(self):
+        e0 = _utf8_advance_state(_UTF8_BOUNDARY_STATE, 3 + 0xE0)
+        self.assertEqual(e0, (2, 0xA0, 0xBF))
+        self.assertIsNone(_utf8_advance_state(e0, 3 + 0x9F))
+        e0_first = _utf8_advance_state(e0, 3 + 0xA0)
+        self.assertEqual(e0_first, (1, 0x80, 0xBF))
+        self.assertEqual(_utf8_advance_state(e0_first, 3 + 0x80), _UTF8_BOUNDARY_STATE)
+
+        ed = _utf8_advance_state(_UTF8_BOUNDARY_STATE, 3 + 0xED)
+        self.assertEqual(ed, (2, 0x80, 0x9F))
+        self.assertIsNone(_utf8_advance_state(ed, 3 + 0xA0))
+        f0 = _utf8_advance_state(_UTF8_BOUNDARY_STATE, 3 + 0xF0)
+        self.assertEqual(f0, (3, 0x90, 0xBF))
+        self.assertIsNone(_utf8_advance_state(f0, 3 + 0x8F))
+        f4 = _utf8_advance_state(_UTF8_BOUNDARY_STATE, 3 + 0xF4)
+        self.assertEqual(f4, (3, 0x80, 0x8F))
+        self.assertIsNone(_utf8_advance_state(f4, 3 + 0x90))
+        self.assertIsNone(_utf8_advance_state(_UTF8_BOUNDARY_STATE, 3 + 0xC0))
+        self.assertIsNone(_utf8_advance_state(_UTF8_BOUNDARY_STATE, 3 + 0xF5))
+
+    def test_utf8_constrained_selector_masks_invalid_leads_and_continuations(self):
+        logits = torch.zeros((1, self.model.config.vocab_size), dtype=torch.float32)
+        logits[0, 3 + 0xC0] = 1000.0  # Overlong/invalid lead.
+        logits[0, 3 + ord("A")] = 10.0
+        chosen = _select_generation_tokens(
+            logits, temperature=1.0, do_sample=False,
+            utf8_states=(_UTF8_BOUNDARY_STATE,), remaining_steps_after=0,
+        )
+        self.assertEqual(int(chosen[0]), 3 + ord("A"))
+
+        continuation_state = (1, 0xA0, 0xBF)
+        logits.fill_(0.0)
+        logits[0, 3 + 0x80] = 1000.0  # Outside the constrained E0 continuation range.
+        logits[0, 3 + 0xA0] = 10.0
+        chosen = _select_generation_tokens(
+            logits, temperature=1.0, do_sample=False,
+            utf8_states=(continuation_state,), remaining_steps_after=0,
+        )
+        self.assertEqual(int(chosen[0]), 3 + 0xA0)
+
+    def test_utf8_generation_never_emits_invalid_byte_sequences(self):
+        prompt = torch.tensor([encode_utf8_bytes("中文流式生成", add_special_tokens=True)], dtype=torch.long)
+        with torch.no_grad():
+            generated, state = self.model.generate_stream(prompt, max_new_tokens=80)
+            parallel, parallel_state = self.model.generate_parallel_stream(
+                prompt, max_new_tokens=80, block_size=3,
+            )
+        for tokens in (generated, parallel):
+            raw = bytes(int(token) - 3 for token in tokens[0].tolist() if int(token) >= 3)
+            raw.decode("utf-8", errors="strict")
+        self.assertTrue(all(item == _UTF8_BOUNDARY_STATE for item in state.utf8_states))
+        self.assertTrue(all(item == _UTF8_BOUNDARY_STATE for item in parallel_state.utf8_states))
+
+    def test_utf8_generation_rejects_budget_that_cannot_finish_pending_codepoint(self):
+        prompt = torch.tensor([[1, 3 + 0xE0]], dtype=torch.long)
+        with self.assertRaisesRegex(ValueError, "cannot finish"):
+            self.model.generate_stream(prompt, max_new_tokens=1)
+        generated, state = self.model.generate_stream(prompt, max_new_tokens=2)
+        self.assertEqual(generated.shape[1], 2)
+        self.assertEqual(state.utf8_states, (_UTF8_BOUNDARY_STATE,))
+
+    def test_utf8_dfa_state_survives_stream_state_serialization_and_resume(self):
+        prompt = torch.tensor([encode_utf8_bytes("可恢复中文", add_special_tokens=True)], dtype=torch.long)
+        with torch.no_grad():
+            uninterrupted, _ = self.model.generate_stream(prompt, max_new_tokens=24)
+            first, state = self.model.generate_stream(prompt, max_new_tokens=9)
+            payload = state.to_payload(self.model)
+            self.assertEqual(payload["format"], "zhouyi-classiang-native-stream-state-v3")
+            self.assertIsNotNone(payload["utf8_states"])
+            restored = NativeLanguageStreamState.from_payload(payload, model=self.model)
+            second, resumed = self.model.generate_stream(
+                prompt.new_empty((1, 0)), state=restored, max_new_tokens=15,
+            )
+        self.assertTrue(torch.equal(uninterrupted, torch.cat((first, second), dim=1)))
+        self.assertEqual(resumed.utf8_states, state.utf8_states if second.numel() == 0 else resumed.utf8_states)
+        raw = bytes(int(token) - 3 for token in torch.cat((first, second), dim=1)[0].tolist() if int(token) >= 3)
+        raw.decode("utf-8", errors="strict")
+
+    def test_legacy_v2_stream_state_remains_readable_without_utf8_constraints(self):
+        prompt = torch.tensor([encode_utf8_bytes("兼容旧状态", add_special_tokens=True)], dtype=torch.long)
+        _, state = self.model.forward_stream(prompt)
+        payload = state.to_payload(self.model)
+        payload["format"] = "zhouyi-classiang-native-stream-state-v2"
+        payload.pop("utf8_states")
+        restored = NativeLanguageStreamState.from_payload(payload, model=self.model)
+        self.assertIsNone(restored.utf8_states)
 
     def test_generate_stream_consumes_prompt_longer_than_position_window(self):
         prompt = torch.tensor([[1] + [20 + (i % 30) for i in range(40)]], dtype=torch.long)
