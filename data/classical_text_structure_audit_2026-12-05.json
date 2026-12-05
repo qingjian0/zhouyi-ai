@@ -17,7 +17,23 @@
     "edition_to_facsimile_match_verified": false,
     "rights_verified": false,
     "gold_admitted": 0,
-    "training_eligible": 0
+    "training_eligible": 0,
+    "span_segmentation_pilot": {
+      "records": 46,
+      "works": {
+        "tai_xuan_jing": 40,
+        "jing_shi_yi_zhuan": 6
+      },
+      "text_layers": {
+        "base_text": 21,
+        "commentary": 23,
+        "uncertain": 2
+      },
+      "byte_slice_exact_matches": 46,
+      "blob_sha_matches": 46,
+      "gold_admitted": 0,
+      "training_eligible": 0
+    }
   },
   "files": [
     {
@@ -265,7 +281,8 @@
     "《太玄经》JUAN 0为陆绩述玄序；JUAN 1含范望解赞、玄首都序、正文/测辞、注文和释音，层次混合。",
     "《太玄经》JUAN 2–6正文、测辞与括号注文交错；JUAN 7–10含玄冲、玄错、玄摛、玄莹、太玄数、太玄文、太玄棿、玄图等篇。",
     "《京氏易传》JUAN 0为目录；JUAN 1上卷起始夹注但无卷中/卷下相同署名；JUAN 2、3明确署陆绩注、范钦订。",
-    "重复页标记仅是回看影印件的异常候选；未发现U+FFFD或BMP私用区字符不等于无缺字。"
+    "重复页标记仅是回看影印件的异常候选；未发现U+FFFD或BMP私用区字符不等于无缺字。",
+    "《太玄经》KR3g0001_001.txt 第63、64行连续出现页标 KR3g0001_SBCK_001-4a 与 KR3g0001_SBCK_001-5a，中间没有正文 payload；这仅是数字转录结构异常候选，尚未与影印核对，不据此推断空白叶、缺页、脱叶或版面关系。"
   ],
   "admission": {
     "source_text_fetched": true,
@@ -302,6 +319,52 @@
       "verified_exact_line_and_utf8_offsets": true,
       "validation_errors": 0
     },
-    "gold_admission": "none"
+    "gold_admission": "none",
+    "span_segmentation_pilot": {
+      "path": "data/classical_text_span_pilot_v1.jsonl",
+      "records": 46,
+      "work_counts": {
+        "tai_xuan_jing": 40,
+        "jing_shi_yi_zhuan": 6
+      },
+      "text_layer_counts": {
+        "base_text": 21,
+        "commentary": 23,
+        "uncertain": 2
+      },
+      "byte_audit_path": "data/classical_span_byte_audit_v1.json",
+      "byte_audit_records_checked": 46,
+      "exact_slice_matches": 46,
+      "blob_sha_matches": 46,
+      "overlap_check": "same-source half-open byte ranges are non-overlapping",
+      "gold_admitted_records": 0,
+      "training_eligible_records": 0,
+      "status": "structural pilot only; facsimile collation and rights review pending"
+    },
+    "structure_anomalies": [
+      {
+        "work": "太玄经",
+        "repository": "kanripo/KR3g0001",
+        "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+        "path": "KR3g0001_001.txt",
+        "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+        "lines": [
+          63,
+          64
+        ],
+        "page_markers": [
+          "KR3g0001_SBCK_001-4a",
+          "KR3g0001_SBCK_001-5a"
+        ],
+        "observation": "Consecutive page-marker lines with no text payload between them.",
+        "interpretation": "Unresolved transcription-structure anomaly; facsimile not checked.",
+        "prohibited_inferences": [
+          "blank leaf",
+          "missing page",
+          "detached leaf",
+          "verified folio transition"
+        ]
+      }
+    ]
   }
 }
