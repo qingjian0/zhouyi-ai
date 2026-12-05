@@ -216,7 +216,7 @@ class NativeLanguageStreamState:
             raise TypeError("model must be NativeClassiangLanguageModel")
         self.validate_for(model)
         return {
-            "format": "zhouyi-classiang-native-stream-state-v3",
+            "format": "zhouyi-classiang-native-stream-state-v4",
             "model_type": model.model_type,
             "model_config": asdict(model.config),
             "model_sha256": native_language_model_sha256(model),
@@ -289,6 +289,7 @@ class NativeLanguageStreamState:
         if not isinstance(payload, dict) or payload.get("format") not in {
             "zhouyi-classiang-native-stream-state-v2",
             "zhouyi-classiang-native-stream-state-v3",
+            "zhouyi-classiang-native-stream-state-v4",
         }:
             raise ValueError("unsupported native language stream-state payload")
         if not isinstance(model, NativeClassiangLanguageModel):
@@ -300,8 +301,8 @@ class NativeLanguageStreamState:
         offset, batch_size = payload.get("position_offset"), payload.get("batch_size")
         states, logits = payload.get("recurrent_states"), payload.get("next_token_logits")
         parallel_logits = payload.get("next_parallel_logits")
-        raw_utf8_states = payload.get("utf8_states") if payload.get("format") == "zhouyi-classiang-native-stream-state-v3" else None
-        eos_finished = payload.get("eos_finished", False)
+        raw_utf8_states = payload.get("utf8_states") if payload.get("format") in {"zhouyi-classiang-native-stream-state-v3", "zhouyi-classiang-native-stream-state-v4"} else None
+        eos_finished = payload.get("eos_finished", False) if payload.get("format") == "zhouyi-classiang-native-stream-state-v4" else False
         if not isinstance(eos_finished, bool):
             raise ValueError("stream-state eos_finished must be a boolean")
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
@@ -501,6 +502,8 @@ class NativeClassiangLanguageModel(nn.Module):
             if not isinstance(state, NativeLanguageStreamState):
                 raise TypeError("state must be NativeLanguageStreamState")
             state.validate_for(self)
+            if state.eos_finished:
+                raise ValueError("cannot append stream input after EOS completion")
             if state.next_token_logits.device != input_ids.device:
                 raise ValueError("stream-state and input must be on the same device")
             if state.next_token_logits.shape != (input_ids.shape[0], self.config.vocab_size):
@@ -546,6 +549,8 @@ class NativeClassiangLanguageModel(nn.Module):
             raise ValueError("prefill input must not contain padding")
         if state is not None:
             state.validate_for(self)
+            if state.eos_finished:
+                raise ValueError("cannot append prefill input after EOS completion")
             if state.batch_size != input_ids.shape[0]:
                 raise ValueError("stream-state batch size mismatch")
             if state.next_token_logits.device != input_ids.device:
