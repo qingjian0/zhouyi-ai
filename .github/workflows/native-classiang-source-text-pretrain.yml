@@ -55,12 +55,8 @@ jobs:
           fi
 
           changed_files="$(git diff --name-only HEAD^ HEAD)"
-          printf 'Latest commit changed files:\\n%s\\n' "$changed_files"
-          if printf '%s\\n' "$changed_files" | grep -Fqx \\
-            -e 'prototype/classiang_native_text_pretrain.py' \\
-            -e 'prototype/classiang_native_generation_eval.py' \\
-            -e 'tests/test_classiang_native_text_pretrain.py' \\
-            -e 'tests/test_classiang_native_generation_eval.py'; then
+          printf '%s\\n' "$changed_files"
+          if grep -Fqx -e 'prototype/classiang_native_text_pretrain.py' -e 'prototype/classiang_native_generation_eval.py' -e 'tests/test_classiang_native_text_pretrain.py' -e 'tests/test_classiang_native_generation_eval.py' <<< "$changed_files"; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_run=false" >> "$GITHUB_OUTPUT"
