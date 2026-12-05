@@ -210,6 +210,7 @@ class NativeClassiangLanguageModel(nn.Module):
         self.blocks = nn.ModuleList([NativeLanguageBlock(config) for _ in range(config.n_layers)])
         self.final_norm = nn.LayerNorm(config.d_model)
         self.structure_projection = nn.Linear(config.d_model, config.d_model, bias=False)
+        self.shared_structure_classifier = nn.Linear(config.d_model, 3)
 
     def _forward_with_state(
         self, input_ids: Tensor, *, state: NativeLanguageStreamState | None,
@@ -362,6 +363,24 @@ class NativeClassiangLanguageModel(nn.Module):
         )
         return torch.cat((input_ids, generated), dim=1)
 
+    def encode_structure_vectors(self, structure_vectors: Tensor) -> dict[str, Tensor]:
+        """Route symbolic structure vectors through the same Classiang workspaces as text."""
+        if structure_vectors.ndim != 2 or structure_vectors.shape[1] != self.config.d_model:
+            raise ValueError("structure_vectors must have shape [batch, d_model]")
+        if structure_vectors.shape[0] < 1:
+            raise ValueError("structure_vectors must not be empty")
+        hidden = structure_vectors.unsqueeze(1)
+        relations = []
+        for block in self.blocks:
+            hidden, relation = block.workspace(hidden)
+            relations.append(relation)
+        shared = self.final_norm(hidden.squeeze(1))
+        return {
+            "shared_vectors": shared,
+            "logits": self.shared_structure_classifier(shared),
+            "relation_logits": torch.stack(relations, dim=0),
+        }
+
     def structure_alignment_loss(
         self, pooled_text: Tensor, structure_vectors: Tensor, *, temperature: float = 0.07
     ) -> Tensor:
@@ -443,7 +462,15 @@ def load_native_language_checkpoint(path: str | Path, *, map_location: str = "cp
     if payload.get("model_type") != NativeClassiangLanguageModel.model_type:
         raise ValueError("checkpoint model type mismatch")
     model = NativeClassiangLanguageModel(NativeLanguageConfig(**payload["config"]))
-    model.load_state_dict(payload["state_dict"], strict=True)
-    if model.parameter_count() != payload.get("parameter_count"):
+    missing, unexpected = model.load_state_dict(payload["state_dict"], strict=False)
+    legacy_shared_head = {"shared_structure_classifier.weight", "shared_structure_classifier.bias"}
+    if unexpected or not set(missing).issubset(legacy_shared_head):
+        raise ValueError("checkpoint parameters do not match the native language architecture")
+    expected_count = model.parameter_count()
+    legacy_count = expected_count - sum(model.shared_structure_classifier.parameters().__iter__().__next__().numel() for _ in [0])
+    legacy_count -= model.shared_structure_classifier.bias.numel()
+    if payload.get("parameter_count") not in {expected_count, legacy_count}:
         raise ValueError("checkpoint parameter-count mismatch")
+    if missing:
+        payload["checkpoint_migrations"] = ["initialized_shared_structure_classifier"]
     return model

@@ -218,6 +218,8 @@ class NativeJointGradientTests(unittest.TestCase):
                 native_preflight_sha256="c" * 64,
                 rights_preflight_sha256="d" * 64,
             )
+            shared_head_before = language_model.shared_structure_classifier.weight.detach().clone()
+            shared_slots_before = language_model.blocks[0].workspace.slots.detach().clone()
             optimizer = torch.optim.AdamW(
                 list(language_model.parameters()) + list(structure_model.parameters()),
                 lr=1e-3,
@@ -231,9 +233,11 @@ class NativeJointGradientTests(unittest.TestCase):
                 optimizer=optimizer,
                 admission_path=admission_path,
                 rights_receipts_path=rights_path,
-                weights=JointLossWeights(language=1.0, structure=1.0, alignment=0.25),
+                weights=JointLossWeights(language=0.0, structure=1.0, alignment=0.0),
             )
             self.assertTrue(report["joint_gradient_path_verified"])
+            self.assertFalse(torch.equal(shared_head_before, language_model.shared_structure_classifier.weight))
+            self.assertFalse(torch.equal(shared_slots_before, language_model.blocks[0].workspace.slots))
             self.assertGreater(report["language_gradient_norm"], 0)
             self.assertGreater(report["structure_gradient_norm"], 0)
             self.assertEqual(report["required_rights_uses"], [LANGUAGE_USE, STRUCTURE_USE])

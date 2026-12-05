@@ -640,9 +640,12 @@ def joint_train_step(
         [row.label.label for row in examples], dtype=torch.long,
         device=structure_output["logits"].device,
     )
-    structure_loss = F.cross_entropy(structure_output["logits"], structure_labels)
+    shared_structure_output = language_model.encode_structure_vectors(
+        structure_output["structure_vectors"],
+    )
+    structure_loss = F.cross_entropy(shared_structure_output["logits"], structure_labels)
     alignment_loss = language_model.structure_alignment_loss(
-        language_output["pooled_text"], structure_output["structure_vectors"],
+        language_output["pooled_text"], shared_structure_output["shared_vectors"],
     )
     total_loss = (
         weights.language * language_loss
@@ -777,16 +780,19 @@ def evaluate_joint_model(
                 dtype=torch.long,
                 device=structure_output["logits"].device,
             )
-            structure_loss = F.cross_entropy(structure_output["logits"], labels)
+            shared_structure_output = language_model.encode_structure_vectors(
+                structure_output["structure_vectors"],
+            )
+            structure_loss = F.cross_entropy(shared_structure_output["logits"], labels)
             alignment_loss = language_model.structure_alignment_loss(
-                language_output["pooled_text"], structure_output["structure_vectors"],
+                language_output["pooled_text"], shared_structure_output["shared_vectors"],
             )
             total_loss = (
                 weights.language * language_loss
                 + weights.structure * structure_loss
                 + weights.alignment * alignment_loss
             )
-            predictions = structure_output["logits"].argmax(dim=-1)
+            predictions = shared_structure_output["logits"].argmax(dim=-1)
             accuracy = float((predictions == labels).float().mean().cpu())
             macro_f1_values = []
             for class_id in range(3):
@@ -1094,7 +1100,12 @@ def load_joint_checkpoint(
         raise ValueError("unsupported joint Classiang checkpoint")
     language_config = NativeLanguageConfig(**payload["language_config"])
     language_model = NativeClassiangLanguageModel(language_config).to(device)
-    language_model.load_state_dict(payload["language_state_dict"])
+    missing, unexpected = language_model.load_state_dict(payload["language_state_dict"], strict=False)
+    legacy_shared_head = {"shared_structure_classifier.weight", "shared_structure_classifier.bias"}
+    if unexpected or not set(missing).issubset(legacy_shared_head):
+        raise ValueError("joint checkpoint language parameters do not match the native architecture")
+    if missing:
+        payload.setdefault("checkpoint_migrations", []).append("initialized_shared_structure_classifier")
 
     from prototype.classiang_native_foundation import NativeStructureEncoder
 
