@@ -90,17 +90,25 @@ def _utf8_advance_state(
 def _advance_utf8_states(
     states: tuple[tuple[int, int, int] | None, ...],
     input_ids: Tensor,
+    *,
+    strict: bool = True,
 ) -> tuple[tuple[int, int, int] | None, ...]:
     """Advance per-row UTF-8 states over one bounded input chunk."""
     rows = input_ids.detach().to(device="cpu").tolist()
     updated = []
-    for state, row in zip(states, rows):
+    for row_index, (state, row) in enumerate(zip(states, rows)):
         current = state
         if current is not None:
             for token_id in row:
-                current = _utf8_advance_state(current, int(token_id))
-                if current is None:
+                next_state = _utf8_advance_state(current, int(token_id))
+                if next_state is None:
+                    if strict:
+                        raise ValueError(
+                            f"input chunk contains invalid UTF-8 at batch row {row_index}"
+                        )
+                    current = None
                     break
+                current = next_state
         updated.append(current)
     return tuple(updated)
 
@@ -111,7 +119,7 @@ def _utf8_states_from_prompt(input_ids: Tensor, *, chunk_size: int) -> tuple[tup
     )
     for start in range(0, input_ids.shape[1], chunk_size):
         states = _advance_utf8_states(
-            states, input_ids[:, start:start + chunk_size],
+            states, input_ids[:, start:start + chunk_size], strict=False,
         )
     return states
 
@@ -672,6 +680,8 @@ class NativeClassiangLanguageModel(nn.Module):
             next_state = self._activate_utf8_for_fresh_prompt(
                 next_state, input_ids, fresh_prompt=fresh_prompt,
             )
+            if next_state.utf8_states is not None and eos_token_id != EOS_ID:
+                raise ValueError("UTF-8 constrained generation requires the canonical EOS_ID")
             logits = next_state.next_token_logits
             generated = []
             for step_index in range(max_new_tokens):
@@ -741,6 +751,8 @@ class NativeClassiangLanguageModel(nn.Module):
             current = self._activate_utf8_for_fresh_prompt(
                 current, input_ids, fresh_prompt=fresh_prompt,
             )
+            if current.utf8_states is not None and eos_token_id != EOS_ID:
+                raise ValueError("UTF-8 constrained generation requires the canonical EOS_ID")
             if current.next_parallel_logits is None:
                 raise ValueError("stream state lacks parallel proposals; prefill with this model version first")
             blocks = []
@@ -823,6 +835,8 @@ class NativeClassiangLanguageModel(nn.Module):
             current = self._activate_utf8_for_fresh_prompt(
                 current, input_ids, fresh_prompt=fresh_prompt,
             )
+            if current.utf8_states is not None and eos_token_id != EOS_ID:
+                raise ValueError("UTF-8 constrained generation requires the canonical EOS_ID")
             remaining = max_new_tokens
             with torch.no_grad():
                 while remaining > 0:
@@ -905,6 +919,8 @@ class NativeClassiangLanguageModel(nn.Module):
                 next_state = self._activate_utf8_for_fresh_prompt(
                     next_state, input_ids, fresh_prompt=fresh_prompt,
                 )
+                if next_state.utf8_states is not None and eos_token_id != EOS_ID:
+                    raise ValueError("UTF-8 constrained generation requires the canonical EOS_ID")
                 logits = next_state.next_token_logits
                 for step_index in range(max_new_tokens):
                     token = _select_generation_tokens(
