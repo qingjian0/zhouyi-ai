@@ -148,7 +148,7 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             model.fit(graph, (weak_example("weak", 1), weak_example("weak-2", 0)))
 
     def test_weak_fit_rejects_reviewed_evidence_and_gold_status(self):
-        with self.assertRaisesRegex(ValueError, "unreviewed evidence"):
+        with self.assertRaisesRegex(ValueError, "cannot consume reviewed evidence"):
             weak_example("reviewed", 1).validate(weak_graph_fixture(reviewed=True), max_order=4)
         with self.assertRaisesRegex(ValueError, "weak/pseudo/unreviewed"):
             weak_example("gold-status", 1, status="gold").validate(weak_graph_fixture(), max_order=4)
