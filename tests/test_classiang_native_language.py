@@ -99,8 +99,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
                 step = self.model.forward_step(ids[:, position], states, position=position)
                 states = step["recurrent_states"]
                 actual.append(step["logits"])
-        self.assertTrue(torch.allclose(expected, torch.cat(actual, dim=0).transpose(0, 1)
-                                       if False else torch.stack(actual, dim=1),
+        self.assertTrue(torch.allclose(expected, torch.stack(actual, dim=1),
                                        atol=1e-5, rtol=1e-5))
 
     def test_stream_prefill_returns_resumable_state(self):
