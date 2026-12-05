@@ -7,6 +7,7 @@ sequence block and loads no external pretrained weights.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import math
 from pathlib import Path
 import json
 from typing import Sequence
@@ -61,6 +62,51 @@ class NativeLanguageConfig:
             raise ValueError("invalid sequence length or dropout")
 
 
+
+
+@dataclass(frozen=True)
+class NativeLanguageStreamState:
+    """Serializable recurrent state for one continuous native-language stream."""
+
+    recurrent_states: tuple[Tensor, ...]
+    position_offset: int
+    batch_size: int
+    next_token_logits: Tensor
+
+    def to_payload(self) -> dict:
+        return {
+            "format": "zhouyi-classiang-native-stream-state-v1",
+            "position_offset": self.position_offset,
+            "batch_size": self.batch_size,
+            "recurrent_states": [value.detach().cpu().clone() for value in self.recurrent_states],
+            "next_token_logits": self.next_token_logits.detach().cpu().clone(),
+        }
+
+    @classmethod
+    def from_payload(
+        cls, payload: dict, *, map_location: str | torch.device = "cpu",
+    ) -> "NativeLanguageStreamState":
+        if not isinstance(payload, dict) or payload.get("format") != "zhouyi-classiang-native-stream-state-v1":
+            raise ValueError("unsupported native language stream-state payload")
+        offset, batch_size = payload.get("position_offset"), payload.get("batch_size")
+        states, logits = payload.get("recurrent_states"), payload.get("next_token_logits")
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise ValueError("stream-state position_offset must be a non-negative integer")
+        if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
+            raise ValueError("stream-state batch_size must be a positive integer")
+        if not isinstance(states, list) or not states or not all(torch.is_tensor(value) for value in states):
+            raise ValueError("stream-state recurrent_states must be a non-empty tensor list")
+        if not torch.is_tensor(logits):
+            raise ValueError("stream-state next_token_logits must be a tensor")
+        restored_states = tuple(value.to(map_location) for value in states)
+        restored_logits = logits.to(map_location)
+        if restored_logits.ndim != 2 or restored_logits.shape[0] != batch_size:
+            raise ValueError("stream-state next-token logits have an invalid shape")
+        if any(not torch.isfinite(value).all() for value in (*restored_states, restored_logits)):
+            raise ValueError("stream-state tensors must contain only finite values")
+        return cls(restored_states, offset, batch_size, restored_logits)
+
+
 class ClassiangSlotWorkspace(nn.Module):
     """Per-position role-like latent slots with bounded pairwise interaction."""
 
@@ -103,12 +149,14 @@ class NativeLanguageBlock(nn.Module):
         self.norm = nn.LayerNorm(config.d_model)
         self.dropout = nn.Dropout(config.dropout)
 
-    def forward(self, x: Tensor) -> tuple[Tensor, Tensor]:
-        recurrent, _ = self.recurrent(x)
+    def forward(
+        self, x: Tensor, recurrent_state: Tensor | None = None,
+    ) -> tuple[Tensor, Tensor, Tensor]:
+        recurrent, next_state = self.recurrent(x, recurrent_state)
         relational, relation = self.workspace(recurrent)
         gate = torch.sigmoid(self.mix(torch.cat((recurrent, relational), dim=-1)))
         mixed = gate * relational + (1.0 - gate) * recurrent
-        return self.norm(x + self.dropout(mixed)), relation
+        return self.norm(x + self.dropout(mixed)), relation, next_state
 
 
 class NativeClassiangLanguageModel(nn.Module):
@@ -126,7 +174,10 @@ class NativeClassiangLanguageModel(nn.Module):
         self.final_norm = nn.LayerNorm(config.d_model)
         self.structure_projection = nn.Linear(config.d_model, config.d_model, bias=False)
 
-    def forward(self, input_ids: Tensor) -> dict[str, Tensor]:
+    def _forward_with_state(
+        self, input_ids: Tensor, *, state: NativeLanguageStreamState | None,
+        position_offset: int,
+    ) -> tuple[dict[str, Tensor], tuple[Tensor, ...]]:
         if input_ids.ndim != 2 or input_ids.dtype not in (torch.int32, torch.int64):
             raise ValueError("input_ids must be an integer tensor with shape [batch, time]")
         batch, time = input_ids.shape
@@ -140,50 +191,131 @@ class NativeClassiangLanguageModel(nn.Module):
         valid_mask = input_ids.ne(PAD_ID)
         if torch.any(valid_mask.sum(dim=1).eq(0)):
             raise ValueError("each sequence must contain at least one non-padding token")
-        positions = torch.arange(time, device=input_ids.device).unsqueeze(0)
-        hidden = self.token_embedding(input_ids) + self.position_embedding(positions)
+        if state is not None:
+            if not isinstance(state, NativeLanguageStreamState):
+                raise TypeError("state must be NativeLanguageStreamState")
+            if state.batch_size != batch or len(state.recurrent_states) != len(self.blocks):
+                raise ValueError("stream-state batch size or recurrent layer count mismatch")
+            for recurrent_state in state.recurrent_states:
+                if recurrent_state.shape != (1, batch, self.config.d_model):
+                    raise ValueError("stream-state recurrent tensor has an incompatible shape")
+                if recurrent_state.device != input_ids.device:
+                    raise ValueError("stream-state and input must be on the same device")
+        positions = (torch.arange(time, device=input_ids.device) + position_offset) % self.config.max_seq_len
+        hidden = self.token_embedding(input_ids) + self.position_embedding(positions.unsqueeze(0))
         relations = []
-        for block in self.blocks:
-            hidden, relation = block(hidden)
+        next_states = []
+        for index, block in enumerate(self.blocks):
+            initial = None if state is None else state.recurrent_states[index]
+            hidden, relation, next_state = block(hidden, initial)
             relations.append(relation)
+            next_states.append(next_state)
         hidden = self.final_norm(hidden)
         pool_mask = valid_mask.unsqueeze(-1).to(hidden.dtype)
         pooled_text = (hidden * pool_mask).sum(dim=1) / pool_mask.sum(dim=1).clamp_min(1.0)
+        logits = F.linear(hidden, self.token_embedding.weight)
         return {
-            "logits": F.linear(hidden, self.token_embedding.weight),
+            "logits": logits,
             "hidden_states": hidden,
             "pooled_text": pooled_text,
             "relation_logits": torch.stack(relations, dim=0),
-        }
+        }, tuple(next_states)
+
+    def forward(self, input_ids: Tensor) -> dict[str, Tensor]:
+        output, _ = self._forward_with_state(input_ids, state=None, position_offset=0)
+        return output
+
+    def forward_stream(
+        self, input_ids: Tensor, state: NativeLanguageStreamState | None = None,
+    ) -> tuple[dict[str, Tensor], NativeLanguageStreamState]:
+        """Consume the next contiguous chunk without replaying prior tokens.
+
+        Chunks are bounded by max_seq_len. Recurrent state and a monotonic token
+        offset persist across chunks; the learned position table is indexed
+        modulo its configured period while recurrent state carries history.
+        """
+        if input_ids.ndim != 2 or input_ids.shape[1] < 1:
+            raise ValueError("stream input must have shape [batch, non-empty time]")
+        if input_ids.shape[1] > self.config.max_seq_len:
+            raise ValueError("stream chunk exceeds max_seq_len")
+        if torch.any(input_ids == PAD_ID):
+            raise ValueError("stream input must not contain padding")
+        if state is not None:
+            if not isinstance(state, NativeLanguageStreamState):
+                raise TypeError("state must be NativeLanguageStreamState")
+            if state.next_token_logits.device != input_ids.device:
+                raise ValueError("stream-state and input must be on the same device")
+            if state.next_token_logits.shape != (input_ids.shape[0], self.config.vocab_size):
+                raise ValueError("stream-state next-token logits have an incompatible shape")
+            offset = state.position_offset
+        else:
+            offset = 0
+        output, recurrent_states = self._forward_with_state(
+            input_ids, state=state, position_offset=offset,
+        )
+        next_state = NativeLanguageStreamState(
+            recurrent_states=recurrent_states,
+            position_offset=offset + input_ids.shape[1],
+            batch_size=input_ids.shape[0],
+            next_token_logits=output["logits"][:, -1, :],
+        )
+        return output, next_state
 
     def parameter_count(self) -> int:
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
+
+    @torch.no_grad()
+    def generate_stream(
+        self, input_ids: Tensor, *, state: NativeLanguageStreamState | None = None,
+        max_new_tokens: int = 64, temperature: float = 1.0,
+        eos_token_id: int = EOS_ID,
+    ) -> tuple[Tensor, NativeLanguageStreamState]:
+        """Generate from one persistent stream; pass an empty chunk to resume."""
+        if input_ids.ndim != 2:
+            raise ValueError("generation input must have shape [batch, time]")
+        if max_new_tokens < 0 or not math.isfinite(temperature) or temperature <= 0:
+            raise ValueError("max_new_tokens must be non-negative and temperature positive")
+        if torch.any(input_ids == PAD_ID):
+            raise ValueError("generation input must not contain padding")
+        if state is None and input_ids.shape[1] == 0:
+            raise ValueError("an empty generation input requires an existing stream state")
+        if state is not None and state.batch_size != input_ids.shape[0]:
+            raise ValueError("stream-state batch size mismatch")
+        was_training = self.training
+        self.eval()
+        try:
+            logits = state.next_token_logits if state is not None else None
+            next_state = state
+            for start in range(0, input_ids.shape[1], self.config.max_seq_len):
+                chunk = input_ids[:, start:start + self.config.max_seq_len]
+                output, next_state = self.forward_stream(chunk, next_state)
+                logits = output["logits"][:, -1, :]
+            if logits is None or next_state is None:
+                raise ValueError("generation requires a prompt or a resumable stream state")
+            generated = []
+            for _ in range(max_new_tokens):
+                token = torch.argmax(logits / temperature, dim=-1, keepdim=True)
+                generated.append(token)
+                output, next_state = self.forward_stream(token, next_state)
+                logits = output["logits"][:, -1, :]
+                if bool(torch.all(token == eos_token_id)):
+                    break
+            if generated:
+                return torch.cat(generated, dim=1), next_state
+            return input_ids.new_empty((input_ids.shape[0], 0)), next_state
+        finally:
+            self.train(was_training)
 
     @torch.no_grad()
     def generate(
         self, input_ids: Tensor, *, max_new_tokens: int = 64,
         temperature: float = 1.0, eos_token_id: int = EOS_ID,
     ) -> Tensor:
-        if input_ids.ndim != 2 or input_ids.shape[1] < 1:
-            raise ValueError("generation input must have shape [batch, non-empty time]")
-        if torch.any(input_ids == PAD_ID):
-            raise ValueError("generation input must not contain padding")
-        if max_new_tokens < 0 or temperature <= 0:
-            raise ValueError("max_new_tokens must be non-negative and temperature positive")
-        was_training = self.training
-        self.eval()
-        result = input_ids
-        try:
-            for _ in range(max_new_tokens):
-                context = result[:, -self.config.max_seq_len:]
-                next_logits = self(context)["logits"][:, -1, :] / temperature
-                next_token = torch.argmax(next_logits, dim=-1, keepdim=True)
-                result = torch.cat((result, next_token), dim=1)
-                if bool(torch.all(next_token == eos_token_id)):
-                    break
-            return result
-        finally:
-            self.train(was_training)
+        generated, _state = self.generate_stream(
+            input_ids, max_new_tokens=max_new_tokens,
+            temperature=temperature, eos_token_id=eos_token_id,
+        )
+        return torch.cat((input_ids, generated), dim=1)
 
     def structure_alignment_loss(
         self, pooled_text: Tensor, structure_vectors: Tensor, *, temperature: float = 0.07
