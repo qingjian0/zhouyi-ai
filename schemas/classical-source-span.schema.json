@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Zhouyi-AI Classical Gold Record",
+  "title": "Zhouyi-AI Immutable Classical Source Span",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -391,5 +391,7 @@
         }
       }
     }
-  }
+  },
+  "$id": "https://github.com/qingjian0/zhouyi-ai/blob/main/schemas/classical-source-span.schema.json",
+  "description": "Low-level immutable source span and provenance envelope. Compose with classical-xiang-corpus.schema.json for source-grounded claims and classical-lexical-occurrence.schema.json for lexical annotations; this schema does not replace those semantic records or create a parallel Gold admission policy."
 }
