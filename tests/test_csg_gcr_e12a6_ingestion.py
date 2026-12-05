@@ -11,7 +11,7 @@ from prototype.csg_branch_delta import BranchDelta, BranchSnapshot, DeltaOperati
 from prototype.e12a6_zpcm_persistence import LifecyclePersistenceError, PersistentLifecycleLedger
 from prototype.e09_authority_services import E09AuthenticatedWorkload, E09AuthorityService
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
-from prototype.shared_evidence_protocol import SQLiteEvidenceStore
+from prototype.shared_evidence_protocol import SQLiteEvidenceStore, digest_payload
 from prototype.typed_csg_gcr import TypedCandidateCoordinator, TypedCandidateProposal
 from prototype.typed_hypergraph_unifier import HyperedgeProposal, RoleBinding, VariableRef, VariableSpec
 from prototype.zpcm_memory import ZPCMError, ZPCMMemory
@@ -43,11 +43,15 @@ def _identity(name, role, scope):
 def make_e09_episode(authority, *, episode="ep-1", scope="world/test", track="srok", label="SECRET_TARGET"):
     observation_id="obs-1"
     observation_event=f"{episode}:observation:{observation_id}"
+    input_payload={"query":observation_id,"episode_id":episode}
+    input_digest=digest_payload(input_payload)
+    authority._store.put_payload(input_digest,input_payload)
     authority.append_observation(
       "observer", episode_id=episode, event_id=observation_event,
       idempotency_key="obs-1",
       payload={"observation_id":observation_id,"query_id":observation_id,
-               "scope":scope,"split":"SUPPORT"})
+               "scope":scope,"split":"SUPPORT","payload_ref":input_digest,
+               "feature_schema_version":"test-input-v1"})
     commit_event=f"{episode}:prediction:pred-1"
     commit_digest=hashlib.sha256(b"pred-1").hexdigest()
     commit=authority.append_prediction_commit(
@@ -56,7 +60,7 @@ def make_e09_episode(authority, *, episode="ep-1", scope="world/test", track="sr
       payload={"prediction_id":"pred-1","observation_id":observation_id,
         "query_id":observation_id,"scope":scope,"split":"SUPPORT",
         "model_version":"model-1","learner_track":track,
-        "decision_status":"PREDICT","interop_commit_digest":commit_digest})
+        "decision_status":"PREDICT","input_digest":input_digest,"interop_commit_digest":commit_digest})
     evidence_ref=f"{episode}:reveal:pred-1"
     authority.append_evidence_reveal(
       "evaluator", episode_id=episode, event_id=evidence_ref,
