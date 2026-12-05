@@ -12,6 +12,7 @@ if torch is not None:
         NativeClassiangLanguageModel, NativeLanguageConfig, NativeLanguageStreamState,
         causal_language_loss, decode_utf8_bytes, encode_utf8_bytes,
         load_native_language_checkpoint, save_native_language_checkpoint,
+        load_native_language_stream_state, save_native_language_stream_state,
     )
 
 
@@ -112,6 +113,14 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertTrue(torch.equal(expected["logits"], actual["logits"]))
         self.assertEqual(restored_state.position_offset, state.position_offset + continuation.shape[1])
 
+    def test_generate_stream_consumes_prompt_longer_than_position_window(self):
+        prompt = torch.tensor([[1] + [20 + (i % 30) for i in range(40)]], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            generated, state = self.model.generate_stream(prompt, max_new_tokens=2)
+        self.assertEqual(state.position_offset, prompt.shape[1] + generated.shape[1])
+        self.assertEqual(tuple(generated.shape), (1, 2))
+
     def test_generation_resume_matches_uninterrupted_generation(self):
         prompt = torch.tensor([encode_utf8_bytes("原生组合生成")], dtype=torch.long)
         self.model.eval()
@@ -119,7 +128,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             complete, _ = self.model.generate_stream(prompt, max_new_tokens=7)
             first, state = self.model.generate_stream(prompt, max_new_tokens=3)
             second, _ = self.model.generate_stream(
-                prompt.new_empty((1, 0)), state=NativeLanguageStreamState.from_payload(state.to_payload()),
+                prompt.new_empty((1, 0)), state=NativeLanguageStreamState.from_payload(state.to_payload(self.model), model=self.model),
                 max_new_tokens=4,
             )
         self.assertTrue(torch.equal(complete, torch.cat((first, second), dim=1)))
