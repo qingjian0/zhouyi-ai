@@ -1,5 +1,6 @@
 """Tests for canonical native Classiang generation evaluation."""
 from pathlib import Path
+import importlib.util
 import tempfile
 import unittest
 
@@ -8,12 +9,6 @@ from prototype.classiang_native_generation_eval import (
     _repeat_rate,
     evaluate_checkpoint,
 )
-from prototype.classiang_native_language import (
-    NativeClassiangLanguageModel,
-    NativeLanguageConfig,
-    save_native_language_checkpoint,
-)
-
 
 class NativeGenerationEvaluationTests(unittest.TestCase):
     def test_repeat_rate_handles_short_and_repetitive_text(self):
@@ -21,7 +16,11 @@ class NativeGenerationEvaluationTests(unittest.TestCase):
         self.assertEqual(_repeat_rate("a", 2), 0.0)
         self.assertEqual(_repeat_rate("aaaaa", 2), 1.0)
 
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch model extra is not installed")
     def test_checkpoint_evaluation_uses_all_fixed_prompts_and_reports_diagnostics(self):
+        from prototype.classiang_native_language import (
+            NativeClassiangLanguageModel, NativeLanguageConfig, save_native_language_checkpoint,
+        )
         model = NativeClassiangLanguageModel(
             NativeLanguageConfig(
                 d_model=8, n_layers=1, num_classiang_slots=2,
