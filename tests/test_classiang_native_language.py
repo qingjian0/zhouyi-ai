@@ -360,6 +360,19 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             self.assertTrue(torch.equal(complete, torch.cat((first, resumed), dim=1)))
             self.assertEqual(complete_state.position_offset, prompt.shape[1] + complete.shape[1])
 
+    def test_parallel_generation_does_not_retain_autograd_graph(self):
+        prompt = torch.tensor([encode_utf8_bytes("并行生成不应保留反向图")], dtype=torch.long)
+        self.model.train()
+        generated, state = self.model.generate_parallel_stream(
+            prompt, max_new_tokens=9, block_size=3,
+        )
+        self.assertEqual(generated.shape[1], 9)
+        self.assertTrue(self.model.training, "generation must restore the caller's training mode")
+        self.assertFalse(generated.requires_grad)
+        self.assertFalse(state.next_token_logits.requires_grad)
+        self.assertFalse(state.next_parallel_logits.requires_grad)
+        self.assertTrue(all(not value.requires_grad for value in state.recurrent_states))
+
     def test_parallel_generation_rejects_invalid_block_size(self):
         prompt = torch.tensor([encode_utf8_bytes("并行")], dtype=torch.long)
         with self.assertRaisesRegex(ValueError, "block_size"):
