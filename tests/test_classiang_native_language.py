@@ -724,5 +724,85 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertTrue(torch.equal(greedy, torch.zeros(128, dtype=torch.long)))
 
 
+    def test_parallel_generation_streams_one_million_tokens_with_bounded_state_and_resume(self):
+        total_tokens = 1_048_576
+        half_tokens = total_tokens // 2
+        long_model = NativeClassiangLanguageModel(
+            NativeLanguageConfig(
+                d_model=8,
+                n_layers=1,
+                num_classiang_slots=2,
+                max_seq_len=16,
+                dropout=0.0,
+                parallel_prediction_horizon=16,
+            )
+        )
+        # Make every parallel proposal deterministic and non-EOS. A raw-token
+        # prompt intentionally leaves UTF-8 constraints disabled for this stress test.
+        with torch.no_grad():
+            for head in long_model.parallel_token_heads:
+                head.weight.zero_()
+                head.bias.zero_()
+                head.bias[3] = 1.0
+            prompt = torch.tensor([[10]], dtype=torch.long)
+            initial_state = long_model.prefill_stream(prompt)
+
+        empty = prompt.new_empty((1, 0))
+        first_iterator = long_model.iter_generate_parallel_stream(
+            empty,
+            state=initial_state,
+            max_new_tokens=half_tokens,
+            block_size=16,
+            eos_token_id=2,
+        )
+        first_generated = 0
+        first_blocks = 0
+        saved_state = None
+        for block, state in first_iterator:
+            first_generated += block.shape[1]
+            first_blocks += 1
+            saved_state = state
+        first_iterator.close()
+
+        self.assertEqual(first_generated, half_tokens)
+        self.assertEqual(first_blocks, half_tokens // 16)
+        self.assertIsNotNone(saved_state)
+        restored_state = NativeLanguageStreamState.from_payload(
+            saved_state.to_payload(long_model), model=long_model,
+        )
+
+        second_generated = 0
+        second_blocks = 0
+        for block, state in long_model.iter_generate_parallel_stream(
+            empty,
+            state=restored_state,
+            max_new_tokens=half_tokens,
+            block_size=16,
+            eos_token_id=2,
+        ):
+            second_generated += block.shape[1]
+            second_blocks += 1
+
+        self.assertEqual(second_generated, half_tokens)
+        self.assertEqual(second_blocks, half_tokens // 16)
+        self.assertEqual(
+            state.position_offset, prompt.shape[1] + total_tokens,
+        )
+        retained_state_elements = (
+            sum(value.numel() for value in state.recurrent_states)
+            + state.next_token_logits.numel()
+            + state.next_parallel_logits.numel()
+        )
+        expected_state_elements = (
+            long_model.config.n_layers * long_model.config.d_model
+            + long_model.config.vocab_size
+            + long_model.config.parallel_prediction_horizon * long_model.config.vocab_size
+        )
+        self.assertEqual(retained_state_elements, expected_state_elements)
+        self.assertTrue(torch.isfinite(state.next_token_logits).all())
+        self.assertTrue(torch.isfinite(state.next_parallel_logits).all())
+        self.assertFalse(state.eos_finished)
+
+
 if __name__ == "__main__":
     unittest.main()
