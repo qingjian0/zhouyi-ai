@@ -111,6 +111,34 @@ class E12A6UDSWriterApplicationTests(unittest.TestCase):
             app._dispatch(E12A6PeerCredentials(pid=100, uid=1202, gid=1202), {})
         self.assertEqual(service.calls, [])
 
+    def test_native_request_asks_writer_to_obtain_receipt_from_e09(self):
+        from prototype.e12a6_uds_writer_application import decode_native_submit_request
+
+        request = {
+            "version": 1,
+            "operation": "submit_native_prediction_bundle",
+            "scope": "world/native",
+            "episode_id": "episode",
+            "prediction_event_id": "episode:prediction:p1",
+            "learner_track": "learner-track",
+            "candidate": {
+                "candidate_id": "candidate-1", "version": 1,
+                "canonical_expression": "{\"schema\":\"cpg-ei-native-prediction@1\"}",
+                "proposer_family": "operator-track", "supporting_families": ["operator-track"],
+                "input_types": ["native_composition_query"], "operator": "CPG_EI_NATIVE_PREDICTION",
+                "conditions": [], "uncertainty": 1.0, "complexity": 1,
+                "proposal_cost": 0.0, "parent_refs": [], "evidence_ids": ["episode:reveal:p1"],
+                "state": "observed",
+            },
+        }
+        decoded = decode_native_submit_request(request)
+        self.assertEqual(decoded["prediction_event_id"], "episode:prediction:p1")
+        self.assertEqual(decoded["learner_track"], "learner-track")
+        self.assertNotIn("receipt", decoded)
+        request["receipt"] = {"forged": True}
+        with self.assertRaises(E12A6UDSProtocolError):
+            decode_native_submit_request(request)
+
     def test_shutdown_keeps_writer_runtime_open_until_server_drains(self):
         class Server:
             def __init__(self):

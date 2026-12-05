@@ -57,13 +57,13 @@ class E12A6UnixSocketServer:
             raise ValueError("max_frame_bytes must be between 64 and 16777216")
         if client_timeout <= 0 or backlog < 1:
             raise ValueError("client_timeout and backlog must be positive")
-        if parent_mode not in (0o700, 0o710):
-            raise ValueError("parent_mode must be 0700 or 0710")
+        if parent_mode not in (0o700, 0o710, 0o2710):
+            raise ValueError("parent_mode must be 0700, 0710, or setgid 2710")
         if socket_mode not in (0o600, 0o660):
             raise ValueError("socket_mode must be 0600 or 0660")
         if socket_mode == 0o660:
-            if parent_mode != 0o710 or type(socket_gid) is not int or socket_gid < 0:
-                raise ValueError("group IPC requires parent_mode=0710 and a socket_gid")
+            if parent_mode not in (0o710, 0o2710) or type(socket_gid) is not int or socket_gid < 0:
+                raise ValueError("group IPC requires parent_mode=0710 or setgid 2710 and a socket_gid")
         elif socket_gid is not None:
             raise ValueError("socket_gid is only valid with socket_mode=0660")
         self._dispatcher = dispatcher
@@ -115,7 +115,9 @@ class E12A6UnixSocketServer:
             if not stat.S_ISSOCK(st.st_mode) or st.st_uid != os.geteuid():
                 raise E12A6IPCError("bound IPC path failed socket ownership validation")
             self._inode = (st.st_dev, st.st_ino)
-            if self._socket_gid is not None:
+            if self._socket_gid is not None and st.st_gid != self._socket_gid:
+                # A setgid parent directory makes the socket inherit the target
+                # group, avoiding a privileged chown in the writer service.
                 os.chown(self.path, -1, self._socket_gid, follow_symlinks=False)
             os.chmod(self.path, self._socket_mode, follow_symlinks=False)
             st = self.path.lstat()

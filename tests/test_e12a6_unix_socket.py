@@ -82,6 +82,20 @@ class TestE12A6UnixSocketServer(unittest.TestCase):
             result = self.request({}, raw=b'[]\n')
             self.assertFalse(result["ok"])
 
+    def test_group_ipc_socket_inherits_group_from_setgid_parent(self):
+        gid = os.getgid()
+        os.chmod(self.root, 0o2710)
+        with E12A6UnixSocketServer(
+            self.path, lambda peer, req: {"accepted": True},
+            allowed_uids={os.getuid()}, parent_mode=0o2710,
+            socket_mode=0o660, socket_gid=gid,
+        ):
+            result = self.request({"operation": "submit"})
+            self.assertTrue(result["ok"])
+            st = self.path.stat()
+            self.assertEqual(st.st_gid, gid)
+            self.assertEqual(st.st_mode & 0o777, 0o660)
+
     def test_refuses_preexisting_socket_or_symlink_without_unlinking(self):
         self.path.write_text("sentinel")
         with self.assertRaises(E12A6IPCError):

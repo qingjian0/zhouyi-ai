@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import pwd
 import shutil
@@ -7,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,8 +18,17 @@ from prototype.classiang_native_operator_model import NativeCompositionQuery
 from prototype.cpg_interop import EvidenceSplit
 from prototype.cpg_ei_native_cycle import run_cpg_ei_native_cycle
 from prototype.cpg_ei_native_lifecycle import (
-    NativeLifecycleServices,
-    persist_native_interop_exchange,
+    NativeLifecycleInProcessTestServices,
+    persist_native_interop_exchange_in_process_for_tests,
+)
+from prototype.e09_authority_ipc import E09RemoteEventReceipt
+from prototype.e12a6_uds_writer_application import E12A6NativePredictionUDSWriterReceipt
+from prototype.cpg_ei_native_lifecycle_ipc import (
+    NativeRevealIPCReceipt,
+    append_native_evaluator_reveal_ipc,
+    append_native_observation_ipc,
+    append_native_prediction_commit_ipc,
+    register_native_candidate_bundle_ipc,
 )
 from prototype.csg_gcr_coordinator import GlobalConstraints
 from prototype.srok0_kernel import Node as SrokNode
@@ -25,7 +36,9 @@ from prototype.yixiang_analogy import Relation as YixiangRelation
 from prototype.yixiang_role_transform import RoleTransform
 from prototype.e09_authority_services import (
     E09AuthenticatedWorkload,
+    E09AuthorizationError,
     E09AuthorityService,
+    E09VerifierService,
     StaticE09LearnerBindingResolver,
 )
 from prototype.e09_evidence_access_service import (
@@ -35,10 +48,68 @@ from prototype.e09_evidence_access_service import (
     request_e09_evidence,
 )
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
+from prototype.e09_native_prediction_receipt import verify_native_prediction_receipt
 from prototype.e12a6_lifecycle_contract import CandidateState, SplitRole
 from prototype.e12a6_zpcm_persistence import PersistentLifecycleLedger
 from prototype.shared_evidence_protocol import SQLiteEvidenceStore
 from prototype.zpcm_memory import ZPCMMemory
+
+
+class _FakeRoleIPC:
+    def __init__(self):
+        self.calls = []
+
+    def put_observation_input(self, **request):
+        self.calls.append(("put_observation_input", request))
+        from prototype.shared_evidence_protocol import canonical_json
+        payload_ref = hashlib.sha256(canonical_json(request["payload"]).encode("utf-8")).hexdigest()
+        return {"payload_ref": payload_ref, "feature_schema_version": request["feature_schema_version"]}
+
+    def _append(self, operation, **request):
+        self.calls.append((operation, request))
+        return E09RemoteEventReceipt(
+            episode_id=request["episode_id"], event_id=request["event_id"],
+            sequence_no=len(self.calls),
+            payload_digest=hashlib.sha256(request["event_id"].encode("utf-8")).hexdigest(),
+            replayed=False,
+        )
+
+    def append_observation(self, **request):
+        return self._append("append_observation", **request)
+
+    def append_prediction_commit(self, **request):
+        return self._append("append_prediction_commit", **request)
+
+    def append_evidence_reveal(self, **request):
+        return self._append("append_evidence_reveal", **request)
+
+
+class _FakeNativeWriter:
+    def __init__(self):
+        self.request = None
+
+    def submit_native_prediction_bundle(self, **request):
+        self.request = request
+        candidate = request["candidate"]
+        return E12A6NativePredictionUDSWriterReceipt(
+            native_prediction_receipt_id="native-writer-receipt",
+            submitter_workload_id="spiffe://test/native-writer-client",
+            candidate_id=candidate.candidate_id,
+            candidate_version=candidate.version,
+            replayed=False,
+        )
+
+
+class _MismatchedNativeWriter(_FakeNativeWriter):
+    def submit_native_prediction_bundle(self, **request):
+        receipt = super().submit_native_prediction_bundle(**request)
+        return E12A6NativePredictionUDSWriterReceipt(
+            native_prediction_receipt_id=receipt.native_prediction_receipt_id,
+            submitter_workload_id=receipt.submitter_workload_id,
+            candidate_id="cpg-ei-native-prediction:substituted",
+            candidate_version=receipt.candidate_version,
+            replayed=receipt.replayed,
+        )
 
 
 class _Authenticator:
@@ -161,8 +232,8 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
         self.memory.close()
         self.tmp.cleanup()
 
-    def ingest(self, exchange=None):
-        return persist_native_interop_exchange(
+    def ingest(self, exchange=None, measurement_cost_by_evidence=None):
+        return persist_native_interop_exchange_in_process_for_tests(
             exchange or self.exchange,
             authority=self.authority,
             e09_store=self.e09,
@@ -176,7 +247,99 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
                 "e1": {"adjudicated": "supports", "review_id": "review-e1"},
                 "e2": {"adjudicated": "supports", "review_id": "review-e2"},
             },
+            measurement_cost_by_evidence=measurement_cost_by_evidence,
         )
+
+    def test_role_scoped_ipc_stages_keep_evidence_inside_e09_and_writer(self):
+        observer, learner, evaluator, writer = (
+            _FakeRoleIPC(), _FakeRoleIPC(), _FakeRoleIPC(), _FakeNativeWriter()
+        )
+        observation = append_native_observation_ipc(
+            self.exchange, authority=observer, episode_id=self.episode,
+        )
+        prediction = append_native_prediction_commit_ipc(
+            self.exchange, authority=learner, observation=observation,
+        )
+        reveal = append_native_evaluator_reveal_ipc(
+            self.exchange,
+            authority=evaluator,
+            prediction=prediction,
+            feedback_by_evidence_id={
+                "e1": {"adjudicated": "supports", "review_id": "private-review-e1"},
+                "e2": {"adjudicated": "supports", "review_id": "private-review-e2"},
+            },
+            measurement_cost_by_evidence={"e1": 0.25, "e2": 0.5},
+        )
+        ingestion = register_native_candidate_bundle_ipc(
+            self.exchange, writer=writer, observation=observation,
+            prediction=prediction, reveal=reveal,
+        )
+        self.assertEqual(ingestion.observation_event_id, observation.event.event_id)
+        self.assertEqual(ingestion.prediction_event_id, prediction.event.event_id)
+        self.assertEqual(ingestion.reveal_event_ids, (reveal.event.event_id,))
+        self.assertEqual(ingestion.writer_receipt.candidate_id, ingestion.candidate_id)
+        self.assertEqual(
+            evaluator.calls[0][1]["payload"]["target_or_feedback"]["measurement_cost_by_evidence_ref"],
+            {"e1": 0.25, "e2": 0.5},
+        )
+        self.assertNotIn("evidence", writer.request)
+        self.assertNotIn("private-review-e1", writer.request["candidate"].canonical_expression)
+        self.assertEqual(writer.request["prediction_event_id"], prediction.event.event_id)
+        self.assertEqual(writer.request["episode_id"], self.episode)
+
+    def test_ipc_bundle_rejects_writer_ack_for_another_candidate(self):
+        observer, learner, evaluator, writer = (
+            _FakeRoleIPC(), _FakeRoleIPC(), _FakeRoleIPC(), _MismatchedNativeWriter()
+        )
+        observation = append_native_observation_ipc(
+            self.exchange, authority=observer, episode_id=self.episode,
+        )
+        prediction = append_native_prediction_commit_ipc(
+            self.exchange, authority=learner, observation=observation,
+        )
+        reveal = append_native_evaluator_reveal_ipc(
+            self.exchange, authority=evaluator, prediction=prediction,
+            feedback_by_evidence_id={
+                "e1": {"adjudicated": "supports"},
+                "e2": {"adjudicated": "supports"},
+            },
+        )
+        with self.assertRaisesRegex(ValueError, "acknowledged another candidate"):
+            register_native_candidate_bundle_ipc(
+                self.exchange, writer=writer, observation=observation,
+                prediction=prediction, reveal=reveal,
+            )
+        self.assertIsNotNone(writer.request)
+
+    def test_ipc_bundle_rejects_crossed_evaluator_receipt_before_writer_call(self):
+        observer, learner, evaluator, writer = (
+            _FakeRoleIPC(), _FakeRoleIPC(), _FakeRoleIPC(), _FakeNativeWriter()
+        )
+        observation = append_native_observation_ipc(
+            self.exchange, authority=observer, episode_id=self.episode,
+        )
+        prediction = append_native_prediction_commit_ipc(
+            self.exchange, authority=learner, observation=observation,
+        )
+        reveal = append_native_evaluator_reveal_ipc(
+            self.exchange, authority=evaluator, prediction=prediction,
+            feedback_by_evidence_id={
+                "e1": {"adjudicated": "supports"},
+                "e2": {"adjudicated": "supports"},
+            },
+        )
+        crossed = NativeRevealIPCReceipt(
+            episode_id=reveal.episode_id, scope=reveal.scope,
+            learner_track=reveal.learner_track,
+            prediction_event_id=reveal.prediction_event_id, event=reveal.event,
+            source_evidence_refs=("unrelated-evidence",),
+        )
+        with self.assertRaises(ValueError):
+            register_native_candidate_bundle_ipc(
+                self.exchange, writer=writer, observation=observation,
+                prediction=prediction, reveal=crossed,
+            )
+        self.assertIsNone(writer.request)
 
     def test_native_cycle_entrypoint_persists_real_e09_e12_lifecycle(self):
         nodes = (
@@ -189,7 +352,7 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
             scope_conditions=("domain:causal-relations",),
             evidence_refs=("prior:transform-v1",),
         )
-        services = NativeLifecycleServices(
+        services = NativeLifecycleInProcessTestServices(
             authority=self.authority,
             e09_store=self.e09,
             ledger=self.ledger,
@@ -216,7 +379,7 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
             episode_id=self.episode,
             learner_track=self.track,
             split=EvidenceSplit.SUPPORT,
-            lifecycle_services=services,
+            in_process_test_services=services,
             constraints=GlobalConstraints(result_limit=1),
             srok_limit=1,
         )
@@ -248,7 +411,7 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
             scope_conditions=("domain:causal-relations",),
             evidence_refs=("prior:transform-v1",),
         )
-        services = NativeLifecycleServices(
+        services = NativeLifecycleInProcessTestServices(
             authority=self.authority,
             e09_store=self.e09,
             ledger=self.ledger,
@@ -273,7 +436,7 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
                 episode_id=self.episode,
                 learner_track=self.track,
                 split=EvidenceSplit.SUPPORT,
-                lifecycle_services=services,
+                in_process_test_services=services,
                 constraints=GlobalConstraints(result_limit=1),
                 srok_limit=1,
             )
@@ -486,6 +649,73 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
                 server.close()
             finally:
                 socket_tmp.cleanup()
+
+
+    def test_e09_verifier_issues_native_prediction_receipt_bound_to_exact_events(self):
+        result = self.ingest(measurement_cost_by_evidence={"e1": 0.25, "e2": 0.5})
+        candidate = self.ledger.ledger.candidates[(result.candidate_id, result.candidate_version)]
+        definition = json.loads(candidate.canonical_expression)
+        events = self.e09.replay_episode(self.episode)
+        prediction = next(event for event in events if event["event_id"] == result.prediction_event_id)
+        verifier = E09VerifierService(
+            self.e09,
+            signature_verifier=lambda *args: True,
+            verifier_id="native-verifier-test",
+            receipt_signer=_Signer(),
+            domain_registry=self.registry,
+        )
+        receipt = verifier.issue_native_prediction_receipt(
+            episode_id=self.episode,
+            prediction_event_id=result.prediction_event_id,
+            candidate_id=result.candidate_id,
+            candidate_version=result.candidate_version,
+            candidate_canonical_expression=candidate.canonical_expression,
+            scope=self.scope,
+            learner_track=self.track,
+        )
+        self.assertEqual(receipt["evidence"][0]["measurement_cost"], 0.75)
+        verified = verify_native_prediction_receipt(
+            receipt,
+            signature_verifier=lambda *args: True,
+            trusted_verifier_id="native-verifier-test",
+            now=datetime.now(timezone.utc),
+            expected_episode_id=self.episode,
+            expected_scope=self.scope,
+            expected_learner_track=self.track,
+            expected_split="SUPPORT",
+            expected_candidate_id=result.candidate_id,
+            expected_candidate_version=result.candidate_version,
+            candidate_canonical_expression=candidate.canonical_expression,
+            expected_input_digest=definition["input_digest"],
+            expected_model_version=prediction["payload"]["model_version"],
+            expected_source_evidence_refs=definition["source_evidence_refs"],
+        )
+        self.assertEqual(verified.prediction_event_digest, prediction["payload_digest"])
+        self.assertEqual(verified.reveal_events[0][0], result.reveal_event_ids[0])
+        self.assertEqual(verified.evidence[0].split_role, SplitRole.TRAIN)
+        self.assertNotIn("review-e1", str(receipt))
+        self.assertNotIn("review-e2", str(receipt))
+
+    def test_e09_verifier_rejects_substituted_native_candidate_identity(self):
+        result = self.ingest()
+        candidate = self.ledger.ledger.candidates[(result.candidate_id, result.candidate_version)]
+        verifier = E09VerifierService(
+            self.e09,
+            signature_verifier=lambda *args: True,
+            verifier_id="native-verifier-test",
+            receipt_signer=_Signer(),
+            domain_registry=self.registry,
+        )
+        with self.assertRaisesRegex(E09AuthorizationError, "identity/version"):
+            verifier.issue_native_prediction_receipt(
+                episode_id=self.episode,
+                prediction_event_id=result.prediction_event_id,
+                candidate_id="cpg-ei-native-prediction:forged",
+                candidate_version=1,
+                candidate_canonical_expression=candidate.canonical_expression,
+                scope=self.scope,
+                learner_track=self.track,
+            )
 
 
 if __name__ == "__main__":

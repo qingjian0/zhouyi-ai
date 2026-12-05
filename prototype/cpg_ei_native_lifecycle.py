@@ -36,8 +36,8 @@ class NativeLifecycleIngestionError(ValueError):
 
 
 @dataclass(frozen=True)
-class NativeLifecycleServices:
-    """Caller-owned E09/E12-A6 dependencies and evaluator-supplied feedback."""
+class NativeLifecycleInProcessTestServices:
+    """Test-only in-process harness; never inject into a deployed learner/coordinator."""
 
     authority: E09AuthorityService
     e09_store: SQLiteEvidenceStore
@@ -62,7 +62,7 @@ class NativeLifecycleIngestion:
     verified_evidence_refs: tuple[str, ...]
 
 
-def persist_native_interop_exchange(
+def persist_native_interop_exchange_in_process_for_tests(
     exchange: NativeInteropExchange,
     *,
     authority: E09AuthorityService,
@@ -77,12 +77,11 @@ def persist_native_interop_exchange(
     measurement_cost_by_evidence: Mapping[str, float] | None = None,
     feature_schema_version: str = "cpg-ei-native-input-v1",
 ) -> NativeLifecycleIngestion:
-    """Persist one native exchange, then verify and register evaluator reveals.
+    """Test-only direct persistence path; production uses role-separated IPC helpers.
 
-    feedback_by_evidence_id must be supplied by the evaluator and cover exactly
-    the source evidence slice. Raw feedback stays in E09; E12-A6 receives only
-    redacted Evidence DTOs. CandidateState.OBSERVED means the prediction record
-    was durably observed, not that its hypothesis has been proven.
+    This fixture deliberately holds all roles and stores in one process so the
+    integration tests can exercise the end-to-end contract. It is not a process
+    security boundary and must not be used by learner/coordinator deployments.
     """
     if not isinstance(exchange, NativeInteropExchange):
         raise TypeError("exchange must be NativeInteropExchange")
@@ -249,6 +248,9 @@ def persist_native_interop_exchange(
                 "target_or_feedback": {
                     "source_evidence_refs": list(source_refs),
                     "feedback_by_evidence_ref": dict(feedback_by_evidence_id),
+                    "measurement_cost_by_evidence_ref": {
+                        key: float(value) for key, value in costs.items()
+                    },
                 },
                 "query_id": commit.query_id,
                 "scope": commit.scope,

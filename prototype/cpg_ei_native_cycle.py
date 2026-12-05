@@ -1,10 +1,11 @@
-"""Executable CPG-EI vertical slice from Yixiang to native Classiang.
+"""Executable CPG-EI inference slice from Yixiang to native Classiang.
 
 Yixiang/SROK proposes hypotheses, typed CSG-GCR coordinates alternatives,
-and native Classiang scores an explicit relation order. When the caller
-supplies NativeLifecycleServices, each immutable exchange is persisted through
-the existing E09/E12-A6 authority and ledger. Hypotheses remain hypotheses;
-this path never promotes them to facts or creates Gold data.
+and native Classiang scores an explicit relation order. This function builds
+immutable interop exchanges. Its optional in-process persistence parameter is
+a test harness only; deployed observer, learner and evaluator processes use
+the staged helpers in cpg_ei_native_lifecycle_ipc, followed by the isolated
+E12-A6 writer. Hypotheses remain hypotheses and are never promoted to facts.
 """
 from __future__ import annotations
 
@@ -23,8 +24,8 @@ from prototype.classiang_native_interop import (
 from prototype.classiang_native_operator_model import NativeCompositionQuery
 from prototype.cpg_ei_native_lifecycle import (
     NativeLifecycleIngestion,
-    NativeLifecycleServices,
-    persist_native_interop_exchange,
+    NativeLifecycleInProcessTestServices,
+    persist_native_interop_exchange_in_process_for_tests,
 )
 from prototype.cpg_interop import EvidenceSplit
 from prototype.csg_gcr_coordinator import GlobalConstraints
@@ -76,7 +77,7 @@ def run_cpg_ei_native_cycle(
     episode_id: str,
     learner_track: str,
     split: EvidenceSplit,
-    lifecycle_services: NativeLifecycleServices | None = None,
+    in_process_test_services: NativeLifecycleInProcessTestServices | None = None,
     query_context: tuple[str, ...] = (),
     yixiang_state: HexagramState | None = None,
     yixiang_transition: HexagramTransition | None = None,
@@ -93,8 +94,9 @@ def run_cpg_ei_native_cycle(
     caller. The function never sorts or guesses semantic relation order.
     Every Yixiang alternative is evaluated separately after global
     coordination; alternatives are not combined as simultaneous facts.
-    Supplying lifecycle_services enables E09 commit/reveal and E12-A6
-    persistence. Evaluator feedback is mandatory and is never synthesized.
+    Supplying in_process_test_services enables the legacy in-process test
+    harness only. Production roles must use the staged E09/E12-A6 IPC helpers;
+    this parameter is not a deployment path.
     """
     if not isinstance(base_graph, SymbolGraph):
         raise TypeError("base_graph must be a SymbolGraph")
@@ -224,11 +226,11 @@ def run_cpg_ei_native_cycle(
 
     lifecycle_ingestions = []
     lifecycle_status = "NOT_PERSISTED"
-    if lifecycle_services is not None:
+    if in_process_test_services is not None:
         if not outputs:
             lifecycle_status = "NO_CANDIDATES"
         else:
-            feedback = lifecycle_services.feedback_by_evidence_id
+            feedback = in_process_test_services.feedback_by_evidence_id
             if not isinstance(feedback, Mapping):
                 raise TypeError("lifecycle feedback_by_evidence_id must be a mapping")
             source_refs = {
@@ -242,7 +244,7 @@ def run_cpg_ei_native_cycle(
                     "lifecycle evaluator feedback must cover exactly the cycle evidence "
                     f"slice; missing={missing}"
                 )
-            costs = lifecycle_services.measurement_cost_by_evidence
+            costs = in_process_test_services.measurement_cost_by_evidence
             if costs is not None and (
                 not isinstance(costs, Mapping) or set(costs) - source_refs
             ):
@@ -255,19 +257,19 @@ def run_cpg_ei_native_cycle(
                     else {ref: costs[ref] for ref in item_refs if ref in costs}
                 )
                 try:
-                    ingestion = persist_native_interop_exchange(
+                    ingestion = persist_native_interop_exchange_in_process_for_tests(
                         item.exchange,
-                        authority=lifecycle_services.authority,
-                        e09_store=lifecycle_services.e09_store,
-                        ledger=lifecycle_services.ledger,
-                        domain_registry=lifecycle_services.domain_registry,
+                        authority=in_process_test_services.authority,
+                        e09_store=in_process_test_services.e09_store,
+                        ledger=in_process_test_services.ledger,
+                        domain_registry=in_process_test_services.domain_registry,
                         episode_id=episode_id,
-                        observer_credential=lifecycle_services.observer_credential,
-                        learner_credential=lifecycle_services.learner_credential,
-                        evaluator_credential=lifecycle_services.evaluator_credential,
+                        observer_credential=in_process_test_services.observer_credential,
+                        learner_credential=in_process_test_services.learner_credential,
+                        evaluator_credential=in_process_test_services.evaluator_credential,
                         feedback_by_evidence_id=item_feedback,
                         measurement_cost_by_evidence=item_costs,
-                        feature_schema_version=lifecycle_services.feature_schema_version,
+                        feature_schema_version=in_process_test_services.feature_schema_version,
                     )
                 except Exception as exc:
                     completed = len(lifecycle_ingestions)

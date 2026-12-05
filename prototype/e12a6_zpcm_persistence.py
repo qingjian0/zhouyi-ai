@@ -1,6 +1,7 @@
 """Durable E12-A6 lifecycle ledger backed by ZPCM's append-only event log."""
 from __future__ import annotations
 from copy import deepcopy
+import hashlib
 import json
 import os
 import pickle
@@ -14,6 +15,8 @@ from threading import RLock
 from typing import Any, Callable, Mapping
 from prototype.e12a6_lifecycle_contract import Action, ActionType, Candidate, CandidateState, Evidence, LifecycleLedger, SplitRole
 from prototype.e09_verification_receipt import VerifiedE09VerificationReceipt
+from prototype.e09_native_prediction_receipt import VerifiedNativePredictionReceipt
+from prototype.shared_evidence_protocol import canonical_json
 from prototype.zpcm_memory import ZPCMMemory
 
 EVENT_SCHEMA = "e12a6-lifecycle-event-v1"
@@ -35,6 +38,7 @@ class LifecycleBundleReceipt:
     evidence: tuple[LifecycleEventReceipt, ...]
     replayed: bool = False
     authorization: LifecycleEventReceipt | None = None
+    native_prediction_receipt: LifecycleEventReceipt | None = None
 
 def _candidate_to_dict(v: Candidate) -> dict[str, Any]:
     return {"candidate_id":v.candidate_id,"version":v.version,"canonical_expression":v.canonical_expression,
@@ -384,6 +388,22 @@ class PersistentLifecycleLedger:
             ).fetchone()
         return row is not None and row["event_id"] == event_id
 
+    def _native_prediction_projection_matches(self, body: Mapping[str, Any], event_id: str) -> bool:
+        with self._memory.lock:
+            row = self._memory.db.execute(
+                "SELECT receipt_id,nonce,event_id,scope,candidate_id,candidate_version,"
+                "candidate_digest,input_digest,split "
+                "FROM e12a6_native_prediction_receipt_consumptions "
+                "WHERE receipt_id=? AND nonce=? AND scope=?",
+                (body["receipt_id"], body["nonce"], self.scope),
+            ).fetchone()
+        expected = (
+            body["receipt_id"], body["nonce"], event_id, self.scope,
+            body["candidate_id"], body["candidate_version"],
+            body["candidate_digest"], body["input_digest"], body["split"],
+        )
+        return row is not None and tuple(row) == expected
+
     def _find_consumed_authorization_for_candidate(self, candidate_id: str, candidate_version: int) -> list[dict[str, Any]]:
         with self._memory.lock:
             rows = self._memory.db.execute(
@@ -636,6 +656,67 @@ class PersistentLifecycleLedger:
                         raise LifecyclePersistenceError("authorization consumption does not bind the candidate merge")
                     if event["event_id"] != f"e12a6:authorization-consumed:{receipt_id}":
                         raise LifecyclePersistenceError("authorization consumption event ID mismatch")
+                elif kind == "native_prediction_receipt_consumed":
+                    required = {
+                        "receipt_id", "nonce", "scope", "candidate_id",
+                        "candidate_version", "candidate_digest", "input_digest", "split",
+                    }
+                    if set(body) != required:
+                        raise LifecyclePersistenceError("native prediction receipt consumption has an invalid schema")
+                    receipt_id, nonce = body["receipt_id"], body["nonce"]
+                    if (not isinstance(receipt_id, str) or not receipt_id.strip()
+                            or not isinstance(nonce, str) or not nonce.strip()
+                            or event["event_id"] != f"e12a6:native-prediction-receipt-consumed:{receipt_id}"
+                            or not self._native_prediction_projection_matches(body, event["event_id"])):
+                        raise LifecyclePersistenceError(
+                            "native prediction receipt/nonce is missing from its SQLite uniqueness projection"
+                        )
+                    if body["scope"] != self.scope:
+                        raise LifecyclePersistenceError("native prediction receipt scope mismatch")
+                    if (not isinstance(body["candidate_id"], str) or not body["candidate_id"].strip()
+                            or type(body["candidate_version"]) is not int or body["candidate_version"] < 1
+                            or any(not isinstance(body[field], str) or len(body[field]) != 64
+                                   or any(char not in "0123456789abcdef" for char in body[field])
+                                   for field in ("candidate_digest", "input_digest"))
+                            or body["split"] not in {"SUPPORT", "GATE_DEV", "GATE_FINAL", "LOCKED_TEST"}):
+                        raise LifecyclePersistenceError("native prediction receipt consumption fields are invalid")
+                    candidate = staged.candidates.get((body["candidate_id"], body["candidate_version"]))
+                    if candidate is None or candidate.state is not CandidateState.OBSERVED:
+                        raise LifecyclePersistenceError("native prediction receipt consumed before OBSERVED candidate registration")
+                    if (hashlib.sha256(candidate.canonical_expression.encode("utf-8")).hexdigest()
+                            != body["candidate_digest"]):
+                        raise LifecyclePersistenceError("native prediction receipt candidate digest mismatch")
+                    try:
+                        definition = json.loads(candidate.canonical_expression)
+                    except (TypeError, ValueError) as exc:
+                        raise LifecyclePersistenceError("native prediction candidate expression is malformed") from exc
+                    if (not isinstance(definition, dict)
+                            or canonical_json(definition) != candidate.canonical_expression
+                            or definition.get("schema") != "cpg-ei-native-prediction@1"
+                            or definition.get("semantic_status") != "HYPOTHESIS_ONLY"
+                            or definition.get("scope") != self.scope
+                            or definition.get("input_digest") != body["input_digest"]
+                            or definition.get("track_id") != candidate.proposer_family):
+                        raise LifecyclePersistenceError("native prediction receipt does not bind candidate definition")
+                    evidence_ids = candidate.evidence_ids
+                    reveal_ids = definition.get("reveal_event_ids")
+                    if (not evidence_ids or len(evidence_ids) != len(set(evidence_ids))
+                            or not isinstance(reveal_ids, list)
+                            or reveal_ids != sorted(evidence_ids)
+                            or any(ref not in staged.evidence for ref in evidence_ids)):
+                        raise LifecyclePersistenceError("native prediction receipt evidence lineage is incomplete")
+                    expected_role = {
+                        "SUPPORT": SplitRole.TRAIN,
+                        "GATE_DEV": SplitRole.GATE_DEV,
+                        "GATE_FINAL": SplitRole.GATE_FINAL,
+                        "LOCKED_TEST": SplitRole.LOCKED_TEST,
+                    }[body["split"]]
+                    candidate_evidence = [staged.evidence[ref] for ref in evidence_ids]
+                    if (any(item.split_role is not expected_role
+                            or item.episode_id != candidate_evidence[0].episode_id
+                            for item in candidate_evidence)
+                            or definition.get("reveal_event_ids") != sorted(evidence_ids)):
+                        raise LifecyclePersistenceError("native prediction receipt evidence split/episode mismatch")
                 else: raise LifecyclePersistenceError(f"unknown lifecycle event kind: {kind!r}")
             staged_state.commit()
             previous_state = self._runtime_state
@@ -721,6 +802,206 @@ class PersistentLifecycleLedger:
             self._ledger.validate_evidence(safe_evidence)
             return self._commit(eid,payload,lambda: self._ledger.add_evidence(safe_evidence))
 
+
+    def register_native_prediction_bundle(
+        self,
+        candidate: Candidate,
+        evidence: tuple[Evidence, ...] | list[Evidence],
+        *,
+        receipt: VerifiedNativePredictionReceipt,
+    ) -> LifecycleBundleReceipt:
+        """Atomically register a verified native prediction and consume its E09 receipt."""
+        if not isinstance(candidate, Candidate):
+            raise TypeError("candidate must be Candidate")
+        if candidate.state is not CandidateState.OBSERVED:
+            raise LifecyclePersistenceError("native prediction candidate must enter as OBSERVED")
+        if not isinstance(receipt, VerifiedNativePredictionReceipt):
+            raise TypeError("receipt must be a VerifiedNativePredictionReceipt")
+        if not isinstance(evidence, (tuple, list)) or not evidence or any(
+            not isinstance(item, Evidence) for item in evidence
+        ):
+            raise TypeError("native evidence must be a non-empty sequence of Evidence")
+        if receipt.scope != self.scope:
+            raise LifecyclePersistenceError("native receipt scope does not match lifecycle ledger")
+        try:
+            definition = json.loads(candidate.canonical_expression)
+        except (TypeError, ValueError) as exc:
+            raise LifecyclePersistenceError("native candidate expression is invalid JSON") from exc
+        native_fields = {
+            "schema", "semantic_status", "candidate_ref", "track_id", "scope",
+            "grammar_version", "definition_digest", "input_digest",
+            "interop_commit_digest", "inference_status", "prediction",
+            "abstention_reason", "source_evidence_refs", "reveal_event_ids",
+        }
+        if (not isinstance(definition, dict) or set(definition) != native_fields
+                or canonical_json(definition) != candidate.canonical_expression
+                or definition.get("schema") != "cpg-ei-native-prediction@1"
+                or definition.get("semantic_status") != "HYPOTHESIS_ONLY"
+                or definition.get("scope") != self.scope
+                or definition.get("track_id") != candidate.proposer_family
+                or definition.get("input_digest") != receipt.input_digest
+                or definition.get("interop_commit_digest") != receipt.interop_commit_digest):
+            raise LifecyclePersistenceError("native candidate definition is not bound to the verified receipt")
+        if (candidate.candidate_id != receipt.candidate_id
+                or candidate.version != receipt.candidate_version
+                or hashlib.sha256(candidate.canonical_expression.encode("utf-8")).hexdigest()
+                != receipt.candidate_digest):
+            raise LifecyclePersistenceError("native receipt does not bind the exact candidate identity/digest")
+        source_refs = definition.get("source_evidence_refs")
+        if (not isinstance(source_refs, list) or not source_refs
+                or any(not isinstance(item, str) or not item.strip() for item in source_refs)
+                or len(source_refs) != len(set(source_refs))
+                or tuple(sorted(source_refs)) != tuple(receipt.source_evidence_refs)):
+            raise LifecyclePersistenceError("native candidate source evidence lineage differs from receipt")
+        reveal_ids = definition.get("reveal_event_ids")
+        expected_reveals = tuple(sorted(event_id for event_id, _digest in receipt.reveal_events))
+        if (not isinstance(reveal_ids, list) or reveal_ids != list(expected_reveals)
+                or tuple(sorted(candidate.evidence_ids)) != expected_reveals):
+            raise LifecyclePersistenceError("native candidate reveal lineage differs from verified receipt")
+        split_to_role = {
+            "SUPPORT": SplitRole.TRAIN,
+            "GATE_DEV": SplitRole.GATE_DEV,
+            "GATE_FINAL": SplitRole.GATE_FINAL,
+            "LOCKED_TEST": SplitRole.LOCKED_TEST,
+        }
+        expected_role = split_to_role.get(receipt.split)
+        if expected_role is None:
+            raise LifecyclePersistenceError("native receipt split is unsupported")
+        verified_evidence = tuple(sorted(receipt.evidence, key=lambda item: item.evidence_id))
+        provided_evidence = tuple(sorted(evidence, key=lambda item: item.evidence_id))
+        if provided_evidence != verified_evidence:
+            raise LifecyclePersistenceError("native evidence DTOs differ from the signed receipt projection")
+        safe_evidence = tuple(_safe_evidence(item) for item in verified_evidence)
+        evidence_ids = tuple(item.evidence_id for item in safe_evidence)
+        if (len(set(evidence_ids)) != len(evidence_ids)
+                or set(evidence_ids) != set(expected_reveals)
+                or any(item.episode_id != receipt.episode_id
+                       or item.model_version != receipt.model_version
+                       or item.split_role is not expected_role
+                       for item in verified_evidence)):
+            raise LifecyclePersistenceError("native evidence identity, model, episode, or split mismatch")
+
+        candidate_event_id = f"e12a6:candidate:{candidate.candidate_id}@{candidate.version}"
+        candidate_payload = {
+            "schema_version": EVENT_SCHEMA, "kind": "candidate_registered",
+            "body": {"candidate": _candidate_to_dict(candidate)},
+        }
+        evidence_events = [
+            (
+                f"e12a6:evidence:{item.evidence_id}",
+                {"schema_version": EVENT_SCHEMA, "kind": "evidence_registered",
+                 "body": {"evidence": _evidence_to_dict(item)}},
+            )
+            for item in safe_evidence
+        ]
+        consumed_event_id = f"e12a6:native-prediction-receipt-consumed:{receipt.receipt_id}"
+        consumed_payload = {
+            "schema_version": EVENT_SCHEMA,
+            "kind": "native_prediction_receipt_consumed",
+            "body": {
+                "receipt_id": receipt.receipt_id,
+                "nonce": receipt.nonce,
+                "scope": receipt.scope,
+                "candidate_id": candidate.candidate_id,
+                "candidate_version": candidate.version,
+                "candidate_digest": receipt.candidate_digest,
+                "input_digest": receipt.input_digest,
+                "split": receipt.split,
+            },
+        }
+        events = [
+            {"event_id": event_id, "payload": payload}
+            for event_id, payload in evidence_events
+        ]
+        events.append({"event_id": candidate_event_id, "payload": candidate_payload})
+        events.append({"event_id": consumed_event_id, "payload": consumed_payload})
+
+        with self._lock, self._memory.lock:
+            self._refresh_if_stale()
+            prior = self._memory.db.execute(
+                "SELECT receipt_id,nonce,event_id,scope,candidate_id,candidate_version,"
+                "candidate_digest,input_digest,split "
+                "FROM e12a6_native_prediction_receipt_consumptions "
+                "WHERE receipt_id=? OR nonce=?",
+                (receipt.receipt_id, receipt.nonce),
+            ).fetchone()
+            expected_consumption = (
+                receipt.receipt_id, receipt.nonce, consumed_event_id, receipt.scope,
+                candidate.candidate_id, candidate.version, receipt.candidate_digest,
+                receipt.input_digest, receipt.split,
+            )
+            if prior is not None and tuple(prior) != expected_consumption:
+                raise LifecyclePersistenceError("native receipt ID or nonce was consumed for another binding")
+
+            key = (candidate.candidate_id, candidate.version)
+            old_candidate = self._ledger.candidates.get(key)
+            old_evidence = [self._ledger.evidence.get(item.evidence_id) for item in safe_evidence]
+            present = [old_candidate is not None] + [item is not None for item in old_evidence]
+            if any(present):
+                if not all(present):
+                    raise LifecyclePersistenceError("partial native candidate bundle already exists")
+                if old_candidate != candidate or any(
+                    old != item for old, item in zip(old_evidence, safe_evidence)
+                ):
+                    raise LifecyclePersistenceError("native candidate bundle identity/content conflict")
+                expected_payloads = dict(evidence_events + [
+                    (candidate_event_id, candidate_payload),
+                    (consumed_event_id, consumed_payload),
+                ])
+                if any(self._get_event_payload(event_id) != payload
+                       for event_id, payload in expected_payloads.items()):
+                    raise LifecyclePersistenceError("native candidate bundle event history mismatch")
+                if prior is None:
+                    raise LifecyclePersistenceError("native candidate exists without its receipt consumption")
+                evidence_receipts = tuple(
+                    self._get_event_receipt(event_id) for event_id, _payload in evidence_events
+                )
+                candidate_receipt = self._get_event_receipt(candidate_event_id)
+                consumed_receipt = self._get_event_receipt(consumed_event_id)
+                if candidate_receipt is None or consumed_receipt is None or any(
+                    item is None for item in evidence_receipts
+                ):
+                    raise LifecyclePersistenceError("native candidate bundle event receipt is missing")
+                return LifecycleBundleReceipt(
+                    candidate_receipt, evidence_receipts, True, None, consumed_receipt,
+                )
+
+            for item in safe_evidence:
+                self._ledger.validate_evidence(item)
+            self._ledger.validate_candidate(candidate)
+            raw_receipts = self._memory.append_lifecycle_events(
+                events=events, scope=self.scope, expected_sequence=self._last_sequence,
+            )
+            receipts = {
+                raw["event_id"]: LifecycleEventReceipt(
+                    raw["event_id"], raw["sequence"], raw["payload_digest"], raw["replayed"],
+                )
+                for raw in raw_receipts
+            }
+            if any(item.replayed for item in receipts.values()):
+                self._restore()
+                if (self._ledger.candidates.get(key) != candidate
+                        or any(self._ledger.evidence.get(item.evidence_id) != item
+                               for item in safe_evidence)):
+                    raise LifecyclePersistenceError("replayed native bundle differs from restored ledger")
+                return LifecycleBundleReceipt(
+                    receipts[candidate_event_id],
+                    tuple(receipts[event_id] for event_id, _payload in evidence_events),
+                    True, None, receipts[consumed_event_id],
+                )
+
+            def apply_native_bundle() -> None:
+                for item in safe_evidence:
+                    self._ledger.add_evidence(item)
+                self._ledger.add_candidate(candidate)
+
+            self._apply_durable_state(apply_native_bundle)
+            self._last_sequence = raw_receipts[-1]["sequence"]
+            return LifecycleBundleReceipt(
+                receipts[candidate_event_id],
+                tuple(receipts[event_id] for event_id, _payload in evidence_events),
+                False, None, receipts[consumed_event_id],
+            )
 
     def register_candidate_bundle(
         self,

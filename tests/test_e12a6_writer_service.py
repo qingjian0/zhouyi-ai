@@ -20,15 +20,15 @@ from prototype.e09_authority_services import (
 from prototype.e09_ed25519_keyring import E09Ed25519IssuerKeyring
 from prototype.e09_verification_receipt import verification_receipt_signing_bytes
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
-from prototype.e12a6_lifecycle_contract import CandidateState
+from prototype.e12a6_lifecycle_contract import Candidate, CandidateState, Evidence, SplitRole
 from prototype.e12a6_uds_writer_application import (
-    E12A6PeerWorkloadBinding, E12A6UDSWriterApplication,
+    E12A6PeerWorkloadBinding, E12A6UDSWriterApplication, E12A6UDSWriterClient,
 )
 from prototype.e12a6_writer_service import (
     E12A6AuthenticatedWorkload, E12A6AuthorizationError, E12A6WriterService,
 )
 from prototype.e12a6_zpcm_persistence import PersistentLifecycleLedger
-from prototype.shared_evidence_protocol import STRICT_PROTOCOL_VERSION, SQLiteEvidenceStore
+from prototype.shared_evidence_protocol import STRICT_PROTOCOL_VERSION, SQLiteEvidenceStore, canonical_json
 from prototype.typed_csg_gcr import TypedCandidateProposal
 from prototype.typed_hypergraph_unifier import (
     HyperedgeProposal, RoleBinding, VariableRef, VariableSpec,
@@ -310,6 +310,103 @@ class E12A6WriterServiceTests(unittest.TestCase):
             selected_proposal_ids=("edge-left", "edge-right"),
         )
 
+    def test_native_writer_fetches_receipt_from_e09_inside_writer_service(self):
+        episode = self.episode
+        reveal_id = f"{episode}:reveal:native"
+        input_digest = "a" * 64
+        interop_digest = "b" * 64
+        definition = {
+            "schema": "cpg-ei-native-prediction@1",
+            "semantic_status": "HYPOTHESIS_ONLY",
+            "candidate_ref": "native-candidate-ref",
+            "track_id": "native-operator-track",
+            "scope": self.scope,
+            "grammar_version": "native-v1",
+            "definition_digest": "c" * 64,
+            "input_digest": input_digest,
+            "interop_commit_digest": interop_digest,
+            "inference_status": "classified",
+            "prediction": {"decision": "x"},
+            "abstention_reason": None,
+            "source_evidence_refs": ["source-evidence-1"],
+            "reveal_event_ids": [reveal_id],
+        }
+        candidate = Candidate(
+            candidate_id="native-candidate-1",
+            version=1,
+            canonical_expression=canonical_json(definition),
+            proposer_family="native-operator-track",
+            supporting_families=("native-operator-track",),
+            input_types=("native_composition_query",),
+            operator="CPG_EI_NATIVE_PREDICTION",
+            uncertainty=1.0,
+            complexity=1,
+            proposal_cost=0.0,
+            evidence_ids=(reveal_id,),
+            state=CandidateState.OBSERVED,
+        )
+        evidence = Evidence(
+            evidence_id=reveal_id,
+            episode_id=episode,
+            world_family="family-a",
+            split_role=SplitRole.TRAIN,
+            observation_id="native-observation",
+            outcome="redacted",
+            model_version="native-model-v1",
+            measurement_cost=0.0,
+            prediction_commit_step=1,
+            label_visibility_step=2,
+            provenance="e09_verified",
+            domain_id="domain:writer",
+            domain_registry_id="registry:writer",
+            domain_registry_version="v1",
+        )
+        native_submitter = E12A6AuthenticatedWorkload(
+            workload_id="spiffe://zhouyi/native-writer-client",
+            roles=frozenset({"native_prediction_submitter"}),
+            scopes=frozenset({self.scope}),
+            identity_provider="test-spiffe",
+            authentication_method="mTLS",
+            credential_fingerprint="d" * 64,
+        )
+
+        class ReceiptIssuer:
+            def __init__(self):
+                self.calls = []
+
+            def issue_native_prediction_receipt(self, **request):
+                self.calls.append(request)
+                return {"learner_track": "native-learner-track"}
+
+        issuer = ReceiptIssuer()
+        writer = E12A6WriterService(
+            self.ledger,
+            authenticator=_E12Authenticator({"native-cert": native_submitter}),
+            receipt_signature_verifier=lambda *args: False,
+            trusted_verifier_id=self.verifier_id,
+            clock=self.writer_clock,
+            native_receipt_issuer=issuer,
+        )
+        with self.assertRaisesRegex(E12A6AuthorizationError, "receipt verification failed"):
+            writer.submit_native_prediction_bundle(
+                "native-cert",
+                candidate=candidate,
+                evidence=(evidence,),
+                scope=self.scope,
+                prediction_event_id=f"{episode}:prediction:native",
+                learner_track="native-learner-track",
+            )
+        self.assertEqual(issuer.calls, [{
+            "episode_id": episode,
+            "prediction_event_id": f"{episode}:prediction:native",
+            "candidate_id": candidate.candidate_id,
+            "candidate_version": candidate.version,
+            "candidate_canonical_expression": candidate.canonical_expression,
+            "scope": self.scope,
+            "learner_track": "native-learner-track",
+        }])
+        self.assertNotIn((candidate.candidate_id, candidate.version), self.ledger.ledger.candidates)
+
     def test_writer_recomputes_merge_and_atomically_consumes_signed_receipt(self):
         result = self._submit()
         self.assertEqual(result.projection.native_candidate.state, CandidateState.OBSERVED)
@@ -373,6 +470,42 @@ class E12A6WriterServiceTests(unittest.TestCase):
             self._submit(receipt=altered)
         self.assertEqual(self.memory.replay_lifecycle_events(scope=self.scope), [])
 
+
+
+    def test_typed_client_submits_and_replays_without_exposing_ledger(self):
+        database_path = Path(self.tmp.name) / "typed-client-runtime.db"
+        socket_path = Path(self.tmp.name) / "typed-client-runtime.sock"
+        uid, gid = os.getuid(), os.getgid()
+        app = E12A6UDSWriterApplication(
+            database_path, socket_path, scope=self.scope,
+            peer_bindings=(E12A6PeerWorkloadBinding(uid, gid, "submitter-cert"),),
+            authenticator=self.writer._authenticator,
+            receipt_signature_verifier=self.writer._receipt_signature_verifier,
+            trusted_verifier_id=self.verifier_id, allowed_uids={uid},
+            clock=self.writer_clock,
+        ).start()
+        client = E12A6UDSWriterClient(socket_path)
+        try:
+            kwargs = {
+                "scope": self.scope,
+                "grammar_version": "csg-gcr-writer-v1",
+                "proposals": self.proposals,
+                "base_state": self.base_state,
+                "branch_snapshots": self.snapshots,
+                "receipt": self.receipt,
+                "selected_proposal_ids": ("edge-left", "edge-right"),
+            }
+            first = client.submit_authorized_merge_candidate(**kwargs)
+            second = client.submit_authorized_merge_candidate(**kwargs)
+            self.assertEqual(first.authorization_receipt_id, self.receipt["receipt_id"])
+            self.assertEqual(first.submitter_workload_id, "spiffe://zhouyi/candidate-submitter")
+            self.assertEqual(first.proposal_ids, ("edge-left", "edge-right"))
+            self.assertFalse(first.replayed)
+            self.assertTrue(second.replayed)
+            self.assertFalse(hasattr(client, "ledger"))
+            self.assertFalse(hasattr(client, "_runtime"))
+        finally:
+            app.close()
 
     def test_real_uds_submit_receipt_consumption_and_restart_replay(self):
         database_path = Path(self.tmp.name) / "uds-runtime.db"

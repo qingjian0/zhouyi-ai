@@ -9,6 +9,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from prototype.e09_authority_runtime import E09AuthorityRuntime, E09AuthorityRuntimeError
+from prototype.e09_authority_ipc import E09AuthorityIPCClient
 from prototype.e09_authority_services import E09AuthenticatedWorkload, StaticE09LearnerBindingResolver
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
 
@@ -69,7 +70,8 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def runtime(self, uid=None, learner_binding_resolver=None, authenticator=None, uid_to_credential=None):
+    def runtime(self, uid=None, learner_binding_resolver=None, authenticator=None, uid_to_credential=None,
+                native_ipc=False, native_receipt_verifier=None, native_receipt_uids=frozenset()):
         uid = os.getuid() if uid is None else uid
         # Simulate a distinct service UID only for constructor policy validation.
         # The UDS tests still run as this process UID and do not claim OS isolation.
@@ -83,6 +85,9 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
                 uid_to_credential={uid: "observer-cert"} if uid_to_credential is None else uid_to_credential,
                 socket_gid=os.getgid(),
                 learner_binding_resolver=learner_binding_resolver,
+                native_ipc=native_ipc,
+                native_receipt_verifier=native_receipt_verifier,
+                native_receipt_uids=native_receipt_uids,
             )
 
     def test_same_uid_client_is_rejected_without_runtime_bypass(self):
@@ -110,6 +115,35 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
                 "scope": self.scope, "split": "SUPPORT",
             },
         }
+
+    def test_native_ipc_runtime_starts_versioned_authority_access_server(self):
+        client = E09AuthorityIPCClient(self.socket_path)
+        episode = "native-runtime-episode"
+        event_id = f"{episode}:observation:1"
+        payload = {
+            "observation_id": "native-runtime-observation",
+            "query_id": "native-runtime-query",
+            "scope": self.scope,
+            "split": "SUPPORT",
+        }
+        with self.runtime(native_ipc=True) as runtime:
+            receipt = client.append_observation(
+                episode_id=episode, event_id=event_id,
+                idempotency_key=event_id, payload=payload,
+            )
+            replay = client.append_observation(
+                episode_id=episode, event_id=event_id,
+                idempotency_key=event_id, payload=payload,
+            )
+            self.assertEqual(receipt.event_id, event_id)
+            self.assertFalse(receipt.replayed)
+            self.assertTrue(replay.replayed)
+            self.assertIsNotNone(runtime._reader)
+            self.assertEqual(len(runtime._store.replay_episode(episode)), 1)
+
+    def test_native_receipt_configuration_requires_native_ipc(self):
+        with self.assertRaisesRegex(ValueError, "require native_ipc=True"):
+            self.runtime(native_receipt_uids={os.getuid()})
 
     def test_private_database_and_peer_authenticated_socket(self):
         with self.runtime() as runtime:
