@@ -9,6 +9,14 @@ on:
       - 'tests/test_classiang_native_text_pretrain.py'
       - 'tests/test_classiang_native_generation_eval.py'
       - '.github/workflows/native-classiang-source-text-pretrain.yml'
+  push:
+    branches: [feat/native-stream-state-resume-20261205]
+    paths:
+      - 'prototype/classiang_native_text_pretrain.py'
+      - 'prototype/classiang_native_generation_eval.py'
+      - 'tests/test_classiang_native_text_pretrain.py'
+      - 'tests/test_classiang_native_generation_eval.py'
+      - '.github/workflows/native-classiang-source-text-pretrain.yml'
   workflow_run:
     workflows: ["upstream-classical-candidate-acquisition"]
     types: [completed]
