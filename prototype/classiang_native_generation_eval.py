@@ -9,14 +9,6 @@ import argparse
 import json
 from pathlib import Path
 
-import torch
-
-from prototype.classiang_native_language import (
-    decode_utf8_bytes,
-    encode_utf8_bytes,
-    load_native_language_checkpoint,
-)
-
 DEFAULT_PROMPTS = (
     "天地有道，万物有序。所谓",
     "人工智能是一种能够",
@@ -36,7 +28,7 @@ def _repeat_rate(text: str, n: int) -> float:
 def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) -> dict:
     if max_new_tokens < 1:
         raise ValueError("max_new_tokens must be positive")
-    model = load_native_language_checkpoint(checkpoint, map_location="cpu")
+    import torch\n    from prototype.classiang_native_language import (\n        BOS_ID, decode_utf8_bytes, encode_utf8_bytes, load_native_language_checkpoint,\n    )\n\n    model = load_native_language_checkpoint(checkpoint, map_location="cpu")
     model.eval()
     rows = []
     with torch.no_grad():
