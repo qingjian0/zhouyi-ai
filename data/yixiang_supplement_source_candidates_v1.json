@@ -137,7 +137,7 @@
       "notes": [
         "Do not use the Kanripo WYG text as a substitute for the Ming 1525 scan witness.",
         "A project-owned transcription from the Ming scan or another rights-cleared edition is still needed; no matching pinned Git text has been verified.",
-        "A second NCL catalog copy NCL-15286-0002 is a late-Ming Wulin He print supplemented by Qing leaves; keep it as a mixed witness, not a clean single-edition source."
+        "A second digitized copy NCL-15286-0002 is described as a late-Ming Wulin He print supplemented by Qing leaves; see https://commons.wikimedia.org/wiki/File:NCL-15286-0002_%E7%84%A6%E6%B0%8F%E6%98%93%E6%9E%97.pdf. Keep it as a mixed witness, not a clean single-edition source."
       ],
       "rights_status": "not_reviewed",
       "gold_admitted": false,
