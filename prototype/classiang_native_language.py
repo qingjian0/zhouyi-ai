@@ -110,6 +110,15 @@ class NativeLanguageBlock(nn.Module):
         mixed = gate * relational + (1.0 - gate) * recurrent
         return self.norm(x + self.dropout(mixed)), relation
 
+    def forward_step(
+        self, x: Tensor, recurrent_state: Tensor | None = None
+    ) -> tuple[Tensor, Tensor, Tensor]:
+        recurrent, next_state = self.recurrent(x, recurrent_state)
+        relational, relation = self.workspace(recurrent)
+        gate = torch.sigmoid(self.mix(torch.cat((recurrent, relational), dim=-1)))
+        mixed = gate * relational + (1.0 - gate) * recurrent
+        return self.norm(x + self.dropout(mixed)), relation, next_state
+
 
 class NativeClassiangLanguageModel(nn.Module):
     """From-scratch causal byte LM with recurrent and structural latent paths."""
@@ -155,6 +164,130 @@ class NativeClassiangLanguageModel(nn.Module):
             "pooled_text": pooled_text,
             "relation_logits": torch.stack(relations, dim=0),
         }
+
+
+    def forward_step(
+        self,
+        input_ids: Tensor,
+        recurrent_states: Sequence[Tensor | None] | None = None,
+        *,
+        position: int = 0,
+    ) -> dict[str, object]:
+        """Consume exactly one token while retaining each layer's GRU state.
+
+        Position embeddings wrap at max_seq_len; long-range information is
+        carried by the recurrent states, not by an ever-growing token cache.
+        The returned tensors are caller-owned and can be checkpointed by a
+        streaming runtime between generation calls.
+        """
+        if input_ids.ndim == 1:
+            input_ids = input_ids.unsqueeze(1)
+        if input_ids.ndim != 2 or input_ids.shape[1] != 1:
+            raise ValueError("streaming input_ids must have shape [batch] or [batch, 1]")
+        if input_ids.dtype not in (torch.int32, torch.int64):
+            raise ValueError("input_ids must be an integer tensor")
+        if torch.any(input_ids < 0) or torch.any(input_ids >= self.config.vocab_size):
+            raise ValueError("input token is outside the configured vocabulary")
+        if torch.any(input_ids == PAD_ID):
+            raise ValueError("streaming input must not contain PAD tokens")
+        if isinstance(position, bool) or not isinstance(position, int) or position < 0:
+            raise ValueError("position must be a non-negative integer")
+        if recurrent_states is None:
+            recurrent_states = [None] * len(self.blocks)
+        if len(recurrent_states) != len(self.blocks):
+            raise ValueError("one recurrent state is required per language block")
+        position_id = position % self.config.max_seq_len
+        positions = torch.full(
+            (input_ids.shape[0], 1), position_id, dtype=torch.long, device=input_ids.device
+        )
+        hidden = self.token_embedding(input_ids) + self.position_embedding(positions)
+        next_states: list[Tensor] = []
+        relations = []
+        for block, state in zip(self.blocks, recurrent_states):
+            hidden, relation, next_state = block.forward_step(hidden, state)
+            relations.append(relation)
+            next_states.append(next_state)
+        hidden = self.final_norm(hidden)
+        logits = F.linear(hidden[:, -1, :], self.token_embedding.weight)
+        return {
+            "logits": logits,
+            "hidden_states": hidden,
+            "relation_logits": torch.stack(relations, dim=0),
+            "recurrent_states": next_states,
+            "position": position + 1,
+        }
+
+    @torch.no_grad()
+    def prefill_stream(self, input_ids: Tensor) -> dict[str, object]:
+        """Prefill a bounded prompt and return a resumable recurrent state."""
+        if input_ids.ndim != 2 or input_ids.shape[1] < 1:
+            raise ValueError("prefill input must have shape [batch, non-empty time]")
+        if input_ids.shape[1] > self.config.max_seq_len:
+            raise ValueError("prefill prompt exceeds max_seq_len")
+        if torch.any(input_ids == PAD_ID):
+            raise ValueError("prefill prompt must not contain padding")
+        was_training = self.training
+        self.eval()
+        try:
+            states: Sequence[Tensor | None] | None = None
+            output = None
+            for offset in range(input_ids.shape[1]):
+                output = self.forward_step(
+                    input_ids[:, offset], states, position=offset
+                )
+                states = output["recurrent_states"]
+            assert output is not None
+            return {
+                "logits": output["logits"],
+                "recurrent_states": states,
+                "position": input_ids.shape[1],
+            }
+        finally:
+            self.train(was_training)
+
+    @torch.no_grad()
+    def stream_generate(
+        self,
+        input_ids: Tensor,
+        *,
+        max_new_tokens: int = 64,
+        temperature: float = 1.0,
+        eos_token_id: int = EOS_ID,
+    ) -> dict[str, object]:
+        """Generate incrementally without recomputing or retaining the prefix."""
+        if max_new_tokens < 0 or temperature <= 0:
+            raise ValueError("max_new_tokens must be non-negative and temperature positive")
+        was_training = self.training
+        self.eval()
+        try:
+            state = self.prefill_stream(input_ids)
+            states = state["recurrent_states"]
+            position = state["position"]
+            logits = state["logits"]
+            generated = []
+            for _ in range(max_new_tokens):
+                next_token = torch.argmax(logits / temperature, dim=-1)
+                generated.append(next_token)
+                if bool(torch.all(next_token == eos_token_id)):
+                    break
+                step = self.forward_step(next_token, states, position=position)
+                logits = step["logits"]
+                states = step["recurrent_states"]
+                position = step["position"]
+            suffix = (
+                torch.stack(generated, dim=1)
+                if generated
+                else input_ids.new_empty((input_ids.shape[0], 0))
+            )
+            return {
+                "sequences": torch.cat((input_ids, suffix), dim=1),
+                "generated_ids": suffix,
+                "recurrent_states": states,
+                "next_logits": logits,
+                "position": position,
+            }
+        finally:
+            self.train(was_training)
 
     def parameter_count(self) -> int:
         return sum(p.numel() for p in self.parameters() if p.requires_grad)

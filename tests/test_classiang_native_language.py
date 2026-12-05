@@ -88,6 +88,47 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertEqual(tuple(generated.shape), (1, 7))
         self.assertTrue(torch.equal(generated[:, :3], prefix))
 
+    def test_streaming_step_matches_full_forward_logits(self):
+        ids = torch.tensor([[1, 20, 21, 22, 23, 24]], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            expected = self.model(ids)["logits"]
+            states = None
+            actual = []
+            for position in range(ids.shape[1]):
+                step = self.model.forward_step(ids[:, position], states, position=position)
+                states = step["recurrent_states"]
+                actual.append(step["logits"])
+        self.assertTrue(torch.allclose(expected, torch.cat(actual, dim=0).transpose(0, 1)
+                                       if False else torch.stack(actual, dim=1),
+                                       atol=1e-5, rtol=1e-5))
+
+    def test_stream_prefill_returns_resumable_state(self):
+        ids = torch.tensor([[1, 20, 21, 22]], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            prefilled = self.model.prefill_stream(ids)
+            continued = self.model.forward_step(
+                torch.tensor([23]), prefilled["recurrent_states"],
+                position=prefilled["position"],
+            )
+            full = self.model(torch.tensor([[1, 20, 21, 22, 23]]))["logits"][:, -1]
+        self.assertEqual(prefilled["position"], 4)
+        self.assertTrue(torch.allclose(continued["logits"], full, atol=1e-5, rtol=1e-5))
+
+    def test_stream_generation_preserves_prefix_and_bounds_output(self):
+        prefix = torch.tensor([[1, 20, 21]], dtype=torch.long)
+        result = self.model.stream_generate(prefix, max_new_tokens=4)
+        self.assertEqual(tuple(result["sequences"].shape), (1, 7))
+        self.assertTrue(torch.equal(result["sequences"][:, :3], prefix))
+        self.assertEqual(result["position"], 6)
+
+    def test_stream_position_wraps_without_growing_state(self):
+        token = torch.tensor([20], dtype=torch.long)
+        first = self.model.forward_step(token, position=0)
+        wrapped = self.model.forward_step(token, position=16)
+        self.assertTrue(torch.allclose(first["logits"], wrapped["logits"], atol=1e-6, rtol=1e-6))
+
     def test_checkpoint_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "native-language.pt"
