@@ -49,3 +49,12 @@
 1. 《太玄经》JUAN 1：逐段标注序、范望解赞、玄首都序、经文、测辞、注文、释音；每个 span 保存原始字节偏移和页标。
 2. 《京氏易传》JUAN 1：逐段标注卦名、卦象、京氏解释、引用经文、夹注候选及五行/卦气/飞伏/时位结构；归属不确定处标记 uncertain。
 3. 试点 schema 通过后，再扩展其余卷；《皇极经世》仍须先解决 HFL/ZTDZ 来源字段冲突。
+
+## 与仓库既有 Schema 的衔接
+
+本次新增的 `schemas/classical-source-span.schema.json` 只负责低层、不可变的原文跨度与来源定位（commit/path/blob、页标、行号和 UTF-8 byte offsets），不替代既有语义数据模型：
+- `schemas/classical-xiang-corpus.schema.json`：来源文本及其主张、解释、审核状态。
+- `schemas/classical-lexical-occurrence.schema.json`：词汇出现、词义/指称假设及定位。
+- `schemas/analogy-record.schema.json`：跨域类象映射、关系保持、证据和反例。
+
+推荐关联方式：语义记录通过 source-span 的稳定 `record_id` / span reference 回链到原始字节范围；语义层不得复制后覆盖原文，也不得自行授予 Gold 或训练资格。现有各 Schema 的准入门禁继续有效。
