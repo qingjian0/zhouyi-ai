@@ -120,7 +120,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         result = self.model.stream_generate(prefix, max_new_tokens=4)
         self.assertEqual(tuple(result["sequences"].shape), (1, 7))
         self.assertTrue(torch.equal(result["sequences"][:, :3], prefix))
-        self.assertEqual(result["position"], 6)
+        self.assertEqual(result["position"], 7)
 
     def test_stream_position_wraps_without_growing_state(self):
         token = torch.tensor([20], dtype=torch.long)
