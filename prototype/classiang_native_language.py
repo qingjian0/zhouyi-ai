@@ -467,8 +467,8 @@ def load_native_language_checkpoint(path: str | Path, *, map_location: str = "cp
     if unexpected or not set(missing).issubset(legacy_shared_head):
         raise ValueError("checkpoint parameters do not match the native language architecture")
     expected_count = model.parameter_count()
-    legacy_count = expected_count - sum(model.shared_structure_classifier.parameters().__iter__().__next__().numel() for _ in [0])
-    legacy_count -= model.shared_structure_classifier.bias.numel()
+    legacy_head_count = sum(parameter.numel() for parameter in model.shared_structure_classifier.parameters())
+    legacy_count = expected_count - legacy_head_count
     if payload.get("parameter_count") not in {expected_count, legacy_count}:
         raise ValueError("checkpoint parameter-count mismatch")
     if missing:

@@ -815,6 +815,7 @@ def evaluate_joint_model(
                 "alignment_loss": float(alignment_loss.cpu()),
                 "total_loss": float(total_loss.cpu()),
                 "structure_accuracy": accuracy,
+                "shared_core_used_for_structure_prediction": True,
                 "structure_macro_f1": sum(macro_f1_values) / 3.0,
                 "predictions": predictions.cpu().tolist(),
                 "labels": labels.cpu().tolist(),
@@ -1150,8 +1151,10 @@ def load_joint_checkpoint(
         lr=learning_rate,
         weight_decay=weight_decay,
     )
-    if payload.get("optimizer_state_dict") is not None:
+    if payload.get("optimizer_state_dict") is not None and not missing:
         optimizer.load_state_dict(payload["optimizer_state_dict"])
+    elif payload.get("optimizer_state_dict") is not None and missing:
+        payload.setdefault("checkpoint_migrations", []).append("reset_optimizer_for_new_shared_structure_head")
     return language_model, structure_model, optimizer, payload
 
 
