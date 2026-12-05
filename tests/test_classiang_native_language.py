@@ -751,7 +751,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         first_iterator = long_model.iter_generate_parallel_stream(
             empty,
             state=initial_state,
-            max_new_tokens=half_tokens,
+            max_new_tokens=total_tokens,
             block_size=16,
             eos_token_id=2,
         )
@@ -759,14 +759,18 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         first_blocks = 0
         saved_state = None
         for block, state in first_iterator:
+            self.assertTrue(torch.all(block == 3))
             first_generated += block.shape[1]
             first_blocks += 1
             saved_state = state
+            if first_generated == half_tokens:
+                break
         first_iterator.close()
 
         self.assertEqual(first_generated, half_tokens)
         self.assertEqual(first_blocks, half_tokens // 16)
         self.assertIsNotNone(saved_state)
+        self.assertEqual(saved_state.position_offset, prompt.shape[1] + half_tokens)
         restored_state = NativeLanguageStreamState.from_payload(
             saved_state.to_payload(long_model), model=long_model,
         )
@@ -780,6 +784,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             block_size=16,
             eos_token_id=2,
         ):
+            self.assertTrue(torch.all(block == 3))
             second_generated += block.shape[1]
             second_blocks += 1
 
@@ -802,6 +807,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertTrue(torch.isfinite(state.next_token_logits).all())
         self.assertTrue(torch.isfinite(state.next_parallel_logits).all())
         self.assertFalse(state.eos_finished)
+
 
 
 if __name__ == "__main__":
