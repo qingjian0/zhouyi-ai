@@ -159,6 +159,18 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             self.assertTrue(torch.equal(expected["logits"], actual["logits"]))
             self.assertEqual(expected["position"], actual["position"])
 
+    def test_stream_state_rejects_changed_model_weights(self):
+        prefix = torch.tensor([[1, 20, 21]], dtype=torch.long)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "stream-state.pt"
+            save_native_language_stream_state(self.model, self.model.prefill_stream(prefix), path)
+            other = NativeClassiangLanguageModel(self.model.config)
+            other.load_state_dict(self.model.state_dict())
+            with torch.no_grad():
+                other.token_embedding.weight[0, 0].add_(1.0)
+            with self.assertRaisesRegex(ValueError, "weights fingerprint mismatch"):
+                load_native_language_stream_state(other, path)
+
     def test_stream_state_rejects_model_configuration_mismatch(self):
         prefix = torch.tensor([[1, 20, 21]], dtype=torch.long)
         with tempfile.TemporaryDirectory() as directory:

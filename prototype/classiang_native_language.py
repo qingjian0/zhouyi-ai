@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from pathlib import Path
+import hashlib
 import json
 from typing import Sequence
 
@@ -346,6 +347,18 @@ def causal_language_loss(logits: Tensor, input_ids: Tensor, *, ignore_index: int
     )
 
 
+def native_language_model_sha256(model: NativeClassiangLanguageModel) -> str:
+    """Fingerprint every parameter and buffer to bind stream state to exact weights."""
+    digest = hashlib.sha256()
+    for name, value in sorted(model.state_dict().items()):
+        tensor = value.detach().cpu().contiguous()
+        digest.update(name.encode("utf-8"))
+        digest.update(str(tensor.dtype).encode("ascii"))
+        digest.update(json.dumps(list(tensor.shape), separators=(",", ":")).encode("ascii"))
+        digest.update(tensor.view(torch.uint8).numpy().tobytes())
+    return digest.hexdigest()
+
+
 def save_native_language_stream_state(
     model: NativeClassiangLanguageModel, state: dict[str, object], path: str | Path
 ) -> None:
@@ -373,6 +386,7 @@ def save_native_language_stream_state(
     torch.save({
         "model_type": model.model_type,
         "config": asdict(model.config),
+        "model_sha256": native_language_model_sha256(model),
         "position": position,
         "next_logits": logits.detach().cpu().contiguous(),
         "recurrent_states": tensors,
@@ -389,6 +403,8 @@ def load_native_language_stream_state(
         raise ValueError("stream state model type mismatch")
     if payload.get("config") != asdict(model.config):
         raise ValueError("stream state model configuration mismatch")
+    if payload.get("model_sha256") != native_language_model_sha256(model):
+        raise ValueError("stream state model weights fingerprint mismatch")
     position = payload.get("position")
     logits = payload.get("next_logits")
     states = payload.get("recurrent_states")
