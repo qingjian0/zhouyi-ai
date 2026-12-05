@@ -93,3 +93,11 @@
 - 新增分层：括号内注文 11 条、正文候选 1 条（第 71 行“昆侖旁薄幽”）、结构标记 uncertain 1 条（第 70 行“初一”）。所有注释归属仍未知；“初一”仅作为结构标记候选，不并入正文。
 - 总计 59 条：太玄 53、京氏 6；base_text 22、commentary 34、uncertain 3。UTF-8 byte audit 更新为 59/59 exact slices 与 59/59 pinned blob SHA matches；同源区间非重叠检查保留。
 - 本批仍只验证固定数字转录文本中的来源切片与字节定位；影印校勘 0、权利核验 0、Gold admitted 0、training eligible 0。不得把括号位置直接解释为范望注、宋陆旧注或其他确定注家。
+
+
+## 69-span pilot refresh: internal Song–Lu attribution note (2026-12-06)
+
+- 新增 10 条《太玄经》卷一“初一/次二”相邻跨度，覆盖第 77–81 行：拆分“测曰昆侖旁薄”、其正文解释、括号注、圆圈层间标记，以及“次二神戰于玄其陳隂陽”跨行正文。
+- 第 78–80 行的内部校语明确写“此是宋陸二家所注，即非范望注也”。据此仅将紧邻的短注“言天運行／唯以正也”记录为宋衷、陆绩合称之旧注，certainty=attested（证据类型为本数字见证内部校语）；后续说明性括注不据此自动归给范望。
+- 新增 10 条后总计 69 条：太玄 63、京氏 6；base_text 25、commentary 40、uncertain 4。UTF-8 byte audit 69/69 exact slices、69/69 blob SHA matches；facsimile verification 0、rights receipts 0、Gold admitted 0、training eligible 0。
+- “attested”仅指该数字见证内部明确作此归属陈述，不等于已完成独立版本校勘或确认历史作者归属。

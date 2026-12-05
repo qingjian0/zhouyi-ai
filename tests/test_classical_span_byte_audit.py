@@ -21,9 +21,9 @@ class ClassicalSpanByteAuditTests(unittest.TestCase):
 
     def test_audit_records_exact_utf8_half_open_ranges(self) -> None:
         summary = self.audit["summary"]
-        self.assertEqual(summary["records_checked"], 59)
-        self.assertEqual(summary["exact_slice_matches"], 59)
-        self.assertEqual(summary["blob_sha_matches"], 59)
+        self.assertEqual(summary["records_checked"], 69)
+        self.assertEqual(summary["exact_slice_matches"], 69)
+        self.assertEqual(summary["blob_sha_matches"], 69)
         self.assertEqual(self.audit["method"]["encoding"], "UTF-8")
         self.assertEqual(self.audit["method"]["range_convention"], "zero-based half-open [byte_start, byte_end)")
         for record in self.audit["records"]:
@@ -32,7 +32,7 @@ class ClassicalSpanByteAuditTests(unittest.TestCase):
             self.assertLess(record["byte_start"], record["byte_end"])
 
     def test_span_records_declare_offset_semantics(self) -> None:
-        self.assertEqual(len(self.spans), 59)
+        self.assertEqual(len(self.spans), 69)
         record_ids = [span["record_id"] for span in self.spans]
         self.assertEqual(len(record_ids), len(set(record_ids)))
         audit_ids = {record["record_id"] for record in self.audit["records"]}
@@ -63,6 +63,12 @@ class ClassicalSpanByteAuditTests(unittest.TestCase):
         self.assertEqual(summary["gold_admitted"], 0)
         self.assertEqual(summary["training_eligible"], 0)
 
+    def test_song_lu_note_attribution_is_explicitly_evidence_bound(self) -> None:
+        attributed = [span for span in self.spans if span["attribution"]["commentator"] == "宋衷、陆绩（合称宋陆二家）"]
+        self.assertEqual(len(attributed), 1)
+        self.assertEqual(attributed[0]["attribution"]["certainty"], "attested")
+        self.assertTrue(any("此是宋陆二家所注" in item.get("note", "") for item in attributed[0]["evidence"]))
+        self.assertFalse(attributed[0]["admission"]["training_eligible"])
 
 if __name__ == "__main__":
     unittest.main()
