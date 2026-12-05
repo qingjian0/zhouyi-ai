@@ -76,6 +76,7 @@ class NativeLanguageStreamState:
     position_offset: int
     batch_size: int
     next_token_logits: Tensor
+    next_parallel_logits: Tensor | None = None
 
     def to_payload(self, model: "NativeClassiangLanguageModel") -> dict:
         if not isinstance(model, NativeClassiangLanguageModel):
@@ -90,6 +91,10 @@ class NativeLanguageStreamState:
             "batch_size": self.batch_size,
             "recurrent_states": [value.detach().cpu().clone() for value in self.recurrent_states],
             "next_token_logits": self.next_token_logits.detach().cpu().clone(),
+            "next_parallel_logits": (
+                None if self.next_parallel_logits is None
+                else self.next_parallel_logits.detach().cpu().clone()
+            ),
         }
 
     def validate_for(self, model: "NativeClassiangLanguageModel") -> None:
@@ -106,6 +111,14 @@ class NativeLanguageStreamState:
             raise ValueError("stream-state next-token logits have an incompatible shape")
         if self.next_token_logits.device != parameter.device or self.next_token_logits.dtype != parameter.dtype:
             raise ValueError("stream-state logits device or dtype does not match the model")
+        if self.next_parallel_logits is not None:
+            expected_parallel = (self.batch_size, model.config.parallel_prediction_horizon, model.config.vocab_size)
+            if tuple(self.next_parallel_logits.shape) != expected_parallel:
+                raise ValueError("stream-state parallel logits have an incompatible shape")
+            if self.next_parallel_logits.device != parameter.device or self.next_parallel_logits.dtype != parameter.dtype:
+                raise ValueError("stream-state parallel logits device or dtype does not match the model")
+            if not torch.isfinite(self.next_parallel_logits).all():
+                raise ValueError("stream-state parallel logits must contain only finite values")
         for value in self.recurrent_states:
             if tuple(value.shape) != (1, self.batch_size, model.config.d_model):
                 raise ValueError("stream-state recurrent tensor has an incompatible shape")
@@ -131,6 +144,7 @@ class NativeLanguageStreamState:
             raise ValueError("stream-state model weights fingerprint mismatch")
         offset, batch_size = payload.get("position_offset"), payload.get("batch_size")
         states, logits = payload.get("recurrent_states"), payload.get("next_token_logits")
+        parallel_logits = payload.get("next_parallel_logits")
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
             raise ValueError("stream-state position_offset must be a non-negative integer")
         if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
@@ -139,9 +153,12 @@ class NativeLanguageStreamState:
             raise ValueError("stream-state recurrent_states must be a non-empty tensor list")
         if not torch.is_tensor(logits):
             raise ValueError("stream-state next_token_logits must be a tensor")
+        if parallel_logits is not None and not torch.is_tensor(parallel_logits):
+            raise ValueError("stream-state next_parallel_logits must be a tensor when present")
         restored_states = tuple(value.to(map_location) for value in states)
         restored_logits = logits.to(map_location)
-        result = cls(restored_states, offset, batch_size, restored_logits)
+        restored_parallel = None if parallel_logits is None else parallel_logits.to(map_location)
+        result = cls(restored_states, offset, batch_size, restored_logits, restored_parallel)
         result.validate_for(model)
         return result
 
@@ -309,13 +326,14 @@ class NativeClassiangLanguageModel(nn.Module):
         else:
             offset = 0
         output, recurrent_states = self._forward_with_state(
-            input_ids, state=state, position_offset=offset, include_parallel_logits=False,
+            input_ids, state=state, position_offset=offset, include_parallel_logits=True,
         )
         next_state = NativeLanguageStreamState(
             recurrent_states=recurrent_states,
             position_offset=offset + input_ids.shape[1],
             batch_size=input_ids.shape[0],
             next_token_logits=output["logits"][:, -1, :],
+            next_parallel_logits=output["parallel_logits"][:, -1, :, :],
         )
         return output, next_state
 
@@ -352,7 +370,7 @@ class NativeClassiangLanguageModel(nn.Module):
                 token = input_ids[:, index:index + 1]
                 output, recurrent_states = self._forward_with_state(
                     token, state=next_state, position_offset=offset,
-                    include_parallel_logits=False,
+                    include_parallel_logits=True,
                 )
                 offset += 1
                 next_state = NativeLanguageStreamState(
@@ -360,6 +378,7 @@ class NativeClassiangLanguageModel(nn.Module):
                     position_offset=offset,
                     batch_size=input_ids.shape[0],
                     next_token_logits=output["logits"][:, -1, :],
+                    next_parallel_logits=output["parallel_logits"][:, -1, :, :],
                 )
             if next_state is None:
                 raise RuntimeError("non-empty prefill did not produce a stream state")
@@ -450,6 +469,116 @@ class NativeClassiangLanguageModel(nn.Module):
             if generated:
                 return torch.cat(generated, dim=1), next_state
             return input_ids.new_empty((input_ids.shape[0], 0)), next_state
+        finally:
+            self.train(was_training)
+
+    @torch.no_grad()
+    def generate_parallel_stream(
+        self, input_ids: Tensor, *, state: NativeLanguageStreamState | None = None,
+        max_new_tokens: int = 64, temperature: float = 1.0,
+        block_size: int | None = None, eos_token_id: int = EOS_ID,
+    ) -> tuple[Tensor, NativeLanguageStreamState]:
+        """Propose several future bytes in parallel, then commit them recurrently.
+
+        Every token in a block is predicted from the same pre-block Classiang
+        state. The selected block is then consumed in order to advance the
+        recurrent state. This is parallel-within-block proposal decoding, not
+        a fully non-autoregressive model: later blocks condition on prior blocks.
+        """
+        if input_ids.ndim != 2:
+            raise ValueError("generation input must have shape [batch, time]")
+        if isinstance(max_new_tokens, bool) or not isinstance(max_new_tokens, int) or max_new_tokens < 0:
+            raise ValueError("max_new_tokens must be a non-negative integer")
+        if isinstance(temperature, bool) or not isinstance(temperature, (int, float)) or not math.isfinite(temperature) or temperature <= 0:
+            raise ValueError("temperature must be positive and finite")
+        horizon = self.config.parallel_prediction_horizon
+        block_size = horizon if block_size is None else block_size
+        if isinstance(block_size, bool) or not isinstance(block_size, int) or not 1 <= block_size <= horizon:
+            raise ValueError("block_size must be between 1 and parallel_prediction_horizon")
+        if isinstance(eos_token_id, bool) or not isinstance(eos_token_id, int) or not 0 <= eos_token_id < self.config.vocab_size:
+            raise ValueError("eos_token_id is outside the configured vocabulary")
+        if torch.any(input_ids == PAD_ID):
+            raise ValueError("generation input must not contain padding")
+        if state is None and input_ids.shape[1] == 0:
+            raise ValueError("an empty generation input requires an existing stream state")
+        if state is not None:
+            state.validate_for(self)
+            if state.batch_size != input_ids.shape[0]:
+                raise ValueError("stream-state batch size mismatch")
+            if state.next_token_logits.device != input_ids.device:
+                raise ValueError("stream-state and input must be on the same device")
+        was_training = self.training
+        self.eval()
+        try:
+            current = state
+            if input_ids.shape[1]:
+                current = self.prefill_stream(input_ids, state=current)
+            if current is None:
+                raise ValueError("generation requires a prompt or resumable state")
+            if current.next_parallel_logits is None:
+                raise ValueError("stream state lacks parallel proposals; prefill with this model version first")
+            blocks = []
+            remaining = max_new_tokens
+            while remaining > 0:
+                width = min(block_size, remaining)
+                proposal_logits = current.next_parallel_logits[:, :width, :]
+                proposed = torch.argmax(proposal_logits / temperature, dim=-1)
+                eos_positions = proposed.eq(eos_token_id)
+                # Stop a batch-wide stream at the first all-batch EOS offset.
+                commit_width = width
+                for offset in range(width):
+                    if bool(torch.all(eos_positions[:, offset])):
+                        commit_width = offset + 1
+                        break
+                block = proposed[:, :commit_width]
+                _, current = self.forward_stream(block, current)
+                blocks.append(block)
+                remaining -= commit_width
+                if bool(torch.all(block[:, -1] == eos_token_id)):
+                    break
+            generated = torch.cat(blocks, dim=1) if blocks else input_ids.new_empty((input_ids.shape[0], 0))
+            return generated, current
+        finally:
+            self.train(was_training)
+
+    def iter_generate_parallel_stream(
+        self, input_ids: Tensor, *, state: NativeLanguageStreamState | None = None,
+        max_new_tokens: int = 64, temperature: float = 1.0,
+        block_size: int | None = None, eos_token_id: int = EOS_ID,
+    ) -> Iterator[tuple[Tensor, NativeLanguageStreamState]]:
+        """Yield each committed parallel block with its resumable recurrent state."""
+        if input_ids.ndim != 2:
+            raise ValueError("generation input must have shape [batch, time]")
+        if isinstance(max_new_tokens, bool) or not isinstance(max_new_tokens, int) or max_new_tokens < 1:
+            raise ValueError("max_new_tokens must be a positive integer")
+        horizon = self.config.parallel_prediction_horizon
+        block_size = horizon if block_size is None else block_size
+        if isinstance(block_size, bool) or not isinstance(block_size, int) or not 1 <= block_size <= horizon:
+            raise ValueError("block_size must be between 1 and parallel_prediction_horizon")
+        was_training = self.training
+        self.eval()
+        try:
+            current = state
+            if input_ids.shape[1]:
+                current = self.prefill_stream(input_ids, state=current)
+            if current is None or current.next_parallel_logits is None:
+                raise ValueError("parallel generation requires a prompt or state with parallel proposals")
+            remaining = max_new_tokens
+            with torch.no_grad():
+                while remaining > 0:
+                    width = min(block_size, remaining)
+                    proposed = torch.argmax(current.next_parallel_logits[:, :width, :] / temperature, dim=-1)
+                    commit_width = width
+                    for offset in range(width):
+                        if bool(torch.all(proposed[:, offset] == eos_token_id)):
+                            commit_width = offset + 1
+                            break
+                    block = proposed[:, :commit_width]
+                    _, current = self.forward_stream(block, current)
+                    yield block, current
+                    remaining -= commit_width
+                    if bool(torch.all(block[:, -1] == eos_token_id)):
+                        break
         finally:
             self.train(was_training)
 
