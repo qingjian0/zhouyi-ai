@@ -19,7 +19,7 @@ except ImportError as exc:  # pragma: no cover
 
 from prototype.classiang_native_language import (
     PAD_ID, NativeClassiangLanguageModel, NativeLanguageConfig,
-    causal_language_loss, encode_utf8_bytes, load_native_language_checkpoint,
+    causal_language_loss, parallel_span_loss, encode_utf8_bytes, load_native_language_checkpoint,
     save_native_language_checkpoint,
 )
 from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
@@ -216,14 +216,28 @@ def _evaluate(model, spans, resolver, *, max_seq_len, batch_size):
     loss_sum = 0.0
     targets = 0
     windows = 0
+    parallel_loss_sum = 0.0
+    parallel_target_count = 0
     try:
         with torch.no_grad():
             for batch in _batches(spans, resolver, max_seq_len=max_seq_len,
                                   batch_size=batch_size, seed=0, epoch=0):
-                loss = causal_language_loss(model(batch)["logits"], batch)
+                output = model(batch)
+                loss = causal_language_loss(output["logits"], batch)
+                parallel_loss = parallel_span_loss(output["parallel_logits"], batch)
                 count = int((batch[:, 1:] != PAD_ID).sum().item())
                 loss_sum += float(loss.item()) * count
                 targets += count
+                parallel_loss_sum += float(parallel_loss.item()) * sum(
+                    int((batch[:, offset:] != PAD_ID).sum().item())
+                    for offset in range(1, model.config.parallel_prediction_horizon + 1)
+                    if offset < batch.shape[1]
+                )
+                parallel_target_count += sum(
+                    int((batch[:, offset:] != PAD_ID).sum().item())
+                    for offset in range(1, model.config.parallel_prediction_horizon + 1)
+                    if offset < batch.shape[1]
+                )
                 windows += batch.shape[0]
     finally:
         model.train(was_training)
@@ -233,6 +247,8 @@ def _evaluate(model, spans, resolver, *, max_seq_len, batch_size):
     return {"mean_next_byte_cross_entropy": mean,
             "perplexity": math.exp(min(mean, 30.0)),
             "target_byte_count": targets, "window_count": windows,
+            "mean_parallel_span_cross_entropy": parallel_loss_sum / max(1, parallel_target_count),
+            "parallel_target_count": parallel_target_count,
             "m2_span_count": len(spans)}
 
 
@@ -411,20 +427,24 @@ def train_native_language_from_verified_gold(
         for batch in _batches(train_spans, resolver, max_seq_len=max_seq_len,
                               batch_size=batch_size, seed=seed, epoch=epoch):
             optimizer.zero_grad(set_to_none=True)
-            loss = causal_language_loss(model(batch)["logits"], batch)
+            output = model(batch)
+            next_byte_loss = causal_language_loss(output["logits"], batch)
+            parallel_loss = parallel_span_loss(output["parallel_logits"], batch)
+            loss = next_byte_loss + 0.25 * parallel_loss
             if not torch.isfinite(loss):
                 raise FloatingPointError("non-finite native language loss")
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
             count = int((batch[:, 1:] != PAD_ID).sum().item())
-            loss_sum += float(loss.detach().item()) * count
+            loss_sum += float(next_byte_loss.detach().item()) * count
             target_count += count
             window_count += batch.shape[0]
         if not target_count:
             raise ValueError("native language training produced no next-byte targets")
         epoch_metrics.append({"epoch": epoch + 1,
                               "train_cross_entropy": loss_sum / target_count,
+                              "train_objective": "next_byte_ce+0.25*parallel_span_ce",
                               "train_target_bytes": target_count,
                               "train_windows": window_count})
     dev_metrics = _evaluate(model, dev_spans, resolver,
@@ -461,7 +481,9 @@ def train_native_language_from_verified_gold(
         "config": {"dimension": dimension, "layers": layers, "slots": slots,
                    "max_seq_len_bytes": max_seq_len, "batch_size": batch_size,
                    "epochs": epochs, "learning_rate": learning_rate,
-                   "weight_decay": weight_decay},
+                   "weight_decay": weight_decay,
+                   "parallel_prediction_horizon": model.config.parallel_prediction_horizon,
+                   "parallel_span_loss_weight": 0.25},
         "manifest_sha256": preflight["manifest_sha256"],
         "rights_required_use": "native_language_model_training",
         "rights_admission_sha256": rights_admission_hashes,
