@@ -321,6 +321,25 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         zero = parallel_span_loss(short_logits, short_ids)
         self.assertEqual(float(zero), 0.0)
 
+    def test_streaming_projects_parallel_proposals_only_for_final_state(self):
+        prompt = torch.tensor([encode_utf8_bytes("长上下文流式预填")], dtype=torch.long)
+        calls = [0 for _ in self.model.parallel_token_heads]
+        handles = [
+            head.register_forward_hook(
+                lambda _module, _inputs, _output, index=index: calls.__setitem__(index, calls[index] + 1)
+            )
+            for index, head in enumerate(self.model.parallel_token_heads)
+        ]
+        try:
+            self.model.eval()
+            with torch.no_grad():
+                state = self.model.prefill_stream(prompt)
+            self.assertEqual(calls, [1] * len(self.model.parallel_token_heads))
+            self.assertEqual(tuple(state.next_parallel_logits.shape), (1, self.model.config.parallel_prediction_horizon, 259))
+        finally:
+            for handle in handles:
+                handle.remove()
+
     def test_parallel_generation_commits_blocks_and_resumes_exactly(self):
         prompt = torch.tensor([encode_utf8_bytes("类象组合生成")], dtype=torch.long)
         self.model.eval()
