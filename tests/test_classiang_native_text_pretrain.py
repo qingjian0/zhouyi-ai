@@ -105,6 +105,7 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertEqual(report["dev_records"], 1)
             self.assertTrue(report["config"]["stateful_stream_training"])
             self.assertGreaterEqual(report["epoch_metrics"][0]["stream_chunk_count"], 2)
+            self.assertGreater(report["epoch_metrics"][0]["stream_final_position_offset"], 16)
             self.assertGreater(report["epoch_metrics"][0]["parallel_target_count"], 0)
             self.assertIn("parallel_span_ce", report["epoch_metrics"][0]["train_objective"])
             self.assertGreater(report["validation_metrics"]["target_byte_count"], 0)
