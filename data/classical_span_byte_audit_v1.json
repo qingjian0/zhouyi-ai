@@ -9,9 +9,9 @@
     "scope_limit": "Verifies digital transcription blob identity and text-slice coordinates only; does not verify facsimile correspondence, attribution, textual correctness, rights, Gold admission, or training eligibility."
   },
   "summary": {
-    "records_checked": 46,
-    "exact_slice_matches": 46,
-    "blob_sha_matches": 46,
+    "records_checked": 59,
+    "exact_slice_matches": 59,
+    "blob_sha_matches": 59,
     "facsimile_verified": 0,
     "rights_verified": 0,
     "gold_admitted": 0,
@@ -521,6 +521,149 @@
       "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
       "byte_start": 3795,
       "byte_end": 3867,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line65-commentary-001",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 3926,
+      "byte_end": 4031,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line66-commentary-002",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 4034,
+      "byte_end": 4139,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line67-commentary-003",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 4142,
+      "byte_end": 4247,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line68-commentary-004",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 4250,
+      "byte_end": 4355,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line69-commentary-005",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 4358,
+      "byte_end": 4463,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line70-commentary-006",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 4466,
+      "byte_end": 4559,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line70-uncertain-007",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 4559,
+      "byte_end": 4565,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line71-base_text-008",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 4568,
+      "byte_end": 4583,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line71-commentary-009",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 4583,
+      "byte_end": 4658,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line72-commentary-010",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 4661,
+      "byte_end": 4766,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line74-commentary-011",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 4797,
+      "byte_end": 4902,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line75-commentary-012",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 4905,
+      "byte_end": 5010,
+      "exact_slice_match": true,
+      "blob_sha_match": true
+    },
+    {
+      "record_id": "taixuan-juan1-chu-yi-line76-commentary-013",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "byte_start": 5013,
+      "byte_end": 5118,
       "exact_slice_match": true,
       "blob_sha_match": true
     }

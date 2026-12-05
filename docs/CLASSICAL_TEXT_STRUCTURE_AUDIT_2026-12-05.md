@@ -61,7 +61,7 @@
 
 ## 首批 span 拆分试点
 
-新增机器可读样本：`data/classical_text_span_pilot_v1.jsonl`。当前包含 **46 条候选跨度**（《太玄经》40 条、《京氏易传》6 条）；层次分布为 base_text 21、commentary 23、uncertain 2：
+新增机器可读样本：`data/classical_text_span_pilot_v1.jsonl`。当前包含 **59 条候选跨度**（《太玄经》53 条、《京氏易传》6 条）；层次分布为 base_text 22、commentary 34、uncertain 3：
 - 《太玄经》卷一：范望解赞序候选、玄首都序正文候选、同句括号训释候选。
 - 《京氏易传》上卷：姤卦符号、上下卦括注（不确定层）、姤卦解释正文候选。
 - 后续扩展至《太玄经》卷一玄首都序候选第55–62行，按原始正文/括号边界补充分层跨度。
@@ -85,3 +85,11 @@
 - `data/classical_span_byte_audit_v1.json` 对 46 条逐条核验 UTF-8 zero-based half-open byte slices，46/46 与固定来源文本精确匹配，46/46 blob SHA 匹配；测试同时核对审计记录与 span 的来源字段一致性，并检查同源字节区间不重叠。
 - 该验证只证明固定 Kanripo 数字转录对象与 byte offsets 一致，不证明影印底本对应、版本定本、数字文本训练权利、注释归属或 Gold 资格。Gold admitted 仍为 0，training eligible 仍为 0。
 - 新增结构异常候选：`KR3g0001_001.txt` 第 63、64 行连续出现页标 `001-4a`、`001-5a`，两者之间无正文 payload。已在机器审计中记录为“连续页标、中间无文本”；影印尚未核查，不推断为空白叶、缺页、脱叶或确定的版面转换。
+
+
+## 59-span pilot refresh (2026-12-06)
+
+- 在既有 46 条基础上新增 13 条《太玄经》卷一“初一·昆侖旁薄幽”候选跨度，覆盖源文件第 65–76 行（跳过仅含页标的第 73 行）。
+- 新增分层：括号内注文 11 条、正文候选 1 条（第 71 行“昆侖旁薄幽”）、结构标记 uncertain 1 条（第 70 行“初一”）。所有注释归属仍未知；“初一”仅作为结构标记候选，不并入正文。
+- 总计 59 条：太玄 53、京氏 6；base_text 22、commentary 34、uncertain 3。UTF-8 byte audit 更新为 59/59 exact slices 与 59/59 pinned blob SHA matches；同源区间非重叠检查保留。
+- 本批仍只验证固定数字转录文本中的来源切片与字节定位；影印校勘 0、权利核验 0、Gold admitted 0、training eligible 0。不得把括号位置直接解释为范望注、宋陆旧注或其他确定注家。

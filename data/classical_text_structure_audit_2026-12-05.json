@@ -19,18 +19,18 @@
     "gold_admitted": 0,
     "training_eligible": 0,
     "span_segmentation_pilot": {
-      "records": 46,
+      "records": 59,
       "works": {
-        "tai_xuan_jing": 40,
+        "tai_xuan_jing": 53,
         "jing_shi_yi_zhuan": 6
       },
       "text_layers": {
-        "base_text": 21,
-        "commentary": 23,
-        "uncertain": 2
+        "base_text": 22,
+        "commentary": 34,
+        "uncertain": 3
       },
-      "byte_slice_exact_matches": 46,
-      "blob_sha_matches": 46,
+      "byte_slice_exact_matches": 59,
+      "blob_sha_matches": 59,
       "gold_admitted": 0,
       "training_eligible": 0
     }
@@ -282,7 +282,8 @@
     "《太玄经》JUAN 2–6正文、测辞与括号注文交错；JUAN 7–10含玄冲、玄错、玄摛、玄莹、太玄数、太玄文、太玄棿、玄图等篇。",
     "《京氏易传》JUAN 0为目录；JUAN 1上卷起始夹注但无卷中/卷下相同署名；JUAN 2、3明确署陆绩注、范钦订。",
     "重复页标记仅是回看影印件的异常候选；未发现U+FFFD或BMP私用区字符不等于无缺字。",
-    "《太玄经》KR3g0001_001.txt 第63、64行连续出现页标 KR3g0001_SBCK_001-4a 与 KR3g0001_SBCK_001-5a，中间没有正文 payload；这仅是数字转录结构异常候选，尚未与影印核对，不据此推断空白叶、缺页、脱叶或版面关系。"
+    "《太玄经》KR3g0001_001.txt 第63、64行连续出现页标 KR3g0001_SBCK_001-4a 与 KR3g0001_SBCK_001-5a，中间没有正文 payload；这仅是数字转录结构异常候选，尚未与影印核对，不据此推断空白叶、缺页、脱叶或版面关系。",
+    "《太玄经》卷一“初一·昆侖旁薄幽”段新增13条候选 span：括号内注文按行切分；“初一”标记暂列 uncertain；第71行将“昆侖旁薄幽”与同一行括注分离。注文归属未定，尚未与影印核对。"
   ],
   "admission": {
     "source_text_fetched": true,
@@ -322,20 +323,20 @@
     "gold_admission": "none",
     "span_segmentation_pilot": {
       "path": "data/classical_text_span_pilot_v1.jsonl",
-      "records": 46,
+      "records": 59,
       "work_counts": {
-        "tai_xuan_jing": 40,
+        "tai_xuan_jing": 53,
         "jing_shi_yi_zhuan": 6
       },
       "text_layer_counts": {
-        "base_text": 21,
-        "commentary": 23,
-        "uncertain": 2
+        "base_text": 22,
+        "commentary": 34,
+        "uncertain": 3
       },
       "byte_audit_path": "data/classical_span_byte_audit_v1.json",
-      "byte_audit_records_checked": 46,
-      "exact_slice_matches": 46,
-      "blob_sha_matches": 46,
+      "byte_audit_records_checked": 59,
+      "exact_slice_matches": 59,
+      "blob_sha_matches": 59,
       "overlap_check": "same-source half-open byte ranges are non-overlapping",
       "gold_admitted_records": 0,
       "training_eligible_records": 0,
