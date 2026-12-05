@@ -641,7 +641,7 @@ class E09AuthorityService:
             actor_role="learner",
             causation_refs=causation_refs,
             integrity_metadata=_identity_metadata(principal),
-            payload_schema="prediction_commit@4",
+            payload_schema="prediction_commit@5",
             expected_sequence=expected_sequence,
             protocol_version=DOMAIN_BOUND_PROTOCOL_VERSION,
         )
@@ -694,6 +694,7 @@ class E09AuthorityService:
             or commit.get("actor_role") != "learner"
             or observation.get("protocol_version") != DOMAIN_BOUND_PROTOCOL_VERSION
             or commit.get("protocol_version") != DOMAIN_BOUND_PROTOCOL_VERSION
+            or commit.get("payload_schema") != "prediction_commit@5"
             or observation.get("sequence_no", 0) >= commit.get("sequence_no", 0)
         ):
             raise E09AuthorizationError("execution plan requires a valid ordered v0.4 event chain")
