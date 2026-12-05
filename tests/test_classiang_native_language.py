@@ -407,5 +407,18 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             self.assertEqual(restored.parameter_count(), self.model.parameter_count())
 
 
+    def test_generation_sampling_uses_temperature_and_is_seed_reproducible(self):
+        from prototype.classiang_native_language import _select_generation_tokens
+        logits = torch.zeros((128, 259), dtype=torch.float32)
+        torch.manual_seed(101)
+        first = _select_generation_tokens(logits, temperature=0.5, do_sample=True)
+        torch.manual_seed(101)
+        second = _select_generation_tokens(logits, temperature=0.5, do_sample=True)
+        self.assertTrue(torch.equal(first, second))
+        self.assertGreater(torch.unique(first).numel(), 1)
+        greedy = _select_generation_tokens(logits, temperature=0.01, do_sample=False)
+        self.assertTrue(torch.equal(greedy, torch.zeros(128, dtype=torch.long)))
+
+
 if __name__ == "__main__":
     unittest.main()
