@@ -25,6 +25,18 @@ BYTE_OFFSET = 3
 VOCAB_SIZE = 259
 
 
+def _select_generation_tokens(logits: Tensor, *, temperature: float, do_sample: bool) -> Tensor:
+    """Select tokens with greedy decoding or temperature-scaled sampling."""
+    if not isinstance(do_sample, bool):
+        raise ValueError("do_sample must be a boolean")
+    if not do_sample:
+        return torch.argmax(logits, dim=-1)
+    probabilities = F.softmax(logits / temperature, dim=-1)
+    flat = probabilities.reshape(-1, probabilities.shape[-1])
+    sampled = torch.multinomial(flat, num_samples=1)
+    return sampled.reshape(probabilities.shape[:-1])
+
+
 def encode_utf8_bytes(text: str, *, add_special_tokens: bool = True) -> list[int]:
     if not isinstance(text, str):
         raise TypeError("text must be str")
@@ -445,6 +457,7 @@ class NativeClassiangLanguageModel(nn.Module):
     def generate_stream(
         self, input_ids: Tensor, *, state: NativeLanguageStreamState | None = None,
         max_new_tokens: int = 64, temperature: float = 1.0,
+        do_sample: bool = False,
         eos_token_id: int = EOS_ID,
     ) -> tuple[Tensor, NativeLanguageStreamState]:
         """Generate from one persistent stream; pass an empty chunk to resume."""
@@ -476,7 +489,7 @@ class NativeClassiangLanguageModel(nn.Module):
             logits = next_state.next_token_logits
             generated = []
             for _ in range(max_new_tokens):
-                token = torch.argmax(logits / temperature, dim=-1, keepdim=True)
+                token = _select_generation_tokens(logits, temperature=temperature, do_sample=do_sample).unsqueeze(-1)
                 generated.append(token)
                 output, next_state = self.forward_stream(token, next_state)
                 logits = output["logits"][:, -1, :]
@@ -492,6 +505,7 @@ class NativeClassiangLanguageModel(nn.Module):
     def generate_parallel_stream(
         self, input_ids: Tensor, *, state: NativeLanguageStreamState | None = None,
         max_new_tokens: int = 64, temperature: float = 1.0,
+        do_sample: bool = False,
         block_size: int | None = None, eos_token_id: int = EOS_ID,
     ) -> tuple[Tensor, NativeLanguageStreamState]:
         """Propose several future bytes in parallel, then commit them recurrently.
@@ -538,7 +552,7 @@ class NativeClassiangLanguageModel(nn.Module):
             while remaining > 0:
                 width = min(block_size, remaining)
                 proposal_logits = current.next_parallel_logits[:, :width, :]
-                proposed = torch.argmax(proposal_logits / temperature, dim=-1)
+                proposed = _select_generation_tokens(proposal_logits, temperature=temperature, do_sample=do_sample)
                 eos_positions = proposed.eq(eos_token_id)
                 # Stop a batch-wide stream at the first all-batch EOS offset.
                 commit_width = width
@@ -560,6 +574,7 @@ class NativeClassiangLanguageModel(nn.Module):
     def iter_generate_parallel_stream(
         self, input_ids: Tensor, *, state: NativeLanguageStreamState | None = None,
         max_new_tokens: int = 64, temperature: float = 1.0,
+        do_sample: bool = False,
         block_size: int | None = None, eos_token_id: int = EOS_ID,
     ) -> Iterator[tuple[Tensor, NativeLanguageStreamState]]:
         """Yield each committed parallel block with its resumable recurrent state."""
@@ -595,7 +610,7 @@ class NativeClassiangLanguageModel(nn.Module):
             with torch.no_grad():
                 while remaining > 0:
                     width = min(block_size, remaining)
-                    proposed = torch.argmax(current.next_parallel_logits[:, :width, :] / temperature, dim=-1)
+                    proposed = _select_generation_tokens(current.next_parallel_logits[:, :width, :], temperature=temperature, do_sample=do_sample)
                     commit_width = width
                     for offset in range(width):
                         if bool(torch.all(proposed[:, offset] == eos_token_id)):
@@ -614,6 +629,7 @@ class NativeClassiangLanguageModel(nn.Module):
         self, input_ids: Tensor, *,
         state: NativeLanguageStreamState | None = None,
         max_new_tokens: int = 64, temperature: float = 1.0,
+        do_sample: bool = False,
         eos_token_id: int = EOS_ID,
     ) -> Iterator[tuple[Tensor, NativeLanguageStreamState]]:
         """Yield one generated token and its resumable state without buffering output.
@@ -654,7 +670,7 @@ class NativeClassiangLanguageModel(nn.Module):
                     raise ValueError("generation requires a prompt or a resumable stream state")
                 logits = next_state.next_token_logits
                 for _ in range(max_new_tokens):
-                    token = torch.argmax(logits / temperature, dim=-1, keepdim=True)
+                    token = _select_generation_tokens(logits, temperature=temperature, do_sample=do_sample).unsqueeze(-1)
                     _, next_state = self.forward_stream(token, next_state)
                     logits = next_state.next_token_logits
                     yield token, next_state
@@ -666,11 +682,11 @@ class NativeClassiangLanguageModel(nn.Module):
     @torch.no_grad()
     def generate(
         self, input_ids: Tensor, *, max_new_tokens: int = 64,
-        temperature: float = 1.0, eos_token_id: int = EOS_ID,
+        temperature: float = 1.0, do_sample: bool = False, eos_token_id: int = EOS_ID,
     ) -> Tensor:
         generated, _state = self.generate_stream(
             input_ids, max_new_tokens=max_new_tokens,
-            temperature=temperature, eos_token_id=eos_token_id,
+            temperature=temperature, do_sample=do_sample, eos_token_id=eos_token_id,
         )
         return torch.cat((input_ids, generated), dim=1)
 
