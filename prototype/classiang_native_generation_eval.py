@@ -57,7 +57,7 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
                 ),
                 "bigram_repeat_rate": _repeat_rate(text, 2),
                 "trigram_repeat_rate": _repeat_rate(text, 3),
-                "contains_replacement_character": "\\ufffd" in text,
+                "contains_replacement_character": "\ufffd" in text,
             })
     outputs = [row["generated"] for row in rows]
     return {
@@ -91,7 +91,7 @@ def main(argv=None) -> int:
     report = evaluate_checkpoint(args.checkpoint, max_new_tokens=args.max_new_tokens)
     target = Path(args.report)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
 
