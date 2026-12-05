@@ -169,6 +169,41 @@ jobs:
                   "validation_perplexity": metrics["perplexity"],
               }, ensure_ascii=False, sort_keys=True))
           PY
+      - name: Load CC0 checkpoint through the exact joint-training warm-start loader
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from prototype.classiang_native_joint import _load_cc0_source_text_initialization
+          from prototype.classiang_native_language import NativeLanguageConfig
+
+          config = NativeLanguageConfig(
+              d_model=32, n_layers=1, num_classiang_slots=8, max_seq_len=128,
+          )
+          model, provenance = _load_cc0_source_text_initialization(
+              checkpoint_path=Path("artifacts/classiang-source-text-pretrain-cc0-full.pt"),
+              report_path=Path("artifacts/classiang-source-text-pretrain-cc0-full-report.json"),
+              config=config,
+              device="cpu",
+          )
+          assert model.config == config
+          assert provenance["enabled"] is True
+          assert provenance["license_cohort"] == "CC0-1.0"
+          assert provenance["locked_test_loaded"] is False
+          assert provenance["semantic_gold_used"] is False
+
+          try:
+              _load_cc0_source_text_initialization(
+                  checkpoint_path=Path("artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt"),
+                  report_path=Path("artifacts/classiang-source-text-pretrain-cc-by-sa-full-report.json"),
+                  config=config,
+                  device="cpu",
+              )
+          except ValueError as exc:
+              assert "only an isolated CC0-1.0" in str(exc)
+          else:
+              raise AssertionError("joint warm-start must reject the separate CC BY-SA checkpoint")
+          print("CC0 checkpoint strict-load passed; separate CC BY-SA checkpoint rejected.")
+          PY
       - name: Upload isolated native language checkpoints and reports
         uses: actions/upload-artifact@v4
         with:
