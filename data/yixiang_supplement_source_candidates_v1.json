@@ -99,11 +99,24 @@
         "Kanripo Readme distinguishes HFL (ZhengTong Daozang Hanfenlou edition) from ZTDZ (ZhengTong Daozang Sanjia edition).",
         "The file SOURCE metadata names the 1988 Sanjia edition while BASEEDITION/WITNESS are HFL; resolve this mismatch before treating the transcription lineage as established.",
         "The 1581 Ming edition is an independent cataloged witness, not yet proven identical to the Kanripo transcription.",
-        "Preserve tables, diagrams, chronological structures and the separate Guanwu chapters; do not flatten them into prose."
+        "Preserve tables, diagrams, chronological structures and the separate Guanwu chapters; do not flatten them into prose.",
+        "Cross-check: the official KR-Catalog KR3g0005 entry explicitly identifies the separate 14-juan Wenyuange Siku Quanshu edition (WYG). This does not by itself identify KR5d0063, but it cannot support a non-Siku claim for KR5d0063; keep the latter blocked until its HFL/ZTDZ metadata conflict is resolved."
       ],
       "rights_status": "not_reviewed",
       "gold_admitted": false,
-      "training_eligible": false
+      "training_eligible": false,
+      "excluded_catalog_witness": {
+        "repository": "kanripo/KR-Catalog",
+        "path": "KR/KR3g.txt",
+        "catalog_id": "KR3g0005",
+        "edition": "四庫全書文淵閣版",
+        "source": "四庫全書 文淵閣版, V803.5, p291",
+        "extent": "14卷",
+        "version": "WYG",
+        "exclusion_reason": "This is a distinct catalog entry explicitly identifying the Wenyuange Siku Quanshu edition; do not use it as a non-Siku witness or conflate it with KR5d0063.",
+        "must_not_use_as_non_siku": true,
+        "record_url": "https://github.com/kanripo/KR-Catalog/blob/master/KR/KR3g.txt"
+      }
     },
     {
       "work_id": "jiao_shi_yi_lin",
