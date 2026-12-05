@@ -55,7 +55,7 @@ Zhouyi-AI 的主体是 **CPG-EI（组合并行生成与易象启发式认知架�
 注意：当前 `prototype/upstream_classical_corpus.py` 的部分既有映射仍指向已排除的 gujilab 聚合语料，**不得直接用该适配器采集核心十六**。须先逐部核验来源映射中的具体底本，确认并留存证据证明其不是四库本，再执行候选采集。任何候选文本在底本、来源和文本权利核验完成前，不得进入 Gold 或训练集。
 
 - [《太玄经》《京氏易传》固定文本结构审计](docs/CLASSICAL_TEXT_STRUCTURE_AUDIT_2026-12-05.md)：已读取固定 commit 的 15 个文件，记录卷次、页标、混合文本层及待核验问题；不代表 Gold/训练准入。
-- [古籍 Gold 统一记录 Schema](schemas/classical_gold_record.schema.json)：定义不可变原文、版本来源、文本层、异文、证据、权利与训练准入字段。
+- [古籍不可变原文跨度 Schema](schemas/classical-source-span.schema.json)：定义原文跨度、Git 来源定位和权利/准入状态，并与既有类象语料、词汇出现 Schema 衔接。
 - [古籍文本结构机器审计](data/classical_text_structure_audit_2026-12-05.json)：逐文件记录 blob SHA、卷次、页标及结构计数。
 
 ## CPG-EI 核心研究问题
