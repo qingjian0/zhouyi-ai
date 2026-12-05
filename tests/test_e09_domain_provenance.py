@@ -161,6 +161,48 @@ class E09DomainProvenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(E09AuthorizationError, "missing or revoked"):
             self.append_observation()
 
+    def test_prediction_commit_v04_closed_schema_remains_compatible(self):
+        observation_event, _ = self.append_observation()
+        binding = self.registry.resolve(self.scope)
+        commit_payload = {
+            "prediction_id": "pred-legacy-v04",
+            "observation_id": "obs-1",
+            "model_version": "model-legacy",
+            "learner_track": "track-1",
+            "decision_status": "PREDICT",
+            "query_id": "query-1",
+            "scope": self.scope,
+            "split": "SUPPORT",
+            "interop_commit_digest": hashlib.sha256(b"pred-legacy-v04").hexdigest(),
+            "domain_id": binding.domain_id,
+            "world_family": binding.world_family,
+            "domain_registry_id": binding.registry_id,
+            "domain_registry_version": binding.registry_version,
+        }
+        metadata = {"authenticated_workload": {
+            "workload_id": "spiffe://test/learner", "issuer_id": "issuer:learner",
+            "identity_provider": "test-spiffe", "authentication_method": "mTLS",
+            "credential_fingerprint": hashlib.sha256(b"learner").hexdigest(),
+        }}
+        receipt = self.store.append_event(
+            episode_id=self.episode,
+            event_id=f"{self.episode}:prediction:legacy-v04",
+            event_type="prediction_commit",
+            idempotency_key="legacy-v04",
+            payload=commit_payload,
+            actor_role="learner",
+            causation_refs=[observation_event],
+            integrity_metadata=metadata,
+            payload_schema="prediction_commit@4",
+            protocol_version=DOMAIN_BOUND_PROTOCOL_VERSION,
+        )
+        stored = next(
+            event for event in self.store.replay_episode(self.episode)
+            if event["event_id"] == receipt.event_id
+        )
+        self.assertEqual(stored["payload_schema"], "prediction_commit@4")
+        self.assertNotIn("input_digest", stored["payload"])
+
     def test_commit_cannot_relabel_observation_domain(self):
         observation_event, _ = self.append_observation()
         observation_payload = next(
