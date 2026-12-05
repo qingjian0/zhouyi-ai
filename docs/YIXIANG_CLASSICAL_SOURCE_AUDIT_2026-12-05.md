@@ -164,3 +164,20 @@ CText 的《京氏易传》记录将其数字版本标为《汉魏丛书》本�
 - 本增量未下载整书、未生成项目自有转录、未导入 M1/M2、未生成 Gold span、未签发权利收据。
 - 当前新增来源的 Gold 准入：0；训练资格：0。
 
+
+
+### 《皇极经世》补充交叉核验：KR3g 目录记录不能为 KR5d 文本背书（2026-12-05）
+
+对 Kanripo 官方目录仓库 `kanripo/KR-Catalog` 的 `KR/KR3g.txt` 进行逐条核对后，发现：
+
+- `KR3g0005 皇極經世書-宋-邵雍` 明确著录 `SOURCE: 四庫全書 文淵閣版, V803.5, p291`、14 卷，并且版本字段为 `WYG`。因此，**KR3g0005 对应的是四库文渊阁版本，不得作为非四库来源**。
+- 这条目录记录与前述 `kanripo/KR5d0063` 是不同分类/仓库对象，不能把 KR3g0005 的版本字段直接套用到 KR5d0063；反过来，也不能用 KR5d0063 的 HFL 标记来证明 KR3g0005 是非四库版本。
+- KR5d0063 的 Readme 将 HFL 标为“正统道藏・涵芬楼版”，同时列出 ZTDZ“正统道藏・三家本”；但其文本文件头仍写 `BASEEDITION=HFL`、`WITNESS=HFL`，而 `SOURCE` 明确写“正统道藏，三家本，1988，23—1 十二卷 太玄部”。这构成实质性的元数据冲突，当前不能仅凭 HFL 标签认定转录底本。
+- KR3g0005 的目录记录同时给出 14 卷，KR5d0063 Readme 列出 24 个文本分片；卷次/分片结构差异也必须在版本对勘时解释，不能视为同一转录的直接证明。
+
+**状态保持阻断：**KR5d0063 仍只是已固定 commit/path/blob 的数字文本候选，底本身份未解决；KR3g0005 明确是 WYG 四库本，列入排除清单。优先转向国家图书馆著录的明万历九年（1581）刘尧晦刊《皇极经世全书》十六卷，先取得可核验影像/书目细节，再判断是否存在匹配的非四库数字转录。上述交叉核验不改变 Gold 与训练准入均为 false 的结论。
+
+**复核来源：**
+- Kanripo 官方目录 `KR/KR3g.txt`：https://github.com/kanripo/KR-Catalog/blob/master/KR/KR3g.txt
+- KR5d0063 Readme（固定 commit）：https://github.com/kanripo/KR5d0063/blob/d2b078b9a28767f69c1cd22c03e5fa00b0cf0c76/Readme.org
+- KR5d0063 卷一文本头（固定 commit）：https://github.com/kanripo/KR5d0063/blob/d2b078b9a28767f69c1cd22c03e5fa00b0cf0c76/KR5d0063_001.txt
