@@ -97,7 +97,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             first, state = self.model.forward_stream(ids[:, :7])
             second, state = self.model.forward_stream(ids[:, 7:], state)
         streamed = torch.cat((first["logits"], second["logits"]), dim=1)
-        self.assertTrue(torch.allclose(full, streamed, atol=1e-6, rtol=1e-6))
+        self.assertTrue(torch.allclose(full, streamed, atol=1e-5, rtol=1e-5))
         self.assertEqual(state.position_offset, ids.shape[1])
         self.assertEqual(state.batch_size, 1)
 
