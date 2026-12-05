@@ -372,13 +372,17 @@ class NativeClassiangLanguageModel(nn.Module):
         try:
             next_state = state
             offset = 0 if state is None else state.position_offset
-            for index in range(input_ids.shape[1]):
-                token = input_ids[:, index:index + 1]
+            output = None
+            # Process bounded chunks rather than invoking the model once per
+            # token. Recurrent state remains fixed-size; only the final chunk's
+            # hidden states are retained long enough to produce next proposals.
+            for start in range(0, input_ids.shape[1], self.config.max_seq_len):
+                chunk = input_ids[:, start:start + self.config.max_seq_len]
                 output, recurrent_states = self._forward_with_state(
-                    token, state=next_state, position_offset=offset,
+                    chunk, state=next_state, position_offset=offset,
                     include_parallel_logits=False,
                 )
-                offset += 1
+                offset += chunk.shape[1]
                 next_state = NativeLanguageStreamState(
                     recurrent_states=recurrent_states,
                     position_offset=offset,
@@ -386,7 +390,7 @@ class NativeClassiangLanguageModel(nn.Module):
                     next_token_logits=output["logits"][:, -1, :],
                     next_parallel_logits=None,
                 )
-            if next_state is None:
+            if next_state is None or output is None:
                 raise RuntimeError("non-empty prefill did not produce a stream state")
             return NativeLanguageStreamState(
                 recurrent_states=next_state.recurrent_states,
