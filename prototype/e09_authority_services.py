@@ -1293,11 +1293,12 @@ class E09VerifierService:
         if len(predictions) != 1:
             raise E09AuthorizationError("prediction_event_id must identify exactly one E09 event")
         prediction = predictions[0]
+        prediction_schema = prediction.get("payload_schema")
         if (prediction.get("event_type") != "prediction_commit"
                 or prediction.get("actor_role") != "learner"
                 or prediction.get("protocol_version") != DOMAIN_BOUND_PROTOCOL_VERSION
-                or prediction.get("payload_schema") != "prediction_commit@4"):
-            raise E09AuthorizationError("native receipt requires a v0.4 learner prediction commit")
+                or prediction_schema not in {"prediction_commit@4", "prediction_commit@5"}):
+            raise E09AuthorizationError("native receipt requires a closed v0.4 learner prediction commit")
         prediction_payload = prediction.get("payload")
         if not isinstance(prediction_payload, dict):
             raise E09AuthorizationError("native prediction commit payload is malformed")
@@ -1312,6 +1313,21 @@ class E09VerifierService:
         })
         if expected_event_digest != prediction.get("payload_digest"):
             raise E09AuthenticationError("native prediction commit envelope digest verification failed")
+        if prediction_schema == "prediction_commit@5":
+            committed_input_digest = prediction_payload.get("input_digest")
+            observations = [
+                event for event in events
+                if event.get("event_type") == "observation"
+                and event.get("payload", {}).get("observation_id") == prediction_payload.get("observation_id")
+            ]
+            if (
+                len(observations) != 1
+                or not isinstance(committed_input_digest, str)
+                or len(committed_input_digest) != 64
+                or any(char not in "0123456789abcdef" for char in committed_input_digest)
+                or committed_input_digest != observations[0].get("payload", {}).get("payload_ref")
+            ):
+                raise E09AuthorizationError("native @5 receipt must bind the exact immutable observation input")
         if (prediction_payload.get("scope") != scope
                 or prediction_payload.get("learner_track") != learner_track
                 or prediction_payload.get("interop_commit_digest") != interop_digest):
