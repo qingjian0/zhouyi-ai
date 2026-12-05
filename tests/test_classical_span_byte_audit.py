@@ -21,9 +21,9 @@ class ClassicalSpanByteAuditTests(unittest.TestCase):
 
     def test_audit_records_exact_utf8_half_open_ranges(self) -> None:
         summary = self.audit["summary"]
-        self.assertEqual(summary["records_checked"], 69)
-        self.assertEqual(summary["exact_slice_matches"], 69)
-        self.assertEqual(summary["blob_sha_matches"], 69)
+        self.assertEqual(summary["records_checked"], 89)
+        self.assertEqual(summary["exact_slice_matches"], 89)
+        self.assertEqual(summary["blob_sha_matches"], 89)
         self.assertEqual(self.audit["method"]["encoding"], "UTF-8")
         self.assertEqual(self.audit["method"]["range_convention"], "zero-based half-open [byte_start, byte_end)")
         for record in self.audit["records"]:
@@ -32,7 +32,7 @@ class ClassicalSpanByteAuditTests(unittest.TestCase):
             self.assertLess(record["byte_start"], record["byte_end"])
 
     def test_span_records_declare_offset_semantics(self) -> None:
-        self.assertEqual(len(self.spans), 69)
+        self.assertEqual(len(self.spans), 89)
         record_ids = [span["record_id"] for span in self.spans]
         self.assertEqual(len(record_ids), len(set(record_ids)))
         audit_ids = {record["record_id"] for record in self.audit["records"]}

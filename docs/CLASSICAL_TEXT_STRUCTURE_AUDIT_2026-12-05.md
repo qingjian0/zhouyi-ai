@@ -101,3 +101,11 @@
 - 第 78–80 行的内部校语明确写“此是宋陸二家所注，即非范望注也”。据此仅将紧邻的短注“言天運行／唯以正也”记录为宋衷、陆绩合称之旧注，certainty=attested（证据类型为本数字见证内部校语）；后续说明性括注不据此自动归给范望。
 - 新增 10 条后总计 69 条：太玄 63、京氏 6；base_text 25、commentary 40、uncertain 4。UTF-8 byte audit 69/69 exact slices、69/69 blob SHA matches；facsimile verification 0、rights receipts 0、Gold admitted 0、training eligible 0。
 - “attested”仅指该数字见证内部明确作此归属陈述，不等于已完成独立版本校勘或确认历史作者归属。
+
+
+## 89-span pilot refresh: 次二至次五 segmentation (2026-12-06)
+
+- 新增 20 条《太玄经》卷一第 83–90 行候选跨度，覆盖次二、次三、次四、次五段落中的经赞/测辞正文与括注。
+- 对混排行按括号及正文边界切分；保留 `&KR0763;` 原始转录占位，不擅自替换为推测字形。所有新增注文仍未定注家。
+- 总计 89 条：太玄 83、京氏 6；base_text 35、commentary 50、uncertain 4。字节审计 89/89 exact slices、89/89 blob SHA matches；同源 byte ranges 不重叠。
+- 这仍是数字文本切片审计，不是影印校勘或版本定本。Gold admitted 0、training eligible 0、rights receipts 0。

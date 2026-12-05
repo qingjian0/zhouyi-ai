@@ -19,18 +19,18 @@
     "gold_admitted": 0,
     "training_eligible": 0,
     "span_segmentation_pilot": {
-      "records": 69,
+      "records": 89,
       "works": {
-        "tai_xuan_jing": 63,
+        "tai_xuan_jing": 83,
         "jing_shi_yi_zhuan": 6
       },
       "text_layers": {
-        "base_text": 25,
-        "commentary": 40,
+        "base_text": 35,
+        "commentary": 50,
         "uncertain": 4
       },
-      "byte_slice_exact_matches": 69,
-      "blob_sha_matches": 69,
+      "byte_slice_exact_matches": 89,
+      "blob_sha_matches": 89,
       "gold_admitted": 0,
       "training_eligible": 0
     }
@@ -284,7 +284,8 @@
     "重复页标记仅是回看影印件的异常候选；未发现U+FFFD或BMP私用区字符不等于无缺字。",
     "《太玄经》KR3g0001_001.txt 第63、64行连续出现页标 KR3g0001_SBCK_001-4a 与 KR3g0001_SBCK_001-5a，中间没有正文 payload；这仅是数字转录结构异常候选，尚未与影印核对，不据此推断空白叶、缺页、脱叶或版面关系。",
     "《太玄经》卷一“初一·昆侖旁薄幽”段新增13条候选 span：括号内注文按行切分；“初一”标记暂列 uncertain；第71行将“昆侖旁薄幽”与同一行括注分离。注文归属未定，尚未与影印核对。",
-    "《太玄经》卷一第78–80行内部校语明确称紧邻短注“此是宋陆二家所注，即非范望注也”。因此该短注候选标注为宋衷、陆绩合称之旧注（attested by the witness's own note），而后续说明性括注仍不擅自归给范望；须进一步影印及版本核验。"
+    "《太玄经》卷一第78–80行内部校语明确称紧邻短注“此是宋陆二家所注，即非范望注也”。因此该短注候选标注为宋衷、陆绩合称之旧注（attested by the witness's own note），而后续说明性括注仍不擅自归给范望；须进一步影印及版本核验。",
+    "《太玄经》卷一第83–90行新增次二至次五四段九赞/测辞候选的原文与括注分层跨度；含特殊字形 U+KR0763 的原始占位文本不作替换，注家归属未知。"
   ],
   "admission": {
     "source_text_fetched": true,
@@ -324,20 +325,20 @@
     "gold_admission": "none",
     "span_segmentation_pilot": {
       "path": "data/classical_text_span_pilot_v1.jsonl",
-      "records": 69,
+      "records": 89,
       "work_counts": {
-        "tai_xuan_jing": 63,
+        "tai_xuan_jing": 83,
         "jing_shi_yi_zhuan": 6
       },
       "text_layer_counts": {
-        "base_text": 25,
-        "commentary": 40,
+        "base_text": 35,
+        "commentary": 50,
         "uncertain": 4
       },
       "byte_audit_path": "data/classical_span_byte_audit_v1.json",
-      "byte_audit_records_checked": 69,
-      "exact_slice_matches": 69,
-      "blob_sha_matches": 69,
+      "byte_audit_records_checked": 89,
+      "exact_slice_matches": 89,
+      "blob_sha_matches": 89,
       "overlap_check": "same-source half-open byte ranges are non-overlapping",
       "gold_admitted_records": 0,
       "training_eligible_records": 0,
