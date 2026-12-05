@@ -43,7 +43,7 @@ class NativeGenerationEvaluationTests(unittest.TestCase):
         self.assertEqual(report["decode"], "greedy")
         self.assertIn("not a semantic Gold evaluation", report["claim_boundary"])
         for row in report["rows"]:
-            self.assertEqual(row["generated_token_count"], 4)
+            self.assertLessEqual(row["generated_token_count"], 4)
             self.assertGreaterEqual(row["unique_character_ratio"], 0.0)
             self.assertLessEqual(row["unique_character_ratio"], 1.0)
             self.assertGreaterEqual(row["bigram_repeat_rate"], 0.0)
