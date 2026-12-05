@@ -18,7 +18,7 @@
     "source_edition_verified": 0,
     "rights_verified": 0,
     "admitted": 0,
-    "catalog_review": "14 of 16 ECT-KRP-linked source IDs checked against Kanseki catalog; exact edition evidence now shows 5 Core-16 candidates are Siku WYG and must be excluded; 4 non-Siku reprint/source descriptions identified; remaining 5 unresolved or candidate."
+    "catalog_review": "14 Core-16 Kanseki catalog IDs checked (11 are current ECT-KRP source IDs; 3 are cross-checks for works currently sourced from chinese-poetry). Exact edition evidence shows 5 current ECT-KRP candidates are Siku WYG and must be excluded; 4 works have non-Siku source descriptions; 1 has a non-Siku candidate lineage requiring resolution; 4 remain unresolved."
   },
   "works": [
     {
@@ -364,6 +364,8 @@
       "limitation": "Repository-level license statement does not settle provenance of each witness, nor override restrictions or rights in underlying reproductions/editions; preserve attribution and share-alike obligations."
     },
     "summary": {
+      "core16_ids_checked": 14,
+      "current_ect_krp_ids_checked": 11,
       "non_siku_source_identified": 4,
       "excluded_siku_quanshu": 5,
       "candidate_lineage_unverified": 1,
