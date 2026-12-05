@@ -394,7 +394,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
                 prompt.new_empty((1, 0)), state=restored, max_new_tokens=15,
             )
         self.assertTrue(torch.equal(uninterrupted, torch.cat((first, second), dim=1)))
-        self.assertEqual(resumed.utf8_states, state.utf8_states if second.numel() == 0 else resumed.utf8_states)
+        self.assertEqual(resumed.utf8_states, (_UTF8_BOUNDARY_STATE,))
         raw = bytes(int(token) - 3 for token in torch.cat((first, second), dim=1)[0].tolist() if int(token) >= 3)
         raw.decode("utf-8", errors="strict")
 
