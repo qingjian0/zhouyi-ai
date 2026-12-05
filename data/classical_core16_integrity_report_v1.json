@@ -235,5 +235,22 @@
     "《孙子兵法》候选只有1条记录，需确认是否完整覆盖篇章，不能仅凭路径存在认定完整。",
     "chinese-poetry 的 JSON 文件结构可解析，但文件级结构验证不等于具体底本、版本或文本权利验证。"
   ],
-  "next_gate": "逐部核验具体见证版本非四库本，并完成文本级权利确认；通过后才允许采集/Gold/训练。"
+  "next_gate": "逐部核验具体见证版本非四库本，并完成文本级权利确认；通过后才允许采集/Gold/训练。",
+  "repository_level_evidence": {
+    "direct-phonology/ect-krp": {
+      "readme": "At pinned commit, README identifies the corpus as 64 early Chinese texts sourced from Kanseki Repository; lists individual Kanseki text IDs/URLs; declares CC BY-SA 4.0.",
+      "processing": "README says generated texts remove paratext, punctuation, whitespace and non-Chinese characters, and describes them as preprocessed ML/NLP output rather than diplomatic transcriptions.",
+      "limitation": "This does not establish the exact edition/witness behind each Kanseki text ID or prove that it is not a Siku Quanshu edition."
+    },
+    "chinese-poetry/chinese-poetry": {
+      "readme": "At pinned commit, README says the database data are sourced from the Internet and describes the repository MIT license.",
+      "limitation": "No per-work source citation, exact edition, witness, collection process or text-level rights evidence is supplied in the inspected README; unsuitable for admission until those are independently established."
+    }
+  },
+  "additional_quality_flags": [
+    "ECT-KRP 《春秋左传》 file has mixed B傳/B經 markers and must be split by verified source markers while retaining offsets.",
+    "ECT-KRP 《荀子》 first record begins with 楊倞注 attribution; determine whether commentarial text is mixed with base text before use.",
+    "ECT-KRP 《孙子兵法》 candidate is a single JSONL record; confirm full 13-chapter coverage and boundaries.",
+    "chinese-poetry JSON structure validates, but structural validity does not verify source edition, transcription fidelity, or rights."
+  ]
 }
