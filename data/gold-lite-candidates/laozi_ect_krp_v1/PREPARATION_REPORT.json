@@ -1,0 +1,23 @@
+{
+  "format": "zhouyi-ai.gold-lite-prepared-corpus",
+  "schema_version": 1,
+  "work": "老子（道德经）",
+  "work_id": "laozi",
+  "source_repository": "direct-phonology/ect-krp",
+  "source_commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+  "source_file": "jsonl/KR5c0057.jsonl",
+  "source_blob_sha1": "14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5",
+  "declared_license": "CC BY-SA 4.0",
+  "attribution": "Early Chinese Texts / Kanseki Repository (ECT-KRP), pinned commit b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f.",
+  "records": 81,
+  "total_source_characters": 5572,
+  "source_text_preserved": true,
+  "training_text_changed": false,
+  "notes_records": [
+    "KR5c0057_017",
+    "KR5c0057_023"
+  ],
+  "processing_summary": "ECT-KRP upstream text is already compacted (punctuation, whitespace, paratext and non-Chinese characters removed); no safe character-level corrections were justified. Original and training text are therefore identical. This is conservative AI preparation, not edition verification.",
+  "status": "gold_lite_prepared_candidate_not_formal_gold_not_training_admission",
+  "rights_boundary": "CC BY-SA 4.0 attribution and share-alike obligations apply. Preparation does not establish project-specific training-use admission or formal Gold status."
+}
