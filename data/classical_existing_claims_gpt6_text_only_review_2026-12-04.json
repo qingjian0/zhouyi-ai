@@ -1,0 +1,207 @@
+{
+  "schema_version": "classical-existing-claim-gpt6-text-only-review-v1",
+  "dataset_id": "zhouyi-ai.classical-existing-claim-gpt6-text-only-review-2026-12-04",
+  "status": "ai_pre_review_only_non_gold",
+  "review": {
+    "model": "GPT-6",
+    "mode": "single_model_contextual_semantic_review",
+    "independent_review_pair": false,
+    "separate_adjudicator": false,
+    "paid_third_party_api_called": false,
+    "scope": "Review existing claim suggestions against their exact M1-bound text excerpts and surrounding source-record context. This is a preliminary semantic review, not source authentication or formal M19 adjudication."
+  },
+  "input": {
+    "queue_artifact_id": 15501282259,
+    "queue_artifact_name": "classical-16-m19-review-queue",
+    "queue_id": "zhouyi-ai.classical-16-m19-review-queue-v1",
+    "queue_manifest_sha256": "a6695aaaddaec6180cceb29304612f2f1cffed46edac15b88d03f88b42b2c84b",
+    "queue_record_count": 756,
+    "existing_claim_suggestions_file": "existing_claim_suggestions.jsonl",
+    "existing_claim_suggestion_count": 16,
+    "alignment_audit_file": "existing_claim_alignment_audit.jsonl",
+    "alignment_audit_count": 43
+  },
+  "counts": {
+    "reviewed_suggestions": 16,
+    "retain_as_candidate": 11,
+    "revise_before_reuse": 4,
+    "hold_for_textual_review": 1,
+    "independent_reviews": 0,
+    "adjudications": 0,
+    "gold_admitted": 0,
+    "training_eligible": 0
+  },
+  "records": [
+    {
+      "suggestion_id": "zhouyi-shuogua-guanbian-001:shuogua-guanbian-001",
+      "work_id": "zhouyi_shiyi",
+      "case_id": "classical16:zhouyi_shiyi:shuogua",
+      "source_record_id": "zhouyi-shuogua-guanbian-001",
+      "license_id": "CC0-1.0",
+      "review_decision": "retain_as_candidate_with_scope",
+      "finding": "原句明确把观阴阳之变与立卦、发挥刚柔与生爻并列，候选主张有直接文本依据。",
+      "recommended_action": "保留为《说卦传》关于《易》之生成叙述的文本主张；不得将其表述为已经证实的历史卦画起源事实。"
+    },
+    {
+      "suggestion_id": "mozi-xiaoqu-tuilei-001:mozi-xiaoqu-leiqu-001",
+      "work_id": "mozi",
+      "case_id": "classical16:mozi:KR3j0002_011",
+      "source_record_id": "mozi-xiaoqu-tuilei-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "retain_as_candidate",
+      "finding": "“以类取，以类予”位于《小取》论辩、明同异、察名实和论求群言之比的语境中，支持推类方法的文本记录。",
+      "recommended_action": "保留；将结论限定为《小取》此处所述论辩操作，不推成所有类推均有效的普遍规则。"
+    },
+    {
+      "suggestion_id": "mozi-xiaoqu-analogy-caution-001:mozi-xiaoqu-caution-001",
+      "work_id": "mozi",
+      "case_id": "classical16:mozi:KR3j0002_011",
+      "source_record_id": "mozi-xiaoqu-analogy-caution-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "retain_as_candidate",
+      "finding": "上下文明确列出辟、侔、援、推在异转、危险、远失、流离本时须审察且不可常用，边界主张成立。",
+      "recommended_action": "保留；建议把适用边界绑定到四种论辩方式及其失当条件，不抽象成无上下文的格言。"
+    },
+    {
+      "suggestion_id": "xunzi-zhengming-tonglei-001:xunzi-zhengming-samekind-001",
+      "work_id": "xunzi",
+      "case_id": "classical16:xunzi:KR3a0002_016",
+      "source_record_id": "xunzi-zhengming-tonglei-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "retain_as_candidate_with_scope",
+      "finding": "完整上下文将同类同情、天官意物、比方疑似而通，以及目耳口鼻形体心的辨异联系起来。",
+      "recommended_action": "保留；建议将主张收窄为同类同情对象在感官辨识上的相通条件，避免把“同类”直接等同现代分类标签。"
+    },
+    {
+      "suggestion_id": "lushi-chunqiu-yingtong-001:lushi-yingtong-class-call-001",
+      "work_id": "lvshi_chunqiu",
+      "case_id": "classical16:lvshi_chunqiu:KR3j0009_013",
+      "source_record_id": "lushi-chunqiu-yingtong-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "retain_as_candidate_with_scope",
+      "finding": "原文直接陈述“类固相召，气同则合，声比则应”，并以鼓宫、鼓角举例。",
+      "recommended_action": "保留为《吕氏春秋·应同》的历史宇宙论/感应主张；不得标注为现代自然科学因果事实。"
+    },
+    {
+      "suggestion_id": "xunzi-zhengming-tuilei-001:xunzi-zhengming-tuilei-noncontradiction-001",
+      "work_id": "xunzi",
+      "case_id": "classical16:xunzi:KR3a0002_016",
+      "source_record_id": "xunzi-zhengming-tuilei-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "retain_as_candidate",
+      "finding": "“推类而不悖”原文明确，且与正名、质请、辨异并列，支持推类受到不悖约束。",
+      "recommended_action": "保留；不将“悖”直接等同现代形式逻辑中的矛盾或某一形式系统定理。"
+    },
+    {
+      "suggestion_id": "xunzi-zhengming-tuilei-001:xunzi-zhengming-distinction-boundary-001",
+      "work_id": "xunzi",
+      "case_id": "classical16:xunzi:KR3a0002_016",
+      "source_record_id": "xunzi-zhengming-tuilei-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "retain_as_candidate_with_scope",
+      "finding": "“辨异而不过”是原句直接表述；将其用于类别边界研究有合理启发，但“不过”的训诂仍应结合上下文。",
+      "recommended_action": "保留并标注训诂待核；避免把它直接写成统计学习中的过拟合定理。"
+    },
+    {
+      "suggestion_id": "xunzi-zhengming-tuilei-001:xunzi-zhengming-bianyi-tuilei-001",
+      "work_id": "xunzi",
+      "case_id": "classical16:xunzi:KR3a0002_016",
+      "source_record_id": "xunzi-zhengming-tuilei-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "revise_before_reuse",
+      "finding": "原句并列“辨异而不过，推类而不悖”，但没有明确给出“先辨异、后推类”的时间或步骤顺序。",
+      "recommended_action": "改为“辨异与推类分别受不过/不悖约束”或拆成两个并列主张；删除未经原文支持的先后次序。"
+    },
+    {
+      "suggestion_id": "xunzi-jiebi-multidifference-001:xunzi-jiebi-multidifference-001",
+      "work_id": "xunzi",
+      "case_id": "classical16:xunzi:KR3a0002_015",
+      "source_record_id": "xunzi-jiebi-multidifference-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "retain_as_candidate_with_scope",
+      "finding": "“兼陈万物而中县衡焉，是故众异不得相蔽以乱其伦也”在上下文中支持兼顾多样差异、避免局部遮蔽整体秩序。",
+      "recommended_action": "保留；把“反偏见/反单维度遮蔽”标为现代研究映射，而非荀子原有机器学习或现代分类学术语。"
+    },
+    {
+      "suggestion_id": "xunzi-jiebi-xin-xuzhiyingjing-001:xunzi-jiebi-xuzhijing-001",
+      "work_id": "xunzi",
+      "case_id": "classical16:xunzi:KR3a0002_015",
+      "source_record_id": "xunzi-jiebi-xin-xuzhiyingjing-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "retain_as_candidate_with_scope",
+      "finding": "“心何以知曰虚壹而静”及其后续对虚、壹、静的解释共同支持认知条件主张。",
+      "recommended_action": "保留；若主张涉及虚、壹、静三义，证据范围应扩展到后续释义句，且模型输入/并列证据/噪声抑制只能作为现代启发类比。"
+    },
+    {
+      "suggestion_id": "zhouyi-shuogua-functional-001:shuogua-functional-001",
+      "work_id": "zhouyi_shiyi",
+      "case_id": "classical16:zhouyi_shiyi:shuogua",
+      "source_record_id": "zhouyi-shuogua-functional-001",
+      "license_id": "CC0-1.0",
+      "review_decision": "revise_before_reuse",
+      "finding": "“雷以动之、风以散之、雨以润之、日以烜之”确为文本中的功能/过程表达；但仅凭这段摘录，不宜把所有自然现象直接标成八卦名称的一一对应。",
+      "recommended_action": "改写为“传文并列自然现象与作用过程，并继续列举艮、兑、乾、坤的作用”；如要主张完整八卦映射，必须绑定前后文及具体对应结构。"
+    },
+    {
+      "suggestion_id": "guanzi-banfa-normative-analogy-001:guanzi-banfa-normative-001",
+      "work_id": "guan_zi",
+      "case_id": "classical16:guan_zi:KR3c0001_021",
+      "source_record_id": "guanzi-banfa-normative-analogy-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "retain_as_candidate_with_scope",
+      "finding": "原文明确以天地之位、四时之行为法象，并用于治天下；属于政治规范取法，不是自然因果陈述。",
+      "recommended_action": "保留；继续标注《管子》复合编纂层次与篇章年代待考。"
+    },
+    {
+      "suggestion_id": "zhuangzi-qiwulun-category-001:zhuangzi-qiwulun-naming-001",
+      "work_id": "zhuangzi",
+      "case_id": "classical16:zhuangzi:KR5c0126_002",
+      "source_record_id": "zhuangzi-qiwulun-category-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "revise_before_reuse",
+      "finding": "“道行之而成，物谓之而然”处于彼是、是非、命名与相对判断的论辩中；“命名参与类别成立”容易把复杂语境压缩为现代分类论断。",
+      "recommended_action": "改为“命名/称谓参与‘然/不然’判断及彼是区分的形成”，并保留《齐物论》的论辩语境，不据此否定对象的经验约束。"
+    },
+    {
+      "suggestion_id": "lushi-chunqiu-yingtong-physical-analogy-001:lushi-yingtong-correspondence-001",
+      "work_id": "lvshi_chunqiu",
+      "case_id": "classical16:lvshi_chunqiu:KR3j0009_013",
+      "source_record_id": "lushi-chunqiu-yingtong-physical-analogy-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "revise_before_reuse",
+      "finding": "当前主张把同气相合、声比相应、鼓宫/鼓角的声学例证与后续政治秩序/天命叙述合并，范围过宽。",
+      "recommended_action": "拆分为至少两个主张：一是文本中的声学/类应例证；二是同类/同气向政治秩序的延伸。分别保留各自上下文和历史主张属性。"
+    },
+    {
+      "suggestion_id": "mojing-jingshuoshang-difference-001:mojing-jingshuoshang-difference-001",
+      "work_id": "mozi",
+      "case_id": "classical16:mozi:KR3j0002_010",
+      "source_record_id": "mojing-jingshuoshang-difference-001",
+      "license_id": "CC BY-SA 4.0",
+      "review_decision": "hold_for_textual_review",
+      "finding": "《经说上》此条无标点数字文本包含“二必异”“不连属”“不同所”“不有同”等压缩判断，句读及“体/所”术语关系未由当前片段充分解决。",
+      "recommended_action": "暂缓该抽象主张；先补足相邻条目与可靠校注语境，明确句读后再决定是否拆分为数个定义性主张。"
+    },
+    {
+      "suggestion_id": "zhouyi-xici-exhaustion-change-001:xici-xia-exhaustion-change-001",
+      "work_id": "zhouyi_shiyi",
+      "case_id": "classical16:zhouyi_shiyi:xici_lower",
+      "source_record_id": "zhouyi-xici-exhaustion-change-001",
+      "license_id": "CC0-1.0",
+      "review_decision": "retain_as_candidate_with_scope",
+      "finding": "《系辞下传》上下文将“穷则变，变则通，通则久”置于通变、制器和使民宜之的论述中，序列表达有直接依据。",
+      "recommended_action": "保留为传文中的过程性表达；“久”宜标为通达后的持续结果，不将其形式化成已证实的普遍动力学定律。"
+    }
+  ],
+  "boundary": {
+    "m1_queue_integrity": "The queue manifest reports 756/756 records M1-verified at the byte-span level; this review reuses those bindings and does not rerun ingestion.",
+    "source_authentication": "not_completed",
+    "edition_or_witness_verification": "not_completed",
+    "rights_clearance": "not_completed",
+    "m19_state_changed": false,
+    "m2_gold_spans_created": 0,
+    "gold_admitted": 0,
+    "training_eligible": 0,
+    "note": "All decisions are GPT-6 preliminary semantic recommendations only. No reviewer independence, external model invocation, rights authorization, source authentication, formal adjudication, Gold admission, or training eligibility is claimed."
+  }
+}
