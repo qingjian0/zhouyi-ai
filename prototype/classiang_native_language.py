@@ -610,6 +610,24 @@ class NativeClassiangLanguageModel(nn.Module):
             return state
         return current
 
+    def _activate_utf8_for_fresh_prompt(
+        self, state: NativeLanguageStreamState, input_ids: Tensor, *, fresh_prompt: bool,
+    ) -> NativeLanguageStreamState:
+        """Enable UTF-8 constraints only when the complete fresh prompt is valid UTF-8."""
+        if not fresh_prompt or state.utf8_states is not None or input_ids.shape[1] == 0:
+            return state
+        utf8_states = _utf8_states_from_prompt(
+            input_ids, chunk_size=self.config.max_seq_len,
+        )
+        return NativeLanguageStreamState(
+            recurrent_states=state.recurrent_states,
+            position_offset=state.position_offset,
+            batch_size=state.batch_size,
+            next_token_logits=state.next_token_logits,
+            next_parallel_logits=state.next_parallel_logits,
+            utf8_states=utf8_states,
+        )
+
     def parameter_count(self) -> int:
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
 
@@ -642,6 +660,7 @@ class NativeClassiangLanguageModel(nn.Module):
             state.validate_for(self)
             if state.batch_size != input_ids.shape[0]:
                 raise ValueError("stream-state batch size mismatch")
+        fresh_prompt = state is None
         was_training = self.training
         self.eval()
         try:
@@ -650,10 +669,17 @@ class NativeClassiangLanguageModel(nn.Module):
                 next_state = self.prefill_stream(input_ids, state=state)
             if next_state is None:
                 raise ValueError("generation requires a prompt or a resumable stream state")
+            next_state = self._activate_utf8_for_fresh_prompt(
+                next_state, input_ids, fresh_prompt=fresh_prompt,
+            )
             logits = next_state.next_token_logits
             generated = []
-            for _ in range(max_new_tokens):
-                token = _select_generation_tokens(logits, temperature=temperature, do_sample=do_sample).unsqueeze(-1)
+            for step_index in range(max_new_tokens):
+                token = _select_generation_tokens(
+                    logits, temperature=temperature, do_sample=do_sample,
+                    utf8_states=next_state.utf8_states,
+                    remaining_steps_after=max_new_tokens - step_index - 1,
+                ).unsqueeze(-1)
                 generated.append(token)
                 output, next_state = self.forward_stream(token, next_state)
                 logits = output["logits"][:, -1, :]
