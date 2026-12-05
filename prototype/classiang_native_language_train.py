@@ -307,9 +307,11 @@ def train_native_language_from_verified_gold(
     validation_rights_receipts_path, test_rights_receipts_path,
     m1_database, checkpoint_path, report_path,
     dimension=128, layers=2, slots=16, max_seq_len=512, batch_size=8,
-    epochs=3, learning_rate=2e-4, weight_decay=0.01, seed=17,
+    parallel_prediction_horizon=4, epochs=3, learning_rate=2e-4, weight_decay=0.01, seed=17,
 ):
-    if min(dimension, layers, slots, batch_size, epochs) < 1 or max_seq_len < 2:
+    if min(dimension, layers, slots, batch_size, epochs, parallel_prediction_horizon) < 1 or max_seq_len < 2:
+        raise ValueError("invalid model dimensions, sequence length, batch size, epochs or parallel horizon")
+    if parallel_prediction_horizon > 16:
         raise ValueError("invalid model dimensions, sequence length, batch size or epochs")
     if learning_rate <= 0 or weight_decay < 0:
         raise ValueError("invalid learning rate or weight decay")
@@ -415,6 +417,7 @@ def train_native_language_from_verified_gold(
     model = NativeClassiangLanguageModel(NativeLanguageConfig(
         d_model=dimension, n_layers=layers, num_classiang_slots=slots,
         max_seq_len=max_seq_len,
+        parallel_prediction_horizon=parallel_prediction_horizon,
     ))
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
     resolver = SQLiteEvidenceRefResolver(m1_database)
@@ -529,6 +532,7 @@ def main(argv=None):
     train.add_argument("--layers", type=int, default=2)
     train.add_argument("--slots", type=int, default=16)
     train.add_argument("--max-seq-len", type=int, default=512)
+    train.add_argument("--parallel-prediction-horizon", type=int, default=4)
     train.add_argument("--batch-size", type=int, default=8)
     train.add_argument("--epochs", type=int, default=3)
     train.add_argument("--learning-rate", type=float, default=2e-4)
@@ -609,6 +613,7 @@ def main(argv=None):
             checkpoint_path=args.checkpoint, report_path=args.report,
             dimension=args.dimension, layers=args.layers, slots=args.slots,
             max_seq_len=args.max_seq_len, batch_size=args.batch_size,
+            parallel_prediction_horizon=args.parallel_prediction_horizon,
             epochs=args.epochs, learning_rate=args.learning_rate,
             weight_decay=args.weight_decay, seed=args.seed)
     print(json.dumps(report, ensure_ascii=False, indent=2))
