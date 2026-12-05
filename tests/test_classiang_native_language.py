@@ -385,8 +385,12 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         prompt = torch.tensor([encode_utf8_bytes("可恢复中文", add_special_tokens=True)], dtype=torch.long)
         with torch.no_grad():
             uninterrupted, _ = self.model.generate_stream(prompt, max_new_tokens=24)
-            first, state = self.model.generate_stream(prompt, max_new_tokens=9)
-            payload = state.to_payload(self.model)
+        iterator = self.model.iter_generate_stream(prompt, max_new_tokens=24)
+        first_rows = [next(iterator) for _ in range(9)]
+        iterator.close()
+        first = torch.cat([row[0] for row in first_rows], dim=1)
+        state = first_rows[-1][1]
+        payload = state.to_payload(self.model)
             self.assertEqual(payload["format"], "zhouyi-classiang-native-stream-state-v3")
             self.assertIsNotNone(payload["utf8_states"])
             restored = NativeLanguageStreamState.from_payload(payload, model=self.model)
