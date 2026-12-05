@@ -1417,6 +1417,20 @@ def _load_cc0_source_text_initialization(
         raise ValueError("joint warm-start accepts only an isolated CC0-1.0 source-text checkpoint")
     if source_report.get("semantic_gold_used") is not False or source_report.get("locked_test_loaded") is not False:
         raise ValueError("source-text warm-start report violates non-Gold or locked-test boundaries")
+    if (
+        not _is_sha256(source_report.get("corpus_manifest_sha256"))
+        or not isinstance(source_report.get("source_repository"), str)
+        or not source_report.get("source_repository", "").strip()
+        or not isinstance(source_report.get("source_commit"), str)
+        or not source_report.get("source_commit", "").strip()
+    ):
+        raise ValueError("source-text warm-start report lacks pinned corpus provenance")
+    if (
+        source_report.get("attribution_required") is not False
+        or source_report.get("share_alike_required") is not False
+        or source_report.get("cc_by_sa_cohort_loaded") is not False
+    ):
+        raise ValueError("CC0 source-text warm-start report contains conflicting license obligations")
     checkpoint_sha = _sha256_file(checkpoint)
     if source_report.get("checkpoint_sha256") != checkpoint_sha:
         raise ValueError("source-text checkpoint SHA-256 does not match its report")
@@ -1431,6 +1445,12 @@ def _load_cc0_source_text_initialization(
         source_config.get(key) != value for key, value in expected_config.items()
     ):
         raise ValueError("source-text checkpoint dimensions must exactly match joint training configuration")
+    if (
+        source_config.get("parallel_prediction_horizon") != config.parallel_prediction_horizon
+        or source_config.get("stateful_stream_training") is not True
+        or source_config.get("training_objective") != "next_byte_ce+0.25*parallel_span_ce"
+    ):
+        raise ValueError("source-text checkpoint was not trained with the expected stateful parallel objective")
     model = load_native_language_checkpoint(checkpoint, map_location=device)
     if model.config != config:
         raise ValueError("source-text checkpoint model config differs from joint training configuration")
