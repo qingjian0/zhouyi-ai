@@ -753,6 +753,9 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
 
         root = Path(self.tmp.name)
         os.chmod(root, 0o711)
+        e09_database = Path(self.e09.path)
+        os.chmod(e09_database, 0o600)
+        self.assertEqual(stat.S_IMODE(e09_database.stat().st_mode), 0o600)
         repo_root = Path(__file__).resolve().parents[1]
         client_root = root / "public-client-code"
         shutil.copytree(repo_root / "prototype", client_root / "prototype")
@@ -794,6 +797,17 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
         writer_app = None
         writer_memory = None
         try:
+            direct_database_probe = subprocess.run(
+                [
+                    sudo, "-n", "-u", learner_user.pw_name, "--", sys.executable, "-c",
+                    "from pathlib import Path; import sys; Path(sys.argv[1]).read_bytes()",
+                    str(e09_database),
+                ],
+                capture_output=True, text=True, check=False, timeout=5,
+            )
+            self.assertNotEqual(direct_database_probe.returncode, 0)
+            self.assertIn("PermissionError", direct_database_probe.stderr)
+
             for role, account, credential in (
                 ("observer", observer_user, "observer"),
                 ("learner", learner_user, "learner"),
