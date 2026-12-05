@@ -195,6 +195,29 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertEqual(state.position_offset, prompt.shape[1] + generated.shape[1])
         self.assertEqual(tuple(generated.shape), (1, 2))
 
+    def test_iter_generate_stream_yields_tokens_and_resumes_exactly(self):
+        prompt = torch.tensor([encode_utf8_bytes("持续输出")], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            uninterrupted, _ = self.model.generate_stream(prompt, max_new_tokens=7)
+        first_rows = list(self.model.iter_generate_stream(prompt, max_new_tokens=3))
+        self.assertEqual(len(first_rows), 3)
+        first = torch.cat([row[0] for row in first_rows], dim=1)
+        self.assertEqual(first_rows[-1][1].position_offset, prompt.shape[1] + 3)
+        saved_state = NativeLanguageStreamState.from_payload(
+            first_rows[-1][1].to_payload(self.model), model=self.model,
+        )
+        second_rows = list(self.model.iter_generate_stream(
+            prompt.new_empty((1, 0)), state=saved_state, max_new_tokens=4,
+        ))
+        second = torch.cat([row[0] for row in second_rows], dim=1)
+        self.assertTrue(torch.equal(uninterrupted, torch.cat((first, second), dim=1)))
+
+    def test_iter_generate_stream_rejects_zero_length_output_request(self):
+        prompt = torch.tensor([encode_utf8_bytes("流式")], dtype=torch.long)
+        with self.assertRaisesRegex(ValueError, "positive integer"):
+            list(self.model.iter_generate_stream(prompt, max_new_tokens=0))
+
     def test_generation_resume_matches_uninterrupted_generation(self):
         prompt = torch.tensor([encode_utf8_bytes("原生组合生成")], dtype=torch.long)
         self.model.eval()

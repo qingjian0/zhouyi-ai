@@ -11,7 +11,7 @@ import hashlib
 import math
 from pathlib import Path
 import json
-from typing import Iterable, Sequence
+from typing import Iterable, Iterator, Sequence
 
 try:
     import torch
@@ -436,6 +436,59 @@ class NativeClassiangLanguageModel(nn.Module):
             if generated:
                 return torch.cat(generated, dim=1), next_state
             return input_ids.new_empty((input_ids.shape[0], 0)), next_state
+        finally:
+            self.train(was_training)
+
+    def iter_generate_stream(
+        self, input_ids: Tensor, *,
+        state: NativeLanguageStreamState | None = None,
+        max_new_tokens: int = 64, temperature: float = 1.0,
+        eos_token_id: int = EOS_ID,
+    ) -> Iterator[tuple[Tensor, NativeLanguageStreamState]]:
+        """Yield one generated token and its resumable state without buffering output.
+
+        Consumers can persist the accompanying state and stop iteration at any
+        boundary. Resuming with an empty [batch, 0] input continues the same
+        logical generation stream; this iterator never accumulates prior output.
+        """
+        if input_ids.ndim != 2:
+            raise ValueError("generation input must have shape [batch, time]")
+        if (
+            isinstance(max_new_tokens, bool) or not isinstance(max_new_tokens, int)
+            or max_new_tokens < 1
+            or isinstance(temperature, bool) or not isinstance(temperature, (int, float))
+            or not math.isfinite(temperature) or temperature <= 0
+        ):
+            raise ValueError("max_new_tokens must be a positive integer and temperature positive")
+        if isinstance(eos_token_id, bool) or not isinstance(eos_token_id, int) or not 0 <= eos_token_id < self.config.vocab_size:
+            raise ValueError("eos_token_id is outside the configured vocabulary")
+        if torch.any(input_ids == PAD_ID):
+            raise ValueError("generation input must not contain padding")
+        if state is None and input_ids.shape[1] == 0:
+            raise ValueError("an empty generation input requires an existing stream state")
+        if state is not None:
+            state.validate_for(self)
+            if state.batch_size != input_ids.shape[0]:
+                raise ValueError("stream-state batch size mismatch")
+            if state.next_token_logits.device != input_ids.device:
+                raise ValueError("stream-state and input must be on the same device")
+        was_training = self.training
+        self.eval()
+        try:
+            with torch.no_grad():
+                next_state = state
+                if input_ids.shape[1] > 0:
+                    next_state = self.prefill_stream(input_ids, state=state)
+                if next_state is None:
+                    raise ValueError("generation requires a prompt or a resumable stream state")
+                logits = next_state.next_token_logits
+                for _ in range(max_new_tokens):
+                    token = torch.argmax(logits / temperature, dim=-1, keepdim=True)
+                    _, next_state = self.forward_stream(token, next_state)
+                    logits = next_state.next_token_logits
+                    yield token, next_state
+                    if bool(torch.all(token == eos_token_id)):
+                        break
         finally:
             self.train(was_training)
 
