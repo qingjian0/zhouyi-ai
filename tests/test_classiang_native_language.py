@@ -304,6 +304,9 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertTrue(torch.isfinite(loss))
         loss.backward()
         self.assertTrue(all(head.weight.grad is not None for head in self.model.parallel_token_heads))
+        self.assertIsNotNone(self.model.blocks[0].workspace.slots.grad)
+        self.assertIsNotNone(self.model.blocks[0].workspace.hyperedge_projection.weight.grad)
+        self.assertIsNotNone(self.model.blocks[0].recurrent.weight_ih_l0.grad)
 
     def test_parallel_span_loss_ignores_right_padding_and_short_sequences(self):
         ids = torch.tensor([[1, 20, 21, 0, 0]], dtype=torch.long)
