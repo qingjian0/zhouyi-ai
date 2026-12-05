@@ -109,3 +109,11 @@
 - 对混排行按括号及正文边界切分；保留 `&KR0763;` 原始转录占位，不擅自替换为推测字形。所有新增注文仍未定注家。
 - 总计 89 条：太玄 83、京氏 6；base_text 35、commentary 50、uncertain 4。字节审计 89/89 exact slices、89/89 blob SHA matches；同源 byte ranges 不重叠。
 - 这仍是数字文本切片审计，不是影印校勘或版本定本。Gold admitted 0、training eligible 0、rights receipts 0。
+
+
+## 107-span pilot refresh: 次五至次七 segmentation (2026-12-06)
+
+- 新增 18 条《太玄经》卷一第 92–99 行候选跨度，覆盖次五后续注文、次六经文/测辞与注文、次七经文/测辞与注文，并保留括号内外的原始边界。
+- 第 91 行仅含页标 `001-6b`，不生成正文跨度；本批仅处理第 92–99 行。新增注文不擅自归属范望、宋陆或其他注家。
+- 总计 107 条：太玄 101、京氏 6；层次分布为 base_text 43、commentary 60、uncertain 4。UTF-8 byte audit 107/107 exact slices、107/107 pinned blob SHA matches；同源 byte ranges 不重叠。
+- 本批只证明固定数字转录 blob 内的原文切片和字节定位，不构成影印校勘、版本定本、权利核验、Gold 准入或训练许可。Gold admitted 0、training eligible 0。

@@ -19,18 +19,18 @@
     "gold_admitted": 0,
     "training_eligible": 0,
     "span_segmentation_pilot": {
-      "records": 89,
+      "records": 107,
       "works": {
-        "tai_xuan_jing": 83,
+        "tai_xuan_jing": 101,
         "jing_shi_yi_zhuan": 6
       },
       "text_layers": {
-        "base_text": 35,
-        "commentary": 50,
+        "commentary": 60,
+        "base_text": 43,
         "uncertain": 4
       },
-      "byte_slice_exact_matches": 89,
-      "blob_sha_matches": 89,
+      "byte_slice_exact_matches": 107,
+      "blob_sha_matches": 107,
       "gold_admitted": 0,
       "training_eligible": 0
     }
