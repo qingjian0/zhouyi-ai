@@ -163,6 +163,31 @@ class CpgEiNativeCycleTests(unittest.TestCase):
                 )
             persist.assert_not_called()
 
+    def test_cycle_rejects_evaluator_feedback_outside_cycle_evidence_before_persistence(self):
+        graph, nodes, relation, transform = fixture()
+        services = NativeLifecycleServices(
+            authority=object(), e09_store=object(), ledger=object(),
+            domain_registry=object(), observer_credential=object(),
+            learner_credential=object(), evaluator_credential=object(),
+            feedback_by_evidence_id={
+                **{row.evidence_id: {"reviewed": True} for row in graph.evidence},
+                "unrelated:evidence": {"reviewed": True},
+            },
+        )
+        with patch("prototype.cpg_ei_native_cycle.persist_native_interop_exchange") as persist:
+            with self.assertRaisesRegex(ValueError, "unexpected=.*unrelated:evidence"):
+                run_cpg_ei_native_cycle(
+                    relation, transform, nodes, graph, FakeNativeModel(),
+                    context_relation_ids=("context:causal",),
+                    parent_state_ref="world:0", branch_id="branch:yx",
+                    query_id="query:cycle-feedback-extra", scope="worldline:cycle-test",
+                    episode_id="episode:cycle", learner_track="classiang-native",
+                    split=EvidenceSplit.SUPPORT,
+                    lifecycle_services=services,
+                    constraints=GlobalConstraints(result_limit=2), srok_limit=2,
+                )
+            persist.assert_not_called()
+
     def test_real_native_parallel_model_runs_through_the_cycle(self):
         graph, nodes, relation, transform = fixture()
         state = encode_hexagram((1, 0, 1, 0, 1, 0))
