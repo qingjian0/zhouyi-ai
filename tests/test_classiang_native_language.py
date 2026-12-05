@@ -127,6 +127,60 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             streamed.next_token_logits, expected.next_token_logits, atol=1e-5, rtol=1e-5,
         ))
 
+    def test_lazy_token_stream_consumes_one_million_byte_tokens_with_bounded_state(self):
+        total_tokens = 1_048_576
+        long_model = NativeClassiangLanguageModel(
+            NativeLanguageConfig(
+                d_model=8,
+                n_layers=1,
+                num_classiang_slots=2,
+                max_seq_len=4096,
+                dropout=0.0,
+            )
+        )
+        consumed_chunks = 0
+        consumed_tokens = 0
+
+        def token_chunks():
+            nonlocal consumed_chunks, consumed_tokens
+            for start in range(0, total_tokens, long_model.config.max_seq_len):
+                end = min(total_tokens, start + long_model.config.max_seq_len)
+                values = (
+                    torch.arange(start, end, dtype=torch.long).remainder(257) + 2
+                )
+                if start == 0:
+                    values[0] = 1
+                consumed_chunks += 1
+                consumed_tokens += end - start
+                yield values.unsqueeze(0)
+
+        long_model.eval()
+        with torch.no_grad():
+            state = long_model.prefill_token_stream(token_chunks())
+
+        self.assertEqual(consumed_chunks, total_tokens // long_model.config.max_seq_len)
+        self.assertEqual(consumed_tokens, total_tokens)
+        self.assertEqual(state.position_offset, total_tokens)
+        self.assertEqual(state.batch_size, 1)
+        self.assertEqual(tuple(state.next_token_logits.shape), (1, long_model.config.vocab_size))
+        self.assertEqual(
+            tuple(state.next_parallel_logits.shape),
+            (1, long_model.config.parallel_prediction_horizon, long_model.config.vocab_size),
+        )
+        retained_state_elements = (
+            sum(value.numel() for value in state.recurrent_states)
+            + state.next_token_logits.numel()
+            + state.next_parallel_logits.numel()
+        )
+        expected_state_elements = (
+            long_model.config.n_layers * long_model.config.d_model
+            + long_model.config.vocab_size
+            + long_model.config.parallel_prediction_horizon * long_model.config.vocab_size
+        )
+        self.assertEqual(retained_state_elements, expected_state_elements)
+        self.assertTrue(torch.isfinite(state.next_token_logits).all())
+        self.assertTrue(torch.isfinite(state.next_parallel_logits).all())
+
     def test_lazy_token_stream_resumes_from_saved_state_and_skips_empty_chunks(self):
         first = torch.tensor([[1] + [21 + (i % 20) for i in range(10)]], dtype=torch.long)
         second = torch.tensor([[22 + (i % 20) for i in range(13)]], dtype=torch.long)
