@@ -65,7 +65,7 @@
         "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR1a0001.jsonl",
         "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
       },
-      "layer_policy": "Gujilab record mixes base text and commentarial fragments; preserve raw records, separate 经/传/注 before treating as the canonical core text. ECT alternate is a separate witness, not silently merged."
+      "layer_policy": "Preserve the complete ECT-KRP source record and its textual divisions. Do not use it as a canonical witness until the exact Kanseki source edition is verified not to be a Siku Quanshu edition and the text layers are checked."
     },
     {
       "work_id": "laozi",
