@@ -283,5 +283,25 @@
     "逐项回查重复页标、空白叶、图表与卷末卦名表。",
     "来源版本、数字转录和训练权利未通过前，不进入 Gold 或训练。"
   ],
-  "validation_note": "File sizes cross-checked against the existing pinned recursive Git tree manifest; all file paths and blob SHAs match that manifest."
+  "validation_note": "File sizes cross-checked against the existing pinned recursive Git tree manifest; all file paths and blob SHAs match that manifest.",
+  "processing": {
+    "line_inventory": {
+      "path": "data/classical_text_line_inventory_v1.jsonl",
+      "records": 1068,
+      "taixuan_juan1": 658,
+      "jing_shi_yi_juan_shang": 410,
+      "verified_exact_line_and_utf8_offsets": true,
+      "validation_errors": 0
+    },
+    "jing_yi_hexagram_index": {
+      "path": "data/jing_shi_yi_juan_shang_hexagram_index_v1.jsonl",
+      "records": 30,
+      "unicode_symbols": 30,
+      "parsed_hexagram_name_candidates": 30,
+      "lower_upper_trigram_pairs": 30,
+      "verified_exact_line_and_utf8_offsets": true,
+      "validation_errors": 0
+    },
+    "gold_admission": "none"
+  }
 }
