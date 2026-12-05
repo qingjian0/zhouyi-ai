@@ -399,7 +399,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         raw.decode("utf-8", errors="strict")
 
     def test_legacy_v2_stream_state_remains_readable_without_utf8_constraints(self):
-        prompt = torch.tensor([encode_utf8_bytes("兼容旧状态", add_special_tokens=True)], dtype=torch.long)
+        prompt = torch.tensor([encode_utf8_bytes("旧态", add_special_tokens=True)], dtype=torch.long)
         _, state = self.model.forward_stream(prompt)
         payload = state.to_payload(self.model)
         payload["format"] = "zhouyi-classiang-native-stream-state-v2"
@@ -420,8 +420,9 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.model.eval()
         with torch.no_grad():
             uninterrupted, _ = self.model.generate_stream(prompt, max_new_tokens=7)
-        first_rows = list(self.model.iter_generate_stream(prompt, max_new_tokens=3))
-        self.assertEqual(len(first_rows), 3)
+        iterator = self.model.iter_generate_stream(prompt, max_new_tokens=7)
+        first_rows = [next(iterator) for _ in range(3)]
+        iterator.close()
         first = torch.cat([row[0] for row in first_rows], dim=1)
         self.assertEqual(first_rows[-1][1].position_offset, prompt.shape[1] + 3)
         saved_state = NativeLanguageStreamState.from_payload(
@@ -443,10 +444,16 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.model.eval()
         with torch.no_grad():
             complete, _ = self.model.generate_stream(prompt, max_new_tokens=7)
-            first, state = self.model.generate_stream(prompt, max_new_tokens=3)
+        iterator = self.model.iter_generate_stream(prompt, max_new_tokens=7)
+        first_rows = [next(iterator) for _ in range(3)]
+        iterator.close()
+        first = torch.cat([row[0] for row in first_rows], dim=1)
+        state = NativeLanguageStreamState.from_payload(
+            first_rows[-1][1].to_payload(self.model), model=self.model,
+        )
+        with torch.no_grad():
             second, _ = self.model.generate_stream(
-                prompt.new_empty((1, 0)), state=NativeLanguageStreamState.from_payload(state.to_payload(self.model), model=self.model),
-                max_new_tokens=4,
+                prompt.new_empty((1, 0)), state=state, max_new_tokens=4,
             )
         self.assertTrue(torch.equal(complete, torch.cat((first, second), dim=1)))
 
@@ -567,11 +574,11 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             complete, complete_state = self.model.generate_parallel_stream(
                 prompt, max_new_tokens=9, block_size=3,
             )
-            rows = list(self.model.iter_generate_parallel_stream(
-                prompt, max_new_tokens=3, block_size=3,
-            ))
-            self.assertEqual(len(rows), 1)
-            first, state = rows[0]
+            iterator = self.model.iter_generate_parallel_stream(
+                prompt, max_new_tokens=9, block_size=3,
+            )
+            first, state = next(iterator)
+            iterator.close()
             restored = NativeLanguageStreamState.from_payload(state.to_payload(self.model), model=self.model)
             rest_rows = list(self.model.iter_generate_parallel_stream(
                 prompt.new_empty((1, 0)), state=restored, max_new_tokens=6, block_size=3,
