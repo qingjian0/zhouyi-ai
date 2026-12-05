@@ -170,19 +170,18 @@
     {
       "work_id": "chunqiu",
       "title": "春秋",
-      "status": "standalone_base_text_source_gap",
-      "primary_source": null,
+      "status": "candidate_source_found_layer_extraction_required",
+      "primary_source": {
+        "repository": "direct-phonology/ect-krp",
+        "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+        "path": "jsonl/KR1e0001.jsonl",
+        "series_id": "KR1e0001",
+        "title": "春秋左传（含经文段）",
+        "license": "CC BY-SA 4.0",
+        "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR1e0001.jsonl",
+        "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
+      },
       "related_sources": [
-        {
-          "repository": "direct-phonology/ect-krp",
-          "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
-          "path": "jsonl/KR1e0001.jsonl",
-          "series_id": "KR1e0001",
-          "title": "春秋左传",
-          "license": "CC BY-SA 4.0",
-          "url": "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/jsonl/KR1e0001.jsonl",
-          "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
-        },
         {
           "repository": "direct-phonology/ect-krp",
           "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
@@ -204,7 +203,7 @@
           "processing": "Upstream removes paratext, punctuation, whitespace and non-Chinese characters; candidate transcription, not diplomatic transcription."
         }
       ],
-      "layer_policy": "The searched GitHub corpora expose the three commentary traditions, not a verified standalone 春秋经 file. Keep the three sources separate as 经传/传文 candidates; do not relabel a commentary as the base Classic or fabricate a reconstructed 经文."
+      "layer_policy": "KR1e0001 records contain explicit 经 and 传 markers in the same source record (e.g. 隐公元年经…隱公元年傳…). Preserve the complete upstream record, then extract the 经 segment and Zuo Zhuan 传 segment into separate derived files with byte offsets/source record IDs; do not treat the entire combined record as pure 经文. Gongyang and Guliang remain separate commentary witnesses."
     },
     {
       "work_id": "mozi",
