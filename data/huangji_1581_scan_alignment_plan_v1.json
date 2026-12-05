@@ -24,7 +24,12 @@
       "human_page_number_base": 1,
       "size_bytes": 73253580,
       "sha1": null,
-      "sha256": null
+      "sha256": null,
+      "pixel_width": 1754,
+      "pixel_height": 1835,
+      "dimensions_source": "Wikimedia Commons file page: https://commons.wikimedia.org/wiki/File:NCL-06424_1_皇極經世全書.pdf",
+      "size_source": "Wikimedia Commons file page (69.86 MB displayed; exact bytes already recorded in catalog record)",
+      "metadata_status": "commons_file_page_metadata_checked"
     },
     {
       "part_id": "NCL-06424-2",
@@ -35,7 +40,12 @@
       "human_page_number_base": 1,
       "size_bytes": 39135936,
       "sha1": "fcf8b4af8405e439be4ebaece518ee1c738e8dff",
-      "sha256": null
+      "sha256": null,
+      "pixel_width": 1754,
+      "pixel_height": 1247,
+      "dimensions_source": "Wikimedia Commons file page: https://commons.wikimedia.org/wiki/File:NCL-06424_2_皇極經世全書.pdf",
+      "size_source": "Wikimedia Commons file page (37.32 MB displayed; exact bytes already recorded in catalog record)",
+      "metadata_status": "commons_file_page_metadata_checked"
     }
   ],
   "page_numbering_policy": {
