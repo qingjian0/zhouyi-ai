@@ -13,7 +13,7 @@ from prototype.classiang_native_operator_model import (
     _summarize_test_predictions,
 )
 from prototype.classiang_native_parallel import (
-    MODEL_TYPE, ParallelSparseHyperedgeModel,
+    MODEL_TYPE, ParallelSparseHyperedgeModel, WeakCompositionExample,
 )
 from prototype.classiang_native_intervention_eval import (
     ContextInterventionPair, evaluate_context_interventions,
@@ -77,7 +77,88 @@ def admitted_train_example(example_id, label_value):
     return AdmittedCompositionExample(label, receipt, order, ())
 
 
+
+def weak_graph_fixture(reviewed=False):
+    evidence = (
+        EvidenceRef("we1", "weak-src", "weak-family", "book:p1", "CC0-1.0", reviewed),
+        EvidenceRef("we2", "weak-src", "weak-family", "book:p1", "CC0-1.0", reviewed),
+        EvidenceRef("we3", "weak-src", "weak-family", "book:p1", "CC0-1.0", reviewed),
+    )
+    symbols = (
+        Symbol("wa", "natural", "agent", (("kind", "active"),), ("we1",)),
+        Symbol("wb", "natural", "object", (("kind", "passive"),), ("we1",)),
+        Symbol("wc", "natural", "agent", (("kind", "active"),), ("we2",)),
+        Symbol("wd", "natural", "state", (("kind", "changed"),), ("we2",)),
+        Symbol("we", "natural", "process", (("kind", "ongoing"),), ("we3",)),
+        Symbol("wf", "natural", "state", (("kind", "stable"),), ("we3",)),
+    )
+    relations = (
+        Relation("wr1", "initiates", (("agent", "wa"), ("patient", "wb")), ("we1",)),
+        Relation("wr2", "transforms", (("source", "wb"), ("target", "wc")), ("we2",)),
+        Relation("wr3", "stabilizes", (("subject", "we"), ("object", "wf")), ("we3",)),
+    )
+    return SymbolGraph(evidence, symbols, relations)
+
+
+def weak_example(example_id, label, *, confidence=0.8, status="weak"):
+    return WeakCompositionExample(
+        example_id=example_id, relation_ids=("wr1", "wr2"),
+        evidence_ids=("we1", "we2"), context=(), label=label,
+        confidence=confidence, annotation_status=status,
+        source_id="weak-src", source_locator="book:p1",
+        source_family_id="weak-family", group_id=f"group-{example_id}",
+        generator_version="weak-rules-v1", license_id="CC0-1.0",
+    )
+
+
 class ParallelSparseHyperedgeTests(unittest.TestCase):
+
+    def test_weak_fit_updates_native_hyperedge_parameters_without_gold_admission(self):
+        graph = weak_graph_fixture()
+        examples = (weak_example("weak-positive", 1), weak_example("weak-negative", 0, confidence=0.6))
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, seed=41, require_reviewed=False,
+        )
+        before = {
+            "embedding": model.embeddings["relation:initiates"][0],
+            "factor": model.factors[0][0],
+            "position": model.position_bias[0][0],
+            "output": model.output_weights[0][0],
+        }
+        losses = model.fit_weak(graph, examples, epochs=2, learning_rate=0.01, seed=43)
+        self.assertEqual(len(losses), 2)
+        self.assertTrue(all(math.isfinite(value) for value in losses))
+        self.assertEqual(model.weak_trained_examples, 2)
+        self.assertEqual(model.trained_examples, 0)
+        self.assertEqual(model.epochs, 2)
+        self.assertNotEqual(model.embeddings["relation:initiates"][0], before["embedding"])
+        self.assertNotEqual(model.factors[0][0], before["factor"])
+        self.assertNotEqual(model.position_bias[0][0], before["position"])
+        self.assertNotEqual(model.output_weights[0][0], before["output"])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "weak-native.json"
+            model.save(path)
+            restored = ParallelSparseHyperedgeModel.load(path)
+            self.assertEqual(restored.weak_trained_examples, 2)
+
+    def test_gold_fit_does_not_accept_weak_dto(self):
+        graph = weak_graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(
+            graph, dimension=8, max_order=4, require_reviewed=False,
+        )
+        with self.assertRaisesRegex(ValueError, "M19/M1/M2 admitted examples only"):
+            model.fit(graph, (weak_example("weak", 1), weak_example("weak-2", 0)))
+
+    def test_weak_fit_rejects_reviewed_evidence_and_gold_status(self):
+        with self.assertRaisesRegex(ValueError, "unreviewed evidence"):
+            weak_example("reviewed", 1).validate(weak_graph_fixture(reviewed=True), max_order=4)
+        with self.assertRaisesRegex(ValueError, "weak/pseudo/unreviewed"):
+            weak_example("gold-status", 1, status="gold").validate(weak_graph_fixture(), max_order=4)
+
+    def test_default_initialization_still_rejects_unreviewed_graph(self):
+        with self.assertRaisesRegex(ValueError, "unreviewed evidence"):
+            ParallelSparseHyperedgeModel.initialize(weak_graph_fixture(), dimension=8, max_order=4)
+
     def test_ordered_slots_are_encoded_without_recurrent_state(self):
         graph = graph_fixture()
         model = ParallelSparseHyperedgeModel.initialize(
