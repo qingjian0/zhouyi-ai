@@ -173,7 +173,7 @@ jobs:
       - name: Upload both isolated checkpoints and reports
         uses: actions/upload-artifact@v4
         with:
-          name: classiang-source-text-pretraining-smoke
+          name: classiang-source-text-pretraining-results
           path: |
             artifacts/classiang-source-text-pretrain-*
             artifacts/classiang-source-text-generation-*.json
