@@ -90,15 +90,24 @@ class NativeLanguageStreamState:
         }
 
     def validate_for(self, model: "NativeClassiangLanguageModel") -> None:
+        if isinstance(self.position_offset, bool) or not isinstance(self.position_offset, int) or self.position_offset < 0:
+            raise ValueError("stream-state position_offset must be a non-negative integer")
+        if isinstance(self.batch_size, bool) or not isinstance(self.batch_size, int) or self.batch_size < 1:
+            raise ValueError("stream-state batch_size must be a positive integer")
         if len(self.recurrent_states) != len(model.blocks):
             raise ValueError("stream-state recurrent layer count mismatch")
+        parameter = next(model.parameters())
         if self.next_token_logits.ndim != 2 or tuple(self.next_token_logits.shape) != (
             self.batch_size, model.config.vocab_size
         ):
             raise ValueError("stream-state next-token logits have an incompatible shape")
+        if self.next_token_logits.device != parameter.device or self.next_token_logits.dtype != parameter.dtype:
+            raise ValueError("stream-state logits device or dtype does not match the model")
         for value in self.recurrent_states:
             if tuple(value.shape) != (1, self.batch_size, model.config.d_model):
                 raise ValueError("stream-state recurrent tensor has an incompatible shape")
+            if value.device != parameter.device or value.dtype != parameter.dtype:
+                raise ValueError("stream-state recurrent tensor device or dtype does not match the model")
         if not torch.isfinite(self.next_token_logits).all() or any(
             not torch.isfinite(value).all() for value in self.recurrent_states
         ):
@@ -301,8 +310,13 @@ class NativeClassiangLanguageModel(nn.Module):
         """Generate from one persistent stream; pass an empty chunk to resume."""
         if input_ids.ndim != 2:
             raise ValueError("generation input must have shape [batch, time]")
-        if max_new_tokens < 0 or not math.isfinite(temperature) or temperature <= 0:
-            raise ValueError("max_new_tokens must be non-negative and temperature positive")
+        if (
+            isinstance(max_new_tokens, bool) or not isinstance(max_new_tokens, int)
+            or max_new_tokens < 0
+            or isinstance(temperature, bool) or not isinstance(temperature, (int, float))
+            or not math.isfinite(temperature) or temperature <= 0
+        ):
+            raise ValueError("max_new_tokens must be a non-negative integer and temperature positive")
         if torch.any(input_ids == PAD_ID):
             raise ValueError("generation input must not contain padding")
         if state is None and input_ids.shape[1] == 0:
