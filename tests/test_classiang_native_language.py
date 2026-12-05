@@ -156,7 +156,11 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertEqual(state.position_offset, prompt.shape[1])
         self.assertEqual(tuple(state.next_token_logits.shape), (1, 259))
         self.assertEqual(len(state.recurrent_states), self.model.config.n_layers)
-        retained = sum(value.numel() for value in state.recurrent_states) + state.next_token_logits.numel()
+        retained = (
+            sum(value.numel() for value in state.recurrent_states)
+            + state.next_token_logits.numel()
+            + state.next_parallel_logits.numel()
+        )
         expected_retained = (
             self.model.config.n_layers * self.model.config.d_model
             + self.model.config.vocab_size
