@@ -239,13 +239,13 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertTrue(torch.equal(complete, torch.cat((first, second), dim=1)))
 
     def test_legacy_stream_state_without_parallel_logits_remains_recurrent_resumable(self):
-        prompt = torch.tensor([encode_utf8_bytes("旧状态恢复")], dtype=torch.long)
+        prompt = torch.tensor([encode_utf8_bytes("旧态")], dtype=torch.long)
         _, state = self.model.forward_stream(prompt)
         payload = state.to_payload(self.model)
         payload.pop("next_parallel_logits")
         restored = NativeLanguageStreamState.from_payload(payload, model=self.model)
         self.assertIsNone(restored.next_parallel_logits)
-        continuation = torch.tensor([encode_utf8_bytes("继续")], dtype=torch.long)
+        continuation = torch.tensor([encode_utf8_bytes("续")], dtype=torch.long)
         output, continued = self.model.forward_stream(continuation, restored)
         self.assertEqual(continued.position_offset, prompt.shape[1] + continuation.shape[1])
         self.assertIsNotNone(continued.next_parallel_logits)
