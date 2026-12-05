@@ -301,5 +301,33 @@
       },
       "layer_policy": "Preserve 21 chapter divisions and internal textual structure; keep Gao You commentary separate."
     }
-  ]
+  ],
+  "acquisition": {
+    "adapter": "prototype/upstream_classical_corpus.py",
+    "source_manifest": "data/upstream_classical_gold_reuse_v1.json",
+    "primary_adapter_work_ids": [
+      "zhouyi_jing",
+      "laozi",
+      "daxue",
+      "zhongyong",
+      "lunyu",
+      "mengzi",
+      "shijing",
+      "shangshu",
+      "liji",
+      "ect_alt_kr1e0001",
+      "mozi",
+      "zhuangzi",
+      "xunzi",
+      "hanfeizi",
+      "sunzi",
+      "huainanzi"
+    ],
+    "supporting_witness_adapter_work_ids": [
+      "ect_alt_kr1e0007",
+      "ect_alt_kr1e0008"
+    ],
+    "command": "python prototype/upstream_classical_corpus.py --output-dir .cache/classical-core16 --skip-m1 --only zhouyi_jing laozi daxue zhongyong lunyu mengzi shijing shangshu liji ect_alt_kr1e0001 mozi zhuangzi xunzi hanfeizi sunzi huainanzi ect_alt_kr1e0007 ect_alt_kr1e0008",
+    "rationale": "The existing adapter already supports all selected upstream sources. --skip-m1 stages pinned source files and a candidate manifest without writing candidate text into M1; perform rights, edition, and 经/传 layer checks before any later admission."
+  }
 }
