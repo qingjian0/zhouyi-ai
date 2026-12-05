@@ -491,8 +491,13 @@
           "physical_fascicle_label": "第1冊",
           "file": "NLC892-411999023276-105119 皇極經世 第1冊.pdf",
           "pdf_pages": 58,
-          "sha1": null,
-          "alignment_status": "not_examined"
+          "sha1": "1df99ef698ab32d20829fd41195ad9dedd210807",
+          "alignment_status": "not_examined",
+          "sha1_source": "Wikimedia Commons structured metadata for File:NLC892-411999023276-105119 皇極經世 第1冊.pdf",
+          "dimensions_px": "4789×7762",
+          "size_bytes": 18291603,
+          "source_description": "卷首；存《皇極經世》卷一至卷十（馆藏整体说明），十二行，白口，四周单边。",
+          "metadata_status": "commons_file_page_metadata_checked"
         },
         {
           "physical_fascicle_label": "第2冊",
@@ -547,8 +552,12 @@
           "physical_fascicle_label": "第9冊",
           "file": "NLC892-411999023276-105224 皇極經世 第9冊.pdf",
           "pdf_pages": 59,
-          "sha1": null,
-          "alignment_status": "not_examined"
+          "sha1": "2a8eb467b701efa1e5bfb77a4954cee5a6410f2e",
+          "alignment_status": "not_examined",
+          "sha1_source": "Wikimedia Commons structured metadata for File:NLC892-411999023276-105224 皇極經世 第9冊.pdf",
+          "dimensions_px": "4862×7814",
+          "size_bytes": 18602505,
+          "metadata_status": "commons_file_page_metadata_checked"
         },
         {
           "physical_fascicle_label": "第10冊",
