@@ -170,6 +170,75 @@ jobs:
           python -m prototype.classiang_native_generation_eval \
             --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt \
             --report artifacts/classiang-source-text-generation-cc-by-sa-report.json
+      - name: Train a larger CC0 native capacity candidate
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-scaled-candidate.pt \
+            --report artifacts/classiang-source-text-pretrain-cc0-scaled-candidate-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 32 --epochs 1
+      - name: Evaluate the larger CC0 native capacity candidate
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-scaled-candidate.pt \
+            --report artifacts/classiang-source-text-generation-cc0-scaled-candidate-report.json
+      - name: Train a larger isolated CC BY-SA native candidate including Laozi and Zhouyi
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --license-cohort CC-BY-SA-4.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-scaled-candidate.pt \
+            --report artifacts/classiang-source-text-pretrain-cc-by-sa-scaled-candidate-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 16 --epochs 1
+      - name: Evaluate the larger isolated CC BY-SA native candidate
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-scaled-candidate.pt \
+            --report artifacts/classiang-source-text-generation-cc-by-sa-scaled-candidate-report.json
+      - name: Verify and compare scaled candidates without promoting them
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("artifacts")
+          comparisons = {}
+          for cohort, base in (
+              ("CC0-1.0", "cc0"),
+              ("CC-BY-SA-4.0", "cc-by-sa"),
+          ):
+              baseline = json.loads((root / f"classiang-source-text-pretrain-{base}-full-report.json").read_text(encoding="utf-8"))
+              candidate = json.loads((root / f"classiang-source-text-pretrain-{base}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              generation = json.loads((root / f"classiang-source-text-generation-{base}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              assert candidate["license_cohort"] == cohort
+              assert candidate["config"]["dimension"] == 64
+              assert candidate["config"]["layers"] == 2
+              assert candidate["config"]["slots"] == 16
+              assert candidate["locked_test_loaded"] is False
+              assert candidate["semantic_gold_used"] is False
+              assert candidate["corpus_manifest_sha256"] == baseline["corpus_manifest_sha256"]
+              assert generation["parameter_count"] == candidate["parameter_count"]
+              assert generation["utf8_valid_output_count"] == generation["prompt_count"]
+              assert generation["outputs_with_replacement_character"] == 0
+              comparisons[cohort] = {
+                  "baseline_parameters": baseline["parameter_count"],
+                  "candidate_parameters": candidate["parameter_count"],
+                  "baseline_validation_perplexity": baseline["validation_metrics"]["perplexity"],
+                  "candidate_validation_perplexity": candidate["validation_metrics"]["perplexity"],
+                  "candidate_generation_unique_character_ratio": generation["mean_unique_character_ratio"],
+                  "candidate_generation_trigram_repeat_rate": generation["mean_trigram_repeat_rate"],
+                  "candidate_distinct_outputs": generation["distinct_output_count"],
+                  "candidate_utf8_valid_outputs": generation["utf8_valid_output_count"],
+                  "claim_boundary": "Exploratory scale comparison only; no semantic Gold or general reasoning claim.",
+              }
+          (root / "classiang-native-scale-sweep-comparison.json").write_text(
+              json.dumps(comparisons, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+          )
+          print(json.dumps(comparisons, ensure_ascii=False, indent=2))
+          PY
       - name: Bind checkpoints and reports to the exact source manifest
         run: |
           python - <<'PY'
