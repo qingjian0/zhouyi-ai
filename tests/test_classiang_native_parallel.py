@@ -201,6 +201,8 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
                 admitted_train_example("gold-after-weak-a", 0),
                 admitted_train_example("gold-after-weak-b", 1),
             ), epochs=1)
+        with self.assertRaisesRegex(ValueError, "Gold evaluation cannot use"):
+            weak_model.predict(gold_graph, admitted_train_example("gold-eval-after-weak", 1))
 
         gold_model = ParallelSparseHyperedgeModel.initialize(gold_graph, dimension=8, max_order=4)
         gold_model.fit(gold_graph, (
