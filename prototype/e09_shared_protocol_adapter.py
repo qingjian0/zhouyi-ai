@@ -530,6 +530,7 @@ class E09SharedProtocolAdapter:
             )
             prediction_payload = {
                 "prediction_id": commit.prediction_id,
+                "input_digest": input_digest,
                 "interop_commit_digest": interop_commit.commit_digest,
                 "observation_id": observation_id,
                 "query_id": observation_id,

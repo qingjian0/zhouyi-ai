@@ -122,7 +122,7 @@ Zhouyi-AI 的主体是 **CPG-EI（组合并行生成与易象启发式认知架�
 在仓库根目录执行以下单条命令，可运行易象/SROK → CSG-GCR → 原生 Classiang → E09/E12-A6 的最小集成测试。测试包含真实原生模型入口、E09 Observation/PredictionCommit/EvidenceReveal、E12-A6 持久化，以及 E12 写入失败后的幂等恢复：
 
 ```bash
-python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3" && python -m unittest tests.test_cpg_ei_native_cycle tests.test_cpg_ei_native_lifecycle tests.test_classiang_native_interop tests.test_e09_authority_services -v
+python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3" && python -m unittest tests.test_cpg_ei_native_cycle tests.test_cpg_ei_native_lifecycle tests.test_classiang_native_interop tests.test_e09_authority_services tests.test_e09_authority_ipc -v
 ```
 
 这条命令验证的是工程集成契约，不代表 CPG-EI 已具备通用认知能力。

@@ -6,8 +6,10 @@ All identity claims are derived from SO_PEERCRED and a fixed server-owned
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 import math
 import os
+import socket
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -18,6 +20,8 @@ from prototype.e12a6_unix_socket import (
 )
 from prototype.e12a6_writer_runtime import E12A6WriterRuntime
 from prototype.e09_authority_services import E09Clock
+from prototype.e12a6_lifecycle_contract import Candidate, CandidateState, Evidence, SplitRole
+from prototype.e12a6_zpcm_persistence import _candidate_to_dict, _evidence_to_dict
 from prototype.e12a6_writer_service import E12A6WorkloadAuthenticator
 from prototype.typed_csg_gcr import TypedCandidateProposal
 from prototype.typed_hypergraph_unifier import (
@@ -28,6 +32,7 @@ from prototype.typed_hypergraph_unifier import (
 
 PROTOCOL_VERSION = 1
 SUBMIT_OPERATION = "submit_authorized_merge_candidate"
+SUBMIT_NATIVE_OPERATION = "submit_native_prediction_bundle"
 _MAX_ITEMS = 4096
 _MAX_STRING = 16_384
 _MAX_DEPTH = 24
@@ -284,6 +289,99 @@ def _global_constraints(raw: Any) -> GlobalConstraints:
     )
 
 
+def _native_candidate(raw: Any) -> Candidate:
+    fields = {
+        "candidate_id", "version", "canonical_expression", "proposer_family",
+        "supporting_families", "input_types", "operator", "conditions",
+        "uncertainty", "complexity", "proposal_cost", "parent_refs",
+        "evidence_ids", "state",
+    }
+    row = _object(raw, fields, set(), "native_candidate")
+    def strings(name: str) -> tuple[str, ...]:
+        return tuple(_text(item, f"candidate.{name}") for item in _sequence(row[name], f"candidate.{name}"))
+    uncertainty = row["uncertainty"]
+    cost = row["proposal_cost"]
+    if (type(uncertainty) not in (int, float) or not math.isfinite(float(uncertainty))
+            or type(cost) not in (int, float) or not math.isfinite(float(cost))):
+        raise E12A6UDSProtocolError("native candidate numeric fields must be finite numbers")
+    try:
+        state = CandidateState(_text(row["state"], "candidate.state"))
+    except ValueError as exc:
+        raise E12A6UDSProtocolError("native candidate state is unsupported") from exc
+    return Candidate(
+        candidate_id=_text(row["candidate_id"], "candidate.candidate_id"),
+        version=_int(row["version"], "candidate.version", minimum=1),
+        canonical_expression=_text(row["canonical_expression"], "candidate.canonical_expression"),
+        proposer_family=_text(row["proposer_family"], "candidate.proposer_family"),
+        supporting_families=strings("supporting_families"),
+        input_types=strings("input_types"),
+        operator=_text(row["operator"], "candidate.operator"),
+        conditions=strings("conditions"),
+        uncertainty=float(uncertainty),
+        complexity=_int(row["complexity"], "candidate.complexity", minimum=1),
+        proposal_cost=float(cost),
+        parent_refs=strings("parent_refs"),
+        evidence_ids=strings("evidence_ids"),
+        state=state,
+    )
+
+
+def _native_evidence(raw: Any) -> Evidence:
+    fields = {
+        "evidence_id", "episode_id", "world_family", "split_role",
+        "observation_id", "outcome", "model_version", "measurement_cost",
+        "prediction_commit_step", "label_visibility_step", "provenance",
+        "domain_id", "domain_registry_id", "domain_registry_version",
+    }
+    row = _object(raw, fields, set(), "native_evidence")
+    cost = row["measurement_cost"]
+    if type(cost) not in (int, float) or not math.isfinite(float(cost)) or cost < 0:
+        raise E12A6UDSProtocolError("native evidence measurement_cost must be finite and non-negative")
+    try:
+        split_role = SplitRole(_text(row["split_role"], "evidence.split_role"))
+    except ValueError as exc:
+        raise E12A6UDSProtocolError("native evidence split_role is unsupported") from exc
+    return Evidence(
+        evidence_id=_text(row["evidence_id"], "evidence.evidence_id"),
+        episode_id=_text(row["episode_id"], "evidence.episode_id"),
+        world_family=_text(row["world_family"], "evidence.world_family"),
+        split_role=split_role,
+        observation_id=_text(row["observation_id"], "evidence.observation_id"),
+        outcome=_text(row["outcome"], "evidence.outcome"),
+        model_version=_text(row["model_version"], "evidence.model_version"),
+        measurement_cost=float(cost),
+        prediction_commit_step=_optional_int(row["prediction_commit_step"], "evidence.prediction_commit_step"),
+        label_visibility_step=_optional_int(row["label_visibility_step"], "evidence.label_visibility_step"),
+        provenance=_text(row["provenance"], "evidence.provenance"),
+        domain_id=_text(row["domain_id"], "evidence.domain_id"),
+        domain_registry_id=_text(row["domain_registry_id"], "evidence.domain_registry_id"),
+        domain_registry_version=_text(row["domain_registry_version"], "evidence.domain_registry_version"),
+    )
+
+
+def decode_native_submit_request(request: dict[str, Any]) -> dict[str, Any]:
+    """Decode the closed, versioned native-prediction writer request."""
+    bounded = _json_value(request, "native_request")
+    obj = _object(
+        bounded,
+        {"version", "operation", "scope", "episode_id", "candidate", "prediction_event_id", "learner_track"},
+        set(),
+        "native_request",
+    )
+    if _int(obj["version"], "version", minimum=1, maximum=PROTOCOL_VERSION) != PROTOCOL_VERSION:
+        raise E12A6UDSProtocolError("unsupported native writer protocol version")
+    if _text(obj["operation"], "operation") != SUBMIT_NATIVE_OPERATION:
+        raise E12A6UDSProtocolError("unsupported native writer operation")
+    candidate = _native_candidate(obj["candidate"])
+    return {
+        "scope": _text(obj["scope"], "scope"),
+        "episode_id": _text(obj["episode_id"], "episode_id"),
+        "candidate": candidate,
+        "prediction_event_id": _text(obj["prediction_event_id"], "prediction_event_id"),
+        "learner_track": _text(obj["learner_track"], "learner_track"),
+    }
+
+
 def decode_submit_request(request: dict[str, Any]) -> dict[str, Any]:
     """Decode the only supported operation; reject every unknown schema field."""
     bounded = _json_value(request, "request")
@@ -348,6 +446,10 @@ class E12A6UDSWriterApplication:
         trusted_verifier_id: str,
         allowed_uids: set[int] | frozenset[int],
         clock: E09Clock | None = None,
+        socket_parent_mode: int = 0o700,
+        socket_mode: int = 0o600,
+        socket_gid: int | None = None,
+        native_receipt_issuer: Any | None = None,
     ) -> None:
         if not isinstance(scope, str) or not scope.strip():
             raise ValueError("scope must be a non-empty string")
@@ -374,6 +476,10 @@ class E12A6UDSWriterApplication:
         self._receipt_signature_verifier = receipt_signature_verifier
         self._trusted_verifier_id = trusted_verifier_id
         self._clock = clock
+        self._socket_parent_mode = socket_parent_mode
+        self._socket_mode = socket_mode
+        self._socket_gid = socket_gid
+        self._native_receipt_issuer = native_receipt_issuer
 
     def _dispatch(self, peer: E12A6PeerCredentials, request: dict[str, Any]) -> dict[str, Any]:
         credential = self._mapping.get((peer.uid, peer.gid))
@@ -381,6 +487,18 @@ class E12A6UDSWriterApplication:
             raise E12A6IPCError("kernel peer UID/GID has no configured workload binding")
         if self._runtime is None or self._runtime.service is None:
             raise E12A6IPCError("writer runtime is not available")
+        if request.get("operation") == SUBMIT_NATIVE_OPERATION:
+            decoded = decode_native_submit_request(request)
+            result = self._runtime.service.submit_native_prediction_bundle(
+                credential, **decoded,
+            )
+            return {
+                "native_prediction_receipt_id": result.native_prediction_receipt_id,
+                "submitter_workload_id": result.submitter_workload_id,
+                "candidate_id": result.candidate_id,
+                "candidate_version": result.candidate_version,
+                "replayed": bool(result.lifecycle_receipt.replayed),
+            }
         decoded = decode_submit_request(request)
         result = self._runtime.service.submit_authorized_merge_candidate(
             credential, **decoded,
@@ -402,12 +520,16 @@ class E12A6UDSWriterApplication:
             trusted_verifier_id=self._trusted_verifier_id,
             scope=self._scope,
             clock=self._clock,
+            native_receipt_issuer=self._native_receipt_issuer,
         )
         self._runtime = runtime
         try:
             self._server = E12A6UnixSocketServer(
                 self._socket_path, self._dispatch,
                 allowed_uids=self._allowed_uids,
+                parent_mode=self._socket_parent_mode,
+                socket_mode=self._socket_mode,
+                socket_gid=self._socket_gid,
             ).start()
         except Exception:
             self._runtime = None
@@ -431,3 +553,316 @@ class E12A6UDSWriterApplication:
 
     def __exit__(self, exc_type, exc, traceback) -> None:
         self.close()
+
+
+
+@dataclass(frozen=True)
+class E12A6UDSWriterReceipt:
+    """Redacted acknowledgement returned by the isolated E12-A6 writer."""
+
+    authorization_receipt_id: str
+    submitter_workload_id: str
+    proposal_ids: tuple[str, ...]
+    replayed: bool
+
+
+@dataclass(frozen=True)
+class E12A6NativePredictionUDSWriterReceipt:
+    """Redacted acknowledgement for an atomically committed native prediction."""
+
+    native_prediction_receipt_id: str
+    submitter_workload_id: str
+    candidate_id: str
+    candidate_version: int
+    replayed: bool
+
+
+def _wire_variable_ref(ref: VariableRef) -> dict[str, str]:
+    return {"namespace": ref.namespace, "name": ref.name}
+
+
+def _wire_typed_proposal(item: TypedCandidateProposal) -> dict[str, Any]:
+    if not isinstance(item, TypedCandidateProposal):
+        raise TypeError("proposals must contain TypedCandidateProposal values")
+    proposal, edge = item.proposal, item.hyperedge
+    constraints = item.constraints
+    return {
+        "proposal": {
+            "proposal_id": proposal.proposal_id,
+            "parent_state_ref": proposal.parent_state_ref,
+            "branch_id": proposal.branch_id,
+            "bindings": [list(pair) for pair in proposal.bindings],
+            "evidence_refs": list(proposal.evidence_refs),
+            "requires": list(proposal.requires),
+            "excludes": list(proposal.excludes),
+            "score": proposal.score,
+            "cost": proposal.cost,
+            "candidate_kind": proposal.candidate_kind,
+        },
+        "hyperedge": {
+            "edge_id": edge.edge_id,
+            "parent_state_ref": edge.parent_state_ref,
+            "branch_id": edge.branch_id,
+            "relation_type": edge.relation_type,
+            "roles": [{
+                "role": role.role,
+                "variable": _wire_variable_ref(role.variable),
+                "member_id": role.member_id,
+                "member_type": role.member_type,
+            } for role in edge.roles],
+            "evidence_refs": list(edge.evidence_refs),
+            "active_from": edge.active_from,
+            "active_until": edge.active_until,
+        },
+        "variables": [{
+            "ref": _wire_variable_ref(spec.ref),
+            "value_type": spec.value_type,
+            "required": spec.required,
+        } for spec in item.variables],
+        "constraints": {
+            "equal": [{
+                "left": _wire_variable_ref(row.left),
+                "right": _wire_variable_ref(row.right),
+            } for row in constraints.equal],
+            "not_equal": [{
+                "left": _wire_variable_ref(row.left),
+                "right": _wire_variable_ref(row.right),
+            } for row in constraints.not_equal],
+            "role_requirements": [{
+                "relation_type": row.relation_type,
+                "role": row.role,
+                "required": row.required,
+                "allowed_member_types": list(row.allowed_member_types),
+            } for row in constraints.role_requirements],
+            "subtype_of": [list(pair) for pair in constraints.subtype_of],
+        },
+        "semantic_status": item.semantic_status,
+    }
+
+
+def _wire_branch_snapshot(snapshot: BranchSnapshot) -> dict[str, Any]:
+    if not isinstance(snapshot, BranchSnapshot):
+        raise TypeError("branch_snapshots must contain BranchSnapshot values")
+    return {
+        "parent_state_ref": snapshot.parent_state_ref,
+        "parent_state_hash": snapshot.parent_state_hash,
+        "branch_id": snapshot.branch_id,
+        "base_version": snapshot.base_version,
+        "delta_events": [{
+            "event_id": delta.event_id,
+            "operation": delta.operation.value,
+            "target_ref": delta.target_ref,
+            "before_hash": delta.before_hash,
+            "after_value": delta.after_value,
+            "evidence_refs": list(delta.evidence_refs),
+            "causal_parent": delta.causal_parent,
+            "version": delta.version,
+        } for delta in snapshot.delta_events],
+        "read_set": list(snapshot.read_set),
+        "write_set": list(snapshot.write_set),
+        "evidence_refs": list(snapshot.evidence_refs),
+        "lineage": list(snapshot.lineage),
+    }
+
+
+def _wire_global_constraints(value: GlobalConstraints) -> dict[str, Any]:
+    if not isinstance(value, GlobalConstraints):
+        raise TypeError("constraints must be GlobalConstraints")
+    return {
+        "required_bindings": [list(pair) for pair in value.required_bindings],
+        "forbidden_bindings": [list(pair) for pair in value.forbidden_bindings],
+        "max_selected": value.max_selected,
+        "max_cost": value.max_cost,
+        "max_states": value.max_states,
+        "result_limit": value.result_limit,
+    }
+
+
+class E12A6UDSWriterClient:
+    """Typed client for the isolated E12-A6 writer application.
+
+    This client has no database or ledger handle. The kernel authenticates its
+    peer UID/GID; the request carries only candidate data and a signed receipt.
+    """
+
+    def __init__(self, socket_path: str | Path, *, timeout: float = 5.0,
+                 max_frame_bytes: int = 1_048_576) -> None:
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+            raise ValueError("timeout must be a positive number")
+        if type(max_frame_bytes) is not int or not 64 <= max_frame_bytes <= 16_777_216:
+            raise ValueError("max_frame_bytes must be between 64 and 16777216")
+        self.socket_path = str(socket_path)
+        self.timeout = float(timeout)
+        self.max_frame_bytes = max_frame_bytes
+
+    def submit_authorized_merge_candidate(
+        self,
+        *,
+        scope: str,
+        grammar_version: str,
+        proposals: tuple[TypedCandidateProposal, ...] | list[TypedCandidateProposal],
+        base_state: Mapping[str, Any],
+        branch_snapshots: tuple[BranchSnapshot, ...] | list[BranchSnapshot],
+        receipt: dict[str, Any],
+        selected_proposal_ids: tuple[str, ...] | list[str] | None = None,
+        constraints: GlobalConstraints = GlobalConstraints(),
+    ) -> E12A6UDSWriterReceipt:
+        if not isinstance(scope, str) or not scope.strip():
+            raise ValueError("scope must be a non-empty string")
+        if not isinstance(grammar_version, str) or not grammar_version.strip():
+            raise ValueError("grammar_version must be a non-empty string")
+        if not isinstance(base_state, Mapping):
+            raise TypeError("base_state must be a mapping")
+        if not isinstance(receipt, dict):
+            raise TypeError("receipt must be a dictionary")
+        proposal_rows = tuple(proposals)
+        snapshot_rows = tuple(branch_snapshots)
+        request: dict[str, Any] = {
+            "version": PROTOCOL_VERSION,
+            "operation": SUBMIT_OPERATION,
+            "scope": scope,
+            "grammar_version": grammar_version,
+            "proposals": [_wire_typed_proposal(item) for item in proposal_rows],
+            "base_state": dict(base_state),
+            "branch_snapshots": [_wire_branch_snapshot(item) for item in snapshot_rows],
+            "receipt": receipt,
+            "constraints": _wire_global_constraints(constraints),
+        }
+        if selected_proposal_ids is not None:
+            request["selected_proposal_ids"] = list(selected_proposal_ids)
+        try:
+            raw = json.dumps(
+                request, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+            ).encode("utf-8") + b"\n"
+        except (TypeError, ValueError) as exc:
+            raise E12A6IPCError("writer request is not finite JSON data") from exc
+        if len(raw) > self.max_frame_bytes:
+            raise E12A6IPCError("writer request exceeds the configured frame limit")
+
+        response = bytearray()
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(self.timeout)
+                client.connect(self.socket_path)
+                client.sendall(raw)
+                while b"\n" not in response:
+                    chunk = client.recv(min(65536, self.max_frame_bytes + 1 - len(response)))
+                    if not chunk:
+                        raise E12A6IPCError("writer closed before returning a response frame")
+                    response.extend(chunk)
+                    if len(response) > self.max_frame_bytes:
+                        raise E12A6IPCError("writer response exceeds the configured frame limit")
+        except OSError as exc:
+            raise E12A6IPCError("E12-A6 writer IPC request failed") from exc
+
+        line, trailing = bytes(response).split(b"\n", 1)
+        if trailing:
+            raise E12A6IPCError("writer returned more than one response frame")
+        try:
+            envelope = json.loads(line.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise E12A6IPCError("writer returned invalid JSON") from exc
+        if not isinstance(envelope, dict) or set(envelope) != {"ok", "result"} or envelope["ok"] is not True:
+            raise E12A6IPCError("E12-A6 writer rejected the request")
+        result = envelope["result"]
+        if not isinstance(result, dict) or set(result) != {
+            "authorization_receipt_id", "submitter_workload_id", "proposal_ids", "replayed",
+        }:
+            raise E12A6IPCError("E12-A6 writer response schema is invalid")
+        receipt_id = result["authorization_receipt_id"]
+        workload_id = result["submitter_workload_id"]
+        proposal_ids = result["proposal_ids"]
+        replayed = result["replayed"]
+        if (not isinstance(receipt_id, str) or not receipt_id
+                or not isinstance(workload_id, str) or not workload_id
+                or not isinstance(proposal_ids, list)
+                or any(not isinstance(item, str) or not item for item in proposal_ids)
+                or len(proposal_ids) != len(set(proposal_ids))
+                or type(replayed) is not bool):
+            raise E12A6IPCError("E12-A6 writer response values are invalid")
+        return E12A6UDSWriterReceipt(
+            receipt_id, workload_id, tuple(proposal_ids), replayed,
+        )
+
+    def submit_native_prediction_bundle(
+        self,
+        *,
+        scope: str,
+        candidate: Candidate,
+        episode_id: str,
+        prediction_event_id: str,
+        learner_track: str,
+    ) -> "E12A6NativePredictionUDSWriterReceipt":
+        if not isinstance(scope, str) or not scope.strip():
+            raise ValueError("scope must be a non-empty string")
+        if not isinstance(candidate, Candidate):
+            raise TypeError("candidate must be Candidate")
+        if not isinstance(episode_id, str) or not episode_id.strip():
+            raise ValueError("episode_id must be a non-empty string")
+        if not isinstance(prediction_event_id, str) or not prediction_event_id.strip():
+            raise ValueError("prediction_event_id must be a non-empty string")
+        if not isinstance(learner_track, str) or not learner_track.strip():
+            raise ValueError("learner_track must be a non-empty string")
+        request = {
+            "version": PROTOCOL_VERSION,
+            "operation": SUBMIT_NATIVE_OPERATION,
+            "scope": scope,
+            "episode_id": episode_id,
+            "candidate": _candidate_to_dict(candidate),
+            "prediction_event_id": prediction_event_id,
+            "learner_track": learner_track,
+        }
+        try:
+            raw = json.dumps(
+                request, ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+            ).encode("utf-8") + b"\n"
+        except (TypeError, ValueError) as exc:
+            raise E12A6IPCError("native writer request is not finite JSON data") from exc
+        if len(raw) > self.max_frame_bytes:
+            raise E12A6IPCError("native writer request exceeds the configured frame limit")
+        response = bytearray()
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(self.timeout)
+                client.connect(self.socket_path)
+                client.sendall(raw)
+                while b"\n" not in response:
+                    chunk = client.recv(min(65536, self.max_frame_bytes + 1 - len(response)))
+                    if not chunk:
+                        raise E12A6IPCError("writer closed before returning a native response")
+                    response.extend(chunk)
+                    if len(response) > self.max_frame_bytes:
+                        raise E12A6IPCError("native writer response exceeds the configured frame limit")
+        except OSError as exc:
+            raise E12A6IPCError("E12-A6 native writer IPC request failed") from exc
+        line, trailing = bytes(response).split(b"\n", 1)
+        if trailing:
+            raise E12A6IPCError("native writer returned more than one response frame")
+        try:
+            envelope = json.loads(line.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise E12A6IPCError("native writer returned invalid JSON") from exc
+        if (not isinstance(envelope, dict) or set(envelope) != {"ok", "result"}
+                or envelope["ok"] is not True or not isinstance(envelope["result"], dict)):
+            raise E12A6IPCError("E12-A6 native writer rejected the request")
+        result = envelope["result"]
+        expected = {
+            "native_prediction_receipt_id", "submitter_workload_id",
+            "candidate_id", "candidate_version", "replayed",
+        }
+        if set(result) != expected:
+            raise E12A6IPCError("native writer response schema is invalid")
+        receipt_id = result["native_prediction_receipt_id"]
+        workload_id = result["submitter_workload_id"]
+        candidate_id = result["candidate_id"]
+        version = result["candidate_version"]
+        replayed = result["replayed"]
+        if (not isinstance(receipt_id, str) or not receipt_id
+                or not isinstance(workload_id, str) or not workload_id
+                or not isinstance(candidate_id, str) or not candidate_id
+                or type(version) is not int or version < 1
+                or type(replayed) is not bool):
+            raise E12A6IPCError("native writer response values are invalid")
+        return E12A6NativePredictionUDSWriterReceipt(
+            receipt_id, workload_id, candidate_id, version, replayed,
+        )

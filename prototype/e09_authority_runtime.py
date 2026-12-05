@@ -14,7 +14,9 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from prototype.e09_authority_services import E09AuthorityService, E09LearnerBindingResolver
+from prototype.e09_authority_ipc import E09AuthorityAccessServer
 from prototype.e09_domain_registry import E09DomainRegistry
+from prototype.e09_evidence_access_service import E09EvidenceReadService
 from prototype.e12a6_unix_socket import E12A6PeerCredentials, E12A6UnixSocketServer
 from prototype.shared_evidence_protocol import SQLiteEvidenceStore
 
@@ -35,6 +37,9 @@ class E09AuthorityRuntime:
         uid_to_credential: Mapping[int, object],
         socket_gid: int,
         learner_binding_resolver: E09LearnerBindingResolver | None = None,
+        native_ipc: bool = False,
+        native_receipt_verifier: Any | None = None,
+        native_receipt_uids: set[int] | frozenset[int] = frozenset(),
     ) -> None:
         self.database_path = Path(database_path)
         self.socket_path = Path(socket_path)
@@ -62,9 +67,25 @@ class E09AuthorityRuntime:
         ):
             raise TypeError("learner_binding_resolver must implement resolve")
         self._learner_binding_resolver = learner_binding_resolver
+        if type(native_ipc) is not bool:
+            raise TypeError("native_ipc must be a boolean")
+        if not isinstance(native_receipt_uids, (set, frozenset)):
+            raise TypeError("native_receipt_uids must be a set or frozenset")
+        if any(type(uid) is not int or uid < 0 for uid in native_receipt_uids):
+            raise ValueError("native receipt UIDs must be non-negative integers")
+        if set(native_receipt_uids) - set(self._uid_to_credential):
+            raise ValueError("native receipt UIDs must be included in the E09 UID allowlist")
+        if native_receipt_uids and not native_ipc:
+            raise ValueError("native receipt UIDs require native_ipc=True")
+        if native_receipt_verifier is not None and not native_ipc:
+            raise ValueError("native receipt verifier requires native_ipc=True")
+        self._native_ipc = native_ipc
+        self._native_receipt_verifier = native_receipt_verifier
+        self._native_receipt_uids = frozenset(native_receipt_uids)
         self._store: SQLiteEvidenceStore | None = None
         self._authority: E09AuthorityService | None = None
-        self._server: E12A6UnixSocketServer | None = None
+        self._reader: E09EvidenceReadService | None = None
+        self._server: Any | None = None
 
     @staticmethod
     def _require_private_directory(path: Path) -> None:
@@ -204,11 +225,32 @@ class E09AuthorityRuntime:
                 signer=self._signer, domain_registry=self._domain_registry,
                 learner_binding_resolver=self._learner_binding_resolver,
             )
-            self._server = E12A6UnixSocketServer(
-                self.socket_path, self._dispatch,
-                allowed_uids=frozenset(self._uid_to_credential),
-                parent_mode=0o710, socket_mode=0o660, socket_gid=self._socket_gid,
-            ).start()
+            if self._native_ipc:
+                self._reader = E09EvidenceReadService(
+                    self._store,
+                    authenticator=self._authenticator,
+                    domain_registry=self._domain_registry,
+                    learner_binding_resolver=self._learner_binding_resolver,
+                )
+                self._server = E09AuthorityAccessServer(
+                    self._authority,
+                    self._reader,
+                    self.socket_path,
+                    allowed_uids=frozenset(self._uid_to_credential),
+                    credential_by_uid=self._uid_to_credential,
+                    parent_mode=0o710,
+                    socket_mode=0o660,
+                    socket_gid=self._socket_gid,
+                    native_receipt_verifier=self._native_receipt_verifier,
+                    native_receipt_uids=self._native_receipt_uids,
+                ).start()
+            else:
+                # Retain the legacy protocol for existing shared-runtime clients.
+                self._server = E12A6UnixSocketServer(
+                    self.socket_path, self._dispatch,
+                    allowed_uids=frozenset(self._uid_to_credential),
+                    parent_mode=0o710, socket_mode=0o660, socket_gid=self._socket_gid,
+                ).start()
             return self
         except Exception:
             if self._server is not None:
@@ -217,6 +259,8 @@ class E09AuthorityRuntime:
             if self._store is not None:
                 self._store.close()
                 self._store = None
+            self._reader = None
+            self._authority = None
             raise
 
     def close(self) -> None:
@@ -227,6 +271,7 @@ class E09AuthorityRuntime:
             self._store.close()
             self._store = None
         self._authority = None
+        self._reader = None
 
     def __enter__(self) -> "E09AuthorityRuntime":
         return self.start()

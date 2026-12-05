@@ -1,4 +1,4 @@
-import ast,json,tempfile,unittest
+import ast,json,tempfile,unittest,hashlib
 from pathlib import Path
 from prototype.zpcm_memory import ZPCMError,ZPCMMemory,canonical
 from prototype.shared_evidence_protocol import SQLiteEvidenceStore
@@ -708,5 +708,64 @@ class Tests(unittest.TestCase):
    ("project","rel:current-guard-row")).fetchone()
   self.assertEqual(json.loads(row["candidate_json"])["candidate_id"],"rel:current-guard-row")
 
+
+
+ def test_native_prediction_receipt_consumption_is_domain_separated_atomic_and_rebuildable(self):
+  expression=canonical({"schema":"cpg-ei-native-prediction@1","semantic_status":"HYPOTHESIS_ONLY","node":"x","scope":"project","input_digest":"a"*64,"track_id":"track-native","reveal_event_ids":["ev:native-receipt"]})
+  candidate_id="rel:native-receipt"
+  evidence_id="ev:native-receipt"
+  receipt_id="native-receipt-1"
+  nonce="native-nonce-1"
+  body={
+   "receipt_id":receipt_id,"nonce":nonce,"scope":"project",
+   "candidate_id":candidate_id,"candidate_version":1,
+   "candidate_digest":hashlib.sha256(expression.encode()).hexdigest(),
+   "input_digest":"a"*64,"split":"SUPPORT",
+  }
+  events=[
+   {"event_id":f"e12a6:evidence:{evidence_id}","payload":{
+    "schema_version":"e12a6-lifecycle-event-v1","kind":"evidence_registered",
+    "body":{"evidence":{"evidence_id":evidence_id,"split_role":"train"}}}},
+   {"event_id":f"e12a6:candidate:{candidate_id}@1","payload":{
+    "schema_version":"e12a6-lifecycle-event-v1","kind":"candidate_registered",
+    "body":{"candidate":{"candidate_id":candidate_id,"version":1,
+     "canonical_expression":expression,"evidence_ids":[evidence_id],"state":"observed","proposer_family":"track-native"}}}},
+   {"event_id":f"e12a6:native-prediction-receipt-consumed:{receipt_id}","payload":{
+    "schema_version":"e12a6-lifecycle-event-v1","kind":"native_prediction_receipt_consumed","body":body}},
+  ]
+  receipts=self.m.append_lifecycle_events(events=events,scope="project",expected_sequence=0)
+  self.assertEqual(len(receipts),3)
+  row=self.m.db.execute(
+   "SELECT receipt_id,nonce,candidate_digest,input_digest,split FROM e12a6_native_prediction_receipt_consumptions WHERE receipt_id=?",
+   (receipt_id,)).fetchone()
+  self.assertEqual(tuple(row),(receipt_id,nonce,body["candidate_digest"],body["input_digest"],"SUPPORT"))
+  replay=self.m.append_lifecycle_events(events=events,scope="project",expected_sequence=0)
+  self.assertTrue(all(item["replayed"] for item in replay))
+  self.m._rebuild_native_prediction_receipt_index(force=True)
+  self.assertEqual(self.m.db.execute(
+   "SELECT COUNT(*) FROM e12a6_native_prediction_receipt_consumptions").fetchone()[0],1)
+  self.assertEqual(self.m.db.execute(
+   "SELECT COUNT(*) FROM e12a6_authorization_consumptions").fetchone()[0],0)
+
+ def test_native_prediction_receipt_consumption_rejects_digest_or_split_mismatch_atomically(self):
+  expression=canonical({"schema":"cpg-ei-native-prediction@1","semantic_status":"HYPOTHESIS_ONLY","node":"x","scope":"project","input_digest":"c"*64,"track_id":"track-native","reveal_event_ids":["ev:native-invalid"]})
+  candidate_id="rel:native-invalid"
+  evidence_id="ev:native-invalid"
+  body={"receipt_id":"native-invalid-1","nonce":"native-invalid-nonce","scope":"project",
+   "candidate_id":candidate_id,"candidate_version":1,"candidate_digest":"b"*64,
+   "input_digest":"c"*64,"split":"SUPPORT"}
+  events=[
+   {"event_id":f"e12a6:evidence:{evidence_id}","payload":{"schema_version":"e12a6-lifecycle-event-v1",
+    "kind":"evidence_registered","body":{"evidence":{"evidence_id":evidence_id,"split_role":"gate_dev"}}}},
+   {"event_id":f"e12a6:candidate:{candidate_id}@1","payload":{"schema_version":"e12a6-lifecycle-event-v1",
+    "kind":"candidate_registered","body":{"candidate":{"candidate_id":candidate_id,"version":1,
+    "canonical_expression":expression,"evidence_ids":[evidence_id],"state":"observed","proposer_family":"track-native"}}}},
+   {"event_id":"e12a6:native-prediction-receipt-consumed:native-invalid-1","payload":{
+    "schema_version":"e12a6-lifecycle-event-v1","kind":"native_prediction_receipt_consumed","body":body}},
+  ]
+  with self.assertRaisesRegex(ZPCMError,"candidate digest mismatch|evidence identity or split mismatch"):
+   self.m.append_lifecycle_events(events=events,scope="project",expected_sequence=0)
+  self.assertEqual(self.m.db.execute("SELECT COUNT(*) FROM memory_events").fetchone()[0],0)
+  self.assertEqual(self.m.db.execute("SELECT COUNT(*) FROM e12a6_native_prediction_receipt_consumptions").fetchone()[0],0)
 
 if __name__=="__main__":unittest.main()

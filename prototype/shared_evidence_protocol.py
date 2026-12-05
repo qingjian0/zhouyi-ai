@@ -267,6 +267,10 @@ class SQLiteEvidenceStore:
             raise ProtocolError("E09 v0.4 supports only observation, prediction_commit and evidence_reveal")
         expected_schema, expected_role, expected_fields = contract
         accepted_fields = {expected_schema: expected_fields}
+        if event_type == "prediction_commit":
+            # @5 adds the immutable input digest binding while preserving the
+            # historical @4 closed schema for already-recorded domain-bound events.
+            accepted_fields["prediction_commit@5"] = expected_fields | {"input_digest"}
         if event_type == "observation":
             # @5 is an explicit, closed extension for Authority-resolved learner
             # assignment. Legacy @4 observations remain byte-for-byte compatible.
@@ -298,6 +302,11 @@ class SQLiteEvidenceStore:
             if any(not isinstance(payload.get(field), str) or not payload[field].strip()
                    for field in ("learner_track", "learner_workload_id")):
                 raise ProtocolError(f"E09 {payload_schema} requires non-empty learner assignment fields")
+        if event_type == "prediction_commit" and payload_schema == "prediction_commit@5":
+            input_digest = payload.get("input_digest")
+            if (not isinstance(input_digest, str) or len(input_digest) != 64
+                    or any(char not in "0123456789abcdef" for char in input_digest)):
+                raise ProtocolError("E09 prediction_commit@5 requires a lowercase SHA-256 input_digest")
         if event_type == "observation" and payload_schema in ("observation@6", "observation@7"):
             if any(not isinstance(payload.get(field), str) or not payload[field].strip()
                    for field in ("payload_ref", "feature_schema_version")):
@@ -323,7 +332,7 @@ class SQLiteEvidenceStore:
             if not isinstance(payload[field], str) or not payload[field].strip():
                 raise ProtocolError(f"E09 v0.4 {event_type} requires non-empty {field}")
 
-    def _validate_semantics(self, episode_id: str, event_type: str, payload: dict[str, Any], protocol_version: str) -> None:
+    def _validate_semantics(self, episode_id: str, event_type: str, payload: dict[str, Any], protocol_version: str, payload_schema: str) -> None:
         strict = protocol_version in (STRICT_PROTOCOL_VERSION, DOMAIN_BOUND_PROTOCOL_VERSION)
         if event_type == "observation":
             if not payload.get("observation_id"):
@@ -336,6 +345,8 @@ class SQLiteEvidenceStore:
             required = {"prediction_id", "observation_id", "model_version", "learner_track", "decision_status"}
             if strict:
                 required |= {"query_id", "scope", "split", "interop_commit_digest"}
+            if protocol_version == DOMAIN_BOUND_PROTOCOL_VERSION and payload_schema == "prediction_commit@5":
+                required.add("input_digest")
             if not required.issubset(payload):
                 raise ProtocolError(f"prediction_commit missing fields: {sorted(required - payload.keys())}")
             if not isinstance(payload["learner_track"], str) or not payload["learner_track"].strip():
@@ -343,7 +354,11 @@ class SQLiteEvidenceStore:
             if strict:
                 digest = payload.get("interop_commit_digest")
                 if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
-                    raise ProtocolError("v0.3 prediction_commit requires a lowercase SHA-256 interop_commit_digest")
+                    raise ProtocolError("strict prediction_commit requires a lowercase SHA-256 interop_commit_digest")
+            if protocol_version == DOMAIN_BOUND_PROTOCOL_VERSION and payload_schema == "prediction_commit@5":
+                input_digest = payload.get("input_digest")
+                if not isinstance(input_digest, str) or len(input_digest) != 64 or any(c not in "0123456789abcdef" for c in input_digest):
+                    raise ProtocolError("prediction_commit@5 requires a lowercase SHA-256 input_digest")
             if payload["decision_status"] not in {
                 "PREDICT", "ABSTAIN_AMBIGUOUS", "ABSTAIN_INCONSISTENT", "ABSTAIN_BUDGET"
             }:
@@ -378,6 +393,8 @@ class SQLiteEvidenceStore:
                     if payload.get(field) != observed.get(field):
                         raise ProtocolError(f"prediction_commit {field} does not match observation")
                 if protocol_version == DOMAIN_BOUND_PROTOCOL_VERSION:
+                    if payload_schema == "prediction_commit@5" and payload.get("input_digest") != observed.get("payload_ref"):
+                        raise ProtocolError("prediction_commit@5 input_digest does not match observation payload_ref")
                     for field in DOMAIN_FIELDS:
                         if payload.get(field) != observed.get(field):
                             raise ProtocolError(f"prediction_commit {field} does not match trusted observation")
@@ -556,7 +573,7 @@ class SQLiteEvidenceStore:
                         event_type, payload, payload_schema, actor_role,
                         json.loads(integrity_metadata_json),
                     )
-                self._validate_semantics(episode_id, event_type, payload, protocol_version)
+                self._validate_semantics(episode_id, event_type, payload, protocol_version, payload_schema)
                 if protocol_version == DOMAIN_BOUND_PROTOCOL_VERSION:
                     causations = json.loads(causation_refs_json)
                     if event_type == "prediction_commit":

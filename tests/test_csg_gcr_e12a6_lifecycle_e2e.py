@@ -9,7 +9,7 @@ from prototype.e12a6_lifecycle_contract import Action, ActionType, CandidateStat
 from prototype.e09_authority_services import E09AuthenticatedWorkload, E09AuthorityService
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
 from prototype.e12a6_zpcm_persistence import PersistentLifecycleLedger
-from prototype.shared_evidence_protocol import SQLiteEvidenceStore
+from prototype.shared_evidence_protocol import SQLiteEvidenceStore, digest_payload
 from prototype.typed_csg_gcr import TypedCandidateCoordinator, TypedCandidateProposal
 from prototype.typed_hypergraph_unifier import HyperedgeProposal, RoleBinding, VariableRef, VariableSpec
 from prototype.zpcm_memory import ZPCMMemory
@@ -41,9 +41,13 @@ def _identity(name, role, scope):
 def add_reveal(authority, split, prediction_id, *, episode, scope, track, label):
     observation_id=f"obs-{prediction_id}"
     observation_event=f"{episode}:observation:{observation_id}"
+    input_payload={"query":observation_id,"episode_id":episode}
+    input_digest=digest_payload(input_payload)
+    authority._store.put_payload(input_digest,input_payload)
     authority.append_observation(
       "observer",episode_id=episode,event_id=observation_event,idempotency_key=observation_event,
-      payload={"observation_id":observation_id,"query_id":observation_id,"scope":scope,"split":split})
+      payload={"observation_id":observation_id,"query_id":observation_id,"scope":scope,"split":split,
+        "payload_ref":input_digest,"feature_schema_version":"test-input-v1"})
     commit_event=f"{episode}:prediction:{prediction_id}"
     commit_digest=hashlib.sha256(prediction_id.encode()).hexdigest()
     commit=authority.append_prediction_commit(
@@ -51,7 +55,8 @@ def add_reveal(authority, split, prediction_id, *, episode, scope, track, label)
       causation_refs=[observation_event],
       payload={"prediction_id":prediction_id,"observation_id":observation_id,
         "query_id":observation_id,"scope":scope,"split":split,"model_version":"model-1",
-        "learner_track":track,"decision_status":"PREDICT","interop_commit_digest":commit_digest})
+        "learner_track":track,"decision_status":"PREDICT","input_digest":input_digest,
+        "interop_commit_digest":commit_digest})
     reveal_event=f"{episode}:reveal:{prediction_id}"
     authority.append_evidence_reveal(
       "evaluator",episode_id=episode,event_id=reveal_event,idempotency_key=reveal_event,

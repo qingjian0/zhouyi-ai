@@ -9,7 +9,7 @@ import fcntl
 import os
 import stat
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from prototype.e09_authority_services import E09Clock
 from prototype.e12a6_writer_service import (
@@ -111,6 +111,7 @@ class E12A6WriterRuntime:
         trusted_verifier_id: str,
         scope: str,
         clock: E09Clock | None = None,
+        native_receipt_issuer: Any | None = None,
     ) -> None:
         self.database_path = Path(database_path)
         self._lock = E12A6WriterProcessLock(
@@ -134,6 +135,7 @@ class E12A6WriterRuntime:
                 receipt_signature_verifier=receipt_signature_verifier,
                 trusted_verifier_id=trusted_verifier_id,
                 clock=clock,
+                native_receipt_issuer=native_receipt_issuer,
             )
         except Exception:
             try:
