@@ -55,7 +55,7 @@ jobs:
           fi
 
           changed_files="$(git diff --name-only HEAD^ HEAD)"
-          printf '%s\\n' "$changed_files"
+          echo "$changed_files"
           if grep -Fqx -e 'prototype/classiang_native_text_pretrain.py' -e 'prototype/classiang_native_generation_eval.py' -e 'tests/test_classiang_native_text_pretrain.py' -e 'tests/test_classiang_native_generation_eval.py' <<< "$changed_files"; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           else
