@@ -25,18 +25,6 @@ BYTE_OFFSET = 3
 VOCAB_SIZE = 259
 
 
-def _select_generation_tokens(logits: Tensor, *, temperature: float, do_sample: bool) -> Tensor:
-    """Select tokens with greedy decoding or temperature-scaled sampling."""
-    if not isinstance(do_sample, bool):
-        raise ValueError("do_sample must be a boolean")
-    if not do_sample:
-        return torch.argmax(logits, dim=-1)
-    probabilities = F.softmax(logits / temperature, dim=-1)
-    flat = probabilities.reshape(-1, probabilities.shape[-1])
-    sampled = torch.multinomial(flat, num_samples=1)
-    return sampled.reshape(probabilities.shape[:-1])
-
-
 def encode_utf8_bytes(text: str, *, add_special_tokens: bool = True) -> list[int]:
     if not isinstance(text, str):
         raise TypeError("text must be str")
@@ -55,6 +43,129 @@ def decode_utf8_bytes(ids: Sequence[int], *, skip_special_tokens: bool = True) -
             raise ValueError("special tokens cannot be decoded as UTF-8 bytes")
         payload.append(value - BYTE_OFFSET)
     return bytes(payload).decode("utf-8", errors="replace")
+
+
+_UTF8_BOUNDARY_STATE = (0, 0x80, 0xBF)
+_UTF8_CONTINUATION_RANGES = {
+    (1, 0x80, 0xBF), (2, 0x80, 0xBF), (2, 0xA0, 0xBF),
+    (2, 0x80, 0x9F), (3, 0x90, 0xBF), (3, 0x80, 0x8F),
+}
+
+
+def _utf8_advance_state(
+    state: tuple[int, int, int] | None, token_id: int,
+) -> tuple[int, int, int] | None:
+    """Advance one UTF-8 DFA state; None means the source is not valid UTF-8."""
+    if state is None:
+        return None
+    remaining, low, high = state
+    if token_id in (BOS_ID, EOS_ID):
+        return _UTF8_BOUNDARY_STATE if remaining == 0 else None
+    if token_id < BYTE_OFFSET or token_id >= VOCAB_SIZE:
+        return None
+    byte = token_id - BYTE_OFFSET
+    if remaining:
+        if not low <= byte <= high:
+            return None
+        return (remaining - 1, 0x80, 0xBF)
+    if byte <= 0x7F:
+        return _UTF8_BOUNDARY_STATE
+    if 0xC2 <= byte <= 0xDF:
+        return (1, 0x80, 0xBF)
+    if byte == 0xE0:
+        return (2, 0xA0, 0xBF)
+    if 0xE1 <= byte <= 0xEC or 0xEE <= byte <= 0xEF:
+        return (2, 0x80, 0xBF)
+    if byte == 0xED:
+        return (2, 0x80, 0x9F)
+    if byte == 0xF0:
+        return (3, 0x90, 0xBF)
+    if 0xF1 <= byte <= 0xF3:
+        return (3, 0x80, 0xBF)
+    if byte == 0xF4:
+        return (3, 0x80, 0x8F)
+    return None
+
+
+def _advance_utf8_states(
+    states: tuple[tuple[int, int, int] | None, ...],
+    input_ids: Tensor,
+) -> tuple[tuple[int, int, int] | None, ...]:
+    """Advance per-row UTF-8 states over one bounded input chunk."""
+    rows = input_ids.detach().to(device="cpu").tolist()
+    updated = []
+    for state, row in zip(states, rows):
+        current = state
+        if current is not None:
+            for token_id in row:
+                current = _utf8_advance_state(current, int(token_id))
+                if current is None:
+                    break
+        updated.append(current)
+    return tuple(updated)
+
+
+def _utf8_states_from_prompt(input_ids: Tensor, *, chunk_size: int) -> tuple[tuple[int, int, int] | None, ...]:
+    states: tuple[tuple[int, int, int] | None, ...] = tuple(
+        _UTF8_BOUNDARY_STATE for _ in range(input_ids.shape[0])
+    )
+    for start in range(0, input_ids.shape[1], chunk_size):
+        states = _advance_utf8_states(
+            states, input_ids[:, start:start + chunk_size],
+        )
+    return states
+
+
+def _utf8_allowed_token_ids(
+    state: tuple[int, int, int], *, remaining_steps_after: int,
+) -> tuple[int, ...]:
+    remaining, low, high = state
+    if remaining:
+        if remaining_steps_after < remaining - 1:
+            raise ValueError("max_new_tokens cannot finish the prompt's pending UTF-8 code point")
+        return tuple(BYTE_OFFSET + byte for byte in range(low, high + 1))
+    allowed = [BYTE_OFFSET + byte for byte in range(0x00, 0x80)]
+    if remaining_steps_after >= 1:
+        allowed.extend(BYTE_OFFSET + byte for byte in range(0xC2, 0xE0))
+    if remaining_steps_after >= 2:
+        allowed.extend(BYTE_OFFSET + byte for byte in range(0xE0, 0xF0))
+    if remaining_steps_after >= 3:
+        allowed.extend(BYTE_OFFSET + byte for byte in range(0xF0, 0xF5))
+    allowed.append(EOS_ID)
+    return tuple(allowed)
+
+
+def _select_generation_tokens(
+    logits: Tensor, *, temperature: float, do_sample: bool,
+    utf8_states: tuple[tuple[int, int, int] | None, ...] | None = None,
+    remaining_steps_after: int | None = None,
+) -> Tensor:
+    """Select next tokens, optionally enforcing a resumable UTF-8 DFA."""
+    if not isinstance(do_sample, bool):
+        raise ValueError("do_sample must be a boolean")
+    if utf8_states is not None:
+        if logits.ndim != 2 or len(utf8_states) != logits.shape[0]:
+            raise ValueError("UTF-8 generation state must match the logits batch")
+        if remaining_steps_after is None or remaining_steps_after < 0:
+            raise ValueError("UTF-8 constrained generation requires remaining_steps_after")
+        allowed = torch.zeros_like(logits, dtype=torch.bool)
+        for row, state in enumerate(utf8_states):
+            if state is None:
+                allowed[row] = True
+                continue
+            token_ids = _utf8_allowed_token_ids(
+                state, remaining_steps_after=remaining_steps_after,
+            )
+            allowed[row, list(token_ids)] = True
+        if torch.any(~allowed.any(dim=-1)):
+            raise ValueError("UTF-8 DFA has no legal next token")
+        logits = logits.masked_fill(~allowed, torch.finfo(logits.dtype).min)
+    if not do_sample:
+        return torch.argmax(logits, dim=-1)
+    probabilities = F.softmax(logits / temperature, dim=-1)
+    flat = probabilities.reshape(-1, probabilities.shape[-1])
+    sampled = torch.multinomial(flat, num_samples=1)
+    return sampled.reshape(probabilities.shape[:-1])
 
 
 @dataclass(frozen=True)
