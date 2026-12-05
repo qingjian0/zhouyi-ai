@@ -228,7 +228,7 @@ class NativeClassiangLanguageModel(nn.Module):
 
     def _forward_with_state(
         self, input_ids: Tensor, *, state: NativeLanguageStreamState | None,
-        position_offset: int,
+        position_offset: int, include_parallel_logits: bool = True,
     ) -> tuple[dict[str, Tensor], tuple[Tensor, ...]]:
         if input_ids.ndim != 2 or input_ids.dtype not in (torch.int32, torch.int64):
             raise ValueError("input_ids must be an integer tensor with shape [batch, time]")
@@ -266,14 +266,17 @@ class NativeClassiangLanguageModel(nn.Module):
         pool_mask = valid_mask.unsqueeze(-1).to(hidden.dtype)
         pooled_text = (hidden * pool_mask).sum(dim=1) / pool_mask.sum(dim=1).clamp_min(1.0)
         logits = F.linear(hidden, self.token_embedding.weight)
-        parallel_logits = torch.stack([head(hidden) for head in self.parallel_token_heads], dim=2)
-        return {
+        output = {
             "logits": logits,
-            "parallel_logits": parallel_logits,
             "hidden_states": hidden,
             "pooled_text": pooled_text,
             "relation_logits": torch.stack(relations, dim=0),
-        }, tuple(next_states)
+        }
+        if include_parallel_logits:
+            output["parallel_logits"] = torch.stack(
+                [head(hidden) for head in self.parallel_token_heads], dim=2,
+            )
+        return output, tuple(next_states)
 
     def forward(self, input_ids: Tensor) -> dict[str, Tensor]:
         output, _ = self._forward_with_state(input_ids, state=None, position_offset=0)
@@ -306,7 +309,7 @@ class NativeClassiangLanguageModel(nn.Module):
         else:
             offset = 0
         output, recurrent_states = self._forward_with_state(
-            input_ids, state=state, position_offset=offset,
+            input_ids, state=state, position_offset=offset, include_parallel_logits=False,
         )
         next_state = NativeLanguageStreamState(
             recurrent_states=recurrent_states,
@@ -349,6 +352,7 @@ class NativeClassiangLanguageModel(nn.Module):
                 token = input_ids[:, index:index + 1]
                 output, recurrent_states = self._forward_with_state(
                     token, state=next_state, position_offset=offset,
+                    include_parallel_logits=False,
                 )
                 offset += 1
                 next_state = NativeLanguageStreamState(
