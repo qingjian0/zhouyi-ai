@@ -142,14 +142,24 @@
             "integer",
             "null"
           ],
-          "minimum": 0
+          "minimum": 0,
+          "description": "Zero-based UTF-8 byte offset from the beginning of the exact pinned source blob; inclusive start of a half-open range."
         },
         "byte_end": {
           "type": [
             "integer",
             "null"
           ],
-          "minimum": 0
+          "minimum": 0,
+          "description": "Zero-based UTF-8 byte offset from the beginning of the exact pinned source blob; exclusive end of a half-open range."
+        },
+        "byte_offset_encoding": {
+          "const": "UTF-8",
+          "description": "Encoding used to count byte_start and byte_end. Omit only for legacy records whose offsets have not yet been audited."
+        },
+        "byte_range_convention": {
+          "const": "half_open",
+          "description": "byte_start is inclusive and byte_end is exclusive. Omit only for legacy records whose offsets have not yet been audited."
         }
       }
     },
