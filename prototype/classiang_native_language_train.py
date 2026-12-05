@@ -218,6 +218,7 @@ def _evaluate(model, spans, resolver, *, max_seq_len, batch_size):
     windows = 0
     parallel_loss_sum = 0.0
     parallel_target_count = 0
+    parallel_correct_count = 0
     try:
         with torch.no_grad():
             for batch in _batches(spans, resolver, max_seq_len=max_seq_len,
@@ -228,16 +229,22 @@ def _evaluate(model, spans, resolver, *, max_seq_len, batch_size):
                 count = int((batch[:, 1:] != PAD_ID).sum().item())
                 loss_sum += float(loss.item()) * count
                 targets += count
-                parallel_loss_sum += float(parallel_loss.item()) * sum(
-                    int((batch[:, offset:] != PAD_ID).sum().item())
-                    for offset in range(1, model.config.parallel_prediction_horizon + 1)
-                    if offset < batch.shape[1]
-                )
-                parallel_target_count += sum(
-                    int((batch[:, offset:] != PAD_ID).sum().item())
-                    for offset in range(1, model.config.parallel_prediction_horizon + 1)
-                    if offset < batch.shape[1]
-                )
+                batch_parallel_targets = 0
+                batch_parallel_correct = 0
+                for offset in range(1, model.config.parallel_prediction_horizon + 1):
+                    usable = batch.shape[1] - offset
+                    if usable <= 0:
+                        continue
+                    targets_at_offset = batch[:, offset:]
+                    valid_at_offset = targets_at_offset.ne(PAD_ID)
+                    logits_at_offset = output["parallel_logits"][:, :usable, offset - 1, :]
+                    batch_parallel_targets += int(valid_at_offset.sum().item())
+                    batch_parallel_correct += int((
+                        logits_at_offset.argmax(dim=-1).eq(targets_at_offset) & valid_at_offset
+                    ).sum().item())
+                parallel_loss_sum += float(parallel_loss.item()) * batch_parallel_targets
+                parallel_target_count += batch_parallel_targets
+                parallel_correct_count += batch_parallel_correct
                 windows += batch.shape[0]
     finally:
         model.train(was_training)
@@ -248,6 +255,7 @@ def _evaluate(model, spans, resolver, *, max_seq_len, batch_size):
             "perplexity": math.exp(min(mean, 30.0)),
             "target_byte_count": targets, "window_count": windows,
             "mean_parallel_span_cross_entropy": parallel_loss_sum / max(1, parallel_target_count),
+            "parallel_span_top1_accuracy": parallel_correct_count / max(1, parallel_target_count),
             "parallel_target_count": parallel_target_count,
             "m2_span_count": len(spans)}
 
