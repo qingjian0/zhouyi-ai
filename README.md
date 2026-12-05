@@ -59,6 +59,7 @@ Zhouyi-AI 的主体是 **CPG-EI（组合并行生成与易象启发式认知架�
 - [古籍文本结构机器审计](data/classical_text_structure_audit_2026-12-05.json)：逐文件记录 blob SHA、卷次、页标及结构计数。
 - [首批原文跨度拆分试点](data/classical_text_span_pilot_v1.jsonl)：《太玄经》卷一与《京氏易传》上卷的 6 条原文/注文/符号候选 span，保留 Git blob、行号和 UTF-8 字节偏移；全部未准入 Gold/训练。
 - [卷一/上卷逐行原文索引](data/classical_text_line_inventory_v1.jsonl)：《太玄经》卷一 658 条、《京氏易传》上卷 410 条，共 1,068 条逐行 span，逐条绑定来源 blob、页标、行号和 UTF-8 byte range；混合层默认标为 uncertain，不把行级索引冒充正文注释拆分。
+- [京氏易传上卷卦象索引](data/jing_shi_yi_juan_shang_hexagram_index_v1.jsonl)：从 30 个卦符行提取符号、上下卦标识和卦名候选，全部回链原始行与页标；仅为结构候选，尚未做影印核验或 Gold 准入。
 
 ## CPG-EI 核心研究问题
 
