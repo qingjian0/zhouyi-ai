@@ -151,6 +151,25 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "weights fingerprint mismatch"):
                 load_native_language_stream_state(other, path)
 
+    def test_legacy_language_checkpoint_initializes_shared_structure_head(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "legacy-native-language.pt"
+            save_native_language_checkpoint(self.model, path)
+            payload = torch.load(path, weights_only=True)
+            payload["state_dict"].pop("shared_structure_classifier.weight")
+            payload["state_dict"].pop("shared_structure_classifier.bias")
+            payload["parameter_count"] -= sum(
+                parameter.numel()
+                for parameter in self.model.shared_structure_classifier.parameters()
+            )
+            torch.save(payload, path)
+            restored = load_native_language_checkpoint(path)
+            self.assertEqual(restored.parameter_count(), self.model.parameter_count())
+            self.assertIn(
+                "initialized_shared_structure_classifier",
+                torch.load(path, weights_only=True).get("checkpoint_migrations", []),
+            )
+
     def test_checkpoint_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "native-language.pt"

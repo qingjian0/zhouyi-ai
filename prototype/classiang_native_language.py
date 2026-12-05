@@ -200,7 +200,7 @@ class NativeClassiangLanguageModel(nn.Module):
     """From-scratch causal byte LM with recurrent and structural latent paths."""
 
     model_type = "zhouyi-classiang-native-language-v1"
-    architecture = "utf8-byte-embedding+causal-gru+classiang-slot-workspace"
+    architecture = "utf8-byte-embedding+causal-gru+shared-classiang-slot-workspace+structure-head"
 
     def __init__(self, config: NativeLanguageConfig = NativeLanguageConfig()) -> None:
         super().__init__()
