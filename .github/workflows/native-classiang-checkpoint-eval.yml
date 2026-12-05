@@ -1,0 +1,118 @@
+name: native-classiang-checkpoint-eval
+
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'prototype/classiang_native_language.py'
+      - 'prototype/classiang_native_generation_eval.py'
+      - '.github/workflows/native-classiang-checkpoint-eval.yml'
+  push:
+    branches: [feat/native-stream-state-resume-20261205]
+    paths:
+      - 'prototype/classiang_native_language.py'
+      - 'prototype/classiang_native_generation_eval.py'
+      - '.github/workflows/native-classiang-checkpoint-eval.yml'
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Successful native source-text pretraining workflow run ID"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: native-classiang-checkpoint-eval-\${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  evaluate-existing-checkpoints:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SOURCE_RUN_ID: \${{ inputs.source_run_id || '47513963738' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+      - name: Download existing dual-license checkpoints without retraining
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-smoke
+          path: artifacts
+          repository: \${{ github.repository }}
+          run-id: \${{ env.SOURCE_RUN_ID }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+      - name: Verify both existing full checkpoints are present
+        run: |
+          test -s artifacts/classiang-source-text-pretrain-cc0-full.pt
+          test -s artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt
+          test -s artifacts/classiang-source-text-generation-cc0-report.json
+          test -s artifacts/classiang-source-text-generation-cc-by-sa-report.json
+      - name: Re-evaluate CC0 checkpoint with current canonical UTF-8 constrained decoder
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-full.pt \
+            --report artifacts/classiang-source-text-generation-cc0-current-report.json
+      - name: Re-evaluate CC BY-SA checkpoint with current canonical UTF-8 constrained decoder
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt \
+            --report artifacts/classiang-source-text-generation-cc-by-sa-current-report.json
+      - name: Compare current decoding against the two-epoch baseline
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path("artifacts")
+          cohorts = {
+              "CC0-1.0": ("classiang-source-text-generation-cc0-report.json",
+                          "classiang-source-text-generation-cc0-current-report.json"),
+              "CC-BY-SA-4.0": ("classiang-source-text-generation-cc-by-sa-report.json",
+                              "classiang-source-text-generation-cc-by-sa-current-report.json"),
+          }
+          comparison = {"format": "zhouyi-ai.native-classiang-decoder-regression-comparison",
+                        "schema_version": 1, "source_run_id": int(os.environ["SOURCE_RUN_ID"]),
+                        "cohorts": {}}
+          for name, (baseline_name, current_name) in cohorts.items():
+              baseline = json.loads((root / baseline_name).read_text(encoding="utf-8"))
+              current = json.loads((root / current_name).read_text(encoding="utf-8"))
+              assert current["utf8_valid_output_count"] == current["prompt_count"], (
+                  name, current["utf8_valid_output_count"], current["prompt_count"]
+              )
+              assert current["outputs_with_replacement_character"] == 0
+              comparison["cohorts"][name] = {
+                  "prompt_count": current["prompt_count"],
+                  "utf8_valid_output_count": current["utf8_valid_output_count"],
+                  "outputs_with_replacement_character": current["outputs_with_replacement_character"],
+                  "baseline_mean_unique_character_ratio": baseline["mean_unique_character_ratio"],
+                  "current_mean_unique_character_ratio": current["mean_unique_character_ratio"],
+                  "baseline_mean_trigram_repeat_rate": baseline["mean_trigram_repeat_rate"],
+                  "current_mean_trigram_repeat_rate": current["mean_trigram_repeat_rate"],
+                  "distinct_output_count": current["distinct_output_count"],
+              }
+          (root / "classiang-decoder-regression-comparison.json").write_text(
+              json.dumps(comparison, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(comparison, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload independent checkpoint re-evaluation reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: classiang-current-decoder-checkpoint-evaluation
+          path: |
+            artifacts/classiang-source-text-generation-cc0-current-report.json
+            artifacts/classiang-source-text-generation-cc-by-sa-current-report.json
+            artifacts/classiang-decoder-regression-comparison.json
+          if-no-files-found: error
+          retention-days: 30
