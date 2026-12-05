@@ -7,6 +7,7 @@ sequence block and loads no external pretrained weights.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import hashlib
 import math
 from pathlib import Path
 import json
@@ -73,21 +74,49 @@ class NativeLanguageStreamState:
     batch_size: int
     next_token_logits: Tensor
 
-    def to_payload(self) -> dict:
+    def to_payload(self, model: "NativeClassiangLanguageModel") -> dict:
+        if not isinstance(model, NativeClassiangLanguageModel):
+            raise TypeError("model must be NativeClassiangLanguageModel")
+        self.validate_for(model)
         return {
-            "format": "zhouyi-classiang-native-stream-state-v1",
+            "format": "zhouyi-classiang-native-stream-state-v2",
+            "model_type": model.model_type,
+            "model_config": asdict(model.config),
+            "model_sha256": native_language_model_sha256(model),
             "position_offset": self.position_offset,
             "batch_size": self.batch_size,
             "recurrent_states": [value.detach().cpu().clone() for value in self.recurrent_states],
             "next_token_logits": self.next_token_logits.detach().cpu().clone(),
         }
 
+    def validate_for(self, model: "NativeClassiangLanguageModel") -> None:
+        if len(self.recurrent_states) != len(model.blocks):
+            raise ValueError("stream-state recurrent layer count mismatch")
+        if self.next_token_logits.ndim != 2 or tuple(self.next_token_logits.shape) != (
+            self.batch_size, model.config.vocab_size
+        ):
+            raise ValueError("stream-state next-token logits have an incompatible shape")
+        for value in self.recurrent_states:
+            if tuple(value.shape) != (1, self.batch_size, model.config.d_model):
+                raise ValueError("stream-state recurrent tensor has an incompatible shape")
+        if not torch.isfinite(self.next_token_logits).all() or any(
+            not torch.isfinite(value).all() for value in self.recurrent_states
+        ):
+            raise ValueError("stream-state tensors must contain only finite values")
+
     @classmethod
     def from_payload(
-        cls, payload: dict, *, map_location: str | torch.device = "cpu",
+        cls, payload: dict, *, model: "NativeClassiangLanguageModel",
+        map_location: str | torch.device = "cpu",
     ) -> "NativeLanguageStreamState":
-        if not isinstance(payload, dict) or payload.get("format") != "zhouyi-classiang-native-stream-state-v1":
+        if not isinstance(payload, dict) or payload.get("format") != "zhouyi-classiang-native-stream-state-v2":
             raise ValueError("unsupported native language stream-state payload")
+        if not isinstance(model, NativeClassiangLanguageModel):
+            raise TypeError("model must be NativeClassiangLanguageModel")
+        if payload.get("model_type") != model.model_type or payload.get("model_config") != asdict(model.config):
+            raise ValueError("stream-state model configuration mismatch")
+        if payload.get("model_sha256") != native_language_model_sha256(model):
+            raise ValueError("stream-state model weights fingerprint mismatch")
         offset, batch_size = payload.get("position_offset"), payload.get("batch_size")
         states, logits = payload.get("recurrent_states"), payload.get("next_token_logits")
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
@@ -100,11 +129,10 @@ class NativeLanguageStreamState:
             raise ValueError("stream-state next_token_logits must be a tensor")
         restored_states = tuple(value.to(map_location) for value in states)
         restored_logits = logits.to(map_location)
-        if restored_logits.ndim != 2 or restored_logits.shape[0] != batch_size:
-            raise ValueError("stream-state next-token logits have an invalid shape")
-        if any(not torch.isfinite(value).all() for value in (*restored_states, restored_logits)):
-            raise ValueError("stream-state tensors must contain only finite values")
-        return cls(restored_states, offset, batch_size, restored_logits)
+        result = cls(restored_states, offset, batch_size, restored_logits)
+        result.validate_for(model)
+        return result
+
 
 
 class ClassiangSlotWorkspace(nn.Module):
@@ -333,6 +361,18 @@ class NativeClassiangLanguageModel(nn.Module):
         return (F.cross_entropy(scores, targets) + F.cross_entropy(scores.T, targets)) / 2
 
 
+def native_language_model_sha256(model: NativeClassiangLanguageModel) -> str:
+    """Fingerprint every parameter and buffer to bind stream state to exact weights."""
+    digest = hashlib.sha256()
+    for name, value in sorted(model.state_dict().items()):
+        tensor = value.detach().cpu().contiguous()
+        digest.update(name.encode("utf-8"))
+        digest.update(str(tensor.dtype).encode("ascii"))
+        digest.update(json.dumps(list(tensor.shape), separators=(",", ":")).encode("ascii"))
+        digest.update(tensor.view(torch.uint8).numpy().tobytes())
+    return digest.hexdigest()
+
+
 def causal_language_loss(logits: Tensor, input_ids: Tensor, *, ignore_index: int = PAD_ID) -> Tensor:
     if logits.ndim != 3 or input_ids.ndim != 2 or logits.shape[:2] != input_ids.shape:
         raise ValueError("expected logits [batch,time,vocab] and input_ids [batch,time]")
@@ -343,6 +383,28 @@ def causal_language_loss(logits: Tensor, input_ids: Tensor, *, ignore_index: int
         input_ids[:, 1:].contiguous().view(-1),
         ignore_index=ignore_index,
     )
+
+
+def save_native_language_stream_state(
+    model: NativeClassiangLanguageModel, state: NativeLanguageStreamState, path: str | Path,
+) -> None:
+    """Atomically persist an exact-model-bound inference state."""
+    if not isinstance(state, NativeLanguageStreamState):
+        raise TypeError("state must be NativeLanguageStreamState")
+    payload = state.to_payload(model)
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_name(target.name + ".tmp")
+    torch.save(payload, temporary)
+    temporary.replace(target)
+
+
+def load_native_language_stream_state(
+    model: NativeClassiangLanguageModel, path: str | Path, *,
+    map_location: str | torch.device = "cpu",
+) -> NativeLanguageStreamState:
+    payload = torch.load(path, map_location=map_location, weights_only=True)
+    return NativeLanguageStreamState.from_payload(payload, model=model, map_location=map_location)
 
 
 def save_native_language_checkpoint(model: NativeClassiangLanguageModel, path: str | Path) -> None:

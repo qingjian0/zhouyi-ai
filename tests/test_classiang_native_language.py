@@ -106,7 +106,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.model.eval()
         with torch.no_grad():
             _, state = self.model.forward_stream(ids)
-            restored = NativeLanguageStreamState.from_payload(state.to_payload())
+            restored = NativeLanguageStreamState.from_payload(state.to_payload(self.model), model=self.model)
             expected, _ = self.model.forward_stream(continuation, state)
             actual, restored_state = self.model.forward_stream(continuation, restored)
         self.assertTrue(torch.equal(expected["logits"], actual["logits"]))
@@ -123,6 +123,24 @@ class NativeClassiangLanguageTests(unittest.TestCase):
                 max_new_tokens=4,
             )
         self.assertTrue(torch.equal(complete, torch.cat((first, second), dim=1)))
+
+    def test_stream_state_disk_round_trip_and_model_weight_binding(self):
+        prompt = torch.tensor([encode_utf8_bytes("持久状态")], dtype=torch.long)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "stream-state.pt"
+            _, state = self.model.forward_stream(prompt)
+            save_native_language_stream_state(self.model, state, path)
+            restored = load_native_language_stream_state(self.model, path)
+            continuation = torch.tensor([encode_utf8_bytes("精确恢复")], dtype=torch.long)
+            expected, _ = self.model.forward_stream(continuation, state)
+            actual, _ = self.model.forward_stream(continuation, restored)
+            self.assertTrue(torch.equal(expected["logits"], actual["logits"]))
+            other = NativeClassiangLanguageModel(self.model.config)
+            other.load_state_dict(self.model.state_dict())
+            with torch.no_grad():
+                other.token_embedding.weight[0, 0].add_(1.0)
+            with self.assertRaisesRegex(ValueError, "weights fingerprint mismatch"):
+                load_native_language_stream_state(other, path)
 
     def test_checkpoint_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
