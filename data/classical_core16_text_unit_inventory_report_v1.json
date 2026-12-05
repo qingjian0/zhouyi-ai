@@ -1,0 +1,194 @@
+{
+  "schema_version": "1.0.0",
+  "report_id": "zhouyi-ai.classical-core16-text-unit-inventory-v1",
+  "generated_at": "2026-12-06",
+  "source_manifest": "data/classical_core16_batch_inventory_v1.jsonl",
+  "method": "For each exact pinned source blob, index native JSONL text fields or JSON text-array entries using source line / JSON Pointer locators. No source text is copied into this index.",
+  "scope": {
+    "core16_works": 16,
+    "non_excluded_source_candidate_works": 11,
+    "excluded_siku_works": 5,
+    "source_records": 645,
+    "text_units": 2880,
+    "source_blobs_sha1_verified": 11
+  },
+  "summary": {
+    "source_records": 645,
+    "text_units": 2880,
+    "text_unit_types": {
+      "source_record_text": 304,
+      "paragraph": 1257,
+      "poem_stanza": 1319
+    },
+    "text_codepoints": 526537,
+    "decoded_field_utf8_bytes": 1579572,
+    "gold_admitted": 0,
+    "training_eligible": 0
+  },
+  "provenance_status_counts": {
+    "non_siku_source_identified": 4,
+    "non_siku_lineage_candidate_unverified": 1,
+    "edition_or_source_unresolved": 6,
+    "excluded_siku_quanshu": 5
+  },
+  "works": [
+    {
+      "work_id": "zhouyi_jing",
+      "title": "周易",
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR1a0001.jsonl",
+      "blob_sha": "f21bd5ab1edadc61ab4a9eb1c6b2953c99e1bece",
+      "catalog_status": "edition_unresolved",
+      "source_records": 69,
+      "text_units": 69,
+      "text_codepoints": 21342,
+      "decoded_field_utf8_bytes": 64026
+    },
+    {
+      "work_id": "laozi",
+      "title": "道德经（老子）",
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR5c0057.jsonl",
+      "blob_sha": "14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5",
+      "catalog_status": "candidate_non_siku_lineage_unverified",
+      "source_records": 81,
+      "text_units": 81,
+      "text_codepoints": 5572,
+      "decoded_field_utf8_bytes": 16716
+    },
+    {
+      "work_id": "daxue",
+      "title": "大学",
+      "repository": "chinese-poetry/chinese-poetry",
+      "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+      "path": "四书五经/daxue.json",
+      "blob_sha": "14cbc1ef8fbab503703b3f6d6edf019abb8b1ff0",
+      "catalog_status": "source_unverified",
+      "source_records": 1,
+      "text_units": 16,
+      "text_codepoints": 2209,
+      "decoded_field_utf8_bytes": 6627
+    },
+    {
+      "work_id": "zhongyong",
+      "title": "中庸",
+      "repository": "chinese-poetry/chinese-poetry",
+      "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+      "path": "四书五经/zhongyong.json",
+      "blob_sha": "9ef84a1c656f313308cefcbc14dea15d694996e4",
+      "catalog_status": "source_unverified",
+      "source_records": 1,
+      "text_units": 39,
+      "text_codepoints": 4456,
+      "decoded_field_utf8_bytes": 13368
+    },
+    {
+      "work_id": "lunyu",
+      "title": "论语",
+      "repository": "chinese-poetry/chinese-poetry",
+      "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+      "path": "论语/lunyu.json",
+      "blob_sha": "5b45b298f4e42917b94a2687399fa8307b044ffc",
+      "catalog_status": "non_siku_source_identified",
+      "source_records": 20,
+      "text_units": 512,
+      "text_codepoints": 21480,
+      "decoded_field_utf8_bytes": 64426
+    },
+    {
+      "work_id": "mengzi",
+      "title": "孟子",
+      "repository": "chinese-poetry/chinese-poetry",
+      "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+      "path": "四书五经/mengzi.json",
+      "blob_sha": "8a19e260abadf2c8a0ce274c22c9a2b59c136749",
+      "catalog_status": "non_siku_source_identified",
+      "source_records": 14,
+      "text_units": 690,
+      "text_codepoints": 44869,
+      "decoded_field_utf8_bytes": 134593
+    },
+    {
+      "work_id": "shijing",
+      "title": "诗经",
+      "repository": "chinese-poetry/chinese-poetry",
+      "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+      "path": "诗经/shijing.json",
+      "blob_sha": "78d1eb2638411b2ed0821db21348bd4a727ba8fa",
+      "catalog_status": "edition_unresolved",
+      "source_records": 305,
+      "text_units": 1319,
+      "text_codepoints": 36941,
+      "decoded_field_utf8_bytes": 110823
+    },
+    {
+      "work_id": "shangshu",
+      "title": "尚书",
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR1b0001.jsonl",
+      "blob_sha": "c87353e383da33802b12f0c30e7ce0ddc668aa14",
+      "catalog_status": "edition_unresolved",
+      "source_records": 59,
+      "text_units": 59,
+      "text_codepoints": 28121,
+      "decoded_field_utf8_bytes": 84358
+    },
+    {
+      "work_id": "liji",
+      "title": "礼记",
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR1d0052.jsonl",
+      "blob_sha": "54c30c776fae479fb952912fc0c58743e15de128",
+      "catalog_status": "non_siku_source_identified",
+      "source_records": 50,
+      "text_units": 50,
+      "text_codepoints": 98010,
+      "decoded_field_utf8_bytes": 294033
+    },
+    {
+      "work_id": "chunqiu",
+      "title": "春秋",
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR1e0001.jsonl",
+      "blob_sha": "d827472ff298945e9fac0a8eb653740fc482f805",
+      "catalog_status": "non_siku_source_identified",
+      "source_records": 12,
+      "text_units": 12,
+      "text_codepoints": 198267,
+      "decoded_field_utf8_bytes": 594781
+    },
+    {
+      "work_id": "zhuangzi",
+      "title": "庄子",
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR5c0126.jsonl",
+      "blob_sha": "ea70fcd27279219d14e68c41a83aa2a6455f7141",
+      "catalog_status": "edition_unresolved",
+      "source_records": 33,
+      "text_units": 33,
+      "text_codepoints": 65270,
+      "decoded_field_utf8_bytes": 195821
+    }
+  ],
+  "interpretation": {
+    "source_record_text": "One immutable text field per upstream ECT-KRP JSONL record; this is a native record boundary, not necessarily a chapter or textual layer.",
+    "paragraph": "One member of an upstream paragraphs array; chapter string is carried only when supplied by source data.",
+    "poem_stanza": "One member of an upstream Shijing content array; source poem title, chapter and section are carried from the same JSON object.",
+    "source_file_byte_offsets": "Not calculated. decoded_field_utf8_byte_length measures the decoded field value, not a byte range in the serialized JSON/JSONL blob."
+  },
+  "policy": {
+    "source_text_copied": false,
+    "source_text_modified": false,
+    "text_layer_auto_assigned": false,
+    "edition_verified": false,
+    "rights_verified": false,
+    "gold_admitted": false,
+    "training_eligible": false
+  }
+}

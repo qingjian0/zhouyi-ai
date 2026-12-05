@@ -17,7 +17,10 @@ class ClassicalCore16BatchInventoryTests(unittest.TestCase):
     def test_batch_inventory_indexes_all_non_siku_candidate_records(self):
         self.assertEqual(len(self.records), 645)
         self.assertEqual(self.report["scope"]["core16_works"], 16)
-        self.assertEqual(self.report["scope"]["non_siku_candidate_works_indexed"], 11)
+        self.assertEqual(self.report["scope"]["non_excluded_source_candidate_works_indexed"], 11)
+        self.assertEqual(self.report["provenance_status_counts"]["non_siku_source_identified"], 4)
+        self.assertEqual(self.report["provenance_status_counts"]["non_siku_lineage_candidate_unverified"], 1)
+        self.assertEqual(self.report["provenance_status_counts"]["edition_or_source_unresolved"], 6)
         self.assertEqual(self.report["scope"]["excluded_siku_works_not_ingested"], 5)
         self.assertEqual(self.report["scope"]["source_records_indexed"], 645)
         self.assertEqual(len({x["inventory_id"] for x in self.records}), len(self.records))

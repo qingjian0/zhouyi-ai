@@ -73,3 +73,10 @@
 ### 2026-12-04 GPT-6 对既有 M19 候选复用建议的文本预审
 
 `classical_existing_claims_gpt6_text_only_review_2026-12-04.json` 复用 M19 队列 artifact 15501282259 中的 16 条既有候选建议，并对照对应 M1 绑定文本及其上下文执行 GPT-6 单模型语义预审：11 条保留为候选、4 条建议修订后再复用、1 条因《墨经》句读/术语问题暂缓。该报告不是两名独立审阅者或独立仲裁结果，不修改 M19 状态、来源认证、权利回执、M2 Gold spans 或训练资格；Gold 与训练资格仍为 0。
+
+
+## Core-16 批量原文定位（2026-12-06）
+
+- `classical_core16_batch_inventory_v1.jsonl`：645 条来源记录索引，固定 11 个未排除来源候选的 commit/blob；另 5 部明确四库本只保留排除记录。
+- `classical_core16_text_unit_inventory_v1.jsonl`：2,880 条文本单元定位记录，分别用 JSONL 行字段或 JSON Pointer 回链原始文本；不复制原文，不自动分层，不赋予 Gold/训练资格。
+- 汇总报告：`classical_core16_batch_inventory_report_v1.json`、`classical_core16_text_unit_inventory_report_v1.json`。分类口径明确区分 4 部非四库来源描述已识别、1 部谱系待解析、6 部来源/底本未决、5 部四库排除。

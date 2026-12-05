@@ -6,11 +6,11 @@
   "method": "Pinned source files fetched by exact commit; JSONL line or JSON Pointer locators; metadata index only, no candidate text copied or normalized.",
   "scope": {
     "core16_works": 16,
-    "non_siku_candidate_works_indexed": 11,
     "excluded_siku_works_not_ingested": 5,
     "source_records_indexed": 645,
     "source_blobs_verified": 11,
-    "source_blobs_expected": 11
+    "source_blobs_expected": 11,
+    "non_excluded_source_candidate_works_indexed": 11
   },
   "summary": {
     "records_indexed": 645,
@@ -204,5 +204,37 @@
     "record_index_is_not_corpus_admission": true,
     "training_eligible": false,
     "gold_admitted": false
+  },
+  "provenance_status_counts": {
+    "non_siku_source_identified": 4,
+    "non_siku_lineage_candidate_unverified": 1,
+    "edition_or_source_unresolved": 6,
+    "excluded_siku_quanshu": 5
+  },
+  "provenance_status_notes": {
+    "non_siku_source_identified": [
+      "lunyu",
+      "mengzi",
+      "liji",
+      "chunqiu"
+    ],
+    "non_siku_lineage_candidate_unverified": [
+      "laozi"
+    ],
+    "edition_or_source_unresolved": [
+      "zhouyi_jing",
+      "daxue",
+      "zhongyong",
+      "shijing",
+      "shangshu",
+      "zhuangzi"
+    ],
+    "excluded_siku_quanshu": [
+      "mozi",
+      "xunzi",
+      "hanfeizi",
+      "sunzi",
+      "huainanzi"
+    ]
   }
 }
