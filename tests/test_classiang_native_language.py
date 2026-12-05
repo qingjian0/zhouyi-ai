@@ -35,7 +35,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertEqual(tuple(output["logits"].shape), (1, 8, 259))
         self.assertGreater(self.model.parameter_count(), 0)
         self.assertEqual(self.model.architecture,
-                         "utf8-byte-embedding+causal-gru+shared-classiang-slot-workspace+structure-head")
+                         "utf8-byte-embedding+causal-gru+shared-classiang-slot-hyperedge-workspace+structure-head")
 
     def test_future_tokens_do_not_change_prior_logits(self):
         left = torch.tensor([[1, 20, 21, 22, 23]], dtype=torch.long)
@@ -156,12 +156,14 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             path = Path(directory) / "legacy-native-language.pt"
             save_native_language_checkpoint(self.model, path)
             payload = torch.load(path, weights_only=True)
-            payload["state_dict"].pop("shared_structure_classifier.weight")
-            payload["state_dict"].pop("shared_structure_classifier.bias")
-            payload["parameter_count"] -= sum(
-                parameter.numel()
-                for parameter in self.model.shared_structure_classifier.parameters()
-            )
+            legacy_keys = {
+                "shared_structure_classifier.weight", "shared_structure_classifier.bias",
+                *(f"blocks.{index}.workspace.hyperedge_projection.weight" for index in range(len(self.model.blocks))),
+            }
+            legacy_count = 0
+            for key in legacy_keys:
+                legacy_count += payload["state_dict"].pop(key).numel()
+            payload["parameter_count"] -= legacy_count
             torch.save(payload, path)
             restored = load_native_language_checkpoint(path)
             self.assertEqual(restored.parameter_count(), self.model.parameter_count())

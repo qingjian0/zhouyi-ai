@@ -1102,8 +1102,11 @@ def load_joint_checkpoint(
     language_config = NativeLanguageConfig(**payload["language_config"])
     language_model = NativeClassiangLanguageModel(language_config).to(device)
     missing, unexpected = language_model.load_state_dict(payload["language_state_dict"], strict=False)
-    legacy_shared_head = {"shared_structure_classifier.weight", "shared_structure_classifier.bias"}
-    if unexpected or not set(missing).issubset(legacy_shared_head):
+    legacy_shared_parameters = {
+        "shared_structure_classifier.weight", "shared_structure_classifier.bias",
+        *(f"blocks.{index}.workspace.hyperedge_projection.weight" for index in range(len(language_model.blocks))),
+    }
+    if unexpected or not set(missing).issubset(legacy_shared_parameters):
         raise ValueError("joint checkpoint language parameters do not match the native architecture")
     if missing:
         payload.setdefault("checkpoint_migrations", []).append("initialized_shared_structure_classifier")

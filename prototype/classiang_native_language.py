@@ -156,6 +156,7 @@ class ClassiangSlotWorkspace(nn.Module):
         self.key = nn.Linear(width, width, bias=False)
         self.value = nn.Linear(width, width, bias=False)
         self.relation_out = nn.Linear(width, width)
+        self.hyperedge_projection = nn.Linear(width, width, bias=False)
         self.readout = nn.Linear(width, width)
         self.norm = nn.LayerNorm(width)
         self.scale = width ** -0.5
@@ -172,6 +173,11 @@ class ClassiangSlotWorkspace(nn.Module):
             dim=-1,
         )
         context = torch.sum(assignment.unsqueeze(-1) * related, dim=-2)
+        # Factorized all-subset interaction: product(1 + slot / S) expands
+        # every non-empty slot subset without materializing a dense hyperedge tensor.
+        hyperedge_input = torch.tanh(related) / related.shape[-2]
+        hyperedge = torch.prod(1.0 + hyperedge_input, dim=-2) - 1.0
+        context = context + self.hyperedge_projection(hyperedge)
         return self.norm(states + self.readout(context)), relation
 
 
@@ -200,7 +206,7 @@ class NativeClassiangLanguageModel(nn.Module):
     """From-scratch causal byte LM with recurrent and structural latent paths."""
 
     model_type = "zhouyi-classiang-native-language-v1"
-    architecture = "utf8-byte-embedding+causal-gru+shared-classiang-slot-workspace+structure-head"
+    architecture = "utf8-byte-embedding+causal-gru+shared-classiang-slot-hyperedge-workspace+structure-head"
 
     def __init__(self, config: NativeLanguageConfig = NativeLanguageConfig()) -> None:
         super().__init__()
@@ -463,12 +469,15 @@ def load_native_language_checkpoint(path: str | Path, *, map_location: str = "cp
         raise ValueError("checkpoint model type mismatch")
     model = NativeClassiangLanguageModel(NativeLanguageConfig(**payload["config"]))
     missing, unexpected = model.load_state_dict(payload["state_dict"], strict=False)
-    legacy_shared_head = {"shared_structure_classifier.weight", "shared_structure_classifier.bias"}
-    if unexpected or not set(missing).issubset(legacy_shared_head):
+    legacy_shared_parameters = {
+        "shared_structure_classifier.weight", "shared_structure_classifier.bias",
+        *(f"blocks.{index}.workspace.hyperedge_projection.weight" for index in range(len(model.blocks))),
+    }
+    if unexpected or not set(missing).issubset(legacy_shared_parameters):
         raise ValueError("checkpoint parameters do not match the native language architecture")
     expected_count = model.parameter_count()
-    legacy_head_count = sum(parameter.numel() for parameter in model.shared_structure_classifier.parameters())
-    legacy_count = expected_count - legacy_head_count
+    legacy_parameter_count = sum(model.state_dict()[name].numel() for name in missing)
+    legacy_count = expected_count - legacy_parameter_count
     if payload.get("parameter_count") not in {expected_count, legacy_count}:
         raise ValueError("checkpoint parameter-count mismatch")
     if missing:

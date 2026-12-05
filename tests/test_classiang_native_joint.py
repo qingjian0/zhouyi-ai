@@ -220,6 +220,7 @@ class NativeJointGradientTests(unittest.TestCase):
             )
             shared_head_before = language_model.shared_structure_classifier.weight.detach().clone()
             shared_slots_before = language_model.blocks[0].workspace.slots.detach().clone()
+            shared_hyperedge_before = language_model.blocks[0].workspace.hyperedge_projection.weight.detach().clone()
             optimizer = torch.optim.AdamW(
                 list(language_model.parameters()) + list(structure_model.parameters()),
                 lr=1e-3,
@@ -238,6 +239,10 @@ class NativeJointGradientTests(unittest.TestCase):
             self.assertTrue(report["joint_gradient_path_verified"])
             self.assertFalse(torch.equal(shared_head_before, language_model.shared_structure_classifier.weight))
             self.assertFalse(torch.equal(shared_slots_before, language_model.blocks[0].workspace.slots))
+            self.assertFalse(torch.equal(
+                shared_hyperedge_before,
+                language_model.blocks[0].workspace.hyperedge_projection.weight,
+            ))
             self.assertGreater(report["language_gradient_norm"], 0)
             self.assertGreater(report["structure_gradient_norm"], 0)
             self.assertEqual(report["required_rights_uses"], [LANGUAGE_USE, STRUCTURE_USE])
