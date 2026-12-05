@@ -222,8 +222,8 @@ class NativeClassiangLanguageModel(nn.Module):
         """Prefill a bounded prompt and return a resumable recurrent state."""
         if input_ids.ndim != 2 or input_ids.shape[1] < 1:
             raise ValueError("prefill input must have shape [batch, non-empty time]")
-        if input_ids.shape[1] > self.config.max_seq_len:
-            raise ValueError("prefill prompt exceeds max_seq_len")
+        # Recurrent state is bounded independently of prompt length. Position
+        # embeddings wrap, so prefill can consume arbitrarily long input streams.
         if torch.any(input_ids == PAD_ID):
             raise ValueError("prefill prompt must not contain padding")
         was_training = self.training

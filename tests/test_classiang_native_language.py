@@ -116,6 +116,19 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertEqual(prefilled["position"], 4)
         self.assertTrue(torch.allclose(continued["logits"], full, atol=1e-5, rtol=1e-5))
 
+    def test_stream_prefill_accepts_context_longer_than_position_table(self):
+        ids = torch.tensor([[1] + [20 + (i % 30) for i in range(40)]], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            prefilled = self.model.prefill_stream(ids)
+            states = None
+            for position in range(ids.shape[1]):
+                step = self.model.forward_step(ids[:, position], states, position=position)
+                states = step["recurrent_states"]
+        self.assertEqual(prefilled["position"], 41)
+        for actual, expected in zip(prefilled["recurrent_states"], states):
+            self.assertTrue(torch.allclose(actual, expected, atol=1e-6, rtol=1e-6))
+
     def test_stream_generation_preserves_prefix_and_bounds_output(self):
         prefix = torch.tensor([[1, 20, 21]], dtype=torch.long)
         result = self.model.stream_generate(prefix, max_new_tokens=4)
