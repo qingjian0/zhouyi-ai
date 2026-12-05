@@ -80,6 +80,7 @@ class E09AuthorityIPCTests(unittest.TestCase):
             "learner": _identity("learner", "learner", self.scope),
             "selector": _identity("selector", "selector", self.scope),
             "evaluator": _identity("evaluator", "evaluator", self.scope),
+            "tool_executor": _identity("tool_executor", "tool_executor", self.scope),
         })
         self.authority = E09AuthorityService(
             self.store,
@@ -151,6 +152,7 @@ class E09AuthorityIPCTests(unittest.TestCase):
                     "query_id": prediction_id,
                     "scope": self.scope,
                     "split": split,
+                    "input_digest": vault["payload_ref"],
                     "interop_commit_digest": commit_digest,
                 },
             )
@@ -361,6 +363,7 @@ print(json.dumps(result, separators=(",", ":")))
             "model_version": "native-model-v1", "learner_track": self.track,
             "decision_status": "PREDICT", "query_id": prediction_id,
             "scope": self.scope, "split": "SUPPORT",
+            "input_digest": observed["payload_ref"],
             "interop_commit_digest": commit_digest,
         }
         with learner_server:
@@ -420,6 +423,113 @@ print(json.dumps(result, separators=(",", ":")))
             envelope = json.loads(bytes(response).split(b"\n", 1)[0])
             self.assertIs(envelope.get("ok"), False)
 
+
+    def test_tool_executor_reads_only_the_exact_plan_after_committed_input_binding(self):
+        plan = {
+            "schema": "cpg-ei-execution-plan@1",
+            "plan_id": "plan:read-only-lookup-1",
+            "tool_id": "world.lookup",
+            "arguments": {"query": "observable-property"},
+            "expected_output_schema": {"type": "object"},
+            "budget": {"max_output_bytes": 4096, "timeout_ms": 1500, "max_calls": 1},
+        }
+        observation_id = "obs:sealed-plan"
+        observation_event_id = f"{self.episode}:observation:sealed-plan"
+        prediction_id = "prediction:sealed-plan"
+        prediction_event_id = f"{self.episode}:prediction:{prediction_id}"
+        input_payload = {
+            "query": "sealed-plan",
+            "private_model_context": {"graph_nodes": ["hidden-internal-context"]},
+            "execution_plan": plan,
+        }
+
+        with self.server("observer"):
+            vault = self.client.put_observation_input(
+                episode_id=self.episode,
+                scope=self.scope,
+                learner_track=self.track,
+                feature_schema_version="cpg-ei-native-input-v1",
+                payload=input_payload,
+            )
+            observed = self.client.append_observation(
+                episode_id=self.episode,
+                event_id=observation_event_id,
+                idempotency_key=observation_event_id,
+                payload={
+                    "observation_id": observation_id,
+                    "query_id": prediction_id,
+                    "scope": self.scope,
+                    "split": "SUPPORT",
+                    "learner_track": self.track,
+                    **vault,
+                },
+            )
+
+        request = {
+            "episode_id": self.episode,
+            "observation_event_id": observation_event_id,
+            "prediction_event_id": prediction_event_id,
+            "scope": self.scope,
+            "learner_track": self.track,
+        }
+        with self.server("tool_executor"):
+            with self.assertRaises(E09AuthorityIPCError):
+                self.client.read_committed_execution_plan(**request)
+
+        bad_payload = {
+            "prediction_id": prediction_id,
+            "observation_id": observation_id,
+            "model_version": "native-model-v1",
+            "learner_track": self.track,
+            "decision_status": "PREDICT",
+            "query_id": prediction_id,
+            "scope": self.scope,
+            "split": "SUPPORT",
+            "input_digest": hashlib.sha256(b"substituted-plan").hexdigest(),
+            "interop_commit_digest": hashlib.sha256(b"sealed-plan-commit").hexdigest(),
+        }
+        with self.server("learner"):
+            with self.assertRaises(E09AuthorityIPCError):
+                self.client.append_prediction_commit(
+                    episode_id=self.episode,
+                    event_id=prediction_event_id,
+                    idempotency_key=prediction_event_id,
+                    causation_refs=[observation_event_id],
+                    payload=bad_payload,
+                )
+
+            committed = self.client.append_prediction_commit(
+                episode_id=self.episode,
+                event_id=prediction_event_id,
+                idempotency_key=prediction_event_id,
+                causation_refs=[observation_event_id],
+                payload={**bad_payload, "input_digest": vault["payload_ref"]},
+            )
+        self.assertEqual(committed.event_id, prediction_event_id)
+
+        with self.server("tool_executor"):
+            result = self.client.read_committed_execution_plan(**request)
+        self.assertEqual(
+            set(result),
+            {"plan", "plan_digest", "input_digest", "prediction_event_id"},
+        )
+        self.assertEqual(result["plan"], plan)
+        self.assertEqual(result["plan_digest"], hashlib.sha256(
+            json.dumps(plan, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        ).hexdigest())
+        self.assertEqual(result["input_digest"], vault["payload_ref"])
+        self.assertEqual(result["prediction_event_id"], prediction_event_id)
+        self.assertNotIn("private_model_context", result)
+        self.assertNotIn("target_or_feedback", result)
+
+        with self.server("learner"):
+            with self.assertRaises(E09AuthorityIPCError):
+                self.client.read_committed_execution_plan(**request)
+
+        wrong_request = {**request, "observation_event_id": "episode:e09-ipc:observation:other"}
+        with self.server("tool_executor"):
+            with self.assertRaises(E09AuthorityIPCError):
+                self.client.read_committed_execution_plan(**wrong_request)
 
     def test_native_receipt_projection_is_restricted_to_writer_uid(self):
         class _Verifier:
