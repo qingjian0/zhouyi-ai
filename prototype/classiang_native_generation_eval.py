@@ -41,7 +41,7 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
     rows = []
     with torch.no_grad():
         for prompt in DEFAULT_PROMPTS:
-            prompt_ids = torch.tensor([encode_utf8_bytes(prompt)], dtype=torch.long)
+            prompt_ids = torch.tensor([[BOS_ID, *encode_utf8_bytes(prompt, add_special_tokens=False)]], dtype=torch.long)
             generated, _ = model.generate_stream(
                 prompt_ids, max_new_tokens=max_new_tokens, temperature=1.0,
                 do_sample=False,
