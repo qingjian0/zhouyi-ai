@@ -28,7 +28,7 @@ from prototype.e12a6_writer_service import (
     E12A6AuthenticatedWorkload, E12A6AuthorizationError, E12A6WriterService,
 )
 from prototype.e12a6_zpcm_persistence import PersistentLifecycleLedger
-from prototype.shared_evidence_protocol import STRICT_PROTOCOL_VERSION, SQLiteEvidenceStore, canonical_json
+from prototype.shared_evidence_protocol import STRICT_PROTOCOL_VERSION, SQLiteEvidenceStore, canonical_json, digest_payload
 from prototype.typed_csg_gcr import TypedCandidateProposal
 from prototype.typed_hypergraph_unifier import (
     HyperedgeProposal, RoleBinding, VariableRef, VariableSpec,
@@ -214,11 +214,15 @@ class E12A6WriterServiceTests(unittest.TestCase):
     def _add_reveal(self, name):
         observation_id = f"obs-{name}"
         observation_event = f"{self.episode}:observation:{observation_id}"
+        input_payload = {"query": observation_id, "episode_id": self.episode}
+        input_digest = digest_payload(input_payload)
+        self.e09.put_payload(input_digest, input_payload)
         self.e09_authority.append_observation(
             "observer-cert", episode_id=self.episode, event_id=observation_event,
             idempotency_key=observation_event,
             payload={"observation_id": observation_id, "query_id": observation_id,
-                     "scope": self.scope, "split": "SUPPORT"},
+                     "scope": self.scope, "split": "SUPPORT",
+                     "payload_ref": input_digest, "feature_schema_version": "test-input-v1"},
         )
         prediction_id = f"prediction-{name}"
         commit_digest = hashlib.sha256(prediction_id.encode()).hexdigest()
@@ -229,7 +233,8 @@ class E12A6WriterServiceTests(unittest.TestCase):
             payload={"prediction_id": prediction_id, "observation_id": observation_id,
                      "query_id": observation_id, "scope": self.scope, "split": "SUPPORT",
                      "model_version": "model-writer", "learner_track": self.track,
-                     "decision_status": "PREDICT", "interop_commit_digest": commit_digest},
+                     "decision_status": "PREDICT", "input_digest": input_digest,
+                     "interop_commit_digest": commit_digest},
         )
         reveal_ref = f"{self.episode}:reveal:{prediction_id}"
         self.e09_authority.append_evidence_reveal(
