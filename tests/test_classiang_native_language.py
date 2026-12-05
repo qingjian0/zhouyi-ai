@@ -35,7 +35,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertEqual(tuple(output["logits"].shape), (1, 8, 259))
         self.assertGreater(self.model.parameter_count(), 0)
         self.assertEqual(self.model.architecture,
-                         "utf8-byte-embedding+causal-gru+classiang-slot-workspace")
+                         "utf8-byte-embedding+causal-gru+shared-classiang-slot-workspace+structure-head")
 
     def test_future_tokens_do_not_change_prior_logits(self):
         left = torch.tensor([[1, 20, 21, 22, 23]], dtype=torch.long)
