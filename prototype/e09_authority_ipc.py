@@ -94,6 +94,10 @@ class E09AuthorityAccessServer:
             "candidate_id", "candidate_version", "candidate_canonical_expression",
             "scope", "learner_track",
         }),
+        "read_committed_execution_plan": frozenset({
+            "protocol_version", "operation", "episode_id", "observation_event_id",
+            "prediction_event_id", "scope", "learner_track",
+        }),
     }
 
     def __init__(
@@ -158,6 +162,18 @@ class E09AuthorityAccessServer:
             raise E09AuthorityIPCError("request does not match a supported exact schema")
         if request.get("protocol_version") != PROTOCOL_VERSION:
             raise E09AuthorityIPCError("unsupported E09 Authority IPC protocol version")
+        if operation == "read_committed_execution_plan":
+            credential = self._credential_by_uid.get(peer.uid)
+            if credential is None:
+                raise E09AuthorityIPCError("kernel peer UID has no server-side tool-executor credential")
+            return self._authority.read_committed_execution_plan(
+                credential,
+                episode_id=request["episode_id"],
+                observation_event_id=request["observation_event_id"],
+                prediction_event_id=request["prediction_event_id"],
+                scope=request["scope"],
+                learner_track=request["learner_track"],
+            )
         if operation == "issue_native_prediction_receipt":
             if peer.uid not in self._native_receipt_uids:
                 raise E09AuthorityIPCError("kernel peer UID is not authorized to receive native evidence receipts")
@@ -357,6 +373,35 @@ class E09AuthorityIPCClient:
             idempotency_key=idempotency_key, payload=payload,
             causation_refs=list(causation_refs),
         ))
+
+    def read_committed_execution_plan(
+        self, *, episode_id: str, observation_event_id: str, prediction_event_id: str,
+        scope: str, learner_track: str,
+    ) -> dict[str, Any]:
+        """Read only the validated execution plan after its exact E09 commit."""
+        result = self._request(
+            "read_committed_execution_plan",
+            episode_id=episode_id,
+            observation_event_id=observation_event_id,
+            prediction_event_id=prediction_event_id,
+            scope=scope,
+            learner_track=learner_track,
+        )
+        if set(result) != {"plan", "plan_digest", "input_digest", "prediction_event_id"}:
+            raise E09AuthorityIPCError("committed execution plan response has an invalid schema")
+        for field in ("plan_digest", "input_digest"):
+            value = result.get(field)
+            if (
+                not isinstance(value, str) or len(value) != 64
+                or any(char not in "0123456789abcdef" for char in value)
+            ):
+                raise E09AuthorityIPCError("committed execution plan response has an invalid digest")
+        if (
+            not isinstance(result.get("plan"), dict)
+            or result.get("prediction_event_id") != prediction_event_id
+        ):
+            raise E09AuthorityIPCError("committed execution plan response is malformed or mismatched")
+        return result
 
     def issue_native_prediction_receipt(
         self, *, episode_id: str, prediction_event_id: str, candidate_id: str,
