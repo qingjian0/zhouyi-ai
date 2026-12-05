@@ -222,6 +222,7 @@ def append_native_prediction_commit_ipc(
             "model_version": commit.model_version, "learner_track": commit.learner_track,
             "decision_status": decision_status, "query_id": commit.query_id,
             "scope": commit.scope, "split": ctx["split"],
+            "input_digest": commit.input_digest,
             "interop_commit_digest": commit.commit_digest,
         },
     )
