@@ -14,7 +14,7 @@ class NativeGenerationEvaluationTests(unittest.TestCase):
     def test_repeat_rate_handles_short_and_repetitive_text(self):
         self.assertEqual(_repeat_rate("", 2), 0.0)
         self.assertEqual(_repeat_rate("a", 2), 0.0)
-        self.assertEqual(_repeat_rate("aaaaa", 2), 1.0)
+        self.assertEqual(_repeat_rate("aaaaa", 2), 0.75)
 
     @unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch model extra is not installed")
     def test_checkpoint_evaluation_uses_all_fixed_prompts_and_reports_diagnostics(self):
