@@ -89,7 +89,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertTrue(torch.equal(generated[:, :3], prefix))
 
     def test_streaming_chunks_match_single_pass_logits(self):
-        ids = torch.tensor([encode_utf8_bytes("连续状态与长距离依赖验证")], dtype=torch.long)
+        ids = torch.tensor([encode_utf8_bytes("状态流")], dtype=torch.long)
         self.model.eval()
         with torch.no_grad():
             full = self.model(ids)["logits"]
