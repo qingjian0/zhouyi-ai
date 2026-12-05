@@ -183,6 +183,19 @@
           "mapped_pages": 0,
           "verified_fascicle_boundaries": 0,
           "verified_printed_folio_ranges": 0
+        },
+        "related_parallel_witness": {
+          "witness_id": "NLC-13799-MING-WANLI-FRAGMENT",
+          "institution": "National Library of China",
+          "catalog_number": "13799",
+          "digital_collection_id": "NLC data_892,411999023276",
+          "description": "明萬曆刻本《皇極經世》存十卷（卷一至卷十）、二十冊；Commons 目录列出20份逐册PDF，共1125页。",
+          "scholarly_relation": "谢辉（2024）指出馆藏号13799的明万历刻本实际为刘尧诲本的零种；尚需以题名页、序跋、版心、刻工和正文异文复核。",
+          "scan_plan_path": "data/huangji_1581_scan_alignment_plan_v1.json",
+          "status": "parallel_fragment_candidate_not_collated",
+          "identity_confidence": "medium",
+          "do_not_merge_with_ncl_06424_25_fascicle_scan": true,
+          "commons_category_url": "https://commons.wikimedia.org/wiki/Category:%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96"
         }
       }
     },
@@ -236,7 +249,8 @@
     "fixed_git_text_file_count": 39,
     "fixed_git_text_total_bytes": 1524434,
     "scan_alignment_plans": 1,
-    "mapped_1581_scan_pages": 0
+    "mapped_1581_scan_pages": 0,
+    "related_huangji_parallel_scan_witnesses": 1
   },
   "repository_manifests": [
     {
