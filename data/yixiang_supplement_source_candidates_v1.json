@@ -151,6 +151,229 @@
     "explicit_siku_exclusions": 1,
     "rights_receipts": 0,
     "gold_admitted": 0,
-    "training_eligible": 0
-  }
+    "training_eligible": 0,
+    "fixed_git_text_file_count": 39,
+    "fixed_git_text_total_bytes": 1524434
+  },
+  "repository_manifests": [
+    {
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "text_file_count": 11,
+      "total_bytes": 260437,
+      "files": [
+        {
+          "path": "KR3g0001_000.txt",
+          "blob_sha1": "8cdd3903febe4308d24c7c8dd33a522db3f4b6eb",
+          "size_bytes": 4426
+        },
+        {
+          "path": "KR3g0001_001.txt",
+          "blob_sha1": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+          "size_bytes": 49870
+        },
+        {
+          "path": "KR3g0001_002.txt",
+          "blob_sha1": "a302df134c56c0cda6e77c1e9967623858c93da5",
+          "size_bytes": 22623
+        },
+        {
+          "path": "KR3g0001_003.txt",
+          "blob_sha1": "07ffd0f35221c5c9aaab991e82031c884b604769",
+          "size_bytes": 24312
+        },
+        {
+          "path": "KR3g0001_004.txt",
+          "blob_sha1": "8249c7fab86fafacd34376f094036058b70dbfc8",
+          "size_bytes": 23500
+        },
+        {
+          "path": "KR3g0001_005.txt",
+          "blob_sha1": "8e8432d2728055b902a76742fce6fe52cafd74cf",
+          "size_bytes": 22825
+        },
+        {
+          "path": "KR3g0001_006.txt",
+          "blob_sha1": "ebda26245bd94f67695e9b6eee59036f305b6e88",
+          "size_bytes": 25979
+        },
+        {
+          "path": "KR3g0001_007.txt",
+          "blob_sha1": "3a9d15abd164e498d547ef28b9bd50f09203be8a",
+          "size_bytes": 24760
+        },
+        {
+          "path": "KR3g0001_008.txt",
+          "blob_sha1": "6d1d4175287852a1810712700982e7747f11bdb1",
+          "size_bytes": 25395
+        },
+        {
+          "path": "KR3g0001_009.txt",
+          "blob_sha1": "cb12e7f5fbc711718a266045c17b58b6ca1a7cc7",
+          "size_bytes": 15930
+        },
+        {
+          "path": "KR3g0001_010.txt",
+          "blob_sha1": "e106c0ed2884a4e12459bc432d4ee48ea44f746f",
+          "size_bytes": 20817
+        }
+      ]
+    },
+    {
+      "repository": "kanripo/KR3g0030",
+      "commit": "42da545025dbfb453cc7503a5e9793d3a3a09377",
+      "text_file_count": 4,
+      "total_bytes": 73030,
+      "files": [
+        {
+          "path": "KR3g0030_000.txt",
+          "blob_sha1": "6a34878c77d819a2cc0a72a95d675ea93b517865",
+          "size_bytes": 772
+        },
+        {
+          "path": "KR3g0030_001.txt",
+          "blob_sha1": "ff4248cb466664e9ba2c166be4226f4144e44167",
+          "size_bytes": 29461
+        },
+        {
+          "path": "KR3g0030_002.txt",
+          "blob_sha1": "7d2f7dbc02ac14eb0b4790f998c8c2ea0b3e211a",
+          "size_bytes": 32323
+        },
+        {
+          "path": "KR3g0030_003.txt",
+          "blob_sha1": "10b72d409af702601d43d418dbaa2530fec9835f",
+          "size_bytes": 10474
+        }
+      ]
+    },
+    {
+      "repository": "kanripo/KR5d0063",
+      "commit": "d2b078b9a28767f69c1cd22c03e5fa00b0cf0c76",
+      "text_file_count": 24,
+      "total_bytes": 1190967,
+      "files": [
+        {
+          "path": "KR5d0063_000.txt",
+          "blob_sha1": "7132ec8181ca1b53cd02a4f69361a86dc085c1df",
+          "size_bytes": 245
+        },
+        {
+          "path": "KR5d0063_001.txt",
+          "blob_sha1": "967818a271c683797dd6dfc079d9d35b83b42fbd",
+          "size_bytes": 40888
+        },
+        {
+          "path": "KR5d0063_002.txt",
+          "blob_sha1": "54fc40c9c9af7160a9d1fbc8991ffc00ac45c0d1",
+          "size_bytes": 41728
+        },
+        {
+          "path": "KR5d0063_003.txt",
+          "blob_sha1": "a49f5bc5fa9094b16b7556f2646aebab9f7b88de",
+          "size_bytes": 46984
+        },
+        {
+          "path": "KR5d0063_004.txt",
+          "blob_sha1": "2d4f069e3389b650c7d29ac63692a4ed8f5c401e",
+          "size_bytes": 48295
+        },
+        {
+          "path": "KR5d0063_005.txt",
+          "blob_sha1": "4b6c17cb574aba7afa0eae71765a45099dbd19f1",
+          "size_bytes": 45082
+        },
+        {
+          "path": "KR5d0063_006.txt",
+          "blob_sha1": "6e188a6b7913ab467277f094a380fe72c111627f",
+          "size_bytes": 42925
+        },
+        {
+          "path": "KR5d0063_007.txt",
+          "blob_sha1": "efa2c31558ae71fbc8add1dfe749d152ed79e279",
+          "size_bytes": 11203
+        },
+        {
+          "path": "KR5d0063_008.txt",
+          "blob_sha1": "12999101239be4380928a2bc826d9f62ccc5a796",
+          "size_bytes": 14967
+        },
+        {
+          "path": "KR5d0063_009.txt",
+          "blob_sha1": "37ae018722778b4b1a5d5e0b582d5a071fa3c2ce",
+          "size_bytes": 14592
+        },
+        {
+          "path": "KR5d0063_010.txt",
+          "blob_sha1": "e52d9e8f0155567367dc84834acabee6190d8f20",
+          "size_bytes": 34614
+        },
+        {
+          "path": "KR5d0063_011.txt",
+          "blob_sha1": "7bac5d48d40535259c76d2ba5e2eae4ae3e37227",
+          "size_bytes": 21168
+        },
+        {
+          "path": "KR5d0063_012.txt",
+          "blob_sha1": "5c286c45e35ca5e0554c9a995f978f4091d627c0",
+          "size_bytes": 23701
+        },
+        {
+          "path": "KR5d0063_013.txt",
+          "blob_sha1": "3f5524cf473eb4d08910e8221185625439d71a30",
+          "size_bytes": 18796
+        },
+        {
+          "path": "KR5d0063_014.txt",
+          "blob_sha1": "06915bf0e9eff08a467ba273ed4079a1a4dd3978",
+          "size_bytes": 15126
+        },
+        {
+          "path": "KR5d0063_015.txt",
+          "blob_sha1": "3f5f9358eb59247d4b1676f7c6b8b1bdf8f990d7",
+          "size_bytes": 30724
+        },
+        {
+          "path": "KR5d0063_016.txt",
+          "blob_sha1": "4ee4154b5a5ccb9c7225db3188c85883a6d09973",
+          "size_bytes": 47256
+        },
+        {
+          "path": "KR5d0063_017.txt",
+          "blob_sha1": "70cc3074e272e7c06bd52d4e1ef43791cebb0e85",
+          "size_bytes": 61308
+        },
+        {
+          "path": "KR5d0063_018.txt",
+          "blob_sha1": "ada860d35b69266bb724f8538c7c54d235a75ea9",
+          "size_bytes": 50650
+        },
+        {
+          "path": "KR5d0063_019.txt",
+          "blob_sha1": "62173faea74be5987f51243b20413ce4478a2598",
+          "size_bytes": 199410
+        },
+        {
+          "path": "KR5d0063_020.txt",
+          "blob_sha1": "1671695f04fa5cfaaf7557e2540dc02a641a3340",
+          "size_bytes": 297362
+        },
+        {
+          "path": "KR5d0063_021.txt",
+          "blob_sha1": "7c37f0c2589bc196a6cd1bbd4e440aa2955ec1a8",
+          "size_bytes": 19545
+        },
+        {
+          "path": "KR5d0063_022.txt",
+          "blob_sha1": "84371aed686df75981dd47bda825dae813ba8f19",
+          "size_bytes": 37082
+        },
+        {
+          "path": "KR5d0063_023.txt",
+          "blob_sha1": "69d09e5d151238b49adbc1186a25dbfe7a65efb9",
+          "size_bytes": 27316
+        }
+      ]
+    }
+  ]
 }

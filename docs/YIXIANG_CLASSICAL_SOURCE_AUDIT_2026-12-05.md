@@ -146,6 +146,9 @@ CText 的《京氏易传》记录将其数字版本标为《汉魏丛书》本�
 
 **状态修订：**从“DaoWiki 短标识线索”更新为“Git commit/path/blob 已固定，但数字文本实际底本身份仍未解决”。不能只凭 HFL 字段认定实际转录来自涵芬楼版；需要核对 Kanripo 仓库历史、文件头生成规则、ZTDZ/HFL 对应图像和卷次。另有国立中央图书馆书号 06424 的明万历九年（1581）临武刘尧晦刊《皇极经世全书》十六卷目录记录，是独立版本候选，尚未证明与 KR5d0063 文本同源。
 
+
+**固定仓库清单完整性：**在三个 pinned commit 的递归 Git tree 中，分别找到《太玄经》11 个文本文件（260,437 bytes）、《京氏易传》4 个文本文件（73,030 bytes）、《皇极经世》24 个文本文件（1,190,967 bytes），合计 39 个文件、1,524,434 bytes。完整 path/blob SHA/size 已写入 `data/yixiang_supplement_source_candidates_v1.json`。这只是仓库文件存在性与可复现清单，不证明所有卷篇齐全、底本真实、转录准确或授权通过。
+
 ### 《焦氏易林》：四库 Git 文本明确排除，1525 明刊扫描作为首选见证
 
 - [kanripo/KR3g0029](https://github.com/kanripo/KR3g0029/tree/764e995ce74aa249081918ca1b0c23bbca62bec8) commit `764e995ce74aa249081918ca1b0c23bbca62bec8` 的 Readme 明确标记 `WYG`（文渊阁四库全书）；卷一文件头同样为 `BASEEDITION=WYG`，正文首行包含“钦定四库全书”。**此仓库文本不得进入非四库候选。**
