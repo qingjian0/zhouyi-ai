@@ -100,7 +100,8 @@
         "The file SOURCE metadata names the 1988 Sanjia edition while BASEEDITION/WITNESS are HFL; resolve this mismatch before treating the transcription lineage as established.",
         "The 1581 Ming edition is an independent cataloged witness, not yet proven identical to the Kanripo transcription.",
         "Preserve tables, diagrams, chronological structures and the separate Guanwu chapters; do not flatten them into prose.",
-        "Cross-check: the official KR-Catalog KR3g0005 entry explicitly identifies the separate 14-juan Wenyuange Siku Quanshu edition (WYG). This does not by itself identify KR5d0063, but it cannot support a non-Siku claim for KR5d0063; keep the latter blocked until its HFL/ZTDZ metadata conflict is resolved."
+        "Cross-check: the official KR-Catalog KR3g0005 entry explicitly identifies the separate 14-juan Wenyuange Siku Quanshu edition (WYG). This does not by itself identify KR5d0063, but it cannot support a non-Siku claim for KR5d0063; keep the latter blocked until its HFL/ZTDZ metadata conflict is resolved.",
+        "A direct scan witness is now located: NCL catalog 06424 (1581 Liu Yaohui edition) is represented by two Commons PDFs totaling 1,457 PDF pages and 112,389,516 bytes. Commons applies PDM 1.0 / PD-scan labels to the mechanical scans, but this is not treated as a project-level training rights receipt. The two PDF page sequences still require mapping to the 25 physical fascicles and printed folios."
       ],
       "rights_status": "not_reviewed",
       "gold_admitted": false,
@@ -116,6 +117,39 @@
         "exclusion_reason": "This is a distinct catalog entry explicitly identifying the Wenyuange Siku Quanshu edition; do not use it as a non-Siku witness or conflate it with KR5d0063.",
         "must_not_use_as_non_siku": true,
         "record_url": "https://github.com/kanripo/KR-Catalog/blob/master/KR/KR3g.txt"
+      },
+      "scan_witness": {
+        "provider": "Wikimedia Commons; source institution National Central Library Taiwan",
+        "source_catalog_record_id": "06424",
+        "source_catalog_url": "https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=2322a8d6da0143bc9527bbc7cf1cf4b1fDcyNjcw0.l8jFTAHsq9uQS1YRQIsctPmaiVo_CkVPmjcq7_WqpA8_&page=",
+        "edition": "明萬曆辛巳九年（1581）臨武劉堯晦刊本《皇極經世全書》",
+        "extent": "十六卷；館藏25冊；線裝",
+        "files": [
+          {
+            "file": "NCL-06424 1 皇極經世全書.pdf",
+            "url": "https://commons.wikimedia.org/wiki/File:NCL-06424_1_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96%E5%85%A8%E6%9B%B8.pdf",
+            "pages": 1000,
+            "size_bytes": 73253580,
+            "dimensions_px": "1754×1835",
+            "rights_assertion": "Commons PDM 1.0 / PD-scan (PD-old)",
+            "sha1": null
+          },
+          {
+            "file": "NCL-06424 2 皇極經世全書.pdf",
+            "url": "https://commons.wikimedia.org/wiki/File:NCL-06424_2_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96%E5%85%A8%E6%9B%B8.pdf",
+            "pages": 457,
+            "size_bytes": 39135936,
+            "dimensions_px": "1754×1247",
+            "rights_assertion": "Commons PDM 1.0 / PD-scan (PD-old)",
+            "sha1": "fcf8b4af8405e439be4ebaece518ee1c738e8dff"
+          }
+        ],
+        "total_pages": 1457,
+        "total_size_bytes": 112389516,
+        "scan_rights_status": "Commons marks the mechanical scans PDM/PD-scan; project-level jurisdictional and training-use review remains pending",
+        "item_level_training_authorization": false,
+        "transcription_match_status": "not_transcribed_or_aligned",
+        "note": "Two Commons PDFs are separate scan parts of the same cataloged NCL holding; do not assume their PDF page numbers equal printed folios or fascicle sequence until collation."
       }
     },
     {
@@ -160,7 +194,7 @@
   "global_status": {
     "fixed_git_text_candidates": 3,
     "source_metadata_conflict_count": 1,
-    "non_siku_scan_witness_candidates": 3,
+    "non_siku_scan_witness_candidates": 4,
     "explicit_siku_exclusions": 2,
     "rights_receipts": 0,
     "gold_admitted": 0,
