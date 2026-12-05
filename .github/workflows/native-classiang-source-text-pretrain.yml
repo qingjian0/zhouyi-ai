@@ -235,7 +235,7 @@ jobs:
                   "claim_boundary": "Exploratory scale comparison only; no semantic Gold or general reasoning claim.",
               }
           (root / "classiang-native-scale-sweep-comparison.json").write_text(
-              json.dumps(comparisons, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+              json.dumps(comparisons, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
           )
           print(json.dumps(comparisons, ensure_ascii=False, indent=2))
           PY
