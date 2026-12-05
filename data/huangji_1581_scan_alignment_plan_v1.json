@@ -1,0 +1,476 @@
+{
+  "schema_version": "1.0.0",
+  "audit_date": "2026-12-06",
+  "witness_id": "NCL-06424-1581-LIU",
+  "title": "1581年刘尧晦刊《皇极经世全书》扫描映射计划",
+  "status": "mapping_not_started",
+  "source_identity": {
+    "institution": "National Central Library Taiwan",
+    "catalog_record_id": "06424",
+    "edition": "明萬曆辛巳九年（1581）臨武劉堯晦刊本《皇極經世全書》",
+    "extent": {
+      "juan": 16,
+      "physical_fascicles": 25
+    },
+    "catalog_url": "https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=2322a8d6da0143bc9527bbc7cf1cf4b1fDcyNjcw0.l8jFTAHsq9uQS1YRQIsctPmaiVo_CkVPmjcq7_WqpA8_&page="
+  },
+  "scan_parts": [
+    {
+      "part_id": "NCL-06424-1",
+      "file": "NCL-06424_1_皇極經世全書.pdf",
+      "url": "https://commons.wikimedia.org/wiki/File:NCL-06424_1_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96%E5%85%A8%E6%9B%B8.pdf",
+      "pdf_page_count": 1000,
+      "pdf_page_index_base": 0,
+      "human_page_number_base": 1,
+      "size_bytes": 73253580,
+      "sha1": null,
+      "sha256": null
+    },
+    {
+      "part_id": "NCL-06424-2",
+      "file": "NCL-06424_2_皇極經世全書.pdf",
+      "url": "https://commons.wikimedia.org/wiki/File:NCL-06424_2_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96%E5%85%A8%E6%9B%B8.pdf",
+      "pdf_page_count": 457,
+      "pdf_page_index_base": 0,
+      "human_page_number_base": 1,
+      "size_bytes": 39135936,
+      "sha1": "fcf8b4af8405e439be4ebaece518ee1c738e8dff",
+      "sha256": null
+    }
+  ],
+  "page_numbering_policy": {
+    "pdf_page_index": "zero-based index within the individual PDF part",
+    "pdf_page_number": "one-based display page number within the individual PDF part",
+    "printed_folio": "transcribe the actual printed leaf/folio mark exactly; do not derive from PDF page number",
+    "physical_fascicle_number": "1-25, assigned only after identifying scan boundaries",
+    "juan_number": "1-16 according to this 1581 edition's own printed structure",
+    "cross_edition_alignment": "align by chapter/title, table content, textual anchors, preface/appendix, and printed folio; never assume equal juan numbers across editions"
+  },
+  "edition_structure": [
+    {
+      "juan_range": [
+        1,
+        10
+      ],
+      "section": "皇極經世",
+      "unit": "chapter",
+      "known_extent": "50篇",
+      "chapter_numbers_by_juan": null,
+      "scan_alignment_status": "not_examined"
+    },
+    {
+      "juan_range": [
+        11,
+        11
+      ],
+      "section": "觀物內篇",
+      "unit": "chapter",
+      "known_extent": "12篇",
+      "chapter_numbers_by_juan": null,
+      "scan_alignment_status": "not_examined"
+    },
+    {
+      "juan_range": [
+        12,
+        14
+      ],
+      "section": "觀物外篇衍義",
+      "unit": "subsection",
+      "known_extent": "3卷；每卷分上、中、下",
+      "chapter_numbers_by_juan": null,
+      "scan_alignment_status": "not_examined"
+    },
+    {
+      "juan_range": [
+        15,
+        15
+      ],
+      "section": "漁樵問對",
+      "unit": "work",
+      "known_extent": "1卷",
+      "scan_alignment_status": "not_examined"
+    },
+    {
+      "juan_range": [
+        16,
+        16
+      ],
+      "section": "附集",
+      "unit": "work",
+      "known_extent": "1卷；含七種附篇",
+      "scan_alignment_status": "not_examined"
+    }
+  ],
+  "physical_fascicle_slots": [
+    {
+      "physical_fascicle_number": 1,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 2,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 3,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 4,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 5,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 6,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 7,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 8,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 9,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 10,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 11,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 12,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 13,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 14,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 15,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 16,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 17,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 18,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 19,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 20,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 21,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 22,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 23,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 24,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    },
+    {
+      "physical_fascicle_number": 25,
+      "scan_part_id": null,
+      "pdf_page_index_start": null,
+      "pdf_page_index_end": null,
+      "printed_folio_start": null,
+      "printed_folio_end": null,
+      "juan_segments": [],
+      "opening_title": null,
+      "closing_title": null,
+      "status": "not_examined",
+      "evidence_notes": []
+    }
+  ],
+  "alignment_record_fields": {
+    "scan_part_id": "required string",
+    "pdf_page_index": "required non-negative integer; zero-based within scan_part_id",
+    "image_sha256": "nullable; must be computed from the exact downloaded page image",
+    "physical_fascicle_number": "nullable integer 1-25 until verified",
+    "printed_folio_mark": "nullable exact transcription; preserve front/back markers",
+    "juan_number": "nullable integer 1-16",
+    "section_title": "nullable exact title",
+    "chapter_or_table_anchor": "nullable exact visible anchor",
+    "page_type": "cover|title_page|preface|目录|正文|表格|图式|跋|空白|其他|unknown",
+    "alignment_confidence": "unassessed|low|medium|high",
+    "evidence": "array of observable cues; no inferred page mappings",
+    "reviewer_note": "string"
+  },
+  "collation_requirements": [
+    "先确认两份PDF各自是否包含封面、目录、序跋、正文和重复/空白页，再确定分件边界。",
+    "逐册识别25册物理册次；PDF页序不得直接视为馆藏册序。",
+    "逐页记录版心叶码、卷次、篇名、表格/图式起讫和页型。",
+    "前五十篇表格须保留表格结构及图像坐标锚点，禁止扁平化为连续散文。",
+    "对照《道藏》本与《性理大全》本时，记录逐条文本差异；不得预设刘本等同于其中任一版本。",
+    "记录缺叶、错装、重复页、补版、异体字和后加批点；原貌转录与规范化文本分层存储。",
+    "每个映射结论必须有可复核图像证据；无证据字段保持null或not_examined。"
+  ],
+  "lineage_findings": {
+    "preface_claim": "刘尧晦序称曾检读《道藏》本，后购善本并称与道藏本无异；这是序文中的自述，不是逐叶校勘结论。",
+    "scholarly_correction": "谢辉（2024）指出刘本前五十篇表格文字与《道藏》本出入较多；《观物内篇》分段和文字更接近《性理大全》本。",
+    "consequence": "刘本应作为独立见证登记；文本亲缘关系须通过分层对勘判断，不能仅凭序文或卷数认定。",
+    "source": "https://www.sohu.com/a/803599385_523187"
+  },
+  "rights_and_admission": {
+    "commons_scan_labels": "PDM 1.0 / PD-scan (PD-old), as asserted on Commons",
+    "project_level_training_rights": "not_reviewed",
+    "rights_receipt": false,
+    "gold_admitted": false,
+    "training_eligible": false
+  },
+  "validation_guardrails": {
+    "total_pdf_pages": 1457,
+    "physical_fascicle_count": 25,
+    "juan_count": 16,
+    "mapped_pages": 0,
+    "verified_fascicle_boundaries": 0,
+    "verified_printed_folio_ranges": 0,
+    "warning": "PDF页数、印本叶数、馆藏册数、卷数是不同计量单位；不得互相推算。"
+  }
+}
