@@ -18,7 +18,7 @@
     "source_edition_verified": 0,
     "rights_verified": 0,
     "admitted": 0,
-    "catalog_review": "14 Core-16 Kanseki catalog IDs checked (11 are current ECT-KRP source IDs; 3 are cross-checks for works currently sourced from chinese-poetry). Exact edition evidence shows 5 current ECT-KRP candidates are Siku WYG and must be excluded; 4 works have non-Siku source descriptions; 1 has a non-Siku candidate lineage requiring resolution; 4 remain unresolved."
+    "catalog_review": "16部Core-16逐部核对目录线索：4部识别到1816年南昌府学重刊宋本来源描述；5部当前候选明确为四库文渊阁本并排除；《道德经》有非四库谱系候选但未解析；其余6部底本/见证未证实。大学、中庸目录中可见WYG标记，不能拆用作非四库版本。"
   },
   "works": [
     {
@@ -259,103 +259,100 @@
     "catalog_files_commit": "master (file blob SHAs recorded below; commit pin still to be added)",
     "findings": [
       {
-        "work": "《礼记》",
-        "kanseki_id": "KR1d0052",
-        "status": "non_siku_source_identified",
-        "evidence": "正文據清嘉慶二十年（1816）江西南昌府學重刊之宋本《禮記注疏》",
-        "catalog_blob": "0ec657805dfe8967119c0ecc7313baad1286068d"
-      },
-      {
-        "work": "《春秋》",
-        "kanseki_id": "KR1e0001",
-        "status": "non_siku_source_identified",
-        "evidence": "據清嘉慶二十年(1816)江西南昌府學重刊之宋本《春秋左傳注疏》",
-        "catalog_blob": "386c275d851ba823363c5395a6c1b6e7232d0e43",
-        "layer_warning": "Catalog title is 春秋左傳(正文), not a pure Chunqiu classic-only text; retain Zuozhuan layer separately."
-      },
-      {
-        "work": "《论语》",
-        "kanseki_id": "KR1h0004",
-        "status": "non_siku_source_identified",
-        "evidence": "據清嘉慶二十年(1816)江西南昌府學重刊之宋本《論語注疏》",
-        "catalog_blob": "66c9691af193a9e01d165bb3cf0b4e1d9c3cc7b1"
-      },
-      {
-        "work": "《孟子》",
-        "kanseki_id": "KR1h0001",
-        "status": "non_siku_source_identified",
-        "evidence": "據清嘉慶二十年(1816)江西南昌府學重刊之宋本《孟子注疏》",
-        "catalog_blob": "66c9691af193a9e01d165bb3cf0b4e1d9c3cc7b1"
-      },
-      {
-        "work": "《荀子》",
-        "kanseki_id": "KR3a0002",
-        "status": "excluded_siku_quanshu",
-        "evidence": "SOURCE: 四庫全書 文淵閣版, V695.2, p115; extent 20卷",
-        "catalog_blob": "b59f0fae6ea61547584df6afdf85281b4c7b1b92"
-      },
-      {
-        "work": "《孙子兵法》",
-        "kanseki_id": "KR3b0003",
-        "status": "excluded_siku_quanshu",
-        "evidence": "SOURCE: 四庫全書 文淵閣版, V726.3, p43; extent 1卷",
-        "catalog_blob": "a1ba94f6184a23b023e3019f7470fa0a862790ed"
-      },
-      {
-        "work": "《韩非子》",
-        "kanseki_id": "KR3c0005",
-        "status": "excluded_siku_quanshu",
-        "evidence": "SOURCE: 四庫全書 文淵閣版, V729.5, p597; extent 20卷",
-        "catalog_blob": "e9aac2bf4262ca238db6f363d10d5672eada8115"
-      },
-      {
-        "work": "《墨子》",
-        "kanseki_id": "KR3j0002",
-        "status": "excluded_siku_quanshu",
-        "evidence": "SOURCE: 四庫全書 文淵閣版, V848.2, p19; extent 15卷",
-        "catalog_blob": "81b2119c6fafebbb51c6120df6c9472567a45e8e"
-      },
-      {
-        "work": "《淮南子》",
-        "kanseki_id": "KR3j0010",
-        "status": "excluded_siku_quanshu",
-        "evidence": "SOURCE: 四庫全書 文淵閣版, V848.10, p505; extent 21卷",
-        "catalog_blob": "81b2119c6fafebbb51c6120df6c9472567a45e8e"
+        "work": "《周易》",
+        "kanseki_id": "KR1a0001",
+        "status": "edition_unresolved",
+        "evidence": "目录仅有正文记录及 H15-23-0084 关联号，未提供 SOURCE/具体底本；不可把相邻注本的四库记录误认作正文底本。"
       },
       {
         "work": "《道德经》",
         "kanseki_id": "KR5c0057",
         "status": "candidate_non_siku_lineage_unverified",
-        "evidence": "SOURCE: 《道藏》王弼《注》本《老子》正文; BASEEDITION: ZHW. Need resolve ZHW exact edition and image lineage.",
-        "catalog_blob": "c8bd101b0f7beaf58d3bce018b4044bdcf1aa4b0"
+        "evidence": "《道藏》王弼注本正文线索，BASEEDITION=ZHW；仍需解析 ZHW 对应具体底本/影印谱系。"
       },
       {
-        "work": "《周易》",
-        "kanseki_id": "KR1a0001",
-        "status": "edition_unresolved",
-        "evidence": "Catalog has ID/title but no SOURCE/edition field in the inspected entry; do not infer non-Siku from blank metadata.",
-        "catalog_blob": "9dc250c6c0a83f8c0916635d3bbc338a8c43edc1"
+        "work": "《大学》",
+        "kanseki_id": "not_resolved",
+        "status": "source_unverified",
+        "evidence": "当前采集候选来自 chinese-poetry，未给出逐部底本；Kanripo 四书目录可见《大学章句》版本标记 WYG，不得据此将其拆出作为非四库本。"
       },
       {
-        "work": "《尚书》",
-        "kanseki_id": "KR1b0001",
-        "status": "edition_unresolved",
-        "evidence": "Catalog has ID/title but no SOURCE/edition field in the inspected entry.",
-        "catalog_blob": "8c9122958c18c3154d7d4ab8905964f7c2cd171a"
+        "work": "《中庸》",
+        "kanseki_id": "not_resolved",
+        "status": "source_unverified",
+        "evidence": "当前采集候选来自 chinese-poetry，未给出逐部底本；Kanripo 四书目录可见《中庸章句》版本标记 WYG，不得据此将其拆出作为非四库本。"
+      },
+      {
+        "work": "《论语》",
+        "kanseki_id": "KR1h0004",
+        "status": "non_siku_source_identified",
+        "evidence": "正文據清嘉慶二十年(1816)江西南昌府學重刊之宋本《論語注疏》。"
+      },
+      {
+        "work": "《孟子》",
+        "kanseki_id": "KR1h0001",
+        "status": "non_siku_source_identified",
+        "evidence": "正文據清嘉慶二十年(1816)江西南昌府學重刊之宋本《孟子注疏》。"
       },
       {
         "work": "《诗经》",
         "kanseki_id": "KR1c0001",
         "status": "edition_unresolved",
-        "evidence": "Catalog has ID/title but no SOURCE/edition field in the inspected entry.",
-        "catalog_blob": "ef222aba37324400181600bc4d3e42a79ad800f1"
+        "evidence": "正文记录仅有 H15-27-0095 关联号，无 SOURCE/底本；另有毛诗注疏四库条目，不能把它作为非四库来源。"
+      },
+      {
+        "work": "《尚书》",
+        "kanseki_id": "KR1b0001",
+        "status": "edition_unresolved",
+        "evidence": "正文记录仅有 H15-25-0089 关联号，无 SOURCE/底本；另发现《尚书正义》日本覆印宋本条目 KR1b0003，但它是独立注疏见证，不能直接替代纯经文来源。"
+      },
+      {
+        "work": "《礼记》",
+        "kanseki_id": "KR1d0052",
+        "status": "non_siku_source_identified",
+        "evidence": "正文據清嘉慶二十年（1816）江西南昌府學重刊之宋本《禮記注疏》。"
+      },
+      {
+        "work": "《春秋》",
+        "kanseki_id": "KR1e0001",
+        "status": "non_siku_source_identified",
+        "evidence": "據清嘉慶二十年(1816)江西南昌府學重刊之宋本《春秋左傳注疏》；该正文实际标识为《春秋左传》，经/传须分层。"
+      },
+      {
+        "work": "《墨子》",
+        "kanseki_id": "KR3j0002",
+        "status": "excluded_siku_quanshu",
+        "evidence": "四庫全書文淵閣版 V848.2 p19。"
       },
       {
         "work": "《庄子》",
         "kanseki_id": "KR5c0126",
         "status": "edition_unresolved",
-        "evidence": "Catalog entry inspected; no SOURCE/BASEEDITION field captured yet.",
-        "catalog_blob": "c8bd101b0f7beaf58d3bce018b4044bdcf1aa4b0"
+        "evidence": "正文记录无明确 SOURCE；目录相邻《南华真经义海纂微》存在 HFL 等其他版本元数据，但这是注疏作品，不能作为《庄子》正文底本证明。"
+      },
+      {
+        "work": "《荀子》",
+        "kanseki_id": "KR3a0002",
+        "status": "excluded_siku_quanshu",
+        "evidence": "四庫全書文淵閣版 V695.2 p115。"
+      },
+      {
+        "work": "《韩非子》",
+        "kanseki_id": "KR3c0005",
+        "status": "excluded_siku_quanshu",
+        "evidence": "四庫全書文淵閣版 V729.5 p597。"
+      },
+      {
+        "work": "《孙子兵法》",
+        "kanseki_id": "KR3b0003",
+        "status": "excluded_siku_quanshu",
+        "evidence": "四庫全書文淵閣版 V726.3 p43。"
+      },
+      {
+        "work": "《淮南子》",
+        "kanseki_id": "KR3j0010",
+        "status": "excluded_siku_quanshu",
+        "evidence": "四庫全書文淵閣版 V848.10 p505。"
       }
     ],
     "license_evidence": {
@@ -364,12 +361,12 @@
       "limitation": "Repository-level license statement does not settle provenance of each witness, nor override restrictions or rights in underlying reproductions/editions; preserve attribution and share-alike obligations."
     },
     "summary": {
-      "core16_ids_checked": 14,
+      "core16_works": 16,
       "current_ect_krp_ids_checked": 11,
       "non_siku_source_identified": 4,
       "excluded_siku_quanshu": 5,
       "candidate_lineage_unverified": 1,
-      "edition_unresolved": 4
+      "edition_unresolved_or_source_unverified": 6
     }
   }
 }
