@@ -6,7 +6,7 @@ sequence block and loads no external pretrained weights.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import hashlib
 import math
 from pathlib import Path
@@ -209,6 +209,7 @@ class NativeLanguageStreamState:
     next_token_logits: Tensor
     next_parallel_logits: Tensor | None = None
     utf8_states: tuple[tuple[int, int, int] | None, ...] | None = None
+    eos_finished: bool = False
 
     def to_payload(self, model: "NativeClassiangLanguageModel") -> dict:
         if not isinstance(model, NativeClassiangLanguageModel):
@@ -231,6 +232,7 @@ class NativeLanguageStreamState:
                 None if self.utf8_states is None
                 else [None if item is None else list(item) for item in self.utf8_states]
             ),
+            "eos_finished": self.eos_finished,
         }
 
     def validate_for(self, model: "NativeClassiangLanguageModel") -> None:
@@ -240,6 +242,8 @@ class NativeLanguageStreamState:
             raise ValueError("stream-state batch_size must be a positive integer")
         if len(self.recurrent_states) != len(model.blocks):
             raise ValueError("stream-state recurrent layer count mismatch")
+        if not isinstance(self.eos_finished, bool):
+            raise ValueError("stream-state eos_finished must be a boolean")
         if self.utf8_states is not None:
             if not isinstance(self.utf8_states, tuple) or len(self.utf8_states) != self.batch_size:
                 raise ValueError("stream-state UTF-8 DFA rows do not match the batch size")
@@ -297,6 +301,9 @@ class NativeLanguageStreamState:
         states, logits = payload.get("recurrent_states"), payload.get("next_token_logits")
         parallel_logits = payload.get("next_parallel_logits")
         raw_utf8_states = payload.get("utf8_states") if payload.get("format") == "zhouyi-classiang-native-stream-state-v3" else None
+        eos_finished = payload.get("eos_finished", False)
+        if not isinstance(eos_finished, bool):
+            raise ValueError("stream-state eos_finished must be a boolean")
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
             raise ValueError("stream-state position_offset must be a non-negative integer")
         if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
@@ -328,7 +335,7 @@ class NativeLanguageStreamState:
         restored_parallel = None if parallel_logits is None else parallel_logits.to(map_location)
         result = cls(
             restored_states, offset, batch_size, restored_logits, restored_parallel,
-            restored_utf8_states,
+            restored_utf8_states, eos_finished,
         )
         result.validate_for(model)
         return result
@@ -515,6 +522,7 @@ class NativeClassiangLanguageModel(nn.Module):
             next_token_logits=output["logits"][:, -1, :],
             next_parallel_logits=self._parallel_proposals_from_hidden(output["hidden_states"][:, -1, :]),
             utf8_states=utf8_states,
+            eos_finished=False if state is None else state.eos_finished,
         )
         return output, next_state
 
@@ -578,6 +586,7 @@ class NativeClassiangLanguageModel(nn.Module):
                 next_token_logits=next_state.next_token_logits,
                 next_parallel_logits=self._parallel_proposals_from_hidden(output["hidden_states"][:, -1, :]),
                 utf8_states=next_state.utf8_states,
+                eos_finished=False if state is None else state.eos_finished,
             )
         finally:
             self.train(was_training)
@@ -634,6 +643,7 @@ class NativeClassiangLanguageModel(nn.Module):
             next_token_logits=state.next_token_logits,
             next_parallel_logits=state.next_parallel_logits,
             utf8_states=utf8_states,
+            eos_finished=state.eos_finished,
         )
 
     def parameter_count(self) -> int:
