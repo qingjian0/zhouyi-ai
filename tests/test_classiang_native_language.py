@@ -101,6 +101,53 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertEqual(state.position_offset, ids.shape[1])
         self.assertEqual(state.batch_size, 1)
 
+    def test_lazy_token_stream_chunks_match_single_tensor_prefill(self):
+        prompt = torch.tensor([[1] + [20 + (i % 30) for i in range(47)]], dtype=torch.long)
+        chunks_seen = []
+
+        def source():
+            for start, end in ((0, 8), (8, 24), (24, 40), (40, 48)):
+                chunks_seen.append((start, end))
+                yield prompt[:, start:end]
+
+        self.model.eval()
+        with torch.no_grad():
+            streamed = self.model.prefill_token_stream(source())
+            expected = self.model.prefill_stream(prompt)
+        self.assertEqual(len(chunks_seen), 4)
+        self.assertEqual(streamed.position_offset, prompt.shape[1])
+        self.assertTrue(torch.allclose(
+            streamed.next_token_logits, expected.next_token_logits, atol=1e-5, rtol=1e-5,
+        ))
+
+    def test_lazy_token_stream_resumes_from_saved_state_and_skips_empty_chunks(self):
+        first = torch.tensor([[1] + [21 + (i % 20) for i in range(10)]], dtype=torch.long)
+        second = torch.tensor([[22 + (i % 20) for i in range(13)]], dtype=torch.long)
+        self.model.eval()
+        with torch.no_grad():
+            initial = self.model.prefill_token_stream((first,))
+            restored = NativeLanguageStreamState.from_payload(
+                initial.to_payload(self.model), model=self.model,
+            )
+            resumed = self.model.prefill_token_stream(
+                (second[:, :0], second[:, :7], second[:, 7:]), state=restored,
+            )
+            combined = self.model.prefill_stream(torch.cat((first, second), dim=1))
+        self.assertEqual(resumed.position_offset, first.shape[1] + second.shape[1])
+        self.assertTrue(torch.allclose(
+            resumed.next_token_logits, combined.next_token_logits, atol=1e-5, rtol=1e-5,
+        ))
+
+    def test_lazy_token_stream_rejects_oversized_or_inconsistent_chunks(self):
+        oversized = torch.ones((1, self.model.config.max_seq_len + 1), dtype=torch.long)
+        with self.assertRaisesRegex(ValueError, "exceeds max_seq_len"):
+            self.model.prefill_token_stream((oversized,))
+        first = torch.ones((1, 2), dtype=torch.long)
+        changed_batch = torch.ones((2, 2), dtype=torch.long)
+        state = self.model.prefill_stream(first)
+        with self.assertRaisesRegex(ValueError, "batch size changed"):
+            self.model.prefill_token_stream((changed_batch,), state=state)
+
     def test_prefill_stream_consumes_prompt_beyond_position_window_without_history_cache(self):
         prompt = torch.tensor([[1] + [20 + (i % 30) for i in range(73)]], dtype=torch.long)
         self.model.eval()

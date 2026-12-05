@@ -11,7 +11,7 @@ import hashlib
 import math
 from pathlib import Path
 import json
-from typing import Sequence
+from typing import Iterable, Sequence
 
 try:
     import torch
@@ -352,6 +352,42 @@ class NativeClassiangLanguageModel(nn.Module):
             return next_state
         finally:
             self.train(was_training)
+
+    @torch.no_grad()
+    def prefill_token_stream(
+        self, chunks: Iterable[Tensor], *,
+        state: NativeLanguageStreamState | None = None,
+    ) -> NativeLanguageStreamState:
+        """Consume a lazy iterable of bounded token chunks with constant retained state.
+
+        The producer may read from a file, tokenizer, socket, or other incremental
+        source. Each chunk is discarded after consumption; chunks are never
+        concatenated and previously consumed token IDs are never retained.
+        """
+        if state is not None:
+            if not isinstance(state, NativeLanguageStreamState):
+                raise TypeError("state must be NativeLanguageStreamState")
+            state.validate_for(self)
+        current = state
+        consumed = False
+        for chunk in chunks:
+            if not torch.is_tensor(chunk):
+                raise TypeError("each token-stream chunk must be a Tensor")
+            if chunk.ndim != 2:
+                raise ValueError("token-stream chunks must have shape [batch, time]")
+            if chunk.shape[1] == 0:
+                continue
+            if chunk.shape[1] > self.config.max_seq_len:
+                raise ValueError("token-stream chunk exceeds max_seq_len")
+            if current is not None and chunk.shape[0] != current.batch_size:
+                raise ValueError("token-stream batch size changed between chunks")
+            current = self.prefill_stream(chunk, state=current)
+            consumed = True
+        if current is None:
+            raise ValueError("token stream produced no tokens and no initial state was supplied")
+        if not consumed and state is not None:
+            return state
+        return current
 
     def parameter_count(self) -> int:
         return sum(p.numel() for p in self.parameters() if p.requires_grad)
