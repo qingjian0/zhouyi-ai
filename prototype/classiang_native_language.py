@@ -280,6 +280,7 @@ class NativeClassiangLanguageModel(nn.Module):
         if state is not None:
             if not isinstance(state, NativeLanguageStreamState):
                 raise TypeError("state must be NativeLanguageStreamState")
+            state.validate_for(self)
             if state.next_token_logits.device != input_ids.device:
                 raise ValueError("stream-state and input must be on the same device")
             if state.next_token_logits.shape != (input_ids.shape[0], self.config.vocab_size):
@@ -321,8 +322,10 @@ class NativeClassiangLanguageModel(nn.Module):
             raise ValueError("generation input must not contain padding")
         if state is None and input_ids.shape[1] == 0:
             raise ValueError("an empty generation input requires an existing stream state")
-        if state is not None and state.batch_size != input_ids.shape[0]:
-            raise ValueError("stream-state batch size mismatch")
+        if state is not None:
+            state.validate_for(self)
+            if state.batch_size != input_ids.shape[0]:
+                raise ValueError("stream-state batch size mismatch")
         was_training = self.training
         self.eval()
         try:
