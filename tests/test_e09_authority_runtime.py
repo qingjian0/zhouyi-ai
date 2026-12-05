@@ -12,6 +12,7 @@ from prototype.e09_authority_runtime import E09AuthorityRuntime, E09AuthorityRun
 from prototype.e09_authority_ipc import E09AuthorityIPCClient
 from prototype.e09_authority_services import E09AuthenticatedWorkload, StaticE09LearnerBindingResolver
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
+from prototype.shared_evidence_protocol import digest_payload
 
 
 class Authenticator:
@@ -206,11 +207,15 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
             episode = "ipc-structure-revision"
             observation_id = "obs-lineage"
             observation_event_id = f"{episode}:observation:{observation_id}"
+            input_payload = {"query": observation_id}
+            input_digest = digest_payload(input_payload)
+            runtime._store.put_payload(input_digest, input_payload)
             authority.append_observation(
                 "observer-cert", episode_id=episode, event_id=observation_event_id,
                 idempotency_key=observation_event_id,
                 payload={"observation_id": observation_id, "query_id": observation_id,
-                         "scope": self.scope, "split": "SUPPORT"},
+                         "scope": self.scope, "split": "SUPPORT",
+                         "payload_ref": input_digest, "feature_schema_version": "test-input-v1"},
             )
             prediction_id = "prediction-lineage"
             commit_event_id = f"{episode}:prediction:{prediction_id}"
@@ -222,7 +227,8 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
                          "model_version": "model-v1", "learner_track": "track-a",
                          "decision_status": "PREDICT", "query_id": observation_id,
                          "scope": self.scope, "split": "SUPPORT",
-                         "interop_commit_digest": semantic_digest},
+                         "input_digest": input_digest,
+                          "interop_commit_digest": semantic_digest},
             )
             reveal_event_id = f"{episode}:reveal:{prediction_id}"
             authority.append_evidence_reveal(
