@@ -142,10 +142,8 @@ class ParallelSparseHyperedgeTests(unittest.TestCase):
             self.assertEqual(restored.weak_trained_examples, 2)
 
     def test_gold_fit_does_not_accept_weak_dto(self):
-        graph = weak_graph_fixture()
-        model = ParallelSparseHyperedgeModel.initialize(
-            graph, dimension=8, max_order=4, require_reviewed=False,
-        )
+        graph = graph_fixture()
+        model = ParallelSparseHyperedgeModel.initialize(graph, dimension=8, max_order=4)
         with self.assertRaisesRegex(ValueError, "M19/M1/M2 admitted examples only"):
             model.fit(graph, (weak_example("weak", 1), weak_example("weak-2", 0)))
 
