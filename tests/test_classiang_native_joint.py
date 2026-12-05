@@ -283,13 +283,19 @@ class NativeJointGradientTests(unittest.TestCase):
                 "config": {
                     "dimension": 8, "layers": 1, "slots": 2,
                     "max_seq_len_bytes": 24,
+                    "parallel_prediction_horizon": 4,
+                    "stateful_stream_training": True,
+                    "training_objective": "next_byte_ce+0.25*parallel_span_ce",
                 },
                 "checkpoint_sha256": hashlib.sha256(
                     source_checkpoint.read_bytes()
                 ).hexdigest(),
                 "corpus_manifest_sha256": "a" * 64,
+                "source_repository": "gujilab/chinese-classical-corpus",
+                "source_commit": "pinned-test-commit",
                 "semantic_gold_used": False,
                 "locked_test_loaded": False,
+                "cc_by_sa_cohort_loaded": False,
                 "attribution_required": False,
                 "share_alike_required": False,
             }, sort_keys=True), encoding="utf-8")
@@ -362,6 +368,60 @@ class NativeJointGradientTests(unittest.TestCase):
             self.assertFalse(torch.equal(
                 before, language_model.token_embedding.weight.detach(),
             ))
+
+    def test_cc0_source_text_warmstart_rejects_incomplete_provenance_and_objective(self):
+        config = NativeLanguageConfig(
+            vocab_size=259, d_model=8, n_layers=1,
+            num_classiang_slots=2, max_seq_len=24, dropout=0.0,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_checkpoint = root / "cc0-source.pt"
+            source_report = root / "cc0-source-report.json"
+            source_model = NativeClassiangLanguageModel(config)
+            save_native_language_checkpoint(source_model, source_checkpoint)
+            valid = {
+                "format": "zhouyi-ai.native-classiang-source-text-pretraining-report",
+                "schema_version": 1,
+                "model_type": source_model.model_type,
+                "license_cohort": "CC0-1.0",
+                "config": {
+                    "dimension": 8, "layers": 1, "slots": 2,
+                    "max_seq_len_bytes": 24,
+                    "parallel_prediction_horizon": 4,
+                    "stateful_stream_training": True,
+                    "training_objective": "next_byte_ce+0.25*parallel_span_ce",
+                },
+                "checkpoint_sha256": hashlib.sha256(source_checkpoint.read_bytes()).hexdigest(),
+                "corpus_manifest_sha256": "a" * 64,
+                "source_repository": "gujilab/chinese-classical-corpus",
+                "source_commit": "pinned-test-commit",
+                "semantic_gold_used": False,
+                "locked_test_loaded": False,
+                "cc_by_sa_cohort_loaded": False,
+                "attribution_required": False,
+                "share_alike_required": False,
+            }
+            invalid_reports = (
+                ({key: value for key, value in valid.items() if key != "source_commit"},
+                 "pinned corpus provenance"),
+                ({**valid, "attribution_required": True},
+                 "conflicting license obligations"),
+                ({**valid, "config": {**valid["config"], "stateful_stream_training": False}},
+                 "expected stateful parallel objective"),
+            )
+            for payload, message in invalid_reports:
+                source_report.write_text(
+                    json.dumps(payload, sort_keys=True), encoding="utf-8",
+                )
+                with self.subTest(message=message):
+                    with self.assertRaisesRegex(ValueError, message):
+                        _load_cc0_source_text_initialization(
+                            checkpoint_path=source_checkpoint,
+                            report_path=source_report,
+                            config=config,
+                            device="cpu",
+                        )
 
     def test_joint_split_adapter_reuses_canonical_admission_builder(self):
         graph = make_graph()
