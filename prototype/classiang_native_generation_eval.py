@@ -30,7 +30,7 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
         raise ValueError("max_new_tokens must be positive")
     import torch
     from prototype.classiang_native_language import (
-        BOS_ID, decode_utf8_bytes, encode_utf8_bytes, load_native_language_checkpoint,
+        BOS_ID, BYTE_OFFSET, decode_utf8_bytes, encode_utf8_bytes, load_native_language_checkpoint,
     )
 
     model = load_native_language_checkpoint(checkpoint, map_location="cpu")
@@ -44,11 +44,21 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
                 do_sample=False,
             )
             token_ids = generated[0].tolist()
-            text = decode_utf8_bytes(token_ids)
+            generated_bytes = bytes(
+                int(token_id) - BYTE_OFFSET for token_id in token_ids
+                if int(token_id) >= BYTE_OFFSET
+            )
+            try:
+                text = generated_bytes.decode("utf-8", errors="strict")
+                utf8_valid = True
+            except UnicodeDecodeError:
+                text = decode_utf8_bytes(token_ids)
+                utf8_valid = False
             rows.append({
                 "prompt": prompt,
                 "generated": text,
                 "generated_token_count": len(token_ids),
+                "utf8_valid": utf8_valid,
                 "unique_character_ratio": (
                     len(set(text)) / len(text) if text else 0.0
                 ),
@@ -67,6 +77,10 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
         "max_new_tokens": max_new_tokens,
         "prompt_count": len(rows),
         "distinct_output_count": len(set(outputs)),
+        "utf8_valid_output_count": sum(1 for row in rows if row["utf8_valid"]),
+        "outputs_with_replacement_character": sum(
+            1 for row in rows if row["contains_replacement_character"]
+        ),
         "mean_unique_character_ratio": sum(r["unique_character_ratio"] for r in rows) / len(rows),
         "mean_bigram_repeat_rate": sum(r["bigram_repeat_rate"] for r in rows) / len(rows),
         "mean_trigram_repeat_rate": sum(r["trigram_repeat_rate"] for r in rows) / len(rows),
