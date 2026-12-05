@@ -497,12 +497,16 @@ class NativeClassiangLanguageModel(nn.Module):
             input_ids, state=state, position_offset=offset,
             include_parallel_logits=include_parallel_logits,
         )
+        utf8_states = None if state is None else state.utf8_states
+        if utf8_states is not None:
+            utf8_states = _advance_utf8_states(utf8_states, input_ids)
         next_state = NativeLanguageStreamState(
             recurrent_states=recurrent_states,
             position_offset=offset + input_ids.shape[1],
             batch_size=input_ids.shape[0],
             next_token_logits=output["logits"][:, -1, :],
             next_parallel_logits=self._parallel_proposals_from_hidden(output["hidden_states"][:, -1, :]),
+            utf8_states=utf8_states,
         )
         return output, next_state
 
@@ -535,6 +539,7 @@ class NativeClassiangLanguageModel(nn.Module):
         try:
             next_state = state
             offset = 0 if state is None else state.position_offset
+            utf8_states = None if state is None else state.utf8_states
             output = None
             # Process bounded chunks rather than invoking the model once per
             # token. Recurrent state remains fixed-size; only the final chunk's
@@ -546,12 +551,15 @@ class NativeClassiangLanguageModel(nn.Module):
                     include_parallel_logits=False,
                 )
                 offset += chunk.shape[1]
+                if utf8_states is not None:
+                    utf8_states = _advance_utf8_states(utf8_states, chunk)
                 next_state = NativeLanguageStreamState(
                     recurrent_states=recurrent_states,
                     position_offset=offset,
                     batch_size=input_ids.shape[0],
                     next_token_logits=output["logits"][:, -1, :],
                     next_parallel_logits=None,
+                    utf8_states=utf8_states,
                 )
             if next_state is None or output is None:
                 raise RuntimeError("non-empty prefill did not produce a stream state")
@@ -561,6 +569,7 @@ class NativeClassiangLanguageModel(nn.Module):
                 batch_size=next_state.batch_size,
                 next_token_logits=next_state.next_token_logits,
                 next_parallel_logits=self._parallel_proposals_from_hidden(output["hidden_states"][:, -1, :]),
+                utf8_states=next_state.utf8_states,
             )
         finally:
             self.train(was_training)
