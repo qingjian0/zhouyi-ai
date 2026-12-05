@@ -12,8 +12,8 @@ try:
 except ImportError as exc:
     raise ImportError("Install the optional model extra: pip install -e '.[model]'") from exc
 from prototype.classiang_native_language import (
-    PAD_ID, NativeClassiangLanguageModel, NativeLanguageConfig,
-    causal_language_loss, encode_utf8_bytes, save_native_language_checkpoint,
+    PAD_ID, NativeClassiangLanguageModel, NativeLanguageConfig, NativeLanguageStreamState,
+    causal_language_loss, parallel_span_loss, encode_utf8_bytes, save_native_language_checkpoint,
 )
 
 def _sha(data: bytes) -> str:
@@ -128,28 +128,112 @@ def _batches(rows, *, max_seq_len, batch_size, seed, epoch, shuffle):
     if pending:
         yield collate(pending)
 
-def _evaluate(model, rows, *, max_seq_len, batch_size):
-    was_training = model.training
-    model.eval()
-    loss_sum = targets = windows = 0
-    try:
-        with torch.no_grad():
-            for batch in _batches(rows, max_seq_len=max_seq_len, batch_size=batch_size,
-                                  seed=0, epoch=0, shuffle=False):
-                loss = causal_language_loss(model(batch)["logits"], batch)
-                count = int((batch[:, 1:] != PAD_ID).sum().item())
-                loss_sum += float(loss.item()) * count
-                targets += count
-                windows += int(batch.shape[0])
-    finally:
-        model.train(was_training)
+def _detach_stream_state(state: NativeLanguageStreamState) -> NativeLanguageStreamState:
+    """Truncate BPTT at a chunk boundary while retaining recurrent memory."""
+    return NativeLanguageStreamState(
+        recurrent_states=tuple(value.detach() for value in state.recurrent_states),
+        position_offset=state.position_offset,
+        batch_size=state.batch_size,
+        next_token_logits=state.next_token_logits.detach(),
+        next_parallel_logits=(None if state.next_parallel_logits is None
+                              else state.next_parallel_logits.detach()),
+    )
+
+
+def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
+                               epoch=0, shuffle=False, optimizer=None):
+    """Pack admitted records into continuous lanes and carry GRU state across chunks.
+
+    BOS/EOS delimit documents. Each lane is contiguous within the packed train
+    split; hidden state is detached at chunk boundaries to bound BPTT memory.
+    The same chunks train both next-byte and parallel-span prediction heads.
+    """
+    ordered = list(rows)
+    if shuffle:
+        random.Random(seed + epoch).shuffle(ordered)
+    tokens = []
+    for row in ordered:
+        tokens.extend(encode_utf8_bytes(row["text"]))
+    if len(tokens) <= batch_size:
+        raise ValueError("packed stream is too short for the requested batch size")
+    lane_length = (len(tokens) - 1) // batch_size
+    if lane_length < 1:
+        raise ValueError("packed stream lanes must contain at least one prediction target")
+    lane_starts = [index * lane_length for index in range(batch_size)]
+    state = None
+    offset = targets = steps = loss_sum = 0
+    parallel_loss_sum = parallel_targets = parallel_correct = 0
+    horizon = model.config.parallel_prediction_horizon
+    while offset < lane_length:
+        width = min(max_seq_len, lane_length - offset)
+        input_ids = torch.tensor(
+            [tokens[start + offset:start + offset + width] for start in lane_starts],
+            dtype=torch.long,
+        )
+        target_ids = torch.tensor(
+            [tokens[start + offset + 1:start + offset + width + 1] for start in lane_starts],
+            dtype=torch.long,
+        )
+        if optimizer is not None:
+            optimizer.zero_grad(set_to_none=True)
+        output, next_state = model.forward_stream(
+            input_ids, state, include_parallel_logits=True,
+        )
+        next_byte_loss = torch.nn.functional.cross_entropy(
+            output["logits"].reshape(-1, model.config.vocab_size), target_ids.reshape(-1),
+        )
+        span_loss = parallel_span_loss(output["parallel_logits"], input_ids)
+        objective = next_byte_loss + 0.25 * span_loss
+        if not torch.isfinite(objective):
+            raise FloatingPointError("non-finite stateful stream language loss")
+        count = int(target_ids.numel())
+        span_count = sum(batch_size * max(0, width - offset_h)
+                         for offset_h in range(1, horizon + 1))
+        loss_sum += float(next_byte_loss.detach().item()) * count
+        targets += count
+        parallel_loss_sum += float(span_loss.detach().item()) * span_count
+        parallel_targets += span_count
+        for offset_h in range(1, horizon + 1):
+            usable = width - offset_h
+            if usable <= 0:
+                continue
+            predictions = output["parallel_logits"][:, :usable, offset_h - 1, :].argmax(dim=-1)
+            expected = input_ids[:, offset_h:]
+            parallel_correct += int(predictions.eq(expected).sum().item())
+        steps += 1
+        if optimizer is not None:
+            objective.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            optimizer.step()
+        state = _detach_stream_state(next_state)
+        offset += width
     if not targets:
-        raise ValueError("validation produced no next-byte targets")
+        raise ValueError("stateful stream produced no next-byte targets")
     mean = loss_sum / targets
     return {"mean_next_byte_cross_entropy": mean,
             "perplexity": math.exp(min(mean, 30.0)),
-            "target_byte_count": targets, "window_count": windows,
-            "record_count": len(rows)}
+            "target_byte_count": targets,
+            "window_count": steps * batch_size,
+            "stream_chunk_count": steps,
+            "stream_lane_tokens": lane_length,
+            "stream_final_position_offset": state.position_offset,
+            "mean_parallel_span_cross_entropy": parallel_loss_sum / max(1, parallel_targets),
+            "parallel_span_top1_accuracy": parallel_correct / max(1, parallel_targets),
+            "parallel_target_count": parallel_targets}
+
+
+def _evaluate(model, rows, *, max_seq_len, batch_size):
+    was_training = model.training
+    model.eval()
+    try:
+        with torch.no_grad():
+            metrics = _run_stateful_stream_epoch(
+                model, rows, max_seq_len=max_seq_len, batch_size=batch_size,
+                seed=0, epoch=0, shuffle=False,
+            )
+    finally:
+        model.train(was_training)
+    return metrics
 
 def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         license_cohort="CC0-1.0", train_work=None,
@@ -181,24 +265,23 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
     epoch_metrics = []
     for epoch in range(epochs):
         model.train()
-        loss_sum = targets = windows = 0
-        for batch in _batches(train, max_seq_len=max_seq_len, batch_size=batch_size,
-                              seed=seed, epoch=epoch, shuffle=True):
-            optimizer.zero_grad(set_to_none=True)
-            loss = causal_language_loss(model(batch)["logits"], batch)
-            if not torch.isfinite(loss):
-                raise FloatingPointError("non-finite source-text language loss")
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            optimizer.step()
-            count = int((batch[:, 1:] != PAD_ID).sum().item())
-            loss_sum += float(loss.detach().item()) * count
-            targets += count
-            windows += int(batch.shape[0])
-        if not targets:
-            raise ValueError("training produced no next-byte targets")
-        epoch_metrics.append({"epoch": epoch + 1, "train_cross_entropy": loss_sum / targets,
-                              "train_target_bytes": targets, "train_windows": windows})
+        metrics = _run_stateful_stream_epoch(
+            model, train, max_seq_len=max_seq_len, batch_size=batch_size,
+            seed=seed, epoch=epoch, shuffle=True, optimizer=optimizer,
+        )
+        epoch_metrics.append({
+            "epoch": epoch + 1,
+            "train_cross_entropy": metrics["mean_next_byte_cross_entropy"],
+            "train_target_bytes": metrics["target_byte_count"],
+            "train_windows": metrics["window_count"],
+            "stream_chunk_count": metrics["stream_chunk_count"],
+            "stream_lane_tokens": metrics["stream_lane_tokens"],
+            "stream_final_position_offset": metrics["stream_final_position_offset"],
+            "train_objective": "next_byte_ce+0.25*parallel_span_ce",
+            "train_parallel_span_cross_entropy": metrics["mean_parallel_span_cross_entropy"],
+            "train_parallel_span_top1_accuracy": metrics["parallel_span_top1_accuracy"],
+            "parallel_target_count": metrics["parallel_target_count"],
+        })
     validation = _evaluate(model, dev, max_seq_len=max_seq_len, batch_size=batch_size)
     save_native_language_checkpoint(model, checkpoint_path)
     report = {
@@ -207,7 +290,10 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         "architecture": model.architecture, "parameter_count": model.parameter_count(),
         "seed": seed, "config": {"dimension": dimension, "layers": layers, "slots": slots,
         "max_seq_len_bytes": max_seq_len, "batch_size": batch_size, "epochs": epochs,
-        "learning_rate": learning_rate, "weight_decay": weight_decay},
+        "parallel_prediction_horizon": model.config.parallel_prediction_horizon,
+        "learning_rate": learning_rate, "weight_decay": weight_decay,
+        "stateful_stream_training": True, "truncated_bptt_chunk_bytes": max_seq_len,
+        "training_objective": "next_byte_ce+0.25*parallel_span_ce"},
         "corpus_manifest_sha256": snapshot["manifest_sha256"],
         "seed_manifest_upstream_commit": snapshot["manifest"].get("upstream_commit"),
         "license_cohort": snapshot["license"],

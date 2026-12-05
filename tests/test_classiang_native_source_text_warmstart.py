@@ -35,11 +35,19 @@ class SourceTextWarmStartTests(unittest.TestCase):
             "schema_version": 1,
             "model_type": model.model_type,
             "license_cohort": "CC0-1.0",
-            "config": {"dimension": 8, "layers": 1, "slots": 2, "max_seq_len_bytes": 16},
+            "config": {
+                "dimension": 8, "layers": 1, "slots": 2,
+                "max_seq_len_bytes": 16, "parallel_prediction_horizon": 4,
+                "stateful_stream_training": True,
+                "training_objective": "next_byte_ce+0.25*parallel_span_ce",
+            },
             "checkpoint_sha256": hashlib.sha256(self.checkpoint.read_bytes()).hexdigest(),
             "corpus_manifest_sha256": "a" * 64,
+            "source_repository": "gujilab/chinese-classical-corpus",
+            "source_commit": "pinned-test-commit",
             "semantic_gold_used": False,
             "locked_test_loaded": False,
+            "cc_by_sa_cohort_loaded": False,
             "attribution_required": False,
             "share_alike_required": False,
         }
@@ -80,6 +88,18 @@ class SourceTextWarmStartTests(unittest.TestCase):
         self.report["config"]["dimension"] = 16
         self.write_report()
         with self.assertRaisesRegex(ValueError, "dimensions"):
+            self.load_model()
+
+    def test_rejects_missing_source_commit(self):
+        self.report.pop("source_commit")
+        self.write_report()
+        with self.assertRaisesRegex(ValueError, "pinned corpus provenance"):
+            self.load_model()
+
+    def test_rejects_non_stateful_pretraining_objective(self):
+        self.report["config"]["stateful_stream_training"] = False
+        self.write_report()
+        with self.assertRaisesRegex(ValueError, "stateful parallel objective"):
             self.load_model()
 
     def test_rejects_gold_or_locked_test_claims(self):

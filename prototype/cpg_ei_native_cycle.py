@@ -237,10 +237,11 @@ def run_cpg_ei_native_cycle(
                 for evidence_ref in item.exchange.candidate.evidence_refs
             }
             missing = sorted(source_refs - set(feedback))
-            if missing:
+            unexpected = sorted(set(feedback) - source_refs)
+            if missing or unexpected:
                 raise ValueError(
                     "lifecycle evaluator feedback must cover exactly the cycle evidence "
-                    f"slice; missing={missing}"
+                    f"slice; missing={missing}, unexpected={unexpected}"
                 )
             costs = lifecycle_services.measurement_cost_by_evidence
             if costs is not None and (

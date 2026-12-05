@@ -13,6 +13,7 @@ if torch is not None:
     from prototype.classiang_native_text_pretrain import (
         load_source_text_seed, train_from_source_text_seed,
     )
+    from prototype.classiang_native_language import NativeClassiangLanguageModel, NativeLanguageConfig
 
 def row(work, text, license_id="CC0-1.0"):
     raw = text.encode("utf-8")
@@ -68,6 +69,15 @@ class SourceTextPretrainingTests(unittest.TestCase):
                 "splits": cc_splits}}}
         (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
+    def test_scaled_native_model_configuration_has_greater_capacity(self):
+        baseline = NativeClassiangLanguageModel(
+            NativeLanguageConfig(d_model=32, n_layers=1, num_classiang_slots=8, max_seq_len=128)
+        )
+        candidate = NativeClassiangLanguageModel(
+            NativeLanguageConfig(d_model=64, n_layers=2, num_classiang_slots=16, max_seq_len=128)
+        )
+        self.assertGreater(candidate.parameter_count(), baseline.parameter_count())
+
     def test_accepts_unreviewed_source_text_without_gold_promotion(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -103,6 +113,12 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertFalse(report["semantic_gold_used"])
             self.assertEqual(report["train_records"], 2)
             self.assertEqual(report["dev_records"], 1)
+            self.assertTrue(report["config"]["stateful_stream_training"])
+            self.assertGreaterEqual(report["epoch_metrics"][0]["stream_chunk_count"], 2)
+            self.assertGreater(report["epoch_metrics"][0]["stream_final_position_offset"], 16)
+            self.assertGreater(report["epoch_metrics"][0]["parallel_target_count"], 0)
+            self.assertIn("parallel_span_ce", report["epoch_metrics"][0]["train_objective"])
+            self.assertGreater(report["validation_metrics"]["target_byte_count"], 0)
 
     def test_trains_laozi_from_isolated_cc_by_sa_cohort(self):
         with tempfile.TemporaryDirectory() as tmp:
