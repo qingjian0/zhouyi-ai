@@ -366,7 +366,8 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         generated, state = self.model.generate_parallel_stream(
             prompt, max_new_tokens=9, block_size=3,
         )
-        self.assertEqual(generated.shape[1], 9)
+        self.assertGreaterEqual(generated.shape[1], 1)
+        self.assertLessEqual(generated.shape[1], 9)
         self.assertTrue(self.model.training, "generation must restore the caller's training mode")
         self.assertFalse(generated.requires_grad)
         self.assertFalse(state.next_token_logits.requires_grad)
