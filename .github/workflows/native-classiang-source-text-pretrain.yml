@@ -697,6 +697,7 @@ jobs:
           python -m prototype.classiang_native_generation_eval \
             --checkpoint artifacts/classiang-expanded-cc0-64x2.pt \
             --report artifacts/classiang-expanded-cc0-generation-report.json
+            --sampling-temperatures 0.7 1.0 1.3 --sampling-seeds 17 29
       - name: Train expanded CC BY-SA 64x2 candidate in an isolated cohort
         run: |
           python -m prototype.classiang_native_text_pretrain \
@@ -710,6 +711,7 @@ jobs:
           python -m prototype.classiang_native_generation_eval \
             --checkpoint artifacts/classiang-expanded-cc-by-sa-64x2.pt \
             --report artifacts/classiang-expanded-cc-by-sa-generation-report.json
+            --sampling-temperatures 0.7 1.0 1.3 --sampling-seeds 17 29
       - name: Train CC BY-SA causal-only objective ablation on identical admitted records
         run: |
           python -m prototype.classiang_native_text_pretrain \
@@ -723,6 +725,7 @@ jobs:
           python -m prototype.classiang_native_generation_eval \
             --checkpoint artifacts/classiang-expanded-cc-by-sa-causal-only-64x2.pt \
             --report artifacts/classiang-expanded-cc-by-sa-causal-only-generation-report.json
+            --sampling-temperatures 0.7 1.0 1.3 --sampling-seeds 17 29
       - name: Compare joint and causal-only CC BY-SA objectives
         run: |
           python - <<'PY'
