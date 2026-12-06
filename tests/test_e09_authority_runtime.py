@@ -358,6 +358,15 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
 
         temp = tempfile.TemporaryDirectory(prefix="e09-native-service-owner-")
         root = Path(temp.name)
+
+        def cleanup_temp():
+            subprocess.run(
+                [sudo, "-n", "rm", "-rf", str(root)],
+                capture_output=True, text=True, timeout=10,
+            )
+            temp.cleanup()
+
+        self.addCleanup(cleanup_temp)
         # The service UID and the unprivileged client must be able to traverse
         # the temporary root; the database and socket directories below retain
         # their own strict service-owned modes.
@@ -481,10 +490,14 @@ print(json.dumps({
                 out, err = process.communicate()
                 self.fail(f"Authority service process did not become ready; stdout={out!r}; stderr={err!r}")
             line = process.stdout.readline().strip()
-            self.assertEqual(
-                line, f"READY {service_user.pw_uid}",
-                f"Authority service must run as its own UID, got {line!r}; stderr={process.stderr.read(0)!r}",
-            )
+            if line != f"READY {service_user.pw_uid}":
+                if process.poll() is None:
+                    process.kill()
+                out, err = process.communicate()
+                self.fail(
+                    "Authority service must run as its own UID; "
+                    f"got line={line!r}, stdout={out!r}, stderr={err!r}"
+                )
             return process
 
         def stop_service(process):
@@ -562,12 +575,7 @@ print(json.dumps({
                 except Exception:
                     process.kill()
                     process.wait(timeout=5)
-            subprocess.run(
-                [sudo, "-n", "rm", "-rf", str(root)],
-                capture_output=True, text=True, timeout=10,
-            )
-            temp.cleanup()
-
+ 
     def test_client_cannot_share_database_owner_uid_in_production_mode(self):
         with self.assertRaisesRegex(E09AuthorityRuntimeError, "client UIDs must be distinct"):
             E09AuthorityRuntime(
