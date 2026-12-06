@@ -59,15 +59,18 @@ class SharedServiceSupervisorProcessTests(unittest.TestCase):
 
         sudo_run(["chown", "-R", "root:root", str(staging)])
         sudo_run(["chown", "root:root", str(root)])
-        sudo_run(["chmod", "0755", str(root), str(staging)])
-        sudo_run(["chmod", "0755", str(config_dir)])
-
+        sudo_run(["chown", "root:root", str(config_dir)])
+        sudo_run(["chmod", "0755", str(root), str(staging), str(config_dir)])
+        source_temporary = tempfile.TemporaryDirectory(prefix="e09-supervisor-config-src-")
+        source_dir = Path(source_temporary.name)
+        
         def cleanup():
             subprocess.run(
                 [sudo, "-n", "rm", "-rf", str(root)],
                 capture_output=True, text=True, timeout=15,
             )
             temporary.cleanup()
+            source_temporary.cleanup()
         self.addCleanup(cleanup)
         service_ids = ("e09-authority", "e09-verifier", "e12a6-writer")
         socket_modes = {
@@ -108,10 +111,11 @@ class SharedServiceSupervisorProcessTests(unittest.TestCase):
                     "factory": "tests.service_supervisor_fixtures:make_fake_runtime",
                     "factory_config": factory_config,
                 }
+                config_source = source_dir / f"{service_id}.json"
+                config_source.write_text(json.dumps(config, sort_keys=True) + "\n", encoding="utf-8")
                 config_path = config_dir / f"{service_id}.json"
-                config_path.write_text(json.dumps(config, sort_keys=True) + "\n", encoding="utf-8")
-                sudo_run(["chown", f"root:{identity.pw_gid}", str(config_path)])
-                sudo_run(["chmod", "0640", str(config_path)])
+                sudo_run(["install", "-o", "root", "-g", str(identity.pw_gid),
+                          "-m", "0640", str(config_source), str(config_path)])
                 config_paths[service_id] = config_path
                 services.append({
                     "service_id": service_id,
@@ -124,13 +128,14 @@ class SharedServiceSupervisorProcessTests(unittest.TestCase):
                     "startup_timeout_seconds": 10,
                     "shutdown_timeout_seconds": 10,
                 })
-            manifest = config_dir / "services.json"
-            manifest.write_text(json.dumps({
+            manifest_source = source_dir / "services.json"
+            manifest_source.write_text(json.dumps({
                 "schema_version": 1,
                 "services": services,
             }, sort_keys=True) + "\n", encoding="utf-8")
-            sudo_run(["chown", "root:root", str(manifest)])
-            sudo_run(["chmod", "0640", str(manifest)])
+            manifest = config_dir / "services.json"
+            sudo_run(["install", "-o", "root", "-g", "root", "-m", "0640",
+                      str(manifest_source), str(manifest)])
             return manifest
 
         def launch_supervisor(manifest):
