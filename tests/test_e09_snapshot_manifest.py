@@ -341,6 +341,8 @@ class SnapshotManifestTests(unittest.TestCase):
         os.chown(self.root, -1, os.getegid())
         os.chmod(self.root, 0o750)
         source = self.root / "authority.sqlite3"
+        snapshot_dir = self.root / "snapshot-publication"
+        snapshot_dir.mkdir(mode=0o750)
         checkpoint_dir = self.root / "external-checkpoint"
         checkpoint_dir.mkdir(mode=0o700)
         checkpoint_path = checkpoint_dir / "anchor.sqlite3"
@@ -361,7 +363,7 @@ class SnapshotManifestTests(unittest.TestCase):
             )
             first = publish_signed_authority_snapshot(
                 source_database_path=source,
-                publication_directory=self.root,
+                publication_directory=snapshot_dir,
                 signer_issuer_id="authority-snapshot",
                 signer_key_id="authority-ed25519-2026",
                 signer_key_epoch=2,
@@ -387,7 +389,7 @@ class SnapshotManifestTests(unittest.TestCase):
             )
             second = publish_signed_authority_snapshot(
                 source_database_path=source,
-                publication_directory=self.root,
+                publication_directory=snapshot_dir,
                 signer_issuer_id="authority-snapshot",
                 signer_key_id="authority-ed25519-2026",
                 signer_key_epoch=2,
