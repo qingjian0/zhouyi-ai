@@ -19,5 +19,10 @@
   ],
   "processing_summary": "ECT-KRP upstream text is already compacted (punctuation, whitespace, paratext and non-Chinese characters removed); no safe character-level corrections were justified. Original and training text are therefore identical. This is conservative AI preparation, not edition verification.",
   "status": "gold_lite_prepared_candidate_not_formal_gold_not_training_admission",
-  "rights_boundary": "CC BY-SA 4.0 attribution and share-alike obligations apply. Preparation does not establish project-specific training-use admission or formal Gold status."
+  "rights_boundary": "CC BY-SA 4.0 attribution and share-alike obligations apply. Preparation does not establish project-specific training-use admission or formal Gold status.",
+  "record_unit_semantics": "Each row is an upstream ECT-KRP JSONL source record. The record ordinal is not asserted to be a received-text chapter number.",
+  "chapter_mapping_status": "unverified",
+  "chapter_mapping_note": "No chapter labels or chapter-boundary evidence are present in this candidate source. Do not infer the received 81-chapter mapping from the 81 source-record ordinals; chapter correspondence requires independent edition-level evidence.",
+  "text_segmentation_status": "upstream_compacted_text_without_punctuation_or_whitespace",
+  "training_text_serialization": "One source record per line, separated by a blank line; this is a serialization choice, not evidence of chapter boundaries."
 }
