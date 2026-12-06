@@ -140,6 +140,8 @@ jobs:
               ),
           }
           blocked = []
+          blocked_by_cohort_split = {}
+          seen_source_ids = set()
           summary = {}
           for license_id, (split_root, split_specs) in cohorts.items():
               if license_id == "CC-BY-SA-4.0":
@@ -174,10 +176,17 @@ jobs:
                       if not isinstance(text, str) or not text.strip():
                           raise SystemExit(f"{license_id} {split} row {index} has empty text")
                       text_bytes = text.encode("utf-8")
-                      if row.get("text_sha256") != hashlib.sha256(text_bytes).hexdigest():
+                      text_digest = hashlib.sha256(text_bytes).hexdigest()
+                      if row.get("text_sha256") != text_digest:
                           raise SystemExit(f"{license_id} {split} row {index} text digest mismatch")
                       if row.get("utf8_bytes") != len(text_bytes):
                           raise SystemExit(f"{license_id} {split} row {index} byte count mismatch")
+                      source_text_id = row.get("source_text_id")
+                      if not isinstance(source_text_id, str) or not source_text_id.strip():
+                          raise SystemExit(f"{license_id} {split} row {index} lacks source_text_id")
+                      if source_text_id in seen_source_ids:
+                          raise SystemExit(f"duplicate source_text_id across cohorts/splits: {source_text_id}")
+                      seen_source_ids.add(source_text_id)
                       permitted = row.get("unsupervised_pretraining_permitted") is True
                       review_id = row.get("unsupervised_pretraining_review_id")
                       has_review = isinstance(review_id, str) and bool(review_id.strip())
@@ -186,14 +195,22 @@ jobs:
                               "license_cohort": license_id,
                               "split": split,
                               "record_index": index,
+                              "source_text_id": source_text_id,
                               "source_family_id": row["source_family_id"],
                               "work_id": row.get("work_id"),
+                              "source_uri": row.get("source_uri"),
+                              "upstream_commit": row.get("upstream_commit"),
+                              "rights_basis": row.get("rights_basis"),
+                              "text_sha256": text_digest,
                               "permission": permitted,
                               "review_reference_present": has_review,
                           })
+                          key = f"{license_id}:{split}"
+                          blocked_by_cohort_split[key] = blocked_by_cohort_split.get(key, 0) + 1
                   summary.setdefault(license_id, {})[split] = {
                       "records": len(rows),
                       "source_families": len(families),
+                      "blocked_records": blocked_by_cohort_split.get(f"{license_id}:{split}", 0),
                   }
 
           admitted = not blocked
@@ -203,8 +220,11 @@ jobs:
               "source_manifest_sha256": hashlib.sha256(manifest_raw).hexdigest(),
               "decision": "admitted" if admitted else "blocked_missing_use_specific_admission",
               "policy": "every train and dev source record must carry unsupervised_pretraining_permitted=true and a non-empty unsupervised_pretraining_review_id",
+              "source_manifest_general_training_eligible": manifest.get("training_eligible"),
+              "source_manifest_formal_semantic_gold_admitted": manifest.get("formal_semantic_gold_admitted"),
               "cohorts": summary,
               "blocked_record_count": len(blocked),
+              "blocked_records_by_cohort_split": blocked_by_cohort_split,
               "blocked_records": blocked,
               "locked_test_opened": False,
               "semantic_gold_admitted": False,
