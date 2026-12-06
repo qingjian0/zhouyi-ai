@@ -33,8 +33,10 @@ from prototype.classiang_native_language import (
     load_native_language_checkpoint,
 )
 from prototype.classiang_native_operator_model import (
-    AdmittedCompositionExample, _tokens, build_examples_from_verified_admission,
+    AdmittedCompositionExample, NativeCompositionQuery, _tokens,
+    build_examples_from_verified_admission,
 )
+from prototype.classiang_native_language import native_language_model_sha256
 from prototype.classiang_native_language_train import collate_token_windows
 from prototype.classiang_native_admission import _m2_record_from_json
 from prototype.m2_gold_evidence_verifier import verify_gold_evidence_spans
@@ -141,11 +143,11 @@ class TorchNativeStructureEncoder(nn.Module):
         nn.init.xavier_uniform_(self.alignment_projection.weight)
         nn.init.zeros_(self.alignment_projection.bias)
 
-    def _encode_one(self, graph: SymbolGraph, example: AdmittedCompositionExample) -> tuple[Tensor, Tensor, float]:
-        example.validate(graph)
-        relation_ids = example.order.relation_ids
+    def _encode_relation_sequence(
+        self, graph: SymbolGraph, relation_ids: tuple[str, ...], context: tuple[str, ...],
+    ) -> tuple[Tensor, Tensor, float]:
         if len(relation_ids) < 2 or len(relation_ids) > self.max_order:
-            raise ValueError("admitted composition order is outside the structure encoder range")
+            raise ValueError("composition order is outside the structure encoder range")
         relation_map = {row.relation_id: row for row in graph.relations}
         token_map = _tokens(graph)
         projected: list[Tensor] = []
@@ -160,7 +162,7 @@ class TorchNativeStructureEncoder(nn.Module):
                 [("token", token) for token in token_map[relation_id]]
                 + [("relation", relation.relation_type)]
                 + [("role", role) for role, _ in relation.roles]
-                + [("token", f"context:{value}") for value in example.context]
+                + [("token", f"context:{value}") for value in context]
             )
             total += len(raw_components)
             for kind, key in raw_components:
@@ -202,6 +204,30 @@ class TorchNativeStructureEncoder(nn.Module):
         structure_vector = self.alignment_projection(feature_vector)
         return logits, structure_vector, coverage
 
+    def _encode_one(
+        self, graph: SymbolGraph, example: AdmittedCompositionExample,
+    ) -> tuple[Tensor, Tensor, float]:
+        example.validate(graph)
+        return self._encode_relation_sequence(
+            graph, example.order.relation_ids, example.context,
+        )
+
+    def encode_query(
+        self, graph: SymbolGraph, query: NativeCompositionQuery,
+    ) -> dict[str, Tensor]:
+        """Encode an inference hypothesis without fabricating Gold admission."""
+        query.validate(graph)
+        logits, structure_vector, coverage = self._encode_relation_sequence(
+            graph, query.ordered_relation_ids, query.context,
+        )
+        return {
+            "logits": logits.unsqueeze(0),
+            "structure_vectors": structure_vector.unsqueeze(0),
+            "vocabulary_coverage": torch.tensor(
+                [coverage], dtype=torch.float32, device=structure_vector.device,
+            ),
+        }
+
     def forward(
         self, graph: SymbolGraph, examples: Sequence[AdmittedCompositionExample],
     ) -> dict[str, Tensor]:
@@ -233,6 +259,140 @@ class TorchNativeStructureEncoder(nn.Module):
         self.base_encoder.slot_projection = self.slot_projection.detach().cpu().tolist()
         self.base_encoder.output_weights = self.output_weights.detach().cpu().tolist()
         self.base_encoder.output_bias = self.output_bias.detach().cpu().tolist()
+
+
+class NativeClassiangJointInferenceAdapter:
+    """Expose the trained shared language/structure core to CPG-EI inference.
+
+    This adapter accepts unlabelled NativeCompositionQuery hypotheses. It does
+    not manufacture Gold receipts, update model parameters, or reveal evidence.
+    The returned prediction remains a candidate classification under the
+    caller-supplied relation order.
+    """
+
+    model_type = "zhouyi-classiang-native-joint-inference-v1"
+
+    def __init__(
+        self,
+        language_model: NativeClassiangLanguageModel,
+        structure_model: TorchNativeStructureEncoder,
+        *,
+        confidence_threshold: float = 0.55,
+        minimum_vocabulary_coverage: float | None = None,
+    ) -> None:
+        if not isinstance(language_model, NativeClassiangLanguageModel):
+            raise TypeError("language_model must be NativeClassiangLanguageModel")
+        if not isinstance(structure_model, TorchNativeStructureEncoder):
+            raise TypeError("structure_model must be TorchNativeStructureEncoder")
+        if language_model.config.d_model != structure_model.alignment_projection.out_features:
+            raise ValueError("language and structure dimensions must match")
+        if (
+            isinstance(confidence_threshold, bool)
+            or not isinstance(confidence_threshold, (int, float))
+            or not math.isfinite(confidence_threshold)
+            or not 0.0 <= confidence_threshold <= 1.0
+        ):
+            raise ValueError("confidence_threshold must be finite and in [0, 1]")
+        coverage = (
+            structure_model.minimum_vocabulary_coverage
+            if minimum_vocabulary_coverage is None else minimum_vocabulary_coverage
+        )
+        if (
+            isinstance(coverage, bool) or not isinstance(coverage, (int, float))
+            or not math.isfinite(coverage) or not 0.0 <= coverage <= 1.0
+        ):
+            raise ValueError("minimum_vocabulary_coverage must be finite and in [0, 1]")
+        self.language_model = language_model
+        self.structure_model = structure_model
+        self.confidence_threshold = float(confidence_threshold)
+        self.minimum_vocabulary_coverage = float(coverage)
+
+    def to_dict(self) -> dict:
+        """Return a JSON-safe immutable identity for the exact parameter snapshot."""
+        structure_digest = hashlib.sha256()
+        structure_digest.update(
+            _canonical_sha256(asdict(self.structure_model.base_encoder)).encode("ascii")
+        )
+        for name, value in sorted(self.structure_model.state_dict().items()):
+            tensor = value.detach().cpu().contiguous()
+            structure_digest.update(name.encode("utf-8"))
+            structure_digest.update(str(tensor.dtype).encode("ascii"))
+            structure_digest.update(
+                json.dumps(list(tensor.shape), separators=(",", ":")).encode("ascii")
+            )
+            structure_digest.update(tensor.view(torch.uint8).numpy().tobytes())
+        return {
+            "model_type": self.model_type,
+            "architecture": "native-byte-language+shared-classiang-workspace+native-sparse-hyperedge",
+            "language_config": asdict(self.language_model.config),
+            "language_state_sha256": native_language_model_sha256(self.language_model),
+            "structure_state_sha256": structure_digest.hexdigest(),
+            "confidence_threshold": self.confidence_threshold,
+            "minimum_vocabulary_coverage": self.minimum_vocabulary_coverage,
+        }
+
+    @torch.no_grad()
+    def predict_query(self, graph: SymbolGraph, query: NativeCompositionQuery) -> dict:
+        query.validate(graph)
+        language_was_training = self.language_model.training
+        structure_was_training = self.structure_model.training
+        self.language_model.eval()
+        self.structure_model.eval()
+        try:
+            encoded = self.structure_model.encode_query(graph, query)
+            shared = self.language_model.encode_structure_vectors(
+                encoded["structure_vectors"],
+            )
+            logits = shared["logits"]
+            probabilities = torch.softmax(logits, dim=-1)[0]
+            predicted_class = int(torch.argmax(probabilities).item())
+            confidence = float(probabilities[predicted_class].cpu())
+            coverage = float(encoded["vocabulary_coverage"][0].cpu())
+            abstention_reason = (
+                "LOW_TYPED_VOCABULARY_COVERAGE"
+                if coverage < self.minimum_vocabulary_coverage
+                else "LOW_PREDICTIVE_CONFIDENCE"
+                if confidence < self.confidence_threshold
+                else None
+            )
+            relation_map = {row.relation_id: row for row in graph.relations}
+            symbol_map = {row.symbol_id: row for row in graph.symbols}
+            evidence_ids: set[str] = set()
+            for relation_id in query.ordered_relation_ids:
+                relation = relation_map[relation_id]
+                evidence_ids.update(relation.evidence_ids)
+                for _role, symbol_id in relation.roles:
+                    evidence_ids.update(symbol_map[symbol_id].evidence_ids)
+            ordered_evidence = sorted(evidence_ids)
+            evidence_map = {row.evidence_id: row for row in graph.evidence}
+            return {
+                "decision": None if abstention_reason else predicted_class,
+                "decision_status": "abstained" if abstention_reason else "classified",
+                "predicted_class": predicted_class,
+                "probabilities": {
+                    str(index): float(probabilities[index].cpu())
+                    for index in range(3)
+                },
+                "confidence": confidence,
+                "coverage": coverage,
+                "abstention_reason": abstention_reason,
+                "ordered_relation_ids": list(query.ordered_relation_ids),
+                "order_basis": "explicit_inference_hypothesis",
+                "evidence_ids": ordered_evidence,
+                "evidence_reviewed": all(
+                    evidence_map[item].reviewed for item in ordered_evidence
+                ),
+                "unreviewed_evidence_ids": [
+                    item for item in ordered_evidence if not evidence_map[item].reviewed
+                ],
+                "gold_status": "not_gold",
+                "model_type": self.model_type,
+                "shared_core_used_for_structure_prediction": True,
+                "interpretation_ceiling": "candidate_compatibility_under_explicit_order_hypothesis",
+            }
+        finally:
+            self.language_model.train(language_was_training)
+            self.structure_model.train(structure_was_training)
 
 
 @dataclass(frozen=True)

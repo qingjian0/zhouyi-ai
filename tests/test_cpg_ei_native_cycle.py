@@ -361,3 +361,78 @@ class CpgEiNativeCycleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CpgEiNativeJointCycleTests(unittest.TestCase):
+    def test_shared_native_joint_model_runs_through_the_complete_yixiang_cycle(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("optional PyTorch model extra is not installed")
+
+        from prototype.classiang_native_foundation import NativeStructureEncoder
+        from prototype.classiang_native_language import (
+            NativeClassiangLanguageModel, NativeLanguageConfig,
+        )
+        from prototype.classiang_native_joint import (
+            NativeClassiangJointInferenceAdapter, TorchNativeStructureEncoder,
+        )
+
+        torch.manual_seed(211)
+        graph, nodes, relation, transform = fixture()
+        state = encode_hexagram((1, 0, 1, 0, 1, 0))
+        transition = transition_hexagram(state.lines_bottom_to_top, (0, 4))
+        context_values = (
+            yixiang_state_context(state) + yixiang_transition_context(transition)
+        )
+        encoder = NativeStructureEncoder.initialize(
+            graph, dimension=8, max_order=8, seed=223,
+            context_values=context_values,
+        )
+        structure_model = TorchNativeStructureEncoder(encoder, output_dimension=8)
+        language_model = NativeClassiangLanguageModel(
+            NativeLanguageConfig(
+                vocab_size=259, d_model=8, n_layers=1,
+                num_classiang_slots=2, max_seq_len=24, dropout=0.0,
+            )
+        )
+        adapter = NativeClassiangJointInferenceAdapter(
+            language_model, structure_model, confidence_threshold=0.0,
+        )
+
+        result = run_cpg_ei_native_cycle(
+            relation, transform, nodes, graph, adapter,
+            context_relation_ids=("context:causal",),
+            parent_state_ref="world:joint-native",
+            branch_id="branch:joint-native",
+            query_id="query:joint-native-cycle",
+            scope="worldline:joint-native-cycle",
+            episode_id="episode:joint-native-cycle",
+            learner_track="classiang-native-joint",
+            split=EvidenceSplit.SUPPORT,
+            yixiang_state=state,
+            yixiang_transition=transition,
+            constraints=GlobalConstraints(result_limit=3),
+            srok_limit=3,
+        )
+
+        self.assertGreaterEqual(len(result.candidates), 1)
+        self.assertEqual(result.semantic_status, "HYPOTHESIS_ONLY")
+        for candidate in result.candidates:
+            self.assertEqual(
+                candidate.exchange.prediction["model_type"], adapter.model_type,
+            )
+            self.assertTrue(
+                candidate.exchange.prediction["shared_core_used_for_structure_prediction"],
+            )
+            self.assertEqual(
+                candidate.exchange.prediction["ordered_relation_ids"][0],
+                "context:causal",
+            )
+            self.assertEqual(
+                candidate.exchange.commit.split, EvidenceSplit.SUPPORT,
+            )
+            self.assertEqual(
+                candidate.exchange.inference.evidence_refs,
+                candidate.exchange.candidate.evidence_refs,
+            )
