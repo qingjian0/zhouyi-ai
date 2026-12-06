@@ -7,6 +7,8 @@ on:
       - 'prototype/classiang_native_verified_parallel.py'
       - 'prototype/classiang_native_verified_parallel_benchmark.py'
       - 'tests/test_classiang_native_verified_parallel.py'
+      - 'prototype/classiang_native_parallel_distill.py'
+      - 'tests/test_classiang_native_parallel_distill.py'
       - '.github/workflows/native-classiang-verified-parallel.yml'
 
 permissions:
@@ -19,7 +21,7 @@ concurrency:
 jobs:
   verified-parallel-benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,8 +29,8 @@ jobs:
           python-version: "3.11"
       - name: Install CPU model runtime
         run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3" numpy
-      - name: Verify serial-equivalent causal decoding
-        run: python -m unittest tests.test_classiang_native_verified_parallel -v
+      - name: Verify causal decoder and frozen-head distribution distillation
+        run: python -m unittest tests.test_classiang_native_verified_parallel tests.test_classiang_native_parallel_distill -v
       - name: Download exact license-separated pretrained checkpoints from PR #719
         uses: actions/download-artifact@v4
         with:
@@ -112,6 +114,101 @@ jobs:
           (root/"native-classiang-trained-checkpoint-parallel-comparison.json").write_text(json.dumps(out,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
           print(json.dumps(out,ensure_ascii=False,indent=2))
           PY
+      - name: Download exact admitted 619-row distillation corpus from PR #735
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          path: .cache/native-distill-corpus
+          repository: \${{ github.repository }}
+          run-id: 47710920998
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+      - name: Distill only native parallel proposal heads for CC0
+        run: |
+          python -m prototype.classiang_native_parallel_distill \
+            --checkpoint .cache/native-pretrained/classiang-source-text-pretrain-cc0-scaled-candidate.pt \
+            --corpus-dir .cache/native-distill-corpus/admitted_seed \
+            --license-cohort CC0-1.0 \
+            --output-checkpoint artifacts/classiang-parallel-distilled-cc0.pt \
+            --report artifacts/classiang-parallel-distilled-cc0-report.json \
+            --max-seq-len 128 --batch-size 8 --epochs 1 \
+            --learning-rate 0.0001 --kl-weight 1.0 --tv-weight 0.1 --seed 17
+      - name: Distill only native parallel proposal heads for isolated CC BY-SA
+        run: |
+          python -m prototype.classiang_native_parallel_distill \
+            --checkpoint .cache/native-pretrained/classiang-source-text-pretrain-cc-by-sa-scaled-candidate.pt \
+            --corpus-dir .cache/native-distill-corpus/admitted_seed \
+            --license-cohort CC-BY-SA-4.0 \
+            --output-checkpoint artifacts/classiang-parallel-distilled-cc-by-sa.pt \
+            --report artifacts/classiang-parallel-distilled-cc-by-sa-report.json \
+            --max-seq-len 128 --batch-size 8 --epochs 1 \
+            --learning-rate 0.0001 --kl-weight 1.0 --tv-weight 0.1 --seed 17
+      - name: Benchmark exact distilled CC0 checkpoint
+        run: |
+          python -m prototype.classiang_native_verified_parallel_benchmark \
+            --checkpoint artifacts/classiang-parallel-distilled-cc0.pt \
+            --output artifacts/native-classiang-verified-parallel-cc0-distilled.json \
+            --seeds 17 29 --repeats 3 --warmup 1 --max-new-tokens 32 \
+            --block-sizes 2 4 --threads 1
+      - name: Benchmark exact distilled CC BY-SA checkpoint
+        run: |
+          python -m prototype.classiang_native_verified_parallel_benchmark \
+            --checkpoint artifacts/classiang-parallel-distilled-cc-by-sa.pt \
+            --output artifacts/native-classiang-verified-parallel-cc-by-sa-distilled.json \
+            --seeds 17 29 --repeats 3 --warmup 1 --max-new-tokens 32 \
+            --block-sizes 2 4 --threads 1
+      - name: Validate frozen causal weights and summarize distillation results
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+
+          root=Path("artifacts")
+          pretrained=Path(".cache/native-pretrained")
+          out={"format":"zhouyi-ai.native-classiang-parallel-head-distillation-comparison",
+               "schema_version":1,"cohorts":{}}
+          for license_id,stem in (("CC0-1.0","cc0"),("CC-BY-SA-4.0","cc-by-sa")):
+              base_checkpoint=pretrained/f"classiang-source-text-pretrain-{stem}-scaled-candidate.pt"
+              distilled_checkpoint=root/f"classiang-parallel-distilled-{stem}.pt"
+              distill_report=json.loads((root/f"classiang-parallel-distilled-{stem}-report.json").read_text(encoding="utf-8"))
+              base_bench=json.loads((root/f"native-classiang-verified-parallel-{stem}-trained.json").read_text(encoding="utf-8"))
+              distilled_bench=json.loads((root/f"native-classiang-verified-parallel-{stem}-distilled.json").read_text(encoding="utf-8"))
+              assert distill_report["license_cohort"]==license_id
+              assert distill_report["input_checkpoint_sha256"]==hashlib.sha256(base_checkpoint.read_bytes()).hexdigest()
+              assert distill_report["output_checkpoint_sha256"]==hashlib.sha256(distilled_checkpoint.read_bytes()).hexdigest()
+              assert distill_report["causal_parameter_sha256_before"]==distill_report["causal_parameter_sha256_after"]
+              assert distill_report["parallel_heads_sha256_before"]!=distill_report["parallel_heads_sha256_after"]
+              assert distill_report["locked_test_opened"] is False and distill_report["semantic_gold_used"] is False
+              assert base_bench["model"]["weight_source"]=="trained_checkpoint"
+              assert distilled_bench["model"]["weight_source"]=="trained_checkpoint"
+              assert distilled_bench["model"]["checkpoint_sha256"]==hashlib.sha256(distilled_checkpoint.read_bytes()).hexdigest()
+              assert distilled_bench["protocol"]["greedy_output_equivalence_required"] is True
+              base_blocks=base_bench["verified_parallel"]
+              distilled_blocks=distilled_bench["verified_parallel"]
+              out["cohorts"][license_id]={
+                  "base_checkpoint_sha256":base_bench["model"]["checkpoint_sha256"],
+                  "distilled_checkpoint_sha256":distilled_bench["model"]["checkpoint_sha256"],
+                  "causal_weights_unchanged":True,
+                  "parallel_heads_changed":True,
+                  "validation_reverse_kl_after_distillation":distill_report["validation_metrics"]["mean_reverse_kl"],
+                  "base_serial_tokens_per_second":base_bench["serial"]["tokens_per_second"],
+                  "distilled_serial_tokens_per_second":distilled_bench["serial"]["tokens_per_second"],
+                  "blocks":{
+                      block:{
+                          "base_acceptance":base_blocks[block]["mean_draft_acceptance_rate"],
+                          "distilled_acceptance":distilled_blocks[block]["mean_draft_acceptance_rate"],
+                          "acceptance_delta":distilled_blocks[block]["mean_draft_acceptance_rate"]-base_blocks[block]["mean_draft_acceptance_rate"],
+                          "base_speedup":base_blocks[block]["speedup_vs_serial_median"],
+                          "distilled_speedup":distilled_blocks[block]["speedup_vs_serial_median"],
+                          "distilled_tokens_per_second":distilled_blocks[block]["tokens_per_second"]
+                      } for block in ("2","4")
+                  },
+                  "distillation_report":distill_report,
+                  "claim_boundary":distilled_bench["claim_boundary"]
+              }
+          out["claim_boundary"]=("Only native parallel proposal heads are updated by matching q to the frozen causal model's future-position distributions. Every committed token remains subject to exact causal greedy verification. No speedup or semantic capability claim follows unless measured.")
+          (root/"native-classiang-parallel-head-distillation-comparison.json").write_text(json.dumps(out,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          print(json.dumps(out,ensure_ascii=False,indent=2))
+          PY
       - name: Run matched serial versus verified-parallel benchmark
         run: |
           python -m prototype.classiang_native_verified_parallel_benchmark \
@@ -128,5 +225,12 @@ jobs:
             artifacts/native-classiang-verified-parallel-cc0-trained.json
             artifacts/native-classiang-verified-parallel-cc-by-sa-trained.json
             artifacts/native-classiang-trained-checkpoint-parallel-comparison.json
+            artifacts/classiang-parallel-distilled-cc0.pt
+            artifacts/classiang-parallel-distilled-cc0-report.json
+            artifacts/classiang-parallel-distilled-cc-by-sa.pt
+            artifacts/classiang-parallel-distilled-cc-by-sa-report.json
+            artifacts/native-classiang-verified-parallel-cc0-distilled.json
+            artifacts/native-classiang-verified-parallel-cc-by-sa-distilled.json
+            artifacts/native-classiang-parallel-head-distillation-comparison.json
           if-no-files-found: error
           retention-days: 30
