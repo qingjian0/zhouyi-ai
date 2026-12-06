@@ -228,6 +228,16 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertGreater(report["validation_metrics"]["target_byte_count"], 0)
             self.assertTrue(report["config"]["parallel_span_cross_document_masking"])
             self.assertEqual(report["config"]["parallel_span_boundary_policy"], "within_document_only")
+            distribution = report["source_distribution"]
+            self.assertEqual(distribution["train"]["record_count"], 2)
+            self.assertEqual(distribution["train"]["source_family_count"], 2)
+            self.assertEqual(distribution["train"]["utf8_byte_count"],
+                             len("先天为本，后天为用。".encode("utf-8"))
+                             + len("类象关系与状态变化。".encode("utf-8")))
+            self.assertEqual(distribution["dev"]["source_families_by_bytes"][0]["source_family_id"],
+                             "dev-a")
+            self.assertEqual(distribution["train"]["top_characters"][0]["character"], "天")
+            self.assertEqual(distribution["train"]["top_characters"][0]["count"], 2)
 
     def test_trains_laozi_from_isolated_cc_by_sa_cohort(self):
         with tempfile.TemporaryDirectory() as tmp:
