@@ -257,7 +257,7 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertEqual(report["config"]["training_objective"],
                              "next_token_ce+0.75*parallel_span_ce+within_document_eos_mask")
             self.assertEqual(report["epoch_metrics"][0]["train_objective"],
-                             "next_byte_ce+0.75*parallel_span_ce+within_document_eos_mask")
+                             "next_token_ce+0.75*parallel_span_ce+within_document_eos_mask")
 
     def test_legacy_window_batcher_remains_independent_of_stream_mask_option(self):
         rows = (
