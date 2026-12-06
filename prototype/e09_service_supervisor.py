@@ -187,15 +187,15 @@ def load_service_specs(manifest_path: str | Path) -> tuple[ServiceSpec, ...]:
         uid, gid = raw["uid"], raw["gid"]
         if type(uid) is not int or uid < 0 or uid == os.geteuid():
             raise DeploymentSupervisorError("each service UID must be non-negative and distinct from supervisor UID")
-        if type(gid) is not int or gid < 0:
-            raise DeploymentSupervisorError("service GID must be a non-negative integer")
+        if type(gid) is not int or gid <= 0:
+            raise DeploymentSupervisorError("service GID must be a positive non-root integer")
         if uid in seen_uids:
             raise DeploymentSupervisorError("Authority, Verifier and Writer must use distinct OS UIDs")
         seen_uids.add(uid)
         extra = raw["supplementary_gids"]
         if (not isinstance(extra, list)
                 or any(type(item) is not int or item < 0 for item in extra)
-                or len(extra) != len(set(extra)) or gid in extra):
+                or 0 in extra or len(extra) != len(set(extra)) or gid in extra):
             raise DeploymentSupervisorError("supplementary GIDs must be unique non-negative integers")
         try:
             pwd.getpwuid(uid)
@@ -281,11 +281,15 @@ def load_service_specs(manifest_path: str | Path) -> tuple[ServiceSpec, ...]:
     primary_gids = {item.gid for item in specs}
     if len(primary_gids) != len(specs):
         raise DeploymentSupervisorError("Authority, Verifier and Writer must use distinct primary GIDs")
-    for item in specs:
-        if set(item.supplementary_gids) & (primary_gids - {item.gid}):
+    supplementary_sets = [set(item.supplementary_gids) for item in specs]
+    for index, item in enumerate(specs):
+        if supplementary_sets[index] & (primary_gids - {item.gid}):
             raise DeploymentSupervisorError(
                 f"{item.service_id} supplementary groups must not include another service's primary GID"
             )
+        for other_index in range(index):
+            if supplementary_sets[index] & supplementary_sets[other_index]:
+                raise DeploymentSupervisorError("supplementary GIDs must not be shared across services")
     return tuple(specs)
 
 
