@@ -78,7 +78,7 @@ class E09VerifierRuntime:
         if any(type(uid) is not int or uid < 0 for uid in health_probe_uids):
             raise ValueError("health probe UIDs must be non-negative integers")
         if set(health_probe_uids) & set(normalized):
-            raise ValueError("health probe UIDs must be separate from receipt-authorized clients")
+            raise E09VerifierRuntimeError("health probe UIDs must be separate from receipt-authorized clients")
         if os.geteuid() in health_probe_uids:
             raise E09VerifierRuntimeError("health probe UIDs must be distinct from the Verifier service UID")
         if snapshot_gid not in set(os.getgroups()) | {os.getegid()}:
