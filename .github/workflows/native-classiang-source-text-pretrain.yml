@@ -28,7 +28,7 @@ on:
       checkpoint_source_run_id:
         description: "Successful native-classiang-source-text-pretrain run ID containing reusable model checkpoints and reports"
         required: false
-        default: "47513963738"
+        default: "47614891475"
         type: string
 
 permissions:
@@ -79,11 +79,21 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47513963738' }}
+          CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47614891475' }}
         run: |
+          if [[ ! "$CHECKPOINT_SOURCE_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "has_checkpoints=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          run_payload="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$CHECKPOINT_SOURCE_RUN_ID" || printf '{}')"
+          if ! python -c 'import json,sys; run=json.load(sys.stdin); raise SystemExit(0 if run.get("status") == "completed" and run.get("conclusion") == "success" else 1)' <<< "$run_payload"; then
+            echo "has_checkpoints=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           payload="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$CHECKPOINT_SOURCE_RUN_ID/artifacts?per_page=100" || printf '{"artifacts":[]}')"
-          if python -c 'import json,sys; data=json.load(sys.stdin); raise SystemExit(0 if any(a.get("name") == "classiang-source-text-pretraining-smoke" and not a.get("expired", True) for a in data.get("artifacts", [])) else 1)' <<< "$payload"; then
+          if python -c 'import json,sys; data=json.load(sys.stdin); raise SystemExit(0 if any(a.get("name") == "classiang-source-text-pretraining-results" and not a.get("expired", True) and int(a.get("size_in_bytes", 0)) > 0 for a in data.get("artifacts", [])) else 1)' <<< "$payload"; then
             echo "has_checkpoints=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_checkpoints=false" >> "$GITHUB_OUTPUT"
