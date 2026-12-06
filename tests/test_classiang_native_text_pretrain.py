@@ -156,6 +156,47 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertTrue(snapshot["share_alike_required"])
             self.assertEqual(len(dev), 1)
 
+    def test_trains_with_train_only_character_tokens_and_byte_fallback(self):
+        from prototype.classiang_native_char_tokenizer import CharacterByteFallbackTokenizer
+        from prototype.classiang_native_language import load_native_language_checkpoint
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            report = train_from_source_text_seed(
+                corpus_dir=root,
+                checkpoint_path=root / "char-byte-model.pt",
+                report_path=root / "char-byte-report.json",
+                dimension=8,
+                layers=1,
+                slots=2,
+                max_seq_len=16,
+                batch_size=2,
+                epochs=1,
+                char_vocab_size=8,
+            )
+            tokenizer_path = Path(report["tokenizer"]["path"])
+            tokenizer = CharacterByteFallbackTokenizer.load(tokenizer_path)
+            train_rows = [
+                json.loads(line)
+                for line in (root / "train.jsonl").read_text(encoding="utf-8").splitlines()
+            ]
+            training_characters = {
+                char for row in train_rows for char in row["text"] if ord(char) >= 128
+            }
+            self.assertTrue(set(tokenizer.characters) <= training_characters)
+            self.assertEqual(tokenizer.sha256, report["tokenizer"]["sha256"])
+            self.assertEqual(tokenizer.vocab_size, report["config"]["vocab_size"])
+            self.assertGreater(report["validation_metrics"]["target_utf8_byte_count"], 0)
+            self.assertGreater(report["validation_metrics"]["mean_nll_bits_per_utf8_byte"], 0)
+            self.assertLess(
+                report["tokenizer"]["validation_split"]["tokens_per_utf8_byte"], 1.0,
+            )
+            self.assertFalse(report["locked_test_loaded"])
+            model = load_native_language_checkpoint(root / "char-byte-model.pt")
+            self.assertEqual(model.config.tokenizer_sha256, tokenizer.sha256)
+            self.assertEqual(model.config.vocab_size, tokenizer.vocab_size)
+
     def test_trains_and_does_not_load_locked_test(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
