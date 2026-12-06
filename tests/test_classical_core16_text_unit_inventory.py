@@ -68,7 +68,7 @@ class ClassicalCore16TextUnitInventoryTests(unittest.TestCase):
             root = Path(temporary)
             jsonl_path = root / "fixture" / "jsonl" / "sample.jsonl"
             jsonl_path.parent.mkdir(parents=True)
-            jsonl_raw = b'{"id":"r1","text":"\\xe9\\x81\\x93\\xe5\\x8f\\xaf\\xe9\\x81\\x93"}\\n'
+            jsonl_raw = (json.dumps({"id": "r1", "text": "道可道"}, ensure_ascii=False) + "\n").encode("utf-8")
             jsonl_path.write_bytes(jsonl_raw)
             json_path = root / "fixture" / "json" / "sample.json"
             json_path.parent.mkdir(parents=True)

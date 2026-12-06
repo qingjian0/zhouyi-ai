@@ -74,7 +74,7 @@ def build_text_unit_inventory(
 
     units: list[dict[str, Any]] = []
     work_reports: list[dict[str, Any]] = []
-    for work_id, rows in sorted(grouped.items()):
+    for work_id, rows in grouped.items():
         first = rows[0]
         source = first["source"]
         repository = source["repository"]

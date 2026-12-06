@@ -80,3 +80,11 @@
 - `classical_core16_batch_inventory_v1.jsonl`：645 条来源记录索引，固定 11 个未排除来源候选的 commit/blob；另 5 部明确四库本只保留排除记录。
 - `classical_core16_text_unit_inventory_v1.jsonl`：2,880 条文本单元定位记录，分别用 JSONL 行字段或 JSON Pointer 回链原始文本；不复制原文，不自动分层，不赋予 Gold/训练资格。
 - 汇总报告：`classical_core16_batch_inventory_report_v1.json`、`classical_core16_text_unit_inventory_report_v1.json`。分类口径明确区分 4 部非四库来源描述已识别、1 部谱系待解析、6 部来源/底本未决、5 部四库排除。
+
+
+### 《周易》ECT-KRP 经传结构候选
+
+- `zhouyi_ect_source_record_structure_v1.jsonl`：固定 KR1a0001 上游文件 69 条记录的结构索引；按源文本符号序列识别 64 个卦条目候选和 5 个十翼篇章候选。
+- `zhouyi_ect_explicit_marker_segments_v1.jsonl`：按“彖曰 / 象曰 / 文言曰”显式标记拆出的 578 个 UTF-8 解码字段候选区间。
+- 第 18、29、39 条的多余前置卦符异常原样保留；没有改写原文。偏移只在解码后的 text 字段内，不是 JSONL 文件字节偏移。全部非 Gold、非训练资格。
+- 结构复算器：`../prototype/zhouyi_ect_record_segmenter.py`；Schema：`../schemas/zhouyi-ect-record-structure.schema.json`、`../schemas/zhouyi-ect-marker-segment.schema.json`。

@@ -1,0 +1,177 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/qingjian0/zhouyi-ai/blob/main/schemas/zhouyi-ect-marker-segment.schema.json",
+  "title": "Zhouyi ECT marker-delimited candidate segment",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "segment_id",
+    "work_id",
+    "source_record_id",
+    "record_ordinal",
+    "segment_ordinal",
+    "source",
+    "candidate_layer",
+    "boundary_marker",
+    "offset_space",
+    "range_convention",
+    "decoded_field_codepoint_start",
+    "decoded_field_codepoint_end",
+    "decoded_field_utf8_byte_start",
+    "decoded_field_utf8_byte_end",
+    "decoded_field_utf8_byte_length",
+    "source_file_byte_offsets",
+    "attribution",
+    "admission"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "segment_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "work_id": {
+      "const": "zhouyi_jing"
+    },
+    "source_record_id": {
+      "type": "string"
+    },
+    "record_ordinal": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 69
+    },
+    "segment_ordinal": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "commit",
+        "path",
+        "blob_sha",
+        "record_locator",
+        "unit_locator"
+      ],
+      "properties": {
+        "repository": {
+          "const": "direct-phonology/ect-krp"
+        },
+        "commit": {
+          "const": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f"
+        },
+        "path": {
+          "const": "jsonl/KR1a0001.jsonl"
+        },
+        "blob_sha": {
+          "const": "f21bd5ab1edadc61ab4a9eb1c6b2953c99e1bece"
+        },
+        "record_locator": {
+          "type": "object",
+          "required": [
+            "type",
+            "line"
+          ],
+          "properties": {
+            "type": {
+              "const": "jsonl_line"
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "unit_locator": {
+          "type": "object",
+          "required": [
+            "type",
+            "line",
+            "field_pointer"
+          ],
+          "properties": {
+            "type": {
+              "const": "jsonl_field"
+            },
+            "line": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "field_pointer": {
+              "const": "/text"
+            }
+          }
+        }
+      }
+    },
+    "candidate_layer": {
+      "enum": [
+        "pre_commentary_marker_text_candidate",
+        "tuan_marker_delimited_commentary_candidate",
+        "xiang_marker_delimited_commentary_candidate",
+        "wenyan_marker_delimited_commentary_candidate",
+        "ten_wings_chapter_text_candidate"
+      ]
+    },
+    "boundary_marker": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "offset_space": {
+      "const": "decoded_field_utf8"
+    },
+    "range_convention": {
+      "const": "half_open"
+    },
+    "decoded_field_codepoint_start": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "decoded_field_codepoint_end": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "decoded_field_utf8_byte_start": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "decoded_field_utf8_byte_end": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "decoded_field_utf8_byte_length": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "source_file_byte_offsets": {
+      "type": "null"
+    },
+    "attribution": {
+      "const": "unassigned"
+    },
+    "admission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gold_status",
+        "training_eligible"
+      ],
+      "properties": {
+        "gold_status": {
+          "const": "not_reviewed"
+        },
+        "training_eligible": {
+          "const": false
+        }
+      }
+    }
+  }
+}

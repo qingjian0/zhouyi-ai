@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0.0",
+  "report_id": "zhouyi-ai.ect-kr1a0001-marker-segmentation-v1",
+  "source": {
+    "repository": "direct-phonology/ect-krp",
+    "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+    "path": "jsonl/KR1a0001.jsonl",
+    "blob_sha": "f21bd5ab1edadc61ab4a9eb1c6b2953c99e1bece",
+    "source_records": 69
+  },
+  "summary": {
+    "hexagram_entry_candidates": 64,
+    "ten_wings_chapter_candidates": 5,
+    "explicit_marker_segments": 578,
+    "unique_hexagram_symbols": 64,
+    "leading_symbol_anomaly_count": 3,
+    "decoded_field_marker_counts": {
+      "彖曰": 64,
+      "象曰": 443,
+      "文言曰": 2
+    },
+    "candidate_layer_counts": {
+      "pre_commentary_marker_text_candidate": 64,
+      "tuan_marker_delimited_commentary_candidate": 64,
+      "xiang_marker_delimited_commentary_candidate": 443,
+      "wenyan_marker_delimited_commentary_candidate": 2,
+      "ten_wings_chapter_text_candidate": 5
+    },
+    "source_file_byte_offsets_calculated": false,
+    "gold_admitted": 0,
+    "training_eligible": 0
+  },
+  "anomalies": [
+    {
+      "source_record_id": "KR1a0001_018",
+      "kind": "unexpected_leading_hexagram_symbol",
+      "leading_symbol": "䷎",
+      "separator": "）",
+      "expected_symbol": "䷑",
+      "expected_symbol_codepoint_position": 2,
+      "handling": "preserved_without_source_text_correction"
+    },
+    {
+      "source_record_id": "KR1a0001_029",
+      "kind": "unexpected_leading_hexagram_symbol",
+      "leading_symbol": "䷇",
+      "separator": "）",
+      "expected_symbol": "䷜",
+      "expected_symbol_codepoint_position": 2,
+      "handling": "preserved_without_source_text_correction"
+    },
+    {
+      "source_record_id": "KR1a0001_039",
+      "kind": "unexpected_leading_hexagram_symbol",
+      "leading_symbol": "䷎",
+      "separator": "）",
+      "expected_symbol": "䷦",
+      "expected_symbol_codepoint_position": 2,
+      "handling": "preserved_without_source_text_correction"
+    }
+  ],
+  "policy": {
+    "source_text_copied": false,
+    "source_text_modified": false,
+    "commentary_attribution_assigned": false,
+    "source_file_byte_offsets_claimed": false,
+    "gold_admitted": false,
+    "training_eligible": false
+  }
+}

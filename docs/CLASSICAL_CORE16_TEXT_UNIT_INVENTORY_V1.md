@@ -56,3 +56,8 @@ python -m prototype.classical_core16_text_unit_inventory \
 8. 所有 2,880 条均为 text_layer=unclassified、Gold not_reviewed、training_eligible=false。
 
 本索引让后续篇章/字节分层可以批量定位和复算，但不改变版本、影印、文本级授权或 Gold 准入状态。
+
+
+## 《周易》固定 ECT-KRP 文件的结构候选
+
+新增 69 条记录结构索引和 578 个 marker-delimited 区间，详见 [《周易》ECT-KRP 结构审计](./ZHOUYI_ECT_KR1A0001_STRUCTURE_V1.md)。这项工作仅覆盖固定的 ECT-KRP 数字文本候选，不替代独立版本校勘，也不代表《周易》四部丛刊等其他见证已对齐。
