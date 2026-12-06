@@ -192,7 +192,18 @@ jobs:
                       permitted = row.get("unsupervised_pretraining_permitted") is True
                       review_id = row.get("unsupervised_pretraining_review_id")
                       has_review = isinstance(review_id, str) and bool(review_id.strip())
-                      if not permitted or not has_review:
+                      review_bindings = {
+                          "unsupervised_pretraining_review_source_text_sha256": text_digest,
+                          "unsupervised_pretraining_review_license_id": license_id,
+                          "unsupervised_pretraining_review_source_uri": row.get("source_uri"),
+                          "unsupervised_pretraining_review_upstream_commit": row.get("upstream_commit"),
+                      }
+                      review_binding_errors = [
+                          field for field, expected in review_bindings.items()
+                          if not isinstance(expected, str) or not expected.strip()
+                          or row.get(field) != expected
+                      ]
+                      if not permitted or not has_review or review_binding_errors:
                           blocked.append({
                               "license_cohort": license_id,
                               "split": split,
@@ -206,6 +217,7 @@ jobs:
                               "text_sha256": text_digest,
                               "permission": permitted,
                               "review_reference_present": has_review,
+                              "review_binding_errors": review_binding_errors,
                           })
                           key = f"{license_id}:{split}"
                           blocked_by_cohort_split[key] = blocked_by_cohort_split.get(key, 0) + 1
@@ -221,7 +233,7 @@ jobs:
               "schema_version": 1,
               "source_manifest_sha256": hashlib.sha256(manifest_raw).hexdigest(),
               "decision": "admitted" if admitted else "blocked_missing_use_specific_admission",
-              "policy": "every train and dev source record must carry unsupervised_pretraining_permitted=true and a non-empty unsupervised_pretraining_review_id",
+              "policy": "every train and dev source record must carry unsupervised_pretraining_permitted=true, a non-empty review ID, and review bindings equal to current text SHA-256, license, source URI, and upstream commit",
               "source_manifest_general_training_eligible": manifest.get("training_eligible"),
               "source_manifest_formal_semantic_gold_admitted": manifest.get("formal_semantic_gold_admitted"),
               "cohorts": summary,
