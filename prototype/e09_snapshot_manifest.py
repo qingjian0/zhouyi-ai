@@ -13,7 +13,7 @@ import re
 import sqlite3
 import tempfile
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Protocol
 
@@ -81,8 +81,10 @@ class SnapshotCheckpoint:
         }:
             raise SnapshotManifestError("checkpoint has an invalid closed schema")
         marks = value["event_high_water_marks"]
-        if not isinstance(marks, dict):
-            raise SnapshotManifestError("checkpoint high-water marks must be an object")
+        if (not isinstance(marks, dict)
+                or any(not isinstance(k, str) or not k or type(v) is not int or v < 0
+                       for k, v in marks.items())):
+            raise SnapshotManifestError("checkpoint high-water marks must be a valid object")
         return cls(
             generation=value["generation"],
             publication_id=value["publication_id"],
@@ -190,20 +192,24 @@ def _validate_checkpoint(checkpoint: SnapshotCheckpoint) -> None:
         raise SnapshotManifestError("checkpoint snapshot filename does not match its generation")
     if checkpoint.manifest_filename != expected_manifest:
         raise SnapshotManifestError("checkpoint manifest filename does not match its generation")
-    if not _SHA256_RE.fullmatch(checkpoint.snapshot_sha256 or ""):
+    if (not isinstance(checkpoint.snapshot_sha256, str)
+            or not _SHA256_RE.fullmatch(checkpoint.snapshot_sha256)):
         raise SnapshotManifestError("checkpoint snapshot digest is invalid")
-    if not _SHA256_RE.fullmatch(checkpoint.manifest_sha256 or ""):
+    if (not isinstance(checkpoint.manifest_sha256, str)
+            or not _SHA256_RE.fullmatch(checkpoint.manifest_sha256)):
         raise SnapshotManifestError("checkpoint manifest digest is invalid")
-    if (not isinstance(checkpoint.event_high_water_marks, tuple)
-            or tuple(sorted(checkpoint.event_high_water_marks)) != checkpoint.event_high_water_marks):
+    if not isinstance(checkpoint.event_high_water_marks, tuple):
         raise SnapshotManifestError("checkpoint high-water marks must be a sorted tuple")
     seen: set[str] = set()
+    previous_episode: str | None = None
     for item in checkpoint.event_high_water_marks:
         if (not isinstance(item, tuple) or len(item) != 2
                 or not isinstance(item[0], str) or not item[0]
-                or type(item[1]) is not int or item[1] < 0 or item[0] in seen):
-            raise SnapshotManifestError("checkpoint high-water marks are malformed")
+                or type(item[1]) is not int or item[1] < 0 or item[0] in seen
+                or (previous_episode is not None and item[0] <= previous_episode)):
+            raise SnapshotManifestError("checkpoint high-water marks are malformed or unsorted")
         seen.add(item[0])
+        previous_episode = item[0]
 
 
 def publish_snapshot_manifest(
@@ -273,7 +279,7 @@ def publish_snapshot_manifest(
         "snapshot_sha256": _sha256_file(snapshot_path),
         "journal_mode": "DELETE",
         "event_high_water_marks": marks,
-        "published_at": datetime.now().astimezone().isoformat(),
+        "published_at": datetime.now(timezone.utc).isoformat(),
         "signer_issuer_id": signer_issuer_id,
         "signer_key_id": signer_key_id,
         "signer_key_epoch": signer_key_epoch,
@@ -389,6 +395,7 @@ class SignedSnapshotManifestVerifier:
             raise SnapshotManifestError("snapshot manifest is not canonically encoded")
         unsigned = {key: manifest[key] for key in _UNSIGNED_FIELDS}
         if (manifest["format"] != MANIFEST_FORMAT
+                or type(manifest["schema_version"]) is not int
                 or manifest["schema_version"] != MANIFEST_SCHEMA_VERSION):
             raise SnapshotManifestError("unsupported snapshot manifest format or version")
         if (type(manifest["generation"]) is not int
