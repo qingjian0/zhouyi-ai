@@ -84,6 +84,7 @@ class VerifierRuntimeTests(unittest.TestCase):
             snapshot_database_path=self.snapshot,
             snapshot_manifest_path=self.manifest,
             snapshot_checkpoint_store=self.checkpoint_store,
+            snapshot_signature_verifier=lambda issuer, algorithm, message, signature: True,
             socket_path=self.socket,
             signature_verifier=lambda issuer, algorithm, message, signature: True,
             verifier_id="verifier-test",
@@ -135,6 +136,18 @@ class VerifierRuntimeTests(unittest.TestCase):
             )
         finally:
             runtime.close()
+
+
+    def test_untrusted_snapshot_signer_fails_before_verifier_socket_starts(self):
+        runtime = self.runtime()
+        runtime._snapshot_manifest_verifier = __import__(
+            "prototype.e09_snapshot_manifest", fromlist=["SignedSnapshotManifestVerifier"]
+        ).SignedSnapshotManifestVerifier(lambda *_args: False)
+        with patch.object(runtime, "_check_snapshot_permissions"):
+            with self.assertRaisesRegex(E09VerifierRuntimeError, "signed anti-rollback verification"):
+                runtime.start()
+        self.assertIsNone(runtime._store)
+        self.assertIsNone(runtime._server)
 
     def test_snapshot_owned_by_verifier_uid_is_rejected(self):
         with self.assertRaisesRegex(
