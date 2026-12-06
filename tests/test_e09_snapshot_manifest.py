@@ -341,6 +341,15 @@ class SnapshotManifestTests(unittest.TestCase):
         os.chown(self.root, -1, os.getegid())
         os.chmod(self.root, 0o750)
         source = self.root / "authority.sqlite3"
+        checkpoint_dir = self.root / "external-checkpoint"
+        checkpoint_dir.mkdir(mode=0o700)
+        checkpoint_path = checkpoint_dir / "anchor.sqlite3"
+        checkpoint_store = SQLiteSnapshotCheckpointStore(
+            checkpoint_path, database_mode=0o640,
+        )
+        read_only_checkpoint_store = SQLiteSnapshotCheckpointStore(
+            checkpoint_path, read_only=True,
+        )
         store = SQLiteEvidenceStore(source)
         try:
             store.append_event(
@@ -357,11 +366,12 @@ class SnapshotManifestTests(unittest.TestCase):
                 signer_key_id="authority-ed25519-2026",
                 signer_key_epoch=2,
                 signer=self.signer,
-                checkpoint_store=self.checkpoint_store,
+                checkpoint_store=checkpoint_store,
                 reader_gid=os.getegid(),
                 publication_id="live-one",
             )
             self.assertEqual(first.event_count, 1)
+            self.assertEqual(read_only_checkpoint_store.read_committed(), first.checkpoint)
             old_snapshot_bytes = Path(first.snapshot_path).read_bytes()
 
             store.append_event(
@@ -371,6 +381,10 @@ class SnapshotManifestTests(unittest.TestCase):
                 idempotency_key="observation-2",
                 payload={"observation_id": "observation-2", "scope": "world/test"},
             )
+            # Re-open the publisher adapter to simulate a process restart between generations.
+            restarted_checkpoint_store = SQLiteSnapshotCheckpointStore(
+                checkpoint_path, database_mode=0o640,
+            )
             second = publish_signed_authority_snapshot(
                 source_database_path=source,
                 publication_directory=self.root,
@@ -378,23 +392,24 @@ class SnapshotManifestTests(unittest.TestCase):
                 signer_key_id="authority-ed25519-2026",
                 signer_key_epoch=2,
                 signer=self.signer,
-                checkpoint_store=self.checkpoint_store,
+                checkpoint_store=restarted_checkpoint_store,
                 reader_gid=os.getegid(),
                 publication_id="live-two",
             )
             self.assertEqual(second.checkpoint.generation, 2)
             self.assertEqual(second.event_count, 2)
             self.assertEqual(Path(first.snapshot_path).read_bytes(), old_snapshot_bytes)
+            self.assertEqual(read_only_checkpoint_store.read_committed(), second.checkpoint)
             self.verifier.verify(
                 snapshot_path=second.snapshot_path,
                 manifest_path=second.manifest_path,
-                checkpoint_store=self.checkpoint_store,
+                checkpoint_store=read_only_checkpoint_store,
             )
             with self.assertRaisesRegex(SnapshotManifestError, "not selected by the committed checkpoint"):
                 self.verifier.verify(
                     snapshot_path=first.snapshot_path,
                     manifest_path=first.manifest_path,
-                    checkpoint_store=self.checkpoint_store,
+                    checkpoint_store=read_only_checkpoint_store,
                 )
         finally:
             store.close()
