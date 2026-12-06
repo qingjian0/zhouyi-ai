@@ -119,6 +119,7 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertGreater(report["epoch_metrics"][0]["stream_final_position_offset"], 16)
             self.assertGreater(report["epoch_metrics"][0]["parallel_target_count"], 0)
             self.assertIn("parallel_span_ce", report["epoch_metrics"][0]["train_objective"])
+            self.assertEqual(report["config"]["parallel_span_loss_weight"], 0.25)
             self.assertGreater(report["validation_metrics"]["target_byte_count"], 0)
             self.assertFalse(report["config"]["parallel_span_cross_document_masking"])
             self.assertEqual(report["config"]["parallel_span_boundary_policy"], "packed_stream_baseline")
@@ -137,6 +138,21 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertTrue(report["attribution_required"])
             self.assertTrue(report["share_alike_required"])
             self.assertTrue(report["cc_by_sa_cohort_loaded"])
+
+    def test_parallel_span_loss_weight_is_configurable_and_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            report = train_from_source_text_seed(
+                corpus_dir=root, checkpoint_path=root / "weighted.pt",
+                report_path=root / "weighted.json", dimension=8, layers=1,
+                slots=2, max_seq_len=16, batch_size=2, epochs=1,
+                parallel_span_weight=0.75)
+            self.assertEqual(report["config"]["parallel_span_loss_weight"], 0.75)
+            self.assertEqual(report["config"]["training_objective"],
+                             "next_byte_ce+0.75*parallel_span_ce")
+            self.assertEqual(report["epoch_metrics"][0]["train_objective"],
+                             "next_byte_ce+0.75*parallel_span_ce")
 
     def test_legacy_window_batcher_remains_independent_of_stream_mask_option(self):
         rows = (

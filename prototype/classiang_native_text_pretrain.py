@@ -157,7 +157,8 @@ def _detach_stream_state(
 
 def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
                                epoch=0, shuffle=False, optimizer=None,
-                               mask_cross_document_parallel_spans=False):
+                               mask_cross_document_parallel_spans=False,
+                               parallel_span_weight=0.25):
     """Pack admitted records into continuous lanes and carry GRU state across chunks.
 
     BOS/EOS delimit documents. Each lane is contiguous within the packed train
@@ -166,6 +167,8 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
     """
     if type(mask_cross_document_parallel_spans) is not bool:
         raise ValueError("mask_cross_document_parallel_spans must be a boolean")
+    if isinstance(parallel_span_weight, bool) or not isinstance(parallel_span_weight, (int, float)) or not math.isfinite(parallel_span_weight) or parallel_span_weight < 0:
+        raise ValueError("parallel_span_weight must be finite and non-negative")
 
     ordered = list(rows)
     if shuffle:
@@ -208,7 +211,7 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
         span_loss = parallel_span_loss(
             output["parallel_logits"], input_ids, target_mask=parallel_target_mask,
         )
-        objective = next_byte_loss + 0.25 * span_loss
+        objective = next_byte_loss + parallel_span_weight * span_loss
         if not torch.isfinite(objective):
             raise FloatingPointError("non-finite stateful stream language loss")
         count = int(target_ids.numel())
@@ -252,7 +255,7 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
 
 def _evaluate(
     model, rows, *, max_seq_len, batch_size,
-    mask_cross_document_parallel_spans=False,
+    mask_cross_document_parallel_spans=False, parallel_span_weight=0.25,
 ):
     was_training = model.training
     model.eval()
@@ -262,6 +265,7 @@ def _evaluate(
                 model, rows, max_seq_len=max_seq_len, batch_size=batch_size,
                 seed=0, epoch=0, shuffle=False,
                 mask_cross_document_parallel_spans=mask_cross_document_parallel_spans,
+                parallel_span_weight=parallel_span_weight,
             )
     finally:
         model.train(was_training)
@@ -272,13 +276,15 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         dimension=64, layers=1, slots=8, max_seq_len=256, batch_size=8,
         epochs=1, learning_rate=2e-4, weight_decay=0.01, seed=17,
         max_train_records=0, max_dev_records=0,
-        mask_cross_document_parallel_spans=False):
+        mask_cross_document_parallel_spans=False, parallel_span_weight=0.25):
     if min(dimension, layers, slots, batch_size, epochs) < 1 or max_seq_len < 2:
         raise ValueError("invalid model dimensions or training settings")
     if learning_rate <= 0 or weight_decay < 0:
         raise ValueError("invalid optimizer settings")
     if type(mask_cross_document_parallel_spans) is not bool:
         raise ValueError("mask_cross_document_parallel_spans must be a boolean")
+    if isinstance(parallel_span_weight, bool) or not isinstance(parallel_span_weight, (int, float)) or not math.isfinite(parallel_span_weight) or parallel_span_weight < 0:
+        raise ValueError("parallel_span_weight must be finite and non-negative")
     if Path(checkpoint_path).resolve() == Path(report_path).resolve():
         raise ValueError("checkpoint and report paths must differ")
     snapshot, train, dev = load_source_text_seed(corpus_dir, license_cohort=license_cohort)
@@ -304,6 +310,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
             model, train, max_seq_len=max_seq_len, batch_size=batch_size,
             seed=seed, epoch=epoch, shuffle=True, optimizer=optimizer,
             mask_cross_document_parallel_spans=mask_cross_document_parallel_spans,
+            parallel_span_weight=parallel_span_weight,
         )
         epoch_metrics.append({
             "epoch": epoch + 1,
@@ -314,7 +321,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
             "stream_lane_tokens": metrics["stream_lane_tokens"],
             "stream_final_position_offset": metrics["stream_final_position_offset"],
             "train_objective": (
-                "next_byte_ce+0.25*parallel_span_ce"
+                f"next_byte_ce+{parallel_span_weight:g}*parallel_span_ce"
                 + ("+within_document_eos_mask" if mask_cross_document_parallel_spans else "")
             ),
             "train_parallel_span_cross_entropy": metrics["mean_parallel_span_cross_entropy"],
@@ -339,8 +346,9 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
             else "packed_stream_baseline"
         ),
         "learning_rate": learning_rate, "weight_decay": weight_decay,
+        "parallel_span_loss_weight": parallel_span_weight,
         "stateful_stream_training": True, "truncated_bptt_chunk_bytes": max_seq_len,
-        "training_objective": "next_byte_ce+0.25*parallel_span_ce"},
+        "training_objective": f"next_byte_ce+{parallel_span_weight:g}*parallel_span_ce"},
         "corpus_manifest_sha256": snapshot["manifest_sha256"],
         "seed_manifest_upstream_commit": snapshot["manifest"].get("upstream_commit"),
         "license_cohort": snapshot["license"],
@@ -378,6 +386,7 @@ def main(argv=None):
     p.add_argument("--epochs", type=int, default=1)
     p.add_argument("--learning-rate", type=float, default=2e-4)
     p.add_argument("--weight-decay", type=float, default=0.01)
+    p.add_argument("--parallel-span-weight", type=float, default=0.25)
     p.add_argument("--seed", type=int, default=17)
     p.add_argument("--max-train-records", type=int, default=0)
     p.add_argument("--max-dev-records", type=int, default=0)
@@ -391,7 +400,7 @@ def main(argv=None):
         checkpoint_path=a.checkpoint, report_path=a.report, dimension=a.dimension,
         layers=a.layers, slots=a.slots, max_seq_len=a.max_seq_len,
         batch_size=a.batch_size, epochs=a.epochs, learning_rate=a.learning_rate,
-        weight_decay=a.weight_decay, seed=a.seed,
+        weight_decay=a.weight_decay, parallel_span_weight=a.parallel_span_weight, seed=a.seed,
         max_train_records=a.max_train_records, max_dev_records=a.max_dev_records,
         mask_cross_document_parallel_spans=a.mask_cross_document_parallel_spans)
     print(json.dumps(report, ensure_ascii=False, indent=2))

@@ -227,6 +227,69 @@ jobs:
           python -m prototype.classiang_native_generation_eval \
             --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-scaled-candidate.pt \
             --report artifacts/classiang-source-text-generation-cc-by-sa-scaled-candidate-report.json
+      - name: Train a CC0 parallel-loss-weight candidate
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-parallel-weight-1.pt \
+            --report artifacts/classiang-source-text-pretrain-cc0-parallel-weight-1-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 32 --epochs 2 --parallel-span-weight 1.0
+      - name: Evaluate CC0 parallel-loss-weight candidate
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-parallel-weight-1.pt \
+            --report artifacts/classiang-source-text-generation-cc0-parallel-weight-1-report.json
+      - name: Train an isolated CC BY-SA parallel-loss-weight candidate
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --license-cohort CC-BY-SA-4.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-parallel-weight-1.pt \
+            --report artifacts/classiang-source-text-pretrain-cc-by-sa-parallel-weight-1-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 16 --epochs 2 --parallel-span-weight 1.0
+      - name: Evaluate CC BY-SA parallel-loss-weight candidate
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-parallel-weight-1.pt \
+            --report artifacts/classiang-source-text-generation-cc-by-sa-parallel-weight-1-report.json
+      - name: Compare parallel-loss weighting against the 0.25 baseline
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("artifacts")
+          comparison = {"format": "zhouyi-ai.native-classiang-parallel-loss-weight-sweep",
+                        "schema_version": 1, "baseline_weight": 0.25,
+                        "candidate_weight": 1.0, "cohorts": {}}
+          for name, base in (("CC0-1.0", "cc0"), ("CC-BY-SA-4.0", "cc-by-sa")):
+              baseline = json.loads((root / f"classiang-source-text-pretrain-{base}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              candidate = json.loads((root / f"classiang-source-text-pretrain-{base}-parallel-weight-1-report.json").read_text(encoding="utf-8"))
+              generation = json.loads((root / f"classiang-source-text-generation-{base}-parallel-weight-1-report.json").read_text(encoding="utf-8"))
+              assert candidate["config"]["parallel_span_loss_weight"] == 1.0
+              assert candidate["config"]["dimension"] == baseline["config"]["dimension"] == 64
+              assert candidate["config"]["layers"] == baseline["config"]["layers"] == 2
+              assert candidate["config"]["slots"] == baseline["config"]["slots"] == 16
+              assert candidate["corpus_manifest_sha256"] == baseline["corpus_manifest_sha256"]
+              assert candidate["locked_test_loaded"] is False and candidate["semantic_gold_used"] is False
+              comparison["cohorts"][name] = {
+                  "baseline_validation_perplexity": baseline["validation_metrics"]["perplexity"],
+                  "candidate_validation_perplexity": candidate["validation_metrics"]["perplexity"],
+                  "baseline_parallel_span_top1_accuracy": baseline["validation_metrics"]["parallel_span_top1_accuracy"],
+                  "candidate_parallel_span_top1_accuracy": candidate["validation_metrics"]["parallel_span_top1_accuracy"],
+                  "baseline_parallel_span_cross_entropy": baseline["validation_metrics"]["mean_parallel_span_cross_entropy"],
+                  "candidate_parallel_span_cross_entropy": candidate["validation_metrics"]["mean_parallel_span_cross_entropy"],
+                  "candidate_generation_trigram_repeat_rate": generation["mean_trigram_repeat_rate"],
+                  "candidate_generation_unique_character_ratio": generation["mean_unique_character_ratio"],
+                  "claim_boundary": "Controlled validation-only objective-weight experiment; no semantic capability claim.",
+              }
+          (root / "classiang-native-parallel-loss-weight-sweep.json").write_text(
+              json.dumps(comparison, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          print(json.dumps(comparison, ensure_ascii=False, indent=2))
+          PY
       - name: Verify and compare scaled candidates without promoting them
         run: |
           python - <<'PY'
