@@ -32,7 +32,8 @@ def row(work, text, license_id="CC0-1.0"):
             "unsupervised_pretraining_review_source_text_sha256": digest,
             "unsupervised_pretraining_review_license_id": license_id,
             "unsupervised_pretraining_review_source_uri": source_uri,
-            "unsupervised_pretraining_review_upstream_commit": upstream_commit}
+            "unsupervised_pretraining_review_upstream_commit": upstream_commit,
+            "unsupervised_pretraining_review_allowed_use": "unsupervised_byte_lm_pretraining"}
 
 @unittest.skipIf(torch is None, "install the optional model extra")
 class SourceTextPretrainingTests(unittest.TestCase):
@@ -127,6 +128,7 @@ class SourceTextPretrainingTests(unittest.TestCase):
             "unsupervised_pretraining_review_license_id",
             "unsupervised_pretraining_review_source_uri",
             "unsupervised_pretraining_review_upstream_commit",
+            "unsupervised_pretraining_review_allowed_use",
         )
         for field in fields:
             with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
