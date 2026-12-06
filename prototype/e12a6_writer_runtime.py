@@ -149,6 +149,18 @@ class E12A6WriterRuntime:
                     self._lock.release()
             raise
 
+    def health_check(self) -> None:
+        """Perform a read-only SQLite liveness check without exposing writer state."""
+        memory = self._memory
+        if memory is None or self.service is None:
+            raise E12A6WriterRuntimeError("E12-A6 writer runtime is not ready")
+        try:
+            row = memory.db.execute("SELECT 1").fetchone()
+        except Exception as exc:
+            raise E12A6WriterRuntimeError("E12-A6 writer storage is not ready") from exc
+        if row is None or row[0] != 1:
+            raise E12A6WriterRuntimeError("E12-A6 writer storage is not ready")
+
     def close(self) -> None:
         memory, self._memory = self._memory, None
         ledger, self.ledger = self.ledger, None
