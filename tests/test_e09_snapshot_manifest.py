@@ -6,9 +6,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from prototype.shared_evidence_protocol import SQLiteEvidenceStore
+
 from prototype.e09_snapshot_manifest import (
     SnapshotManifestError,
     SignedSnapshotManifestVerifier,
+    publish_signed_authority_snapshot,
     publish_snapshot_manifest,
 )
 
@@ -179,6 +182,69 @@ class SnapshotManifestTests(unittest.TestCase):
                 manifest_path=manifest,
                 checkpoint_store=self.checkpoint_store,
             )
+
+
+    def test_end_to_end_authority_publisher_commits_immutable_generations(self):
+        os.chown(self.root, -1, os.getegid())
+        os.chmod(self.root, 0o750)
+        source = self.root / "authority.sqlite3"
+        store = SQLiteEvidenceStore(source)
+        try:
+            store.append_event(
+                episode_id="episode-live",
+                event_id="observation-1",
+                event_type="observation",
+                idempotency_key="observation-1",
+                payload={"observation_id": "observation-1", "scope": "world/test"},
+            )
+            first = publish_signed_authority_snapshot(
+                source_database_path=source,
+                publication_directory=self.root,
+                signer_issuer_id="authority-snapshot",
+                signer_key_id="authority-ed25519-2026",
+                signer_key_epoch=2,
+                signer=self.signer,
+                checkpoint_store=self.checkpoint_store,
+                reader_gid=os.getegid(),
+                publication_id="live-one",
+            )
+            self.assertEqual(first.event_count, 1)
+            old_snapshot_bytes = Path(first.snapshot_path).read_bytes()
+
+            store.append_event(
+                episode_id="episode-live",
+                event_id="observation-2",
+                event_type="observation",
+                idempotency_key="observation-2",
+                payload={"observation_id": "observation-2", "scope": "world/test"},
+            )
+            second = publish_signed_authority_snapshot(
+                source_database_path=source,
+                publication_directory=self.root,
+                signer_issuer_id="authority-snapshot",
+                signer_key_id="authority-ed25519-2026",
+                signer_key_epoch=2,
+                signer=self.signer,
+                checkpoint_store=self.checkpoint_store,
+                reader_gid=os.getegid(),
+                publication_id="live-two",
+            )
+            self.assertEqual(second.checkpoint.generation, 2)
+            self.assertEqual(second.event_count, 2)
+            self.assertEqual(Path(first.snapshot_path).read_bytes(), old_snapshot_bytes)
+            self.verifier.verify(
+                snapshot_path=second.snapshot_path,
+                manifest_path=second.manifest_path,
+                checkpoint_store=self.checkpoint_store,
+            )
+            with self.assertRaisesRegex(SnapshotManifestError, "not selected by the committed checkpoint"):
+                self.verifier.verify(
+                    snapshot_path=first.snapshot_path,
+                    manifest_path=first.manifest_path,
+                    checkpoint_store=self.checkpoint_store,
+                )
+        finally:
+            store.close()
 
     def test_rejects_generation_reuse_and_manifest_overwrite(self):
         snapshot, _, _ = self.publish()
