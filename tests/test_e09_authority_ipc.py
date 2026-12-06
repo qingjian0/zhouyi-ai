@@ -101,13 +101,15 @@ class E09AuthorityIPCTests(unittest.TestCase):
         self.store.close()
         self.tmp.cleanup()
 
-    def server(self, credential):
+    def server(self, credential, *, health_probe_uids=frozenset()):
+        health_uids = frozenset(health_probe_uids)
         return E09AuthorityAccessServer(
             self.authority,
             self.reader,
             self.socket_path,
-            allowed_uids={os.getuid()},
+            allowed_uids=frozenset({os.getuid()} | set(health_uids)),
             credential_by_uid={os.getuid(): credential},
+            health_probe_uids=health_uids,
         )
 
     def create_prediction(self, prediction_id, split):
@@ -530,6 +532,42 @@ print(json.dumps(result, separators=(",", ":")))
         with self.server("tool_executor"):
             with self.assertRaises(E09AuthorityIPCError):
                 self.client.read_committed_execution_plan(**wrong_request)
+
+    def test_health_probe_is_authenticated_separate_from_business_credentials(self):
+        health_uid = os.getuid()
+        observer_uid = os.getuid() + 100000
+        server = E09AuthorityAccessServer(
+            self.authority,
+            self.reader,
+            self.socket_path,
+            allowed_uids={health_uid, observer_uid},
+            credential_by_uid={observer_uid: "observer"},
+            health_probe_uids={health_uid},
+        )
+        with server:
+            self.assertTrue(self.client.health())
+            with self.assertRaises(E09AuthorityIPCError):
+                self.client.append_observation(
+                    episode_id=self.episode,
+                    event_id="health-probe-must-not-write",
+                    idempotency_key="health-probe-must-not-write",
+                    payload={
+                        "observation_id": "health-probe-must-not-write",
+                        "query_id": "health-probe-must-not-write",
+                        "scope": self.scope,
+                        "split": "SUPPORT",
+                    },
+                )
+        request = {
+            "protocol_version": PROTOCOL_VERSION,
+            "operation": "health",
+        }
+        with self.assertRaisesRegex(E09AuthorityIPCError, "not authorized for readiness"):
+            server._dispatch(SimpleNamespace(uid=observer_uid), request)
+        self.assertEqual(
+            self.store.get_episode_events(self.episode),
+            (),
+        )
 
     def test_native_receipt_projection_is_restricted_to_writer_uid(self):
         class _Verifier:
