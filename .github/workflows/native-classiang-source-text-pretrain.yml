@@ -539,8 +539,10 @@ jobs:
   # Decoder-only/model-inference changes should reuse the already-built dual-license
   # checkpoints. They must not launch the expensive full-corpus pretraining job.
   evaluate-existing-checkpoints:
-    needs: detect
-    if: needs.detect.outputs.should_run == 'false' && needs.detect.outputs.has_checkpoints == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
+    needs: [detect, pretrain-admission]
+    # Old checkpoints are not re-evaluated until their source rows pass the
+    # same use-specific admission policy as a fresh pretraining run.
+    if: needs.pretrain-admission.outputs.admitted == 'true' && needs.detect.outputs.should_run == 'false' && needs.detect.outputs.has_checkpoints == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
