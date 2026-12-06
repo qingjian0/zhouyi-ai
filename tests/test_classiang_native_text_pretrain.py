@@ -106,6 +106,7 @@ class SourceTextPretrainingTests(unittest.TestCase):
             rows, temperature=1.0, max_repeat_factor=1.5, seed=17,
         )
         self.assertEqual(len(baseline), len(rows))
+        self.assertEqual(baseline, rows)
         self.assertEqual(
             sorted(row["source_text_id"] for row in baseline),
             sorted(row["source_text_id"] for row in rows),
