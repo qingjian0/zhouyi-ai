@@ -1,8 +1,14 @@
 import hashlib
 import json
 import os
+import pwd
+import grp
+import select
+import shutil
 import socket
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -332,6 +338,235 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
             response = send_request(self.socket_path, self.observation_request())
             self.assertFalse(response["ok"])
             self.assertEqual(runtime._store.replay_episode("ipc-episode"), [])
+
+    def test_native_authority_runtime_is_owned_by_a_distinct_os_service_process(self):
+        sudo = shutil.which("sudo")
+        if sudo is None or not hasattr(socket, "SO_PEERCRED"):
+            self.skipTest("sudo and Linux SO_PEERCRED are required for service-owner isolation")
+        if not Path("/proc").is_dir():
+            self.skipTest("Linux procfs is required for the service-process integration test")
+        try:
+            service_user = pwd.getpwnam("messagebus")
+            client_user = pwd.getpwnam("nobody")
+            socket_group = grp.getgrnam("nogroup")
+        except KeyError:
+            self.skipTest("messagebus, nobody and nogroup test identities are required")
+        if service_user.pw_uid == client_user.pw_uid:
+            self.skipTest("Authority service and observer client UIDs must be distinct")
+        if os.geteuid() == service_user.pw_uid:
+            self.skipTest("test controller must not run as the Authority service UID")
+
+        temp = tempfile.TemporaryDirectory(prefix="e09-native-service-owner-")
+        root = Path(temp.name)
+        # The service UID and the unprivileged client must be able to traverse
+        # the temporary root; the database and socket directories below retain
+        # their own strict service-owned modes.
+        os.chmod(root, 0o711)
+        database_dir = root / "private-db"
+        socket_dir = root / "client-ipc"
+        database_path = database_dir / "e09.sqlite"
+        socket_path = socket_dir / "authority.sock"
+        setup = subprocess.run(
+            [
+                sudo, "-n", "install", "-d",
+                "-o", str(service_user.pw_uid), "-g", str(socket_group.gr_gid),
+                "-m", "0700", str(database_dir),
+            ],
+            capture_output=True, text=True, timeout=5,
+        )
+        self.assertEqual(setup.returncode, 0, setup.stderr)
+        setup = subprocess.run(
+            [
+                sudo, "-n", "install", "-d",
+                "-o", str(service_user.pw_uid), "-g", str(socket_group.gr_gid),
+                "-m", "0710", str(socket_dir),
+            ],
+            capture_output=True, text=True, timeout=5,
+        )
+        self.assertEqual(setup.returncode, 0, setup.stderr)
+
+        scope = "world/native-service-owner"
+        service_script = r'''
+import hashlib
+import os
+import sys
+import traceback
+from prototype.e09_authority_runtime import E09AuthorityRuntime
+from prototype.e09_authority_services import E09AuthenticatedWorkload
+from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
+
+database_path, socket_path, observer_uid, socket_gid, scope = sys.argv[1:]
+identity = E09AuthenticatedWorkload(
+    workload_id="spiffe://integration/observer",
+    issuer_id="issuer:integration-observer",
+    roles=frozenset({"observer"}),
+    scopes=frozenset({scope}),
+    identity_provider="integration-test",
+    authentication_method="test-credential",
+    credential_fingerprint=hashlib.sha256(b"observer").hexdigest(),
+)
+class Authenticator:
+    def authenticate(self, credential):
+        if credential != "observer-test-cert":
+            raise ValueError("unknown test credential")
+        return identity
+class Signer:
+    def sign(self, issuer_id, message):
+        return "integration-test-signature"
+
+runtime = E09AuthorityRuntime(
+    database_path=database_path,
+    socket_path=socket_path,
+    authenticator=Authenticator(),
+    signer=Signer(),
+    domain_registry=StaticE09DomainRegistry({
+        scope: E09DomainBinding("domain:integration", "family:integration",
+                                "registry:integration", "v1"),
+    }),
+    uid_to_credential={int(observer_uid): "observer-test-cert"},
+    socket_gid=int(socket_gid),
+    native_ipc=True,
+)
+try:
+    runtime.start()
+    print("READY " + str(os.geteuid()), flush=True)
+    sys.stdin.readline()
+    runtime.close()
+    print("STOPPED", flush=True)
+except BaseException:
+    traceback.print_exc()
+    raise
+'''
+        client_script = r'''
+import json
+import sys
+from prototype.e09_authority_ipc import E09AuthorityIPCClient
+socket_path, scope, episode, event_id = sys.argv[1:]
+client = E09AuthorityIPCClient(socket_path, timeout=5)
+receipt = client.append_observation(
+    episode_id=episode,
+    event_id=event_id,
+    idempotency_key=event_id,
+    payload={
+        "observation_id": "observation:service-owner",
+        "query_id": "query:service-owner",
+        "scope": scope,
+        "split": "SUPPORT",
+    },
+)
+print(json.dumps({
+    "episode_id": receipt.episode_id,
+    "event_id": receipt.event_id,
+    "sequence_no": receipt.sequence_no,
+    "payload_digest": receipt.payload_digest,
+    "replayed": receipt.replayed,
+}, separators=(",", ":")))
+'''
+        database_probe = "open(sys.argv[1], 'rb').read(1)"
+        def start_service():
+            process = subprocess.Popen(
+                [
+                    sudo, "-n", "-u", service_user.pw_name,
+                    "-g", socket_group.gr_name, "--",
+                    sys.executable, "-c", service_script,
+                    str(database_path), str(socket_path),
+                    str(client_user.pw_uid), str(socket_group.gr_gid), scope,
+                ],
+                cwd=os.getcwd(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, text=True,
+            )
+            ready, _, _ = select.select([process.stdout], [], [], 15)
+            if not ready:
+                process.kill()
+                out, err = process.communicate()
+                self.fail(f"Authority service process did not become ready; stdout={out!r}; stderr={err!r}")
+            line = process.stdout.readline().strip()
+            self.assertEqual(
+                line, f"READY {service_user.pw_uid}",
+                f"Authority service must run as its own UID, got {line!r}; stderr={process.stderr.read(0)!r}",
+            )
+            return process
+
+        def stop_service(process):
+            out, err = process.communicate(input="\n", timeout=15)
+            self.assertEqual(process.returncode, 0, err)
+            self.assertIn("STOPPED", out)
+            return out, err
+
+        def run_client():
+            result = subprocess.run(
+                [
+                    sudo, "-n", "-u", client_user.pw_name,
+                    "-g", socket_group.gr_name, "--",
+                    sys.executable, "-c", client_script,
+                    str(socket_path), scope, "episode:service-owner",
+                    "episode:service-owner:observation:1",
+                ],
+                cwd=os.getcwd(), capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+
+        process = None
+        try:
+            process = start_service()
+            first = run_client()
+            self.assertEqual(first["event_id"], "episode:service-owner:observation:1")
+            self.assertEqual(first["sequence_no"], 1)
+            self.assertFalse(first["replayed"])
+
+            # The service owns a private 0700 directory and 0600 DB. Even a
+            # valid IPC client cannot bypass that boundary with a direct open.
+            probe = subprocess.run(
+                [
+                    sudo, "-n", "-u", client_user.pw_name,
+                    "-g", socket_group.gr_name, "--",
+                    sys.executable, "-c", database_probe, str(database_path),
+                ],
+                capture_output=True, text=True, timeout=5,
+            )
+            self.assertNotEqual(probe.returncode, 0)
+            self.assertIn("PermissionError", probe.stderr)
+
+            socket_meta = subprocess.run(
+                [sudo, "-n", "stat", "-c", "%u %g %a", str(socket_path)],
+                capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual(socket_meta.returncode, 0, socket_meta.stderr)
+            owner_uid, owner_gid, mode = map(int, socket_meta.stdout.split())
+            self.assertEqual(owner_uid, service_user.pw_uid)
+            self.assertEqual(owner_gid, socket_group.gr_gid)
+            self.assertEqual(mode, 660)
+
+            stop_service(process)
+            process = None
+            gone = subprocess.run(
+                [sudo, "-n", "test", "!", "-S", str(socket_path)],
+                capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual(gone.returncode, 0, "Authority shutdown must remove its socket")
+
+            # Restart the actual service owner against the same private DB.
+            # The stable event identity must replay instead of appending twice.
+            process = start_service()
+            replay = run_client()
+            self.assertEqual(replay["sequence_no"], 1)
+            self.assertEqual(replay["payload_digest"], first["payload_digest"])
+            self.assertTrue(replay["replayed"])
+            stop_service(process)
+            process = None
+        finally:
+            if process is not None and process.poll() is None:
+                try:
+                    process.communicate(input="\n", timeout=10)
+                except Exception:
+                    process.kill()
+                    process.wait(timeout=5)
+            subprocess.run(
+                [sudo, "-n", "rm", "-rf", str(root)],
+                capture_output=True, text=True, timeout=10,
+            )
+            temp.cleanup()
 
     def test_client_cannot_share_database_owner_uid_in_production_mode(self):
         with self.assertRaisesRegex(E09AuthorityRuntimeError, "client UIDs must be distinct"):
