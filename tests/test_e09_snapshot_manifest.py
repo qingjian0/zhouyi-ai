@@ -7,7 +7,6 @@ import unittest
 from pathlib import Path
 
 from prototype.e09_snapshot_manifest import (
-    SnapshotCheckpoint,
     SnapshotManifestError,
     SignedSnapshotManifestVerifier,
     publish_snapshot_manifest,
@@ -135,6 +134,7 @@ class SnapshotManifestTests(unittest.TestCase):
 
     def test_tampered_snapshot_bytes_are_rejected(self):
         snapshot, manifest, _ = self.publish()
+        os.chmod(snapshot, 0o640)
         with snapshot.open("ab") as handle:
             handle.write(b"tamper")
         with self.assertRaisesRegex(SnapshotManifestError, "snapshot bytes differ"):
@@ -181,11 +181,10 @@ class SnapshotManifestTests(unittest.TestCase):
             )
 
     def test_rejects_generation_reuse_and_manifest_overwrite(self):
-        self.publish()
-        second = self.create_snapshot(1, "pub1", 4)
+        snapshot, _, _ = self.publish()
         with self.assertRaisesRegex(SnapshotManifestError, "generation by exactly one"):
             publish_snapshot_manifest(
-                snapshot_path=second,
+                snapshot_path=snapshot,
                 manifest_directory=self.root,
                 generation=1,
                 publication_id="pub1",
