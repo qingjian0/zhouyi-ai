@@ -726,14 +726,14 @@ class E12A6UDSWriterClient:
         request = json.dumps(
             {"version": PROTOCOL_VERSION, "operation": "health"},
             ensure_ascii=False, separators=(",", ":"), allow_nan=False,
-        ).encode("utf-8") + b"\\n"
+        ).encode("utf-8") + b"\n"
         response = bytearray()
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
-                client.settimeout(self.timeout)
+                client.settimeout(min(self.timeout, 1.0))
                 client.connect(self.socket_path)
                 client.sendall(request)
-                while b"\\n" not in response:
+                while b"\n" not in response:
                     chunk = client.recv(min(4096, self.max_frame_bytes + 1 - len(response)))
                     if not chunk:
                         raise E12A6IPCError("writer closed before readiness response")
@@ -742,7 +742,7 @@ class E12A6UDSWriterClient:
                         raise E12A6IPCError("writer readiness response exceeds frame limit")
         except OSError as exc:
             raise E12A6IPCError("E12-A6 writer readiness probe failed or timed out") from exc
-        line, trailing = bytes(response).split(b"\\n", 1)
+        line, trailing = bytes(response).split(b"\n", 1)
         if trailing:
             raise E12A6IPCError("writer returned multiple readiness frames")
         try:
