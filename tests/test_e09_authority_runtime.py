@@ -350,7 +350,7 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
             client_user = pwd.getpwnam("nobody")
             socket_group = grp.getgrnam("nogroup")
         except KeyError:
-            self.skipTest("messagebus, nobody and nogroup test identities are required")
+            self.skipTest("daemon, nobody and nogroup test identities are required")
         if service_user.pw_uid == client_user.pw_uid:
             self.skipTest("Authority service and observer client UIDs must be distinct")
         if os.geteuid() == service_user.pw_uid:
