@@ -98,11 +98,12 @@ class ClassicalCore16TextUnitInventoryTests(unittest.TestCase):
             ]
             units, report = build_text_unit_inventory(rows, root)
             self.assertEqual(len(units), 3)
-            units_by_work = {unit["work_id"]: unit for unit in units}
-            self.assertEqual(units_by_work["jsonl_work"]["source"]["unit_locator"], {
+            jsonl_unit = next(unit for unit in units if unit["work_id"] == "jsonl_work")
+            json_unit = next(unit for unit in units if unit["work_id"] == "json_work")
+            self.assertEqual(jsonl_unit["source"]["unit_locator"], {
                 "type": "jsonl_field", "line": 1, "field_pointer": "/text"
             })
-            self.assertEqual(units_by_work["json_work"]["source"]["unit_locator"], {
+            self.assertEqual(json_unit["source"]["unit_locator"], {
                 "type": "json_pointer", "pointer": "/0/paragraphs/0"
             })
             self.assertEqual(report["summary"]["text_units"], 3)
