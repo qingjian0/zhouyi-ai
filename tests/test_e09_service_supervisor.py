@@ -213,7 +213,7 @@ class SystemdReadinessNotificationTests(unittest.TestCase):
         from prototype.e09_service_supervisor import _systemd_notify
 
         receiver = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-        address = "\\x00zhouyi-ai-notify-" + str(os.getpid())
+        address = "\x00zhouyi-ai-notify-" + str(os.getpid())
         receiver.bind(address)
         receiver.settimeout(2)
         prior = os.environ.get("NOTIFY_SOCKET")
