@@ -163,7 +163,8 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
     BOS/EOS delimit documents. Each lane is contiguous within the packed train
     split; hidden state is detached at chunk boundaries to bound BPTT memory.
     The same chunks train both next-byte and parallel-span prediction heads.
-    """    if type(mask_cross_document_parallel_spans) is not bool:
+    """
+    if type(mask_cross_document_parallel_spans) is not bool:
         raise ValueError("mask_cross_document_parallel_spans must be a boolean")
 
     ordered = list(rows)
