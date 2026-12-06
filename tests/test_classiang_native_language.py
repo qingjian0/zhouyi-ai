@@ -10,6 +10,7 @@ except ImportError:
 
 if torch is not None:
     from prototype.classiang_native_language import (
+        BOS_ID, BYTE_OFFSET,
         NativeClassiangLanguageModel, NativeLanguageConfig, NativeLanguageStreamState,
         causal_language_loss, parallel_span_boundary_mask, parallel_span_loss, decode_utf8_bytes, encode_utf8_bytes,
         load_native_language_checkpoint, save_native_language_checkpoint,
@@ -367,6 +368,17 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         self.assertIsNone(_utf8_advance_state(f4, 3 + 0x90))
         self.assertIsNone(_utf8_advance_state(_UTF8_BOUNDARY_STATE, 3 + 0xC0))
         self.assertIsNone(_utf8_advance_state(_UTF8_BOUNDARY_STATE, 3 + 0xF5))
+
+    def test_utf8_dfa_validates_general_four_byte_continuation_state(self):
+        for lead in (0xF1, 0xF2, 0xF3):
+            prompt = torch.tensor([[BOS_ID, BYTE_OFFSET + lead]], dtype=torch.long)
+            with torch.no_grad():
+                base = self.model.prefill_stream(prompt)
+            active = self.model._activate_utf8_for_fresh_prompt(
+                base, prompt, fresh_prompt=True,
+            )
+            self.assertEqual(active.utf8_states, ((3, 0x80, 0xBF),))
+            active.validate_for(self.model)
 
     def test_utf8_constrained_selector_masks_invalid_leads_and_continuations(self):
         logits = torch.zeros((1, self.model.config.vocab_size), dtype=torch.float32)
