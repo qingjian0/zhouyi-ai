@@ -97,6 +97,23 @@ class CharacterByteFallbackTokenizerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "content SHA-256 mismatch"):
             CharacterByteFallbackTokenizer.from_dict(payload)
 
+    def test_serialized_payload_is_a_defensive_copy(self):
+        tokenizer = make_tokenizer()
+        payload = tokenizer.to_dict()
+        payload["characters"][0] = "丁"
+        self.assertEqual(tokenizer.characters, ("甲", "乙"))
+        self.assertEqual(tokenizer.to_dict()["sha256"], tokenizer.sha256)
+
+    def test_surrogate_code_points_are_rejected(self):
+        kwargs = {
+            "source_manifest_sha256": hashlib.sha256(b"manifest").hexdigest(),
+            "training_records_sha256": hashlib.sha256(b"train").hexdigest(),
+            "license_cohort": "CC0-1.0",
+            "max_characters": 4,
+        }
+        with self.assertRaisesRegex(ValueError, "surrogate code points"):
+            CharacterByteFallbackTokenizer(("\\ud800",), **kwargs)
+
     def test_duplicate_and_ascii_vocabulary_entries_are_rejected(self):
         kwargs = {
             "source_manifest_sha256": hashlib.sha256(b"manifest").hexdigest(),
