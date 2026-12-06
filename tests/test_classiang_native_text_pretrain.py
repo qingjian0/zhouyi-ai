@@ -18,13 +18,21 @@ if torch is not None:
 
 def row(work, text, license_id="CC0-1.0"):
     raw = text.encode("utf-8")
-    return {"source_text_id": f"CC0-1.0:{work}:1", "work_id": work,
+    digest = hashlib.sha256(raw).hexdigest()
+    source_uri = f"https://example.invalid/{work}"
+    upstream_commit = "test-pinned-commit"
+    return {"source_text_id": f"{license_id}:{work}:1", "work_id": work,
             "work_title": work, "source_family_id": work, "text": text,
-            "text_sha256": hashlib.sha256(raw).hexdigest(), "utf8_bytes": len(raw),
+            "text_sha256": digest, "utf8_bytes": len(raw),
             "license_id": license_id, "semantic_gold_admitted": False,
-            "training_eligible": False,
+            "training_eligible": False, "source_uri": source_uri,
+            "upstream_commit": upstream_commit,
             "unsupervised_pretraining_permitted": True,
-            "unsupervised_pretraining_review_id": f"test-fixture-review:{work}"}
+            "unsupervised_pretraining_review_id": f"test-fixture-review:{work}",
+            "unsupervised_pretraining_review_source_text_sha256": digest,
+            "unsupervised_pretraining_review_license_id": license_id,
+            "unsupervised_pretraining_review_source_uri": source_uri,
+            "unsupervised_pretraining_review_upstream_commit": upstream_commit}
 
 @unittest.skipIf(torch is None, "install the optional model extra")
 class SourceTextPretrainingTests(unittest.TestCase):
@@ -111,6 +119,27 @@ class SourceTextPretrainingTests(unittest.TestCase):
                 manifest["splits"]["train"]["sha256"] = hashlib.sha256(payload).hexdigest()
                 (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
                 with self.assertRaisesRegex(ValueError, message):
+                    load_source_text_seed(root)
+
+    def test_rejects_pretraining_review_bound_to_different_source_snapshot(self):
+        fields = (
+            "unsupervised_pretraining_review_source_text_sha256",
+            "unsupervised_pretraining_review_license_id",
+            "unsupervised_pretraining_review_source_uri",
+            "unsupervised_pretraining_review_upstream_commit",
+        )
+        for field in fields:
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.fixture(root)
+                rows = [json.loads(x) for x in (root / "train.jsonl").read_text(encoding="utf-8").splitlines()]
+                rows[0][field] = "stale-or-mismatched-review-binding"
+                payload = "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows).encode()
+                (root / "train.jsonl").write_bytes(payload)
+                manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+                manifest["splits"]["train"]["sha256"] = hashlib.sha256(payload).hexdigest()
+                (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, f"review binding mismatch: {field}"):
                     load_source_text_seed(root)
 
     def test_loads_laozi_from_isolated_cc_by_sa_cohort_with_attribution(self):
