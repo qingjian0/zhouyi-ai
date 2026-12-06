@@ -25,6 +25,75 @@ from prototype.classiang_native_operator_model import (
     _tokens,
 )
 
+@dataclass(frozen=True)
+class WeakCompositionExample:
+    """Rights-scoped, provenance-bound weak label; never a Gold admission record."""
+
+    example_id: str
+    relation_ids: tuple[str, ...]
+    evidence_ids: tuple[str, ...]
+    context: tuple[str, ...]
+    label: int
+    confidence: float
+    annotation_status: str
+    source_id: str
+    source_locator: str
+    source_family_id: str
+    group_id: str
+    generator_version: str
+    source_repository: str
+    source_revision: str
+    corpus_manifest_sha256: str
+    license_id: str
+    training_permitted: bool
+    attribution_required: bool
+    share_alike_required: bool
+
+    def validate(self, graph: SymbolGraph, *, max_order: int) -> None:
+        graph.validate(require_reviewed=False)
+        if not self.example_id or not self.group_id or not self.source_id:
+            raise ValueError("weak example identity and source fields must be non-empty")
+        if self.annotation_status != "weak":
+            raise ValueError("weak examples must retain annotation_status='weak'")
+        if not isinstance(self.relation_ids, tuple) or not 2 <= len(self.relation_ids) <= max_order:
+            raise ValueError("weak relation sequence exceeds configured max_order")
+        if len(set(self.relation_ids)) != len(self.relation_ids):
+            raise ValueError("weak relation sequence must not repeat relation IDs")
+        if not isinstance(self.evidence_ids, tuple) or not self.evidence_ids:
+            raise ValueError("weak examples require evidence IDs")
+        evidence = {row.evidence_id: row for row in graph.evidence}
+        if any(item not in evidence for item in self.evidence_ids):
+            raise ValueError("weak example references unknown evidence")
+        if any(evidence[item].reviewed for item in self.evidence_ids):
+            raise ValueError("weak examples cannot reference reviewed Gold evidence")
+        selected_evidence = [evidence[item] for item in self.evidence_ids]
+        if any(
+            row.source_id != self.source_id
+            or row.source_family != self.source_family_id
+            or row.locator != self.source_locator
+            or row.license_id != self.license_id
+            for row in selected_evidence
+        ):
+            raise ValueError("weak example source/family/locator/license must match graph evidence")
+        if any(item not in {row.relation_id for row in graph.relations} for item in self.relation_ids):
+            raise ValueError("weak example references unknown relation IDs")
+        if isinstance(self.label, bool) or not isinstance(self.label, int) or self.label not in (0, 1, 2):
+            raise ValueError("weak label must be one of 0, 1, or 2")
+        if isinstance(self.confidence, bool) or not isinstance(self.confidence, (int, float)) or not math.isfinite(self.confidence) or not 0.0 < self.confidence <= 1.0:
+            raise ValueError("weak confidence must be finite and in (0, 1]")
+        if not all(isinstance(value, str) and value for value in (
+            self.source_locator, self.source_family_id, self.generator_version,
+            self.source_repository, self.source_revision, self.license_id,
+        )):
+            raise ValueError("weak source, generator, revision, and license metadata are required")
+        if len(self.corpus_manifest_sha256) != 64 or any(ch not in "0123456789abcdef" for ch in self.corpus_manifest_sha256):
+            raise ValueError("weak corpus manifest must be a lowercase SHA-256 digest")
+        if any(type(value) is not bool for value in (
+            self.training_permitted, self.attribution_required, self.share_alike_required,
+        )):
+            raise ValueError("weak license permissions must be explicit booleans")
+
+
 MODEL_TYPE = "zhouyi-classiang-parallel-sparse-hyperedge-v1"
 
 
@@ -64,14 +133,16 @@ class ParallelSparseHyperedgeModel:
     minimum_vocabulary_coverage: float = 0.8
     target_decision_coverage: float = 0.8
     revision_history: list[dict] = field(default_factory=list)
+    weak_trained_examples: int = 0
+    weak_training_provenance: list[dict] = field(default_factory=list)
 
     @classmethod
     def initialize(
         cls, graph: SymbolGraph, *, dimension: int = 16,
         max_order: int = 8, seed: int = 17,
-        context_values: Sequence[str] = (),
+        context_values: Sequence[str] = (), require_reviewed: bool = True,
     ) -> "ParallelSparseHyperedgeModel":
-        graph.validate()
+        graph.validate(require_reviewed=require_reviewed)
         if isinstance(dimension, bool) or not isinstance(dimension, int) or not 4 <= dimension <= 128:
             raise ValueError("dimension must be between 4 and 128")
         if isinstance(max_order, bool) or not isinstance(max_order, int) or not 2 <= max_order <= 32:
@@ -363,6 +434,89 @@ class ParallelSparseHyperedgeModel:
                         )
             losses.append(total_loss / len(examples))
         self.epochs += epochs
+        return losses
+
+    def fit_weak(
+        self, graph: SymbolGraph, examples: Sequence[WeakCompositionExample], *,
+        epochs: int = 10, learning_rate: float = 0.01,
+        l2: float = 1e-5, seed: int = 17,
+    ) -> list[float]:
+        """Train only the weak model's classifier; never creates Gold status."""
+        graph.validate(require_reviewed=False)
+        if not examples:
+            raise ValueError("weak training examples must not be empty")
+        if self.trained_examples or self.revision_history:
+            raise ValueError("weak training requires a fresh model with no Gold training or revisions")
+        if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs < 1:
+            raise ValueError("epochs must be a positive integer")
+        if isinstance(learning_rate, bool) or not isinstance(learning_rate, (int, float)) or not math.isfinite(learning_rate) or learning_rate <= 0:
+            raise ValueError("learning_rate must be finite and positive")
+        if isinstance(l2, bool) or not isinstance(l2, (int, float)) or not math.isfinite(l2) or l2 < 0:
+            raise ValueError("l2 must be finite and non-negative")
+        if any(not isinstance(row, WeakCompositionExample) for row in examples):
+            raise TypeError("weak training accepts WeakCompositionExample only")
+        if any(row.training_permitted is not True for row in examples):
+            raise ValueError("weak training requires explicit training permission")
+        licenses = {row.license_id for row in examples}
+        if len(licenses) != 1:
+            raise ValueError("weak training batch must use one isolated license cohort")
+        ids: set[str] = set()
+        manifests: set[str] = set()
+        features: list[list[float]] = []
+        labels: list[int] = []
+        weights: list[float] = []
+        for row in examples:
+            row.validate(graph, max_order=self.max_order)
+            if row.example_id in ids:
+                raise ValueError("weak example IDs must be unique")
+            ids.add(row.example_id)
+            vector, _projected, _slots, _coverage, _tokens_by_slot = self._forward_features(
+                graph, row.relation_ids, row.context,
+            )
+            features.append(vector)
+            labels.append(row.label)
+            weights.append(float(row.confidence))
+            manifests.add(row.corpus_manifest_sha256)
+        if len(set(labels)) < 2:
+            raise ValueError("weak training requires at least two target classes")
+
+        rng = random.Random(seed)
+        losses: list[float] = []
+        for _epoch in range(epochs):
+            indices = list(range(len(examples)))
+            rng.shuffle(indices)
+            total = 0.0
+            for index in indices:
+                vector, target, weight = features[index], labels[index], weights[index]
+                probabilities = self._probabilities(vector)
+                total -= weight * math.log(max(1e-12, probabilities[target]))
+                delta = [weight * value for value in probabilities]
+                delta[target] -= weight
+                for class_index in range(3):
+                    for column, value in enumerate(vector):
+                        self.output_weights[class_index][column] -= learning_rate * (
+                            delta[class_index] * value
+                            + l2 * self.output_weights[class_index][column]
+                        )
+                    self.output_bias[class_index] -= learning_rate * delta[class_index]
+            losses.append(total / len(examples))
+
+        self.weak_trained_examples += len(examples)
+        self.weak_training_provenance.append({
+            "annotation_status": "weak_only",
+            "gold_status": "not_gold",
+            "license_id": next(iter(licenses)),
+            "corpus_manifest_sha256": sorted(manifests)[0] if len(manifests) == 1 else None,
+            "corpus_manifest_sha256s": sorted(manifests),
+            "example_ids": sorted(ids),
+            "source_repositories": sorted({row.source_repository for row in examples}),
+            "source_revisions": sorted({row.source_revision for row in examples}),
+            "training_permitted": True,
+            "attribution_required": any(row.attribution_required for row in examples),
+            "share_alike_required": any(row.share_alike_required for row in examples),
+            "epochs": epochs,
+            "trained_examples": len(examples),
+        })
         return losses
 
     def calibrate(
@@ -664,6 +818,8 @@ class ParallelSparseHyperedgeModel:
             "minimum_vocabulary_coverage": self.minimum_vocabulary_coverage,
             "target_decision_coverage": self.target_decision_coverage,
             "revision_history": self.revision_history,
+            "weak_trained_examples": self.weak_trained_examples,
+            "weak_training_provenance": self.weak_training_provenance,
         }
 
     def save(self, path: str | Path) -> str:
@@ -721,6 +877,8 @@ class ParallelSparseHyperedgeModel:
             minimum_vocabulary_coverage=payload.get("minimum_vocabulary_coverage", 0.8),
             target_decision_coverage=payload.get("target_decision_coverage", 0.8),
             revision_history=payload.get("revision_history", []),
+            weak_trained_examples=payload.get("weak_trained_examples", 0),
+            weak_training_provenance=payload.get("weak_training_provenance", []),
         )
         if len(model.output_weights) != 3 or len(model.output_bias) != 3:
             raise ValueError("invalid classifier dimensions")
