@@ -12,6 +12,7 @@ import os
 import re
 import sqlite3
 import tempfile
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -464,3 +465,88 @@ class SignedSnapshotManifestVerifier:
         if verified is not True:
             raise SnapshotManifestError("snapshot manifest signer is untrusted, revoked, or signature-invalid")
         return checkpoint
+
+@dataclass(frozen=True)
+class SignedSnapshotPublication:
+    """Result of a complete immutable snapshot + manifest + checkpoint publish."""
+
+    snapshot_path: str
+    manifest_path: str
+    checkpoint: SnapshotCheckpoint
+    event_count: int
+    episode_count: int
+    byte_size: int
+
+
+def publish_signed_authority_snapshot(
+    *,
+    source_database_path: str | Path,
+    publication_directory: str | Path,
+    signer_issuer_id: str,
+    signer_key_id: str,
+    signer_key_epoch: int,
+    signer: SnapshotSigner,
+    checkpoint_store: SnapshotCheckpointStore,
+    reader_gid: int,
+    publication_id: str | None = None,
+) -> SignedSnapshotPublication:
+    """Publish an Authority DB snapshot end-to-end without replacing old generations.
+
+    The destination is selected from the current external checkpoint generation.
+    Snapshot and manifest are created under immutable, unique names first; only
+    the final external checkpoint CAS makes the pair visible to Verifier.
+    Uncommitted files are intentionally retained for operator inspection.
+    """
+    directory = Path(publication_directory)
+    if not directory.is_absolute() or directory.is_symlink() or not directory.is_dir():
+        raise SnapshotManifestError("snapshot publication directory must be an existing absolute directory")
+    try:
+        current = checkpoint_store.read_committed()
+    except Exception as exc:
+        raise SnapshotManifestError("external monotonic checkpoint is unavailable") from exc
+    if current is None:
+        generation = 1
+    else:
+        _validate_checkpoint(current)
+        generation = current.generation + 1
+    chosen_id = publication_id or uuid.uuid4().hex
+    snapshot_name, _ = _publication_names(generation, chosen_id)
+    snapshot_path = directory / snapshot_name
+    if snapshot_path.exists() or snapshot_path.is_symlink():
+        raise SnapshotManifestError("refusing to reuse an existing immutable snapshot generation")
+
+    from prototype.e09_snapshot_publisher import SQLiteEvidenceSnapshotPublisher
+
+    try:
+        publication = SQLiteEvidenceSnapshotPublisher(
+            source_database_path,
+            snapshot_path,
+            reader_gid=reader_gid,
+            replace_existing=False,
+        ).publish()
+    except Exception as exc:
+        if isinstance(exc, SnapshotManifestError):
+            raise
+        raise SnapshotManifestError("Authority SQLite snapshot publication failed") from exc
+
+    checkpoint = publish_snapshot_manifest(
+        snapshot_path=snapshot_path,
+        manifest_directory=directory,
+        generation=generation,
+        publication_id=chosen_id,
+        signer_issuer_id=signer_issuer_id,
+        signer_key_id=signer_key_id,
+        signer_key_epoch=signer_key_epoch,
+        signer=signer,
+        checkpoint_store=checkpoint_store,
+        reader_gid=reader_gid,
+    )
+    return SignedSnapshotPublication(
+        snapshot_path=str(snapshot_path),
+        manifest_path=str(directory / checkpoint.manifest_filename),
+        checkpoint=checkpoint,
+        event_count=publication.event_count,
+        episode_count=publication.episode_count,
+        byte_size=publication.byte_size,
+    )
+
