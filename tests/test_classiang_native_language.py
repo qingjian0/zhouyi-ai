@@ -424,7 +424,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         first = torch.cat([row[0] for row in first_rows], dim=1)
         state = first_rows[-1][1]
         payload = state.to_payload(self.model)
-        self.assertEqual(payload["format"], "zhouyi-classiang-native-stream-state-v4")
+        self.assertEqual(payload["format"], "zhouyi-classiang-native-stream-state-v5")
         self.assertIsNotNone(payload["utf8_states"])
         restored = NativeLanguageStreamState.from_payload(payload, model=self.model)
         with torch.no_grad():
@@ -456,7 +456,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             state = self.model.prefill_stream(prompt)
         finished = replace(state, eos_finished=True)
         payload = finished.to_payload(self.model)
-        self.assertEqual(payload["format"], "zhouyi-classiang-native-stream-state-v4")
+        self.assertEqual(payload["format"], "zhouyi-classiang-native-stream-state-v5")
         self.assertTrue(payload["eos_finished"])
         restored = NativeLanguageStreamState.from_payload(payload, model=self.model)
         empty = prompt.new_empty((1, 0))
