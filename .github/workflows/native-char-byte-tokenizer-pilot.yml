@@ -132,8 +132,8 @@ jobs:
           for mode in byte char512; do
             python -m prototype.classiang_native_generation_eval \
               --checkpoint "artifacts/pilot/$COHORT_ID/$mode.pt" \
-              --max-new-tokens 48 \
-              > "artifacts/pilot/$COHORT_ID/$mode-generation.json"
+              --report "artifacts/pilot/$COHORT_ID/$mode-generation.json" \
+              --max-new-tokens 48
           done
 
       - name: Upload paired pilot reports and checkpoints
