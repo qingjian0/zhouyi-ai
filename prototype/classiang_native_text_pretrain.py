@@ -214,7 +214,9 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
 
     BOS/EOS delimit documents. Each lane is contiguous within the packed train
     split; hidden state is detached at chunk boundaries to bound BPTT memory.
-    The same chunks train both next-byte and parallel-span prediction heads.
+    The same chunks train both next-token and parallel-span prediction heads.
+    Optional character-token IDs retain their original UTF-8 byte lengths so
+    cross-tokenizer validation can be normalized per source byte.
     """
     if type(mask_cross_document_parallel_spans) is not bool:
         raise ValueError("mask_cross_document_parallel_spans must be a boolean")
@@ -425,6 +427,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         epoch_metrics.append({
             "epoch": epoch + 1,
             "train_cross_entropy_per_token": metrics["mean_next_token_cross_entropy"],
+            "train_perplexity_per_token": metrics["perplexity"],
             "train_target_tokens": metrics["target_token_count"],
             "train_target_utf8_bytes": metrics["target_utf8_byte_count"],
             "train_nll_bits_per_utf8_byte": metrics["mean_nll_bits_per_utf8_byte"],
