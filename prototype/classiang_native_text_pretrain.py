@@ -116,8 +116,6 @@ def load_source_text_seed(corpus_dir, license_cohort="CC0-1.0"):
     return {"manifest": manifest, "manifest_sha256": _sha(raw), **cohort}, train, dev
 
 def _batches(rows, *, max_seq_len, batch_size, seed, epoch, shuffle):
-    if type(mask_cross_document_parallel_spans) is not bool:
-        raise ValueError("mask_cross_document_parallel_spans must be a boolean")
     ordered = list(rows)
     if shuffle:
         random.Random(seed + epoch).shuffle(ordered)
@@ -165,7 +163,9 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
     BOS/EOS delimit documents. Each lane is contiguous within the packed train
     split; hidden state is detached at chunk boundaries to bound BPTT memory.
     The same chunks train both next-byte and parallel-span prediction heads.
-    """
+    """    if type(mask_cross_document_parallel_spans) is not bool:
+        raise ValueError("mask_cross_document_parallel_spans must be a boolean")
+
     ordered = list(rows)
     if shuffle:
         random.Random(seed + epoch).shuffle(ordered)

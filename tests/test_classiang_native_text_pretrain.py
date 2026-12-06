@@ -11,7 +11,7 @@ except ImportError:
 
 if torch is not None:
     from prototype.classiang_native_text_pretrain import (
-        load_source_text_seed, train_from_source_text_seed,
+        load_source_text_seed, train_from_source_text_seed, _batches,
         _run_stateful_stream_epoch,
     )
     from prototype.classiang_native_language import NativeClassiangLanguageModel, NativeLanguageConfig
@@ -137,6 +137,17 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertTrue(report["attribution_required"])
             self.assertTrue(report["share_alike_required"])
             self.assertTrue(report["cc_by_sa_cohort_loaded"])
+
+    def test_legacy_window_batcher_remains_independent_of_stream_mask_option(self):
+        rows = (
+            {"text": "甲乙", "source_family_id": "family-a"},
+            {"text": "丙丁", "source_family_id": "family-b"},
+        )
+        batches = list(_batches(
+            rows, max_seq_len=16, batch_size=2, seed=1, epoch=0, shuffle=False,
+        ))
+        self.assertGreaterEqual(len(batches), 1)
+        self.assertTrue(all(batch.ndim == 2 for batch in batches))
 
     def test_stateful_stream_mask_opt_in_excludes_cross_document_span_targets(self):
         model = NativeClassiangLanguageModel(
