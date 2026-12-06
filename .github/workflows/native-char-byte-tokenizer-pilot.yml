@@ -22,7 +22,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  model-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime and evidence dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+      - name: Run byte model, extended vocabulary, trainer and generation tests
+        run: python -m unittest tests.test_classiang_native_language tests.test_classiang_native_char_tokenizer tests.test_classiang_native_text_pretrain tests.test_classiang_native_generation_eval -v
+
   pilot:
+    needs: [model-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -130,7 +146,7 @@ jobs:
 
   summarize:
     if: always()
-    needs: [pilot]
+    needs: [model-tests, pilot]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
