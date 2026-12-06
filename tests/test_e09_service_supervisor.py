@@ -158,13 +158,13 @@ class SharedServiceSupervisorProcessTests(unittest.TestCase):
                 "services": list(service_ids),
             })
             for service_id in service_ids:
-                self.assertTrue(socket_paths[service_id].is_socket(), service_id)
+                sudo_run(["test", "-S", str(socket_paths[service_id])])
             process.send_signal(signal.SIGTERM)
             output, _ = process.communicate(timeout=30)
             self.assertEqual(process.returncode, 0, output)
             self.assertIn('"event":"STOPPED"', output)
             for service_id in service_ids:
-                self.assertFalse(socket_paths[service_id].exists(), service_id)
+                sudo_run(["test", "!", "-S", str(socket_paths[service_id])])
         finally:
             if process.poll() is None:
                 process.kill()
@@ -177,9 +177,8 @@ class SharedServiceSupervisorProcessTests(unittest.TestCase):
         output, _ = failed.communicate(timeout=30)
         self.assertEqual(failed.returncode, 1, output)
         self.assertIn("SUPERVISOR_FAILED", output)
-        self.assertFalse(socket_paths["e09-authority"].exists())
-        self.assertFalse(socket_paths["e09-verifier"].exists())
-        self.assertFalse(socket_paths["e12a6-writer"].exists())
+        for service_id in service_ids:
+            sudo_run(["test", "!", "-S", str(socket_paths[service_id])])
 
 
 if __name__ == "__main__":
