@@ -96,6 +96,63 @@ def _summarize_outputs(outputs: list[str]) -> dict:
     }
 
 
+ANTI_COLLAPSE_THRESHOLDS = {
+    "minimum_distinct_outputs": 3,
+    "minimum_mean_unique_character_ratio": 0.15,
+    "maximum_mean_bigram_repeat_rate": 0.85,
+    "maximum_mean_trigram_repeat_rate": 0.80,
+    "maximum_pairwise_common_span_ratio": 0.95,
+}
+
+
+def _anti_collapse_diagnostics(outputs: list[str]) -> dict:
+    """Apply a conservative repetition/diversity floor, not a semantic-quality score."""
+    metrics = _summarize_outputs(outputs)
+    thresholds = dict(ANTI_COLLAPSE_THRESHOLDS)
+    violations = []
+    if len(set(outputs)) < thresholds["minimum_distinct_outputs"]:
+        violations.append("too_few_distinct_outputs")
+    if metrics["mean_unique_character_ratio"] < thresholds["minimum_mean_unique_character_ratio"]:
+        violations.append("low_unique_character_ratio")
+    if metrics["mean_bigram_repeat_rate"] > thresholds["maximum_mean_bigram_repeat_rate"]:
+        violations.append("high_bigram_repeat_rate")
+    if metrics["mean_trigram_repeat_rate"] > thresholds["maximum_mean_trigram_repeat_rate"]:
+        violations.append("high_trigram_repeat_rate")
+    if metrics["max_pairwise_common_span_ratio"] > thresholds["maximum_pairwise_common_span_ratio"]:
+        violations.append("near_duplicate_outputs")
+    return {
+        "passed": not violations,
+        "thresholds": thresholds,
+        "metrics": metrics,
+        "violations": violations,
+        "claim_boundary": (
+            "This is only a necessary anti-collapse floor for serial greedy text generation. "
+            "Passing does not establish semantic correctness, instruction following, "
+            "classical-text understanding, or CPG-EI reasoning capability."
+        ),
+    }
+
+
+def _first_token_alignment(serial_token_rows: list[list[int]], parallel_token_rows: list[list[int]]) -> dict:
+    """Compare only offset-1 proposals, which share the serial next-byte conditioning context."""
+    comparable = [
+        (serial[0], parallel[0])
+        for serial, parallel in zip(serial_token_rows, parallel_token_rows)
+        if serial and parallel
+    ]
+    matches = sum(1 for serial, parallel in comparable if serial == parallel)
+    return {
+        "comparable_prompt_count": len(comparable),
+        "match_count": matches,
+        "match_rate": matches / len(comparable) if comparable else None,
+        "interpretation": (
+            "Compares only the first parallel offset with the serial next-byte decision. "
+            "Later parallel offsets are proposed from the same pre-block state and are not "
+            "expected to reproduce a fully autoregressive continuation."
+        ),
+    }
+
+
 def evaluate_checkpoint(
     checkpoint: str | Path, *, max_new_tokens: int = 160,
     sampling_temperatures: tuple[float, ...] | list[float] = (),
@@ -124,6 +181,8 @@ def evaluate_checkpoint(
     rows = []
     serial_outputs = []
     parallel_outputs = []
+    serial_token_rows = []
+    parallel_token_rows = []
     block_size = model.config.parallel_prediction_horizon
     with torch.no_grad():
         for prompt in DEFAULT_PROMPTS:
@@ -146,6 +205,8 @@ def evaluate_checkpoint(
             )
             serial_outputs.append(text)
             parallel_outputs.append(parallel_text)
+            serial_token_rows.append(token_ids)
+            parallel_token_rows.append(parallel_token_ids)
             rows.append({
                 "prompt": prompt,
                 "generated": text,
@@ -161,6 +222,7 @@ def evaluate_checkpoint(
                 "parallel_contains_replacement_character": "\ufffd" in parallel_text,
                 "serial_parallel_common_prefix_ratio": _common_prefix_ratio(text, parallel_text),
                 "serial_parallel_exact_match": text == parallel_text,
+                "first_token_match": bool(token_ids and parallel_token_ids and token_ids[0] == parallel_token_ids[0]),
             })
     sampling_diagnostics = None
     if temperatures:
@@ -219,7 +281,7 @@ def evaluate_checkpoint(
         }
     return {
         "format": "zhouyi-ai.native-classiang-generation-evaluation",
-        "schema_version": 4,
+        "schema_version": 5,
         "checkpoint": str(checkpoint),
         "parameter_count": model.parameter_count(),
         "architecture": model.architecture,
@@ -238,6 +300,14 @@ def evaluate_checkpoint(
         "mean_bigram_repeat_rate": sum(r["bigram_repeat_rate"] for r in rows) / len(rows),
         "mean_trigram_repeat_rate": sum(r["trigram_repeat_rate"] for r in rows) / len(rows),
         **_pairwise_common_span_metrics(serial_outputs),
+        "first_token_alignment": _first_token_alignment(serial_token_rows, parallel_token_rows),
+        "full_sequence_overlap_diagnostic": {
+            "mean_common_prefix_ratio": sum(r["serial_parallel_common_prefix_ratio"] for r in rows) / len(rows),
+            "exact_match_count": sum(1 for r in rows if r["serial_parallel_exact_match"]),
+            "exact_match_rate": sum(1 for r in rows if r["serial_parallel_exact_match"]) / len(rows),
+            "interpretation": "Full-string equality is not expected for parallel multi-offset proposals; use first_token_alignment for the shared next-byte task.",
+        },
+        "anti_collapse_gate": _anti_collapse_diagnostics(serial_outputs),
         "serial_parallel_agreement": {
             "mean_common_prefix_ratio": sum(r["serial_parallel_common_prefix_ratio"] for r in rows) / len(rows),
             "exact_match_count": sum(1 for r in rows if r["serial_parallel_exact_match"]),
@@ -269,6 +339,7 @@ def main(argv=None) -> int:
     parser.add_argument("--max-new-tokens", type=int, default=160)
     parser.add_argument("--sampling-temperatures", type=float, nargs="*", default=[])
     parser.add_argument("--sampling-seeds", type=int, nargs="*", default=[17, 29, 43])
+    parser.add_argument("--fail-on-degenerate", action="store_true", help="return non-zero after writing the report when serial greedy output fails the anti-collapse floor")
     args = parser.parse_args(argv)
     report = evaluate_checkpoint(
         args.checkpoint, max_new_tokens=args.max_new_tokens,
@@ -279,6 +350,9 @@ def main(argv=None) -> int:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
+    if args.fail_on_degenerate and not report["anti_collapse_gate"]["passed"]:
+        print("generation anti-collapse gate failed: " + ", ".join(report["anti_collapse_gate"]["violations"]))
+        return 1
     return 0
 
 
