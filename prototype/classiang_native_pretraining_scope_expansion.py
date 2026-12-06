@@ -18,7 +18,8 @@ EXPECTED={"cc0_train":9666,"cc0_dev":147,"ect_train":561,"ect_dev":79,
 ZREC="ai-rights-g1-gujilab-zhouyi-jing-spans-20261204"
 SREC="ai-rights-g1-gujilab-ten-wings-shuogua-20261203"
 XREC="ai-rights-g1-gujilab-ten-wings-xici-lower-20261203"
-UNSUPERVISED_USE="unsupervised_byte_lm_pretraining"
+AUTHORITY_USE="native_language_model_training"
+OPERATION_USE="unsupervised_byte_lm_pretraining"
 
 def sha(b): return hashlib.sha256(b).hexdigest()
 def file_sha(p):
@@ -63,14 +64,14 @@ def m1_span(db,docid,start,end):
 def decision_ok(d):
  if d.get("decision_id")!=POLICY or d.get("authorization_mode")!="ai_delegated_internal_project_use": raise ValueError("source-scope decision identity mismatch")
  if (d.get("reviewer_id")!=REVIEWER or d.get("review_tier")!="G1"
-     or UNSUPERVISED_USE not in d.get("required_use",[])):
-  raise ValueError("explicit unsupervised byte-LM pretraining authorization missing")
+     or AUTHORITY_USE not in d.get("required_use",[])):
+  raise ValueError("delegated native language-model training authorization missing")
  if d.get("training_boundary",{}).get("external_rights_granted_by_ai") is not False: raise ValueError("external rights boundary missing")
  x={r.get("source_id"):r for r in d.get("decisions",[])}
  c=x.get("gujilab-pinned-cc0-train-dev-record-spans-v1",{})
  e=x.get("ect-krp-pinned-cc-by-sa-train-dev-record-spans-v1",{})
- if (c.get("snapshot"),c.get("license_id"),c.get("authorized_train_dev_records"),c.get("authorized_source_families"))!=(GUJI,"CC0-1.0",9799,25) or UNSUPERVISED_USE not in c.get("allowed_uses",[]): raise ValueError("Gujilab decision scope mismatch or byte-LM use not authorized")
- if (e.get("snapshot"),e.get("license_id"),e.get("authorized_train_dev_records"),e.get("authorized_source_families"))!=(ECT,"CC BY-SA 4.0",640,45) or UNSUPERVISED_USE not in e.get("allowed_uses",[]) or not e.get("conditions") or not any("by-sa/4.0" in str(v).lower() for v in e.get("license_evidence",[])): raise ValueError("ECT-KRP decision scope mismatch or byte-LM use not authorized")
+ if (c.get("snapshot"),c.get("license_id"),c.get("authorized_train_dev_records"),c.get("authorized_source_families"))!=(GUJI,"CC0-1.0",9799,25) or AUTHORITY_USE not in c.get("allowed_uses",[]): raise ValueError("Gujilab decision scope mismatch or native LM use not authorized")
+ if (e.get("snapshot"),e.get("license_id"),e.get("authorized_train_dev_records"),e.get("authorized_source_families"))!=(ECT,"CC BY-SA 4.0",640,45) or AUTHORITY_USE not in e.get("allowed_uses",[]) or not e.get("conditions") or not any("by-sa/4.0" in str(v).lower() for v in e.get("license_evidence",[])): raise ValueError("ECT-KRP decision scope mismatch or byte-LM use not authorized")
  ex=d.get("explicit_exclusions",{})
  held={(a.get("work_id"),a.get("upstream_record_id")) for a in ex.get("ctext_records",[])}
  if held!=CTEXT_ALL: raise ValueError("ctext hold list changed")
@@ -110,8 +111,8 @@ def validate_seed_row(r,w,c,lid,db):
  if meta["source_name"].split("#",1)[0]!=w["upstream_url"] or meta["manifest_bytes"]!=w.get("m1_document_bytes"): raise ValueError("M1 document metadata mismatch")
  return meta
 def admit(r,did,receipt=None,*,allowed_uses=()):
- if not isinstance(allowed_uses,(list,tuple,set)) or UNSUPERVISED_USE not in allowed_uses:
-  raise ValueError("explicit unsupervised byte-LM pretraining authorization missing")
+ if not isinstance(allowed_uses,(list,tuple,set)) or AUTHORITY_USE not in allowed_uses:
+  raise ValueError("delegated native language-model training authorization missing")
  lid=lic(r["license_id"]); x=dict(r)
  x.update({"unsupervised_pretraining_permitted":True,
   "unsupervised_pretraining_review_id":f"ai-native-pretraining-scope-v1-{lid.lower()}-{r['work_id']}-20261206",
@@ -120,7 +121,8 @@ def admit(r,did,receipt=None,*,allowed_uses=()):
   "unsupervised_pretraining_review_source_uri":r["source_uri"],
   "unsupervised_pretraining_review_upstream_commit":r["upstream_commit"],
   "unsupervised_pretraining_review_source_decision_id":did,
-  "unsupervised_pretraining_review_allowed_use":UNSUPERVISED_USE,
+  "unsupervised_pretraining_review_allowed_use":OPERATION_USE,
+  "unsupervised_pretraining_review_authority_use":AUTHORITY_USE,
   "unsupervised_pretraining_review_receipt_id":receipt,
   "unsupervised_pretraining_review_reviewer_id":REVIEWER,
   "unsupervised_pretraining_reviewed_at":DATE,"unsupervised_pretraining_review_tier":"G1",
@@ -142,7 +144,7 @@ def build_expanded_pretraining_seed(*,corpus_dir,candidate_manifest_path,m1_db_p
  zr,sr,xr=rb.get(ZREC),rb.get(SREC),rb.get(XREC)
  if not all((zr,sr,xr)): raise ValueError("required Gujilab receipts missing")
  for x in (zr,sr,xr):
-  if x.get("decision")!="approved" or UNSUPERVISED_USE not in x.get("allowed_uses",[]) or x.get("review_tier")!="G1" or not x.get("reviewer_ids") or not any(GUJI in str(v) for v in x.get("source_lineage",[])): raise ValueError(f"receipt scope mismatch or byte-LM use not authorized: {x.get('receipt_id')}")
+  if x.get("decision")!="approved" or AUTHORITY_USE not in x.get("allowed_uses",[]) or x.get("review_tier")!="G1" or not x.get("reviewer_ids") or not any(GUJI in str(v) for v in x.get("source_lineage",[])): raise ValueError(f"receipt scope mismatch or byte-LM use not authorized: {x.get('receipt_id')}")
  if zr.get("license_id")!="CC0-1.0" or zr.get("document_id")!="upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578" or len(zr.get("authorized_spans",[]))!=12: raise ValueError("Zhouyi span receipt mismatch")
  workmap=index_candidate(candidate); dbpath=Path(m1_db_path); dbhash=file_sha(dbpath)
  db=sqlite3.connect(f"file:{dbpath.resolve()}?mode=ro&immutable=1",uri=True)
@@ -173,7 +175,7 @@ def build_expanded_pretraining_seed(*,corpus_dir,candidate_manifest_path,m1_db_p
      "text_sha256":r["text_sha256"],"source_uri":r["source_uri"],"upstream_commit":r["upstream_commit"],"source_family_id":r["source_family_id"],
      "m1_document_id":r["m1_document_id"],"m1_byte_start":r["source_byte_start"],"m1_byte_end":r["source_byte_end"],
      "m1_span_sha256":r["source_span_sha256"],"m1_manifest_digest":meta["manifest_digest"],"split":split,"rights_source_decision_id":did,
-     "receipt_id":recid,"allowed_use":UNSUPERVISED_USE,"review_id":a["unsupervised_pretraining_review_id"],
+     "receipt_id":recid,"allowed_use":OPERATION_USE,"authorized_by_use":AUTHORITY_USE,"review_id":a["unsupervised_pretraining_review_id"],
      "reviewer_id":REVIEWER,"reviewed_at":DATE,"semantic_gold_admitted":False,"training_eligible":False})
   for s in ("train","dev"):
    consume(s,root/seed["splits"][s]["path"],"CC0-1.0")
