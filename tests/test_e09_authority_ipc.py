@@ -565,8 +565,10 @@ print(json.dumps(result, separators=(",", ":")))
         with self.assertRaisesRegex(E09AuthorityIPCError, "not authorized for readiness"):
             server._dispatch(SimpleNamespace(uid=observer_uid), request)
         self.assertEqual(
-            self.store.get_episode_events(self.episode),
-            (),
+            self.store._db.execute(
+                "SELECT COUNT(*) FROM events WHERE episode_id=?", (self.episode,)
+            ).fetchone()[0],
+            0,
         )
 
     def test_native_receipt_projection_is_restricted_to_writer_uid(self):
