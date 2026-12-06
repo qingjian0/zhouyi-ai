@@ -489,7 +489,7 @@ class E09SharedServiceSupervisor:
             else:
                 stop_event.wait(poll_interval)
         try:
-            _systemd_notify("STOPPING=1\\nSTATUS=Draining Writer, Verifier and Authority")
+            _systemd_notify("STOPPING=1\nSTATUS=Draining Writer, Verifier and Authority")
         except DeploymentSupervisorError as exc:
             print(f"systemd stop notification failed: {type(exc).__name__}", file=sys.stderr, flush=True)
         self.stop_all()
@@ -509,7 +509,7 @@ def run_supervisor(manifest_path: str | Path) -> int:
     try:
         supervisor.start_all()
         _systemd_notify(
-            "READY=1\\nSTATUS=Authority, Verifier and Writer passed authenticated readiness"
+            "READY=1\nSTATUS=Authority, Verifier and Writer passed authenticated readiness"
         )
         print(json.dumps({
             "event": "READY",
