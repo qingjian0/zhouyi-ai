@@ -1285,6 +1285,8 @@ def parallel_span_loss(
     if total_targets == 0:
         return parallel_logits.sum() * 0.0
     return total_loss / total_targets
+
+
 def causal_language_loss(logits: Tensor, input_ids: Tensor, *, ignore_index: int = PAD_ID) -> Tensor:
     if logits.ndim != 3 or input_ids.ndim != 2 or logits.shape[:2] != input_ids.shape:
         raise ValueError("expected logits [batch,time,vocab] and input_ids [batch,time]")

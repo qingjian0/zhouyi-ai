@@ -12,6 +12,7 @@ except ImportError:
 if torch is not None:
     from prototype.classiang_native_text_pretrain import (
         load_source_text_seed, train_from_source_text_seed,
+        _run_stateful_stream_epoch,
     )
     from prototype.classiang_native_language import NativeClassiangLanguageModel, NativeLanguageConfig
 
@@ -119,6 +120,8 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertGreater(report["epoch_metrics"][0]["parallel_target_count"], 0)
             self.assertIn("parallel_span_ce", report["epoch_metrics"][0]["train_objective"])
             self.assertGreater(report["validation_metrics"]["target_byte_count"], 0)
+            self.assertFalse(report["config"]["parallel_span_cross_document_masking"])
+            self.assertEqual(report["config"]["parallel_span_boundary_policy"], "packed_stream_baseline")
 
     def test_trains_laozi_from_isolated_cc_by_sa_cohort(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -134,6 +137,30 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertTrue(report["attribution_required"])
             self.assertTrue(report["share_alike_required"])
             self.assertTrue(report["cc_by_sa_cohort_loaded"])
+
+    def test_stateful_stream_mask_opt_in_excludes_cross_document_span_targets(self):
+        model = NativeClassiangLanguageModel(
+            NativeLanguageConfig(
+                d_model=8, n_layers=1, num_classiang_slots=2,
+                max_seq_len=16, parallel_prediction_horizon=4,
+            )
+        )
+        rows = (
+            {"text": "甲", "source_family_id": "family-a"},
+            {"text": "乙", "source_family_id": "family-b"},
+        )
+        with torch.no_grad():
+            baseline = _run_stateful_stream_epoch(
+                model, rows, max_seq_len=16, batch_size=1,
+                mask_cross_document_parallel_spans=False,
+            )
+            masked = _run_stateful_stream_epoch(
+                model, rows, max_seq_len=16, batch_size=1,
+                mask_cross_document_parallel_spans=True,
+            )
+        self.assertEqual(baseline["target_byte_count"], masked["target_byte_count"])
+        self.assertGreater(baseline["parallel_target_count"], masked["parallel_target_count"])
+        self.assertEqual(masked["stream_final_position_offset"], baseline["stream_final_position_offset"])
 
     def test_rejects_license_cohort_mixing(self):
         with tempfile.TemporaryDirectory() as tmp:
