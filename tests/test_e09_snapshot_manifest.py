@@ -107,6 +107,26 @@ class SnapshotManifestTests(unittest.TestCase):
             event_high_water_marks=tuple(sorted(marks.items())),
         )
 
+    def test_sqlite_checkpoint_store_rejects_group_writable_or_world_accessible_paths(self):
+        writable_parent = self.root / "unsafe-checkpoint-parent"
+        writable_parent.mkdir(mode=0o700)
+        os.chmod(writable_parent, 0o770)
+        with self.assertRaisesRegex(SnapshotManifestError, "parent must not be group/world writable"):
+            SQLiteSnapshotCheckpointStore(writable_parent / "checkpoint.sqlite3")
+
+        private_parent = self.root / "private-checkpoint-parent"
+        private_parent.mkdir(mode=0o700)
+        database = private_parent / "checkpoint.sqlite3"
+        connection = sqlite3.connect(database)
+        connection.execute(
+            "CREATE TABLE e09_snapshot_checkpoint ("
+            "singleton INTEGER PRIMARY KEY CHECK(singleton = 1), checkpoint_json TEXT NOT NULL)"
+        )
+        connection.close()
+        os.chmod(database, 0o660)
+        with self.assertRaisesRegex(SnapshotManifestError, "mode must be 0600 or 0640"):
+            SQLiteSnapshotCheckpointStore(database)
+
     def test_sqlite_checkpoint_store_persists_restart_and_read_only_projection(self):
         checkpoint_dir = self.root / "external-checkpoint"
         checkpoint_dir.mkdir(mode=0o700)
