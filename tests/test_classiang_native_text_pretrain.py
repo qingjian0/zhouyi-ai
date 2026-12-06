@@ -121,8 +121,8 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertIn("parallel_span_ce", report["epoch_metrics"][0]["train_objective"])
             self.assertEqual(report["config"]["parallel_span_loss_weight"], 0.25)
             self.assertGreater(report["validation_metrics"]["target_byte_count"], 0)
-            self.assertFalse(report["config"]["parallel_span_cross_document_masking"])
-            self.assertEqual(report["config"]["parallel_span_boundary_policy"], "packed_stream_baseline")
+            self.assertTrue(report["config"]["parallel_span_cross_document_masking"])
+            self.assertEqual(report["config"]["parallel_span_boundary_policy"], "within_document_only")
 
     def test_trains_laozi_from_isolated_cc_by_sa_cohort(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -150,9 +150,9 @@ class SourceTextPretrainingTests(unittest.TestCase):
                 parallel_span_weight=0.75)
             self.assertEqual(report["config"]["parallel_span_loss_weight"], 0.75)
             self.assertEqual(report["config"]["training_objective"],
-                             "next_byte_ce+0.75*parallel_span_ce")
+                             "next_byte_ce+0.75*parallel_span_ce+within_document_eos_mask")
             self.assertEqual(report["epoch_metrics"][0]["train_objective"],
-                             "next_byte_ce+0.75*parallel_span_ce")
+                             "next_byte_ce+0.75*parallel_span_ce+within_document_eos_mask")
 
     def test_legacy_window_batcher_remains_independent_of_stream_mask_option(self):
         rows = (
