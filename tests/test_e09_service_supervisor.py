@@ -246,3 +246,72 @@ class SystemdReadinessNotificationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DependencyOrderedDrainFailureTests(unittest.TestCase):
+    class _Process:
+        def __init__(self, *, fail_drain=False):
+            self.fail_drain = fail_drain
+            self.signals = []
+
+        def poll(self):
+            return None
+
+        def send_signal(self, signum):
+            self.signals.append(signum)
+
+        def wait(self, timeout=None):
+            if self.fail_drain:
+                raise subprocess.TimeoutExpired(cmd="fake-service", timeout=timeout)
+            return 0
+
+    @staticmethod
+    def _supervisor_with_running_services():
+        from types import SimpleNamespace
+        from prototype.e09_service_supervisor import (
+            E09SharedServiceSupervisor, RunningService,
+        )
+
+        names = ("e09-authority", "e09-verifier", "e12a6-writer")
+        specs = tuple(
+            SimpleNamespace(service_id=name, uid=10001 + index)
+            for index, name in enumerate(names)
+        )
+        supervisor = E09SharedServiceSupervisor(specs)
+        running = []
+        processes = {}
+        for name in names:
+            process = DependencyOrderedDrainFailureTests._Process(
+                fail_drain=(name == "e12a6-writer")
+            )
+            processes[name] = process
+            running.append(RunningService(
+                spec=SimpleNamespace(service_id=name, shutdown_timeout=0.1),
+                process=process,
+            ))
+        supervisor._running = running
+        return supervisor, processes
+
+    def test_stop_all_does_not_stop_dependencies_when_writer_drain_times_out(self):
+        supervisor, processes = self._supervisor_with_running_services()
+
+        with self.assertRaisesRegex(Exception, "did not drain"):
+            supervisor.stop_all()
+
+        self.assertEqual(processes["e12a6-writer"].signals, [signal.SIGTERM])
+        self.assertEqual(processes["e09-verifier"].signals, [])
+        self.assertEqual(processes["e09-authority"].signals, [])
+        self.assertEqual(
+            [item.spec.service_id for item in supervisor.running_services],
+            ["e09-authority", "e09-verifier", "e12a6-writer"],
+        )
+
+    def test_startup_rollback_does_not_cross_failed_writer_drain(self):
+        supervisor, processes = self._supervisor_with_running_services()
+
+        errors = supervisor._rollback_started()
+
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(processes["e12a6-writer"].signals, [signal.SIGTERM])
+        self.assertEqual(processes["e09-verifier"].signals, [])
+        self.assertEqual(processes["e09-authority"].signals, [])
