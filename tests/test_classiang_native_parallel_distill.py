@@ -12,6 +12,7 @@ if torch is not None:
     from prototype.classiang_native_language import (
         NativeClassiangLanguageModel,
         NativeLanguageConfig,
+        load_native_language_checkpoint,
         save_native_language_checkpoint,
     )
     from prototype.classiang_native_parallel_distill import (
@@ -49,6 +50,13 @@ class NativeParallelDistillationTests(unittest.TestCase):
                 "text": "天地玄黄宇宙洪荒日月盈昃",
             },
         ]
+
+    def test_parameter_count_includes_frozen_parameters(self):
+        model = self.model()
+        expected = sum(parameter.numel() for parameter in model.parameters())
+        for parameter in model.parameters():
+            parameter.requires_grad_(False)
+        self.assertEqual(model.parameter_count(), expected)
 
     def test_distribution_loss_is_zero_for_identical_logits_and_detaches_teacher(self):
         logits = torch.randn(5, 17, requires_grad=True)
@@ -149,6 +157,17 @@ class NativeParallelDistillationTests(unittest.TestCase):
                 )
             self.assertTrue(target.is_file())
             self.assertTrue(report_path.is_file())
+            restored = load_native_language_checkpoint(target)
+            self.assertEqual(restored.parameter_count(), report["parameter_count"])
+            self.assertEqual(
+                report["parameter_count"],
+                sum(parameter.numel() for parameter in restored.parameters()),
+            )
+            self.assertEqual(
+                report["trainable_parameter_count"],
+                sum(parameter.numel() for name, parameter in restored.named_parameters()
+                    if name.startswith("parallel_token_heads.")),
+            )
             self.assertEqual(
                 report["causal_parameter_sha256_before"],
                 report["causal_parameter_sha256_after"],
