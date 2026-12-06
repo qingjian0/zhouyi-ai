@@ -101,7 +101,7 @@ class SourceTextPretrainingTests(unittest.TestCase):
                 self.fixture(root)
                 rows = [json.loads(x) for x in (root / "train.jsonl").read_text(encoding="utf-8").splitlines()]
                 rows[0].pop(field)
-                payload = "".join(json.dumps(x, ensure_ascii=False) + "\\n" for x in rows).encode()
+                payload = "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows).encode()
                 (root / "train.jsonl").write_bytes(payload)
                 manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
                 manifest["splits"]["train"]["sha256"] = hashlib.sha256(payload).hexdigest()
