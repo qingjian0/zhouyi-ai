@@ -38,6 +38,12 @@ Use Unix domain stream sockets with:
 
 Socket permissions are an outer gate, not the complete authorization decision. The server maps kernel peer identity to a workload principal and checks operation, role, scope, episode and track. Never trust UID/PID fields in JSON.
 
+### Group-scoped socket parent modes (2026-12-06 implementation note)
+
+`E09AuthorityRuntime` retains `socket_parent_mode=0710` by default for compatibility. A deployment may opt into `socket_parent_mode=02710` when the service UID is not a member of the client group: the setgid directory makes the socket inherit the configured group, while the service does not need an ambient `chown` privilege. The directory must be created by deployment provisioning with the configured owner/group and exact `02710` mode; the server validates it and still creates a `0660` socket. Database storage remains in a separate service-only `0700` directory with a `0600` database file.
+
+`tests.test_e09_authority_runtime.E09AuthorityRuntimeTests.test_native_authority_runtime_is_owned_by_a_distinct_os_service_process` exercises an actual Authority process under a distinct UID and an Observer process under another UID, including private-database denial, kernel-authenticated IPC, socket ownership/mode, shutdown cleanup, and same-event replay after service restart. CI uses test-only authenticator/signer implementations; it is process/OS-boundary evidence, not production key-management or deployment certification.
+
 ### Later remote transport
 
 Use mutually authenticated TLS with pinned workload trust roots, certificate rotation/revocation, SAN-to-workload mapping and the same authorization policy. Do not expose unauthenticated TCP or bearer-token-only endpoints.
