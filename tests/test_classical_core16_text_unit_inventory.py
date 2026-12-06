@@ -68,7 +68,7 @@ class ClassicalCore16TextUnitInventoryTests(unittest.TestCase):
             root = Path(temporary)
             jsonl_path = root / "fixture" / "jsonl" / "sample.jsonl"
             jsonl_path.parent.mkdir(parents=True)
-            jsonl_raw = b'{"id":"r1","text":"\xe9\x81\x93\xe5\x8f\xaf\xe9\x81\x93"}\n'
+            jsonl_raw = b'{"id":"r1","text":"\\xe9\\x81\\x93\\xe5\\x8f\\xaf\\xe9\\x81\\x93"}\\n'
             jsonl_path.write_bytes(jsonl_raw)
             json_path = root / "fixture" / "json" / "sample.json"
             json_path.parent.mkdir(parents=True)
@@ -98,10 +98,11 @@ class ClassicalCore16TextUnitInventoryTests(unittest.TestCase):
             ]
             units, report = build_text_unit_inventory(rows, root)
             self.assertEqual(len(units), 3)
-            self.assertEqual(units[0]["source"]["unit_locator"], {
+            units_by_work = {unit["work_id"]: unit for unit in units}
+            self.assertEqual(units_by_work["jsonl_work"]["source"]["unit_locator"], {
                 "type": "jsonl_field", "line": 1, "field_pointer": "/text"
             })
-            self.assertEqual(units[1]["source"]["unit_locator"], {
+            self.assertEqual(units_by_work["json_work"]["source"]["unit_locator"], {
                 "type": "json_pointer", "pointer": "/0/paragraphs/0"
             })
             self.assertEqual(report["summary"]["text_units"], 3)
