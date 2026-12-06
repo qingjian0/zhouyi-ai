@@ -82,6 +82,18 @@ def _load_split(root: Path, split_specs: dict, split: str, license_id: str) -> l
             raise ValueError(
                 f"{split} row {n} lacks an unsupervised pretraining review reference"
             )
+        review_bindings = {
+            "unsupervised_pretraining_review_source_text_sha256": row["text_sha256"],
+            "unsupervised_pretraining_review_license_id": license_id,
+            "unsupervised_pretraining_review_source_uri": row.get("source_uri"),
+            "unsupervised_pretraining_review_upstream_commit": row.get("upstream_commit"),
+        }
+        for field, expected in review_bindings.items():
+            if (not isinstance(expected, str) or not expected.strip()
+                    or row.get(field) != expected):
+                raise ValueError(
+                    f"{split} row {n} has an unsupervised pretraining review binding mismatch: {field}"
+                )
         rows.append(row)
     if len(rows) != spec["record_count"]:
         raise ValueError(f"{split} record count mismatch")
