@@ -185,6 +185,15 @@ class E09AuthorityService:
             raise TypeError("learner_binding_resolver must implement resolve")
         self._learner_binding_resolver = learner_binding_resolver
 
+    def health_check(self) -> None:
+        """Perform a bounded, read-only storage probe without exposing store details."""
+        try:
+            row = self._store.db.execute("SELECT 1").fetchone()
+        except Exception as exc:
+            raise E09AuthenticationError("E09 Authority storage is not ready") from exc
+        if row is None or row[0] != 1:
+            raise E09AuthenticationError("E09 Authority storage is not ready")
+
     def _principal(self, credential: object, *, role: str, scope: str) -> E09AuthenticatedWorkload:
         if not isinstance(scope, str) or not scope.strip():
             raise E09AuthorizationError("scope must be a non-empty string")
