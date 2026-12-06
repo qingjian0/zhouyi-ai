@@ -135,7 +135,7 @@ class SnapshotManifestTests(unittest.TestCase):
         ready_dir.mkdir(mode=0o700)
         gate = checkpoint_dir / "go"
 
-        worker = String.raw'''
+        worker = r'''
 import sys
 import time
 from pathlib import Path
