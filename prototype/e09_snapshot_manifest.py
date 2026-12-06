@@ -114,7 +114,12 @@ class SnapshotCheckpointStore(Protocol):
     def compare_and_swap(
         self, expected_generation: int, new_checkpoint: SnapshotCheckpoint,
     ) -> bool:
-        """Durably commit only when the current generation equals the expected one."""
+        """Atomically advance one generation without reducing any episode high-water mark.
+
+        Implementations must durably enforce both the generation CAS and
+        non-decreasing per-episode sequence high-water marks. A process-local
+        lock or a checkpoint stored in the snapshot rollback domain is not enough.
+        """
 
 
 class SnapshotSigner(Protocol):
@@ -221,6 +226,23 @@ def _validate_checkpoint(checkpoint: SnapshotCheckpoint) -> None:
         previous_episode = item[0]
 
 
+def _validate_monotonic_high_water_marks(
+    previous: tuple[tuple[str, int], ...],
+    current: dict[str, int],
+) -> None:
+    """Reject a new snapshot that loses or rewinds committed episode history."""
+    for episode_id, prior_sequence in previous:
+        next_sequence = current.get(episode_id)
+        if next_sequence is None:
+            raise SnapshotManifestError(
+                f"snapshot event high-water marks dropped committed episode {episode_id!r}"
+            )
+        if next_sequence < prior_sequence:
+            raise SnapshotManifestError(
+                f"snapshot event high-water mark regressed for episode {episode_id!r}"
+            )
+
+
 def publish_snapshot_manifest(
     *,
     snapshot_path: str | Path,
@@ -266,9 +288,11 @@ def publish_snapshot_manifest(
     except Exception as exc:
         raise SnapshotManifestError("external monotonic checkpoint is unavailable") from exc
     expected_generation = 0
+    previous_high_water_marks: tuple[tuple[str, int], ...] = ()
     if current is not None:
         _validate_checkpoint(current)
         expected_generation = current.generation
+        previous_high_water_marks = current.event_high_water_marks
     if generation != expected_generation + 1:
         raise SnapshotManifestError("new snapshot generation must advance the committed generation by exactly one")
 
@@ -278,6 +302,7 @@ def publish_snapshot_manifest(
     if manifest_path.exists() or manifest_path.is_symlink():
         raise SnapshotManifestError("refusing to overwrite an existing snapshot manifest")
     marks = _read_high_water_marks(snapshot_path)
+    _validate_monotonic_high_water_marks(previous_high_water_marks, marks)
     unsigned = {
         "format": MANIFEST_FORMAT,
         "schema_version": MANIFEST_SCHEMA_VERSION,
@@ -373,6 +398,13 @@ class SignedSnapshotManifestVerifier:
         snapshot_path = Path(snapshot_path)
         manifest_path = Path(manifest_path)
         try:
+            if snapshot_path.parent.resolve(strict=True) != manifest_path.parent.resolve(strict=True):
+                raise SnapshotManifestError(
+                    "snapshot and manifest must be in the same publication directory"
+                )
+        except OSError as exc:
+            raise SnapshotManifestError("snapshot publication directory is unavailable") from exc
+        try:
             checkpoint = checkpoint_store.read_committed()
         except Exception as exc:
             raise SnapshotManifestError("external monotonic checkpoint is unavailable") from exc
@@ -448,13 +480,8 @@ class SignedSnapshotManifestVerifier:
         signature = manifest["signature"]
         if not isinstance(signature, str) or not signature.strip():
             raise SnapshotManifestError("snapshot manifest signature is missing")
-        if _sha256_file(snapshot_path) != checkpoint.snapshot_sha256:
-            raise SnapshotManifestError("snapshot bytes differ from the committed checkpoint")
-        if snapshot_path.stat().st_size != manifest["snapshot_size"]:
-            raise SnapshotManifestError("snapshot byte size differs from the signed manifest")
-        actual_marks = _read_high_water_marks(snapshot_path)
-        if actual_marks != manifest["event_high_water_marks"]:
-            raise SnapshotManifestError("snapshot event high-water marks differ from the signed manifest")
+        # Authenticate the bounded, closed-schema manifest before asking SQLite
+        # to parse any database bytes supplied through the snapshot path.
         try:
             verified = self._signature_verifier(
                 manifest["signer_issuer_id"], SIGNATURE_ALGORITHM,
@@ -464,6 +491,13 @@ class SignedSnapshotManifestVerifier:
             raise SnapshotManifestError("snapshot manifest signature verification failed") from exc
         if verified is not True:
             raise SnapshotManifestError("snapshot manifest signer is untrusted, revoked, or signature-invalid")
+        if _sha256_file(snapshot_path) != checkpoint.snapshot_sha256:
+            raise SnapshotManifestError("snapshot bytes differ from the committed checkpoint")
+        if snapshot_path.stat().st_size != manifest["snapshot_size"]:
+            raise SnapshotManifestError("snapshot byte size differs from the signed manifest")
+        actual_marks = _read_high_water_marks(snapshot_path)
+        if actual_marks != manifest["event_high_water_marks"]:
+            raise SnapshotManifestError("snapshot event high-water marks differ from the signed manifest")
         return checkpoint
 
 @dataclass(frozen=True)
