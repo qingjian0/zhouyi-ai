@@ -424,14 +424,16 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         )
         epoch_metrics.append({
             "epoch": epoch + 1,
-            "train_cross_entropy": metrics["mean_next_byte_cross_entropy"],
-            "train_target_bytes": metrics["target_byte_count"],
+            "train_cross_entropy_per_token": metrics["mean_next_token_cross_entropy"],
+            "train_target_tokens": metrics["target_token_count"],
+            "train_target_utf8_bytes": metrics["target_utf8_byte_count"],
+            "train_nll_bits_per_utf8_byte": metrics["mean_nll_bits_per_utf8_byte"],
             "train_windows": metrics["window_count"],
             "stream_chunk_count": metrics["stream_chunk_count"],
             "stream_lane_tokens": metrics["stream_lane_tokens"],
             "stream_final_position_offset": metrics["stream_final_position_offset"],
             "train_objective": (
-                f"next_byte_ce+{parallel_span_weight:g}*parallel_span_ce"
+                f"next_token_ce+{parallel_span_weight:g}*parallel_span_ce"
                 + ("+within_document_eos_mask" if mask_cross_document_parallel_spans else "")
             ),
             "train_parallel_span_cross_entropy": metrics["mean_parallel_span_cross_entropy"],
@@ -461,9 +463,9 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         ),
         "learning_rate": learning_rate, "weight_decay": weight_decay,
         "parallel_span_loss_weight": parallel_span_weight,
-        "stateful_stream_training": True, "truncated_bptt_chunk_bytes": max_seq_len,
+        "stateful_stream_training": True, "truncated_bptt_chunk_tokens": max_seq_len,
         "training_objective": (
-            f"next_byte_ce+{parallel_span_weight:g}*parallel_span_ce"
+            f"next_token_ce+{parallel_span_weight:g}*parallel_span_ce"
             + ("+within_document_eos_mask" if mask_cross_document_parallel_spans else "")
         )},
         "tokenizer": (
