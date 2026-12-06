@@ -193,7 +193,7 @@ def evaluate_checkpoint(
                             "generated": text,
                             "generated_token_count": len(token_ids),
                             "utf8_valid": utf8_valid,
-                            "contains_replacement_character": "\\ufffd" in text,
+                            "contains_replacement_character": "\ufffd" in text,
                         }
                         sampling_rows.append(row)
                         temperature_rows.append(row)
