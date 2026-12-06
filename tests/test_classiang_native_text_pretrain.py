@@ -94,13 +94,17 @@ class SourceTextPretrainingTests(unittest.TestCase):
     def test_rejects_source_rows_without_use_specific_pretraining_admission(self):
         for field, message in (
             ("unsupervised_pretraining_permitted", "explicit unsupervised_pretraining_permitted=true"),
+            ("permission_false", "explicit unsupervised_pretraining_permitted=true"),
             ("unsupervised_pretraining_review_id", "unsupervised pretraining review reference"),
         ):
             with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 self.fixture(root)
                 rows = [json.loads(x) for x in (root / "train.jsonl").read_text(encoding="utf-8").splitlines()]
-                rows[0].pop(field)
+                if field == "permission_false":
+                    rows[0]["unsupervised_pretraining_permitted"] = False
+                else:
+                    rows[0].pop(field)
                 payload = "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows).encode()
                 (root / "train.jsonl").write_bytes(payload)
                 manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
@@ -132,6 +136,15 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertTrue((root / "model.pt").is_file())
             self.assertFalse(report["locked_test_loaded"])
             self.assertFalse(report["semantic_gold_used"])
+            self.assertEqual(
+                report["unsupervised_pretraining_admission"]["policy"],
+                "explicit_per_record_permission_and_review_reference",
+            )
+            self.assertEqual(report["unsupervised_pretraining_admission"]["train_rows_admitted"], 2)
+            self.assertEqual(report["unsupervised_pretraining_admission"]["dev_rows_admitted"], 1)
+            self.assertEqual(report["unsupervised_pretraining_admission"]["review_references"], [
+                "test-fixture-review:dev-a", "test-fixture-review:train-a", "test-fixture-review:train-b"
+            ])
             self.assertEqual(report["train_records"], 2)
             self.assertEqual(report["dev_records"], 1)
             self.assertTrue(report["config"]["stateful_stream_training"])
