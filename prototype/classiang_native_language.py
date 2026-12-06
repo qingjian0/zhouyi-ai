@@ -831,7 +831,12 @@ class NativeClassiangLanguageModel(nn.Module):
         do_sample: bool = False,
         block_size: int | None = None, eos_token_id: int = EOS_ID,
     ) -> Iterator[tuple[Tensor, NativeLanguageStreamState]]:
-        """Yield each committed parallel block with its resumable recurrent state."""
+        """Yield committed blocks without leaking inference mode to the caller.
+
+        Model evaluation mode and no-grad are scoped to one block transition.
+        Both are restored before yielding, so a suspended iterator cannot alter
+        the caller's thread-local gradient mode or model training mode.
+        """
         if input_ids.ndim != 2:
             raise ValueError("generation input must have shape [batch, time]")
         if isinstance(max_new_tokens, bool) or not isinstance(max_new_tokens, int) or max_new_tokens < 1:
@@ -859,22 +864,23 @@ class NativeClassiangLanguageModel(nn.Module):
         if isinstance(block_size, bool) or not isinstance(block_size, int) or not 1 <= block_size <= horizon:
             raise ValueError("block_size must be between 1 and parallel_prediction_horizon")
         fresh_prompt = state is None
-        was_training = self.training
-        self.eval()
-        try:
-            current = state
-            if input_ids.shape[1]:
-                current = self.prefill_stream(input_ids, state=current)
-            if current is None or current.next_parallel_logits is None:
-                raise ValueError("parallel generation requires a prompt or state with parallel proposals")
-            current = self._activate_utf8_for_fresh_prompt(
-                current, input_ids, fresh_prompt=fresh_prompt,
-            )
-            if current.utf8_states is not None and eos_token_id != EOS_ID:
-                raise ValueError("UTF-8 constrained generation requires the canonical EOS_ID")
-            remaining = max_new_tokens
-            with torch.no_grad():
-                while remaining > 0:
+        current = state
+        if input_ids.shape[1]:
+            current = self.prefill_stream(input_ids, state=current)
+        if current is None or current.next_parallel_logits is None:
+            raise ValueError("parallel generation requires a prompt or state with parallel proposals")
+        current = self._activate_utf8_for_fresh_prompt(
+            current, input_ids, fresh_prompt=fresh_prompt,
+        )
+        if current.utf8_states is not None and eos_token_id != EOS_ID:
+            raise ValueError("UTF-8 constrained generation requires the canonical EOS_ID")
+
+        remaining = max_new_tokens
+        while remaining > 0:
+            was_training = self.training
+            self.eval()
+            try:
+                with torch.no_grad():
                     width = min(block_size, remaining)
                     proposal_logits = current.next_parallel_logits[:, :width, :]
                     proposal_states = current.utf8_states
@@ -894,7 +900,7 @@ class NativeClassiangLanguageModel(nn.Module):
                             proposed_rows.append(token)
                             if proposal_states is not None:
                                 proposal_states = _advance_utf8_states(
-                                        proposal_states, token.unsqueeze(1),
+                                    proposal_states, token.unsqueeze(1),
                                 )
                         proposed = torch.stack(proposed_rows, dim=1)
                     commit_width = width
@@ -906,12 +912,13 @@ class NativeClassiangLanguageModel(nn.Module):
                     _, current = self.forward_stream(block, current)
                     if bool(torch.all(block[:, -1] == eos_token_id)):
                         current = replace(current, eos_finished=True)
-                    yield block, current
-                    remaining -= commit_width
-                    if current.eos_finished:
-                        break
-        finally:
-            self.train(was_training)
+            finally:
+                self.train(was_training)
+            # Do not yield while torch.no_grad() or temporary eval mode is active.
+            yield block, current
+            remaining -= commit_width
+            if current.eos_finished:
+                break
 
     def iter_generate_stream(
         self, input_ids: Tensor, *,
@@ -920,11 +927,11 @@ class NativeClassiangLanguageModel(nn.Module):
         do_sample: bool = False,
         eos_token_id: int = EOS_ID,
     ) -> Iterator[tuple[Tensor, NativeLanguageStreamState]]:
-        """Yield one generated token and its resumable state without buffering output.
+        """Yield one token and resumable state without changing caller execution mode.
 
-        Consumers can persist the accompanying state and stop iteration at any
-        boundary. Resuming with an empty [batch, 0] input continues the same
-        logical generation stream; this iterator never accumulates prior output.
+        Model evaluation mode and no-grad are scoped to each token transition and
+        restored before yielding. A consumer can safely pause this iterator and
+        run unrelated gradient-enabled work on the same thread.
         """
         if input_ids.ndim != 2:
             raise ValueError("generation input must have shape [batch, time]")
@@ -951,23 +958,25 @@ class NativeClassiangLanguageModel(nn.Module):
                 if input_ids.shape[1] > 0:
                     raise ValueError("cannot append input to an EOS-finished stream")
                 return
+
         fresh_prompt = state is None
-        was_training = self.training
-        self.eval()
-        try:
-            with torch.no_grad():
-                next_state = state
-                if input_ids.shape[1] > 0:
-                    next_state = self.prefill_stream(input_ids, state=state)
-                if next_state is None:
-                    raise ValueError("generation requires a prompt or a resumable stream state")
-                next_state = self._activate_utf8_for_fresh_prompt(
-                    next_state, input_ids, fresh_prompt=fresh_prompt,
-                )
-                if next_state.utf8_states is not None and eos_token_id != EOS_ID:
-                    raise ValueError("UTF-8 constrained generation requires the canonical EOS_ID")
-                logits = next_state.next_token_logits
-                for step_index in range(max_new_tokens):
+        next_state = state
+        if input_ids.shape[1] > 0:
+            next_state = self.prefill_stream(input_ids, state=state)
+        if next_state is None:
+            raise ValueError("generation requires a prompt or a resumable stream state")
+        next_state = self._activate_utf8_for_fresh_prompt(
+            next_state, input_ids, fresh_prompt=fresh_prompt,
+        )
+        if next_state.utf8_states is not None and eos_token_id != EOS_ID:
+            raise ValueError("UTF-8 constrained generation requires the canonical EOS_ID")
+
+        logits = next_state.next_token_logits
+        for step_index in range(max_new_tokens):
+            was_training = self.training
+            self.eval()
+            try:
+                with torch.no_grad():
                     token = _select_generation_tokens(
                         logits, temperature=temperature, do_sample=do_sample,
                         utf8_states=next_state.utf8_states,
@@ -977,11 +986,12 @@ class NativeClassiangLanguageModel(nn.Module):
                     if bool(torch.all(token == eos_token_id)):
                         next_state = replace(next_state, eos_finished=True)
                     logits = next_state.next_token_logits
-                    yield token, next_state
-                    if next_state.eos_finished:
-                        break
-        finally:
-            self.train(was_training)
+            finally:
+                self.train(was_training)
+            # The iterator may now be suspended; the caller's grad/model mode is restored.
+            yield token, next_state
+            if next_state.eos_finished:
+                break
 
     @torch.no_grad()
     def generate(

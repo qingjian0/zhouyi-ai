@@ -504,6 +504,37 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         )
         self.assertTrue(torch.equal(uninterrupted, torch.cat((first, second), dim=1)))
 
+    def test_stream_iterators_restore_caller_modes_before_each_yield(self):
+        prompt = torch.tensor([encode_utf8_bytes("迭代器执行环境")], dtype=torch.long)
+
+        self.model.train()
+        single = self.model.iter_generate_stream(prompt, max_new_tokens=3)
+        with torch.enable_grad():
+            token, single_state = next(single)
+            self.assertEqual(tuple(token.shape), (1, 1))
+            self.assertTrue(torch.is_grad_enabled())
+            self.assertTrue(self.model.training)
+        self.assertFalse(single_state.next_token_logits.requires_grad)
+        self.assertIsNone(single_state.next_token_logits.grad_fn)
+        self.assertTrue(all(value.grad_fn is None for value in single_state.recurrent_states))
+        single.close()
+        self.assertTrue(self.model.training)
+
+        self.model.eval()
+        parallel = self.model.iter_generate_parallel_stream(
+            prompt, max_new_tokens=3, block_size=2,
+        )
+        with torch.enable_grad():
+            block, parallel_state = next(parallel)
+            self.assertGreaterEqual(block.shape[1], 1)
+            self.assertTrue(torch.is_grad_enabled())
+            self.assertFalse(self.model.training)
+        self.assertFalse(parallel_state.next_token_logits.requires_grad)
+        self.assertIsNone(parallel_state.next_token_logits.grad_fn)
+        self.assertTrue(all(value.grad_fn is None for value in parallel_state.recurrent_states))
+        parallel.close()
+        self.assertFalse(self.model.training)
+
     def test_iter_generate_stream_rejects_zero_length_output_request(self):
         prompt = torch.tensor([encode_utf8_bytes("流式")], dtype=torch.long)
         with self.assertRaisesRegex(ValueError, "positive integer"):
