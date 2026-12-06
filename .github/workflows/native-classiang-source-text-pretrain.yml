@@ -282,6 +282,34 @@ jobs:
           python -m prototype.classiang_native_generation_eval \
             --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-scaled-candidate.pt \
             --report artifacts/classiang-source-text-generation-cc-by-sa-scaled-candidate-report.json
+      - name: Train a four-epoch CC0 capacity candidate on the same admitted split
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-duration-4.pt \
+            --report artifacts/classiang-source-text-pretrain-cc0-duration-4-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 32 --epochs 4
+      - name: Evaluate the four-epoch CC0 capacity candidate
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-duration-4.pt \
+            --report artifacts/classiang-source-text-generation-cc0-duration-4-report.json
+      - name: Train a four-epoch isolated CC BY-SA capacity candidate on the same admitted split
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
+            --license-cohort CC-BY-SA-4.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-duration-4.pt \
+            --report artifacts/classiang-source-text-pretrain-cc-by-sa-duration-4-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 16 --epochs 4
+      - name: Evaluate the four-epoch isolated CC BY-SA capacity candidate
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-duration-4.pt \
+            --report artifacts/classiang-source-text-generation-cc-by-sa-duration-4-report.json
       - name: Train a CC0 parallel-loss-weight candidate
         run: |
           python -m prototype.classiang_native_text_pretrain \
@@ -386,6 +414,76 @@ jobs:
           )
           print(json.dumps(comparisons, ensure_ascii=False, indent=2))
           PY
+      - name: Compare two-epoch and four-epoch candidates on the exact admitted validation splits
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("artifacts")
+          comparison = {
+              "format": "zhouyi-ai.native-classiang-training-duration-sweep",
+              "schema_version": 1,
+              "baseline_epochs": 2,
+              "candidate_epochs": 4,
+              "fixed_architecture": {"dimension": 64, "layers": 2, "slots": 16,
+                                     "max_seq_len_bytes": 128, "parallel_span_loss_weight": 0.25},
+              "cohorts": {},
+          }
+          for cohort, stem in (("CC0-1.0", "cc0"), ("CC-BY-SA-4.0", "cc-by-sa")):
+              baseline = json.loads((root / f"classiang-source-text-pretrain-{stem}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              candidate = json.loads((root / f"classiang-source-text-pretrain-{stem}-duration-4-report.json").read_text(encoding="utf-8"))
+              baseline_generation = json.loads((root / f"classiang-source-text-generation-{stem}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              candidate_generation = json.loads((root / f"classiang-source-text-generation-{stem}-duration-4-report.json").read_text(encoding="utf-8"))
+              for report, epochs in ((baseline, 2), (candidate, 4)):
+                  assert report["license_cohort"] == cohort
+                  assert report["config"]["epochs"] == epochs
+                  assert report["config"]["dimension"] == 64
+                  assert report["config"]["layers"] == 2
+                  assert report["config"]["slots"] == 16
+                  assert report["config"]["max_seq_len_bytes"] == 128
+                  assert report["config"]["parallel_span_loss_weight"] == 0.25
+                  assert report["corpus_manifest_sha256"] == baseline["corpus_manifest_sha256"]
+                  assert report["source_seed_manifest_sha256"] == baseline["source_seed_manifest_sha256"]
+                  assert report["pretraining_admission_ledger_sha256"] == baseline["pretraining_admission_ledger_sha256"]
+                  assert report["locked_test_loaded"] is False
+                  assert report["semantic_gold_used"] is False
+              assert candidate["train_records"] == baseline["train_records"]
+              assert candidate["dev_records"] == baseline["dev_records"]
+              assert candidate_generation["utf8_valid_output_count"] == candidate_generation["prompt_count"]
+              assert candidate_generation["outputs_with_replacement_character"] == 0
+              before = baseline["validation_metrics"]
+              after = candidate["validation_metrics"]
+              comparison["cohorts"][cohort] = {
+                  "train_records": candidate["train_records"],
+                  "dev_records": candidate["dev_records"],
+                  "baseline_2_epoch_validation_perplexity": before["perplexity"],
+                  "candidate_4_epoch_validation_perplexity": after["perplexity"],
+                  "validation_perplexity_ratio_4_over_2": after["perplexity"] / before["perplexity"],
+                  "baseline_parallel_span_top1_accuracy": before["parallel_span_top1_accuracy"],
+                  "candidate_parallel_span_top1_accuracy": after["parallel_span_top1_accuracy"],
+                  "baseline_parallel_span_cross_entropy": before["mean_parallel_span_cross_entropy"],
+                  "candidate_parallel_span_cross_entropy": after["mean_parallel_span_cross_entropy"],
+                  "baseline_generation_unique_character_ratio": baseline_generation["mean_unique_character_ratio"],
+                  "candidate_generation_unique_character_ratio": candidate_generation["mean_unique_character_ratio"],
+                  "baseline_generation_trigram_repeat_rate": baseline_generation["mean_trigram_repeat_rate"],
+                  "candidate_generation_trigram_repeat_rate": candidate_generation["mean_trigram_repeat_rate"],
+                  "baseline_generation_pairwise_common_span_ratio": baseline_generation["mean_pairwise_common_span_ratio"],
+                  "candidate_generation_pairwise_common_span_ratio": candidate_generation["mean_pairwise_common_span_ratio"],
+                  "candidate_utf8_valid_outputs": candidate_generation["utf8_valid_output_count"],
+                  "candidate_claim_boundary": candidate_generation["claim_boundary"],
+              }
+          comparison["claim_boundary"] = (
+              "Controlled validation-only training-duration experiment over identical admitted train/dev rows. "
+              "Greedy repetition/overlap metrics are diagnostics, not semantic quality or capability scores. "
+              "Four-epoch candidates are exploratory and are not promoted automatically."
+          )
+          (root / "classiang-native-training-duration-sweep.json").write_text(
+              json.dumps(comparison, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+          )
+          print(json.dumps(comparison, ensure_ascii=False, indent=2))
+          PY
+
       - name: Bind checkpoints to exact admitted rows and provenance
         run: |
           python - <<'PY'
