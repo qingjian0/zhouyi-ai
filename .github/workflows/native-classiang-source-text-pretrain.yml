@@ -22,8 +22,13 @@ on:
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: "Successful upstream-classical-candidate-acquisition run ID"
+        description: "Successful upstream-classical-candidate-acquisition run ID containing the pinned source-text seed artifact"
         required: true
+        type: string
+      checkpoint_source_run_id:
+        description: "Successful native-classiang-source-text-pretrain run ID containing reusable model checkpoints and reports"
+        required: false
+        default: "47615006751"
         type: string
 
 permissions:
@@ -74,10 +79,10 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id || '47614891475' }}
+          CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47615006751' }}
         run: |
           payload="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" || printf '{"artifacts":[]}')"
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$CHECKPOINT_SOURCE_RUN_ID/artifacts?per_page=100" || printf '{"artifacts":[]}')"
           if python -c 'import json,sys; data=json.load(sys.stdin); raise SystemExit(0 if any(a.get("name") == "classiang-source-text-pretraining-results" and not a.get("expired", True) for a in data.get("artifacts", [])) else 1)' <<< "$payload"; then
             echo "has_checkpoints=true" >> "$GITHUB_OUTPUT"
           else
@@ -313,7 +318,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47522917846' }}
+      CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47615006751' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -329,7 +334,7 @@ jobs:
           name: classiang-source-text-pretraining-results
           path: artifacts
           repository: ${{ github.repository }}
-          run-id: ${{ env.SOURCE_RUN_ID }}
+          run-id: ${{ env.CHECKPOINT_SOURCE_RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify both existing full checkpoints are present
         run: |
