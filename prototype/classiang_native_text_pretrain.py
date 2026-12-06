@@ -220,10 +220,6 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
         raise ValueError("mask_cross_document_parallel_spans must be a boolean")
     if isinstance(parallel_span_weight, bool) or not isinstance(parallel_span_weight, (int, float)) or not math.isfinite(parallel_span_weight) or parallel_span_weight < 0:
         raise ValueError("parallel_span_weight must be finite and non-negative")
-    if isinstance(char_vocab_size, bool) or not isinstance(char_vocab_size, int) or char_vocab_size < 0:
-        raise ValueError("char_vocab_size must be a non-negative integer")
-    if tokenizer_output_path is not None and char_vocab_size == 0:
-        raise ValueError("tokenizer_output_path requires char_vocab_size > 0")
 
     ordered = list(rows)
     if shuffle:
@@ -360,6 +356,10 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         raise ValueError("mask_cross_document_parallel_spans must be a boolean")
     if isinstance(parallel_span_weight, bool) or not isinstance(parallel_span_weight, (int, float)) or not math.isfinite(parallel_span_weight) or parallel_span_weight < 0:
         raise ValueError("parallel_span_weight must be finite and non-negative")
+    if isinstance(char_vocab_size, bool) or not isinstance(char_vocab_size, int) or char_vocab_size < 0:
+        raise ValueError("char_vocab_size must be a non-negative integer")
+    if tokenizer_output_path is not None and char_vocab_size == 0:
+        raise ValueError("tokenizer_output_path requires char_vocab_size > 0")
     if Path(checkpoint_path).resolve() == Path(report_path).resolve():
         raise ValueError("checkpoint and report paths must differ")
     snapshot, train, dev = load_source_text_seed(corpus_dir, license_cohort=license_cohort)
