@@ -1,0 +1,45 @@
+name: native-classiang-verified-parallel
+
+on:
+  pull_request:
+    branches: [feat/native-stream-state-resume-20261205]
+    paths:
+      - 'prototype/classiang_native_verified_parallel.py'
+      - 'prototype/classiang_native_verified_parallel_benchmark.py'
+      - 'tests/test_classiang_native_verified_parallel.py'
+      - '.github/workflows/native-classiang-verified-parallel.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-classiang-verified-parallel-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verified-parallel-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+      - name: Verify serial-equivalent causal decoding
+        run: python -m unittest tests.test_classiang_native_verified_parallel -v
+      - name: Run matched serial versus verified-parallel benchmark
+        run: |
+          python -m prototype.classiang_native_verified_parallel_benchmark \
+            --output artifacts/native-classiang-verified-parallel-benchmark.json \
+            --seeds 17 29 --repeats 3 --warmup 1 --max-new-tokens 32 \
+            --block-sizes 2 4 --dimension 16 --layers 1 --slots 4 \
+            --max-seq-len 64 --horizon 4 --threads 1
+      - name: Upload matched benchmark report
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-classiang-verified-parallel-benchmark
+          path: artifacts/native-classiang-verified-parallel-benchmark.json
+          if-no-files-found: error
+          retention-days: 30
