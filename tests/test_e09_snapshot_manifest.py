@@ -1,0 +1,202 @@
+import hashlib
+import hmac
+import os
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from prototype.e09_snapshot_manifest import (
+    SnapshotCheckpoint,
+    SnapshotManifestError,
+    SignedSnapshotManifestVerifier,
+    publish_snapshot_manifest,
+)
+
+
+class MemoryCheckpointStore:
+    def __init__(self):
+        self.current = None
+        self.force_conflict = False
+
+    def read_committed(self):
+        return self.current
+
+    def compare_and_swap(self, expected_generation, new_checkpoint):
+        current_generation = 0 if self.current is None else self.current.generation
+        if self.force_conflict or current_generation != expected_generation:
+            return False
+        self.current = new_checkpoint
+        return True
+
+
+class TestSigner:
+    def sign(self, issuer_id, message):
+        return hashlib.sha256(issuer_id.encode("utf-8") + b"\0" + message).hexdigest()
+
+
+def verify_signature(issuer_id, algorithm, message, signature):
+    if algorithm != "Ed25519":
+        return False
+    expected = hashlib.sha256(issuer_id.encode("utf-8") + b"\0" + message).hexdigest()
+    return hmac.compare_digest(expected, signature)
+
+
+class SnapshotManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.root.chmod(0o750)
+        self.checkpoint_store = MemoryCheckpointStore()
+        self.signer = TestSigner()
+        self.verifier = SignedSnapshotManifestVerifier(verify_signature)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def create_snapshot(self, generation=1, publication_id="pub1", sequence_no=3):
+        name = f"e09-snapshot-g{generation}-{publication_id}.sqlite3"
+        path = self.root / name
+        connection = sqlite3.connect(path)
+        connection.execute(
+            "CREATE TABLE events (episode_id TEXT NOT NULL, sequence_no INTEGER NOT NULL, "
+            "PRIMARY KEY (episode_id, sequence_no))"
+        )
+        connection.executemany(
+            "INSERT INTO events(episode_id, sequence_no) VALUES(?, ?)",
+            [("episode-a", 1), ("episode-a", sequence_no), ("episode-b", 2)],
+        )
+        connection.execute("PRAGMA journal_mode=DELETE")
+        connection.commit()
+        connection.close()
+        os.chmod(path, 0o440)
+        return path
+
+    def publish(self, generation=1, publication_id="pub1", sequence_no=3):
+        snapshot = self.create_snapshot(generation, publication_id, sequence_no)
+        checkpoint = publish_snapshot_manifest(
+            snapshot_path=snapshot,
+            manifest_directory=self.root,
+            generation=generation,
+            publication_id=publication_id,
+            signer_issuer_id="authority-snapshot",
+            signer_key_id="authority-ed25519-2026",
+            signer_key_epoch=2,
+            signer=self.signer,
+            checkpoint_store=self.checkpoint_store,
+            reader_gid=os.getegid(),
+        )
+        manifest = self.root / checkpoint.manifest_filename
+        return snapshot, manifest, checkpoint
+
+    def test_publishes_and_verifies_exact_committed_snapshot_pair(self):
+        snapshot, manifest, checkpoint = self.publish()
+        self.assertEqual(checkpoint.generation, 1)
+        self.assertEqual(
+            checkpoint.event_high_water_marks,
+            (("episode-a", 3), ("episode-b", 2)),
+        )
+        verified = self.verifier.verify(
+            snapshot_path=snapshot,
+            manifest_path=manifest,
+            checkpoint_store=self.checkpoint_store,
+        )
+        self.assertEqual(verified, checkpoint)
+        self.assertEqual(os.stat(manifest).st_mode & 0o777, 0o440)
+
+    def test_missing_external_checkpoint_fails_closed(self):
+        snapshot, manifest, _ = self.publish()
+        empty_store = MemoryCheckpointStore()
+        with self.assertRaisesRegex(SnapshotManifestError, "no committed snapshot checkpoint"):
+            self.verifier.verify(
+                snapshot_path=snapshot,
+                manifest_path=manifest,
+                checkpoint_store=empty_store,
+            )
+
+    def test_restoring_an_older_signed_pair_is_rejected(self):
+        old_snapshot, old_manifest, _ = self.publish(1, "old", 3)
+        new_snapshot, new_manifest, _ = self.publish(2, "new", 4)
+        self.assertEqual(self.checkpoint_store.current.generation, 2)
+        with self.assertRaisesRegex(SnapshotManifestError, "not selected by the committed checkpoint"):
+            self.verifier.verify(
+                snapshot_path=old_snapshot,
+                manifest_path=old_manifest,
+                checkpoint_store=self.checkpoint_store,
+            )
+        self.assertEqual(
+            self.verifier.verify(
+                snapshot_path=new_snapshot,
+                manifest_path=new_manifest,
+                checkpoint_store=self.checkpoint_store,
+            ).generation,
+            2,
+        )
+
+    def test_tampered_snapshot_bytes_are_rejected(self):
+        snapshot, manifest, _ = self.publish()
+        with snapshot.open("ab") as handle:
+            handle.write(b"tamper")
+        with self.assertRaisesRegex(SnapshotManifestError, "snapshot bytes differ"):
+            self.verifier.verify(
+                snapshot_path=snapshot,
+                manifest_path=manifest,
+                checkpoint_store=self.checkpoint_store,
+            )
+
+    def test_revoked_or_untrusted_signer_epoch_is_rejected(self):
+        snapshot, manifest, _ = self.publish()
+        revoked = SignedSnapshotManifestVerifier(lambda *_args: False)
+        with self.assertRaisesRegex(SnapshotManifestError, "untrusted, revoked"):
+            revoked.verify(
+                snapshot_path=snapshot,
+                manifest_path=manifest,
+                checkpoint_store=self.checkpoint_store,
+            )
+
+    def test_checkpoint_cas_conflict_leaves_uncommitted_pair_unaccepted(self):
+        self.checkpoint_store.force_conflict = True
+        snapshot = self.create_snapshot()
+        with self.assertRaisesRegex(SnapshotManifestError, "lost the checkpoint compare-and-swap"):
+            publish_snapshot_manifest(
+                snapshot_path=snapshot,
+                manifest_directory=self.root,
+                generation=1,
+                publication_id="pub1",
+                signer_issuer_id="authority-snapshot",
+                signer_key_id="authority-ed25519-2026",
+                signer_key_epoch=2,
+                signer=self.signer,
+                checkpoint_store=self.checkpoint_store,
+                reader_gid=os.getegid(),
+            )
+        manifest = self.root / "e09-snapshot-g1-pub1.manifest.json"
+        self.assertTrue(manifest.is_file())
+        self.assertIsNone(self.checkpoint_store.current)
+        with self.assertRaisesRegex(SnapshotManifestError, "no committed snapshot checkpoint"):
+            self.verifier.verify(
+                snapshot_path=snapshot,
+                manifest_path=manifest,
+                checkpoint_store=self.checkpoint_store,
+            )
+
+    def test_rejects_generation_reuse_and_manifest_overwrite(self):
+        self.publish()
+        second = self.create_snapshot(1, "pub1", 4)
+        with self.assertRaisesRegex(SnapshotManifestError, "generation by exactly one"):
+            publish_snapshot_manifest(
+                snapshot_path=second,
+                manifest_directory=self.root,
+                generation=1,
+                publication_id="pub1",
+                signer_issuer_id="authority-snapshot",
+                signer_key_id="authority-ed25519-2026",
+                signer_key_epoch=2,
+                signer=self.signer,
+                checkpoint_store=self.checkpoint_store,
+                reader_gid=os.getegid(),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
