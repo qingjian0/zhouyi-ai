@@ -479,7 +479,7 @@ jobs:
               "Four-epoch candidates are exploratory and are not promoted automatically."
           )
           (root / "classiang-native-training-duration-sweep.json").write_text(
-              json.dumps(comparison, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+              json.dumps(comparison, ensure_ascii=False, indent=2), encoding="utf-8"
           )
           print(json.dumps(comparison, ensure_ascii=False, indent=2))
           PY
