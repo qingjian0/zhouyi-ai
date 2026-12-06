@@ -17,6 +17,8 @@ from prototype.classiang_native_language import (
     native_language_model_sha256, native_language_model_parameter_versions,
 )
 
+UNSUPERVISED_USE = "unsupervised_byte_lm_pretraining"
+
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -87,6 +89,7 @@ def _load_split(root: Path, split_specs: dict, split: str, license_id: str) -> l
             "unsupervised_pretraining_review_license_id": license_id,
             "unsupervised_pretraining_review_source_uri": row.get("source_uri"),
             "unsupervised_pretraining_review_upstream_commit": row.get("upstream_commit"),
+            "unsupervised_pretraining_review_allowed_use": UNSUPERVISED_USE,
         }
         for field, expected in review_bindings.items():
             if (not isinstance(expected, str) or not expected.strip()
