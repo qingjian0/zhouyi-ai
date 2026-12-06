@@ -21,8 +21,760 @@
   "status": "gold_lite_prepared_candidate_not_formal_gold_not_training_admission",
   "rights_boundary": "CC BY-SA 4.0 attribution and share-alike obligations apply. Preparation does not establish project-specific training-use admission or formal Gold status.",
   "record_unit_semantics": "Each row is an upstream ECT-KRP JSONL source record. The record ordinal is not asserted to be a received-text chapter number.",
-  "chapter_mapping_status": "unverified",
-  "chapter_mapping_note": "No chapter labels or chapter-boundary evidence are present in this candidate source. Do not infer the received 81-chapter mapping from the 81 source-record ordinals; chapter correspondence requires independent edition-level evidence.",
+  "chapter_mapping_status": "verified_against_pinned_kanseki_submodule",
+  "chapter_mapping_note": "All 81 ECT-KRP records map one-to-one by record suffix to the 81 pinned Kanseki source files. Each source file contains an explicit chapter heading, and all 81 cleaned source texts were independently reproduced using the pinned ECT-KRP bin/util.py cleaning rules and matched exactly to the corresponding ECT-KRP JSONL text. This verifies record-to-chapter correspondence for this candidate, not the historical textual authority of the underlying edition.",
   "text_segmentation_status": "upstream_compacted_text_without_punctuation_or_whitespace",
-  "training_text_serialization": "One source record per line, separated by a blank line; this is a serialization choice, not evidence of chapter boundaries."
+  "training_text_serialization": "One source record per line, separated by a blank line; this is a serialization choice, not evidence of chapter boundaries.",
+  "source_witness": {
+    "repository": "kanripo/KR5c0057",
+    "commit": "8f585085ff4ef2580eeb0f4376a763a62bcc7a95",
+    "tree_sha": "af173bd2d3a9f142e73cafa24d3b8a25f7c1d0d5",
+    "path_pattern": "KR5c0057_{001..081}.txt",
+    "file_count": 81,
+    "base_edition_code": "tls",
+    "base_edition_identity_status": "unresolved",
+    "chapter_heading_evidence": "Each source file contains an explicit '** n 第n章' heading.",
+    "upstream_cleaning_script": "direct-phonology/ect-krp@b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f:bin/util.py"
+  },
+  "alignment_audit": {
+    "source_records_checked": 81,
+    "source_files_checked": 81,
+    "exact_cleaned_text_matches": 81,
+    "mismatches": 0,
+    "method": "Reproduced the pinned ECT-KRP clean_file transformations over each pinned Kanseki source file and compared the resulting string to the corresponding ECT-KRP JSONL text field.",
+    "normalization_is_source_preserving": false,
+    "note": "The ECT-KRP output is a normalized derivative; punctuation, whitespace, page markers, paragraph markers, headings, metadata, and other configured material are removed."
+  },
+  "edition_verification_status": "pending_identification_of_tls_base_edition_and_independent_facsimile_or_catalogue_witness",
+  "chapter_file_map": [
+    {
+      "record_id": "KR5c0057_001",
+      "chapter_number": 1,
+      "source_path": "KR5c0057_001.txt",
+      "source_blob_sha": "aa680c932b78f4c29a94cb204bf43011afca887a",
+      "source_file_bytes": 569,
+      "chapter_heading_expected": "1 第一章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_002",
+      "chapter_number": 2,
+      "source_path": "KR5c0057_002.txt",
+      "source_blob_sha": "603e4d836b5a3bdac3816f21aee83890212e559e",
+      "source_file_bytes": 758,
+      "chapter_heading_expected": "2 第二章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_003",
+      "chapter_number": 3,
+      "source_path": "KR5c0057_003.txt",
+      "source_blob_sha": "59ac5966f794a779194661ea32f04a2dc6830475",
+      "source_file_bytes": 597,
+      "chapter_heading_expected": "3 第三章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_004",
+      "chapter_number": 4,
+      "source_path": "KR5c0057_004.txt",
+      "source_blob_sha": "91d1f3d2ecb3a6c217008b8bba238c474f2ea38e",
+      "source_file_bytes": 488,
+      "chapter_heading_expected": "4 第四章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_005",
+      "chapter_number": 5,
+      "source_path": "KR5c0057_005.txt",
+      "source_blob_sha": "296e5ed8710a60f7834cb56e5bfc788d55596b05",
+      "source_file_bytes": 504,
+      "chapter_heading_expected": "5 第五章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_006",
+      "chapter_number": 6,
+      "source_path": "KR5c0057_006.txt",
+      "source_blob_sha": "8c3c2be50aaf016a12188337b793be04b002387d",
+      "source_file_bytes": 420,
+      "chapter_heading_expected": "6 第六章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_007",
+      "chapter_number": 7,
+      "source_path": "KR5c0057_007.txt",
+      "source_blob_sha": "ec1394e0d372b08647cd642f8b5fc33f189796b0",
+      "source_file_bytes": 506,
+      "chapter_heading_expected": "7 第七章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_008",
+      "chapter_number": 8,
+      "source_path": "KR5c0057_008.txt",
+      "source_blob_sha": "bf70f89d39a00eeefd49dfd289f51fe02c7c631c",
+      "source_file_bytes": 539,
+      "chapter_heading_expected": "8 第八章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_009",
+      "chapter_number": 9,
+      "source_path": "KR5c0057_009.txt",
+      "source_blob_sha": "0c43dab2f78489e5f664d957f6e3b9973cac39c4",
+      "source_file_bytes": 487,
+      "chapter_heading_expected": "9 第九章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_010",
+      "chapter_number": 10,
+      "source_path": "KR5c0057_010.txt",
+      "source_blob_sha": "ffede98c4c7de0ad98a24a506d0d48341106a460",
+      "source_file_bytes": 701,
+      "chapter_heading_expected": "10 第十章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_011",
+      "chapter_number": 11,
+      "source_path": "KR5c0057_011.txt",
+      "source_blob_sha": "9b07bc6c45a71f9c0a21b36e97668af2074ee769",
+      "source_file_bytes": 529,
+      "chapter_heading_expected": "11 第十一章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_012",
+      "chapter_number": 12,
+      "source_path": "KR5c0057_012.txt",
+      "source_blob_sha": "c316acdbcfba83e5bd3641794e5a4d5a05599cbe",
+      "source_file_bytes": 530,
+      "chapter_heading_expected": "12 第十二章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_013",
+      "chapter_number": 13,
+      "source_path": "KR5c0057_013.txt",
+      "source_blob_sha": "6d6b41dee2bb372d921284a550db8fd51cdc0239",
+      "source_file_bytes": 662,
+      "chapter_heading_expected": "13 第十三章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_014",
+      "chapter_number": 14,
+      "source_path": "KR5c0057_014.txt",
+      "source_blob_sha": "b520f45aa1e23d379b6f95c5dd5bbc7fcec44ef2",
+      "source_file_bytes": 838,
+      "chapter_heading_expected": "14 第十四章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_015",
+      "chapter_number": 15,
+      "source_path": "KR5c0057_015.txt",
+      "source_blob_sha": "b700306d0599472aa63715575463b2fbdd03aa79",
+      "source_file_bytes": 800,
+      "chapter_heading_expected": "15 第十五章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_016",
+      "chapter_number": 16,
+      "source_path": "KR5c0057_016.txt",
+      "source_blob_sha": "3a01c84234b57140fb38636ffaa0afc78052ebb8",
+      "source_file_bytes": 695,
+      "chapter_heading_expected": "16 第十六章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_017",
+      "chapter_number": 17,
+      "source_path": "KR5c0057_017.txt",
+      "source_blob_sha": "23310dfdd773e4b2742e8ee49d58780d4ef22f96",
+      "source_file_bytes": 508,
+      "chapter_heading_expected": "17 第十七章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_018",
+      "chapter_number": 18,
+      "source_path": "KR5c0057_018.txt",
+      "source_blob_sha": "1cae6fba8ab5810194ce784c265979cba3b9d9f7",
+      "source_file_bytes": 453,
+      "chapter_heading_expected": "18 第十八章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_019",
+      "chapter_number": 19,
+      "source_path": "KR5c0057_019.txt",
+      "source_blob_sha": "bdbe2e79929d7957a4765453dadff370971a84c7",
+      "source_file_bytes": 519,
+      "chapter_heading_expected": "19 第十九章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_020",
+      "chapter_number": 20,
+      "source_path": "KR5c0057_020.txt",
+      "source_blob_sha": "84b97e10bb35edbdcd42bf338661bba7618da208",
+      "source_file_bytes": 1076,
+      "chapter_heading_expected": "20 第二十章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_021",
+      "chapter_number": 21,
+      "source_path": "KR5c0057_021.txt",
+      "source_blob_sha": "0f35e7ce1719742bd342c5ba76cae3d218de5311",
+      "source_file_bytes": 712,
+      "chapter_heading_expected": "21 第二十一章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_022",
+      "chapter_number": 22,
+      "source_path": "KR5c0057_022.txt",
+      "source_blob_sha": "a2a54a5d1837c093f8f1d8a59c178b22bddad5ae",
+      "source_file_bytes": 746,
+      "chapter_heading_expected": "22 第二十二章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_023",
+      "chapter_number": 23,
+      "source_path": "KR5c0057_023.txt",
+      "source_blob_sha": "5907cd4c99633419fd222cb64f9dc5c2ec5043a0",
+      "source_file_bytes": 781,
+      "chapter_heading_expected": "23 第二十三章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_024",
+      "chapter_number": 24,
+      "source_path": "KR5c0057_024.txt",
+      "source_blob_sha": "58ff93601a41eed72ad312a5ea21e81a3455845e",
+      "source_file_bytes": 528,
+      "chapter_heading_expected": "24 第二十四章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_025",
+      "chapter_number": 25,
+      "source_path": "KR5c0057_025.txt",
+      "source_blob_sha": "2e4379174aa08b68ad5b75a299b35509bd52caac",
+      "source_file_bytes": 788,
+      "chapter_heading_expected": "25 第二十五章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_026",
+      "chapter_number": 26,
+      "source_path": "KR5c0057_026.txt",
+      "source_blob_sha": "71bf8d3a0eb78b62bb7c76f318cd7352b2956a04",
+      "source_file_bytes": 514,
+      "chapter_heading_expected": "26 第二十六章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_027",
+      "chapter_number": 27,
+      "source_path": "KR5c0057_027.txt",
+      "source_blob_sha": "0234321cdc19d90f4b70e9a2ede15dffb477b1bb",
+      "source_file_bytes": 787,
+      "chapter_heading_expected": "27 第二十七章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_028",
+      "chapter_number": 28,
+      "source_path": "KR5c0057_028.txt",
+      "source_blob_sha": "1f9f4887d5ac4f0f4efa3bc5e1c3aa9a22e77b5a",
+      "source_file_bytes": 813,
+      "chapter_heading_expected": "28 第二十八章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_029",
+      "chapter_number": 29,
+      "source_path": "KR5c0057_029.txt",
+      "source_blob_sha": "1dddea29e8488b9284a1114538bce380478d9900",
+      "source_file_bytes": 651,
+      "chapter_heading_expected": "29 第二十九章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_030",
+      "chapter_number": 30,
+      "source_path": "KR5c0057_030.txt",
+      "source_blob_sha": "b60b1b386d667673bf1f4c6594029e1586891ace",
+      "source_file_bytes": 730,
+      "chapter_heading_expected": "30 第三十章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_031",
+      "chapter_number": 31,
+      "source_path": "KR5c0057_031.txt",
+      "source_blob_sha": "861d15b283737f8d0fbc995c42a7914ada29e175",
+      "source_file_bytes": 919,
+      "chapter_heading_expected": "31 第三十一章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_032",
+      "chapter_number": 32,
+      "source_path": "KR5c0057_032.txt",
+      "source_blob_sha": "d29a4612bf3e085a4ede410a1b4724aa062f10ce",
+      "source_file_bytes": 618,
+      "chapter_heading_expected": "32 第三十二章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_033",
+      "chapter_number": 33,
+      "source_path": "KR5c0057_033.txt",
+      "source_blob_sha": "7c9a1179978ff9c686503fa3f3f7b899a356c241",
+      "source_file_bytes": 494,
+      "chapter_heading_expected": "33 第三十三章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_034",
+      "chapter_number": 34,
+      "source_path": "KR5c0057_034.txt",
+      "source_blob_sha": "7e61c619ebeb19e64effa927266fafdb440f7f28",
+      "source_file_bytes": 606,
+      "chapter_heading_expected": "34 第三十四章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_035",
+      "chapter_number": 35,
+      "source_path": "KR5c0057_035.txt",
+      "source_blob_sha": "6188badd4137a55e67918f94811477307058fc7f",
+      "source_file_bytes": 528,
+      "chapter_heading_expected": "35 第三十五章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_036",
+      "chapter_number": 36,
+      "source_path": "KR5c0057_036.txt",
+      "source_blob_sha": "2aed1d854afcab8f7ab83054fbd48a45e0eafa3d",
+      "source_file_bytes": 561,
+      "chapter_heading_expected": "36 第三十六章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_037",
+      "chapter_number": 37,
+      "source_path": "KR5c0057_037.txt",
+      "source_blob_sha": "e58f0c9087db0fde0ec08f5bca32f096f6364b18",
+      "source_file_bytes": 538,
+      "chapter_heading_expected": "37 第三十七章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_038",
+      "chapter_number": 38,
+      "source_path": "KR5c0057_038.txt",
+      "source_blob_sha": "243e58169984cb4b12c44a0c02f1cebc63b55d3c",
+      "source_file_bytes": 1030,
+      "chapter_heading_expected": "38 第三十八章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_039",
+      "chapter_number": 39,
+      "source_path": "KR5c0057_039.txt",
+      "source_blob_sha": "29853533d5e29df2c68ef392b74e33a3e0aa74d3",
+      "source_file_bytes": 957,
+      "chapter_heading_expected": "39 第三十九章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_040",
+      "chapter_number": 40,
+      "source_path": "KR5c0057_040.txt",
+      "source_blob_sha": "ab750495ccf2d9068caf3d19eb6583cb5dabdd13",
+      "source_file_bytes": 420,
+      "chapter_heading_expected": "40 第四十章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_041",
+      "chapter_number": 41,
+      "source_path": "KR5c0057_041.txt",
+      "source_blob_sha": "134e8a925f9798d23681a2a01238c4e345a985a4",
+      "source_file_bytes": 827,
+      "chapter_heading_expected": "41 第四十一章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_042",
+      "chapter_number": 42,
+      "source_path": "KR5c0057_042.txt",
+      "source_blob_sha": "6886935a2c1b8f69cd7fe573d0feb16a387eacbf",
+      "source_file_bytes": 714,
+      "chapter_heading_expected": "42 第四十二章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_043",
+      "chapter_number": 43,
+      "source_path": "KR5c0057_043.txt",
+      "source_blob_sha": "ab246ed01af387880d7fcae73c7d00f5d08f16e7",
+      "source_file_bytes": 492,
+      "chapter_heading_expected": "43 第四十三章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_044",
+      "chapter_number": 44,
+      "source_path": "KR5c0057_044.txt",
+      "source_blob_sha": "ca70647d82eafe166f23b422afb16e583f324cae",
+      "source_file_bytes": 493,
+      "chapter_heading_expected": "44 第四十四章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_045",
+      "chapter_number": 45,
+      "source_path": "KR5c0057_045.txt",
+      "source_blob_sha": "3bd503f4959d037c06fad3361b608203e5cc8dcf",
+      "source_file_bytes": 505,
+      "chapter_heading_expected": "45 第四十五章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_046",
+      "chapter_number": 46,
+      "source_path": "KR5c0057_046.txt",
+      "source_blob_sha": "26a9aefbe7bc4868ce1a83ff310df419429a84d5",
+      "source_file_bytes": 504,
+      "chapter_heading_expected": "46 第四十六章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_047",
+      "chapter_number": 47,
+      "source_path": "KR5c0057_047.txt",
+      "source_blob_sha": "94b99d0a9abf0286422291ef20af02fd580f393f",
+      "source_file_bytes": 480,
+      "chapter_heading_expected": "47 第四十七章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_048",
+      "chapter_number": 48,
+      "source_path": "KR5c0057_048.txt",
+      "source_blob_sha": "c0399d5816969a191344e0217248812c257fdee8",
+      "source_file_bytes": 499,
+      "chapter_heading_expected": "48 第四十八章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_049",
+      "chapter_number": 49,
+      "source_path": "KR5c0057_049.txt",
+      "source_blob_sha": "3bf71fe4a1a66008b81469a395a92e9b16ca0548",
+      "source_file_bytes": 652,
+      "chapter_heading_expected": "49 第四十九章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_050",
+      "chapter_number": 50,
+      "source_path": "KR5c0057_050.txt",
+      "source_blob_sha": "4a1236e0223a0f72e3cbd0a6e5c20b79d1bfa094",
+      "source_file_bytes": 754,
+      "chapter_heading_expected": "50 第五十章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_051",
+      "chapter_number": 51,
+      "source_path": "KR5c0057_051.txt",
+      "source_blob_sha": "84d03e0399bc0fa6229f9acd1bff763eb67aa145",
+      "source_file_bytes": 719,
+      "chapter_heading_expected": "51 第五十一章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_052",
+      "chapter_number": 52,
+      "source_path": "KR5c0057_052.txt",
+      "source_blob_sha": "069e7650aef6a7157aaa93cde6889f5738fc6a41",
+      "source_file_bytes": 806,
+      "chapter_heading_expected": "52 第五十二章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_053",
+      "chapter_number": 53,
+      "source_path": "KR5c0057_053.txt",
+      "source_blob_sha": "381d46052559a5aeb39bf6a2bcdc8e0d959e9099",
+      "source_file_bytes": 647,
+      "chapter_heading_expected": "53 第五十三章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_054",
+      "chapter_number": 54,
+      "source_path": "KR5c0057_054.txt",
+      "source_blob_sha": "97391041cbb5d246513b8542d43e88419ae93882",
+      "source_file_bytes": 793,
+      "chapter_heading_expected": "54 第五十四章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_055",
+      "chapter_number": 55,
+      "source_path": "KR5c0057_055.txt",
+      "source_blob_sha": "c48f0d9ccb707efdabcb0e0ca31998dade44af56",
+      "source_file_bytes": 746,
+      "chapter_heading_expected": "55 第五十五章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_056",
+      "chapter_number": 56,
+      "source_path": "KR5c0057_056.txt",
+      "source_blob_sha": "41c1d7ead3a520d0bff8fdaff79649eced7285ee",
+      "source_file_bytes": 699,
+      "chapter_heading_expected": "56 第五十六章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_057",
+      "chapter_number": 57,
+      "source_path": "KR5c0057_057.txt",
+      "source_blob_sha": "65ca6a02e0c2421939407edf17b677205c493170",
+      "source_file_bytes": 867,
+      "chapter_heading_expected": "57 第五十七章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_058",
+      "chapter_number": 58,
+      "source_path": "KR5c0057_058.txt",
+      "source_blob_sha": "c3348e6f8ed9d857667e7743176fbe0098ce9f23",
+      "source_file_bytes": 715,
+      "chapter_heading_expected": "58 第五十八章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_059",
+      "chapter_number": 59,
+      "source_path": "KR5c0057_059.txt",
+      "source_blob_sha": "6ac507e794daf88b7ff1e14913c9b5f27ee96d04",
+      "source_file_bytes": 674,
+      "chapter_heading_expected": "59 第五十九章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_060",
+      "chapter_number": 60,
+      "source_path": "KR5c0057_060.txt",
+      "source_blob_sha": "c0275579ed925ada7e3565a4be065c1d97a3310a",
+      "source_file_bytes": 525,
+      "chapter_heading_expected": "60 第六十章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_061",
+      "chapter_number": 61,
+      "source_path": "KR5c0057_061.txt",
+      "source_blob_sha": "aa6a75cd99ffa87b6f8b698f81ff5dad61801c3e",
+      "source_file_bytes": 678,
+      "chapter_heading_expected": "61 第六十一章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_062",
+      "chapter_number": 62,
+      "source_path": "KR5c0057_062.txt",
+      "source_blob_sha": "4b7cddc141be1b362d562bbecba8d281cdbf29c9",
+      "source_file_bytes": 675,
+      "chapter_heading_expected": "62 第六十二章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_063",
+      "chapter_number": 63,
+      "source_path": "KR5c0057_063.txt",
+      "source_blob_sha": "50ecda72df60e05ef0d8efb785422f3276328227",
+      "source_file_bytes": 742,
+      "chapter_heading_expected": "63 第六十三章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_064",
+      "chapter_number": 64,
+      "source_path": "KR5c0057_064.txt",
+      "source_blob_sha": "d2b90a92ea6e174b3ad4e25516be332c77590c63",
+      "source_file_bytes": 1031,
+      "chapter_heading_expected": "64 第六十四章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_065",
+      "chapter_number": 65,
+      "source_path": "KR5c0057_065.txt",
+      "source_blob_sha": "3ea06f7363dc5e3b23c04ad28efc880eae2f595a",
+      "source_file_bytes": 725,
+      "chapter_heading_expected": "65 第六十五章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_066",
+      "chapter_number": 66,
+      "source_path": "KR5c0057_066.txt",
+      "source_blob_sha": "61e55963fa9118fc8045fe179eeee0a6506e3d5a",
+      "source_file_bytes": 654,
+      "chapter_heading_expected": "66 第六十六章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_067",
+      "chapter_number": 67,
+      "source_path": "KR5c0057_067.txt",
+      "source_blob_sha": "4c75c625d5ceaa71cfda3495d7393a3169d9cac7",
+      "source_file_bytes": 870,
+      "chapter_heading_expected": "67 第六十七章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_068",
+      "chapter_number": 68,
+      "source_path": "KR5c0057_068.txt",
+      "source_blob_sha": "bc68fa6fdf379ff35ef8f5ee4f547a9960359a5c",
+      "source_file_bytes": 494,
+      "chapter_heading_expected": "68 第六十八章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_069",
+      "chapter_number": 69,
+      "source_path": "KR5c0057_069.txt",
+      "source_blob_sha": "3b00f0e0d3e502288e3d197ef677aeb95ef96ec9",
+      "source_file_bytes": 569,
+      "chapter_heading_expected": "69 第六十九章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_070",
+      "chapter_number": 70,
+      "source_path": "KR5c0057_070.txt",
+      "source_blob_sha": "2aaad97b670797e9dfd0e202686cdf9208209713",
+      "source_file_bytes": 551,
+      "chapter_heading_expected": "70 第七十章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_071",
+      "chapter_number": 71,
+      "source_path": "KR5c0057_071.txt",
+      "source_blob_sha": "34ae10d811dc1a9e99e7425aab92ca39ca1e8bbd",
+      "source_file_bytes": 466,
+      "chapter_heading_expected": "71 第七十一章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_072",
+      "chapter_number": 72,
+      "source_path": "KR5c0057_072.txt",
+      "source_blob_sha": "9f4da7524507b5a393da318a3f891ef15521ba9a",
+      "source_file_bytes": 531,
+      "chapter_heading_expected": "72 第七十二章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_073",
+      "chapter_number": 73,
+      "source_path": "KR5c0057_073.txt",
+      "source_blob_sha": "92173b9fdaffefe63c58beaafb8c6b5734295cb9",
+      "source_file_bytes": 598,
+      "chapter_heading_expected": "73 第七十三章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_074",
+      "chapter_number": 74,
+      "source_path": "KR5c0057_074.txt",
+      "source_blob_sha": "e08f5f3be895462714a290e53bc6cf360aa632bf",
+      "source_file_bytes": 613,
+      "chapter_heading_expected": "74 第七十四章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_075",
+      "chapter_number": 75,
+      "source_path": "KR5c0057_075.txt",
+      "source_blob_sha": "952e96a606132ce7ce27e0a3dbf6297dc4559859",
+      "source_file_bytes": 563,
+      "chapter_heading_expected": "75 第七十五章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_076",
+      "chapter_number": 76,
+      "source_path": "KR5c0057_076.txt",
+      "source_blob_sha": "e57b0d2c9b2012a3a33b01df3ea8bcc2bc8c1ea2",
+      "source_file_bytes": 571,
+      "chapter_heading_expected": "76 第七十六章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_077",
+      "chapter_number": 77,
+      "source_path": "KR5c0057_077.txt",
+      "source_blob_sha": "dd617e9ce09aaf9463d40532cd39adecde636afa",
+      "source_file_bytes": 715,
+      "chapter_heading_expected": "77 第七十七章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_078",
+      "chapter_number": 78,
+      "source_path": "KR5c0057_078.txt",
+      "source_blob_sha": "0f38c95efa19bedadccabe6156123f86a0a354ae",
+      "source_file_bytes": 612,
+      "chapter_heading_expected": "78 第七十八章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_079",
+      "chapter_number": 79,
+      "source_path": "KR5c0057_079.txt",
+      "source_blob_sha": "435359af7175269e926fb0e0056dce7d5bfa0de0",
+      "source_file_bytes": 494,
+      "chapter_heading_expected": "79 第七十九章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_080",
+      "chapter_number": 80,
+      "source_path": "KR5c0057_080.txt",
+      "source_blob_sha": "6837bd758eab1e24bfb7f4367b719659e6c50d6f",
+      "source_file_bytes": 718,
+      "chapter_heading_expected": "80 第八十章",
+      "content_match": "exact_after_pinned_cleaning"
+    },
+    {
+      "record_id": "KR5c0057_081",
+      "chapter_number": 81,
+      "source_path": "KR5c0057_081.txt",
+      "source_blob_sha": "f02a6d822c77f60ca86204e261a06fb4b622f9fa",
+      "source_file_bytes": 647,
+      "chapter_heading_expected": "81 第八十一章",
+      "content_match": "exact_after_pinned_cleaning"
+    }
+  ]
 }
