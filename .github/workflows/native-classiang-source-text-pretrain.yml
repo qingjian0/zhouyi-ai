@@ -93,7 +93,7 @@ jobs:
             echo "should_run=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if grep -Fqx -e 'prototype/classiang_native_pretraining_scope_expansion.py' -e 'prototype/classiang_native_seed_artifact_extract.py' -e 'tests/test_classiang_native_pretraining_scope_expansion.py' -e 'tests/test_classiang_native_seed_artifact_extract.py' -e 'data/classiang_native_pretraining_source_scope_expansion_decision_v1.json' <<< "$changed_files"; then
+          if grep -Fqx -e 'prototype/classiang_native_pretraining_scope_expansion.py' -e 'prototype/classiang_native_seed_artifact_extract.py' -e 'tests/test_classiang_native_pretraining_scope_expansion.py' -e 'tests/test_classiang_native_seed_artifact_extract.py' -e 'data/classiang_native_pretraining_source_scope_expansion_decision_v1.json' -e '.github/workflows/native-classiang-source-text-pretrain.yml' <<< "$changed_files"; then
             echo "should_run_expanded=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_run_expanded=false" >> "$GITHUB_OUTPUT"
@@ -710,6 +710,53 @@ jobs:
           python -m prototype.classiang_native_generation_eval \
             --checkpoint artifacts/classiang-expanded-cc-by-sa-64x2.pt \
             --report artifacts/classiang-expanded-cc-by-sa-generation-report.json
+      - name: Train CC BY-SA causal-only objective ablation on identical admitted records
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-expanded/expanded_admitted_seed \
+            --license-cohort CC-BY-SA-4.0 --checkpoint artifacts/classiang-expanded-cc-by-sa-causal-only-64x2.pt \
+            --report artifacts/classiang-expanded-cc-by-sa-causal-only-64x2-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 16 --epochs 2 --parallel-span-weight 0.0
+      - name: Evaluate causal-only CC BY-SA candidate with canonical streaming decoder
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-expanded-cc-by-sa-causal-only-64x2.pt \
+            --report artifacts/classiang-expanded-cc-by-sa-causal-only-generation-report.json
+      - name: Compare joint and causal-only CC BY-SA objectives
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root=Path("artifacts")
+          joint=json.loads((root/"classiang-expanded-cc-by-sa-64x2-report.json").read_text(encoding="utf-8"))
+          causal=json.loads((root/"classiang-expanded-cc-by-sa-causal-only-64x2-report.json").read_text(encoding="utf-8"))
+          joint_gen=json.loads((root/"classiang-expanded-cc-by-sa-generation-report.json").read_text(encoding="utf-8"))
+          causal_gen=json.loads((root/"classiang-expanded-cc-by-sa-causal-only-generation-report.json").read_text(encoding="utf-8"))
+          for report in (joint, causal):
+              assert report["license_cohort"]=="CC-BY-SA-4.0"
+              assert report["locked_test_loaded"] is False and report["semantic_gold_used"] is False
+          assert joint["corpus_manifest_sha256"]==causal["corpus_manifest_sha256"]
+          assert joint["source_seed_manifest_sha256"]==causal["source_seed_manifest_sha256"]
+          assert joint["pretraining_admission_ledger_sha256"]==causal["pretraining_admission_ledger_sha256"]
+          assert (joint["train_records"],joint["dev_records"],joint["parameter_count"],joint["seed"]) == (causal["train_records"],causal["dev_records"],causal["parameter_count"],causal["seed"])
+          assert joint["config"]["parallel_span_loss_weight"]==0.25
+          assert causal["config"]["parallel_span_loss_weight"]==0.0
+          assert causal["config"]["epochs"]==joint["config"]["epochs"]==2
+          assert causal["config"]["dimension"]==joint["config"]["dimension"]==64
+          metrics=("mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate","mean_pairwise_common_span_ratio","max_pairwise_common_span_ratio")
+          comparison={
+              "format":"zhouyi-ai.native-classiang-parallel-objective-ablation",
+              "schema_version":1,
+              "cohort":"CC-BY-SA-4.0",
+              "controls":{"same_source_manifest":True,"same_admission_ledger":True,"same_train_dev_records":True,"same_model_size":True,"same_seed":True,"same_epochs":True,"same_optimizer":True,"same_decode":"greedy"},
+              "joint_objective":{"parallel_span_loss_weight":0.25,"validation_perplexity":joint["validation_metrics"]["perplexity"],"mean_next_byte_cross_entropy":joint["validation_metrics"]["mean_next_byte_cross_entropy"],"generation":{k:joint_gen[k] for k in metrics},"distinct_output_count":joint_gen["distinct_output_count"]},
+              "causal_only_objective":{"parallel_span_loss_weight":0.0,"validation_perplexity":causal["validation_metrics"]["perplexity"],"mean_next_byte_cross_entropy":causal["validation_metrics"]["mean_next_byte_cross_entropy"],"generation":{k:causal_gen[k] for k in metrics},"distinct_output_count":causal_gen["distinct_output_count"]},
+              "claim_boundary":"One controlled objective ablation on the same admitted CC BY-SA train/dev package. It can identify a generation/diversity trade-off for this checkpoint and prompt set only; it is not a semantic or CPG-EI capability evaluation."
+          }
+          (root/"classiang-expanded-cc-by-sa-objective-ablation.json").write_text(json.dumps(comparison,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+          print(json.dumps(comparison,ensure_ascii=False,indent=2))
+          PY
       - name: Compare expanded data against reusable 619-row baseline
         run: |
           python - <<'PY'
@@ -769,7 +816,8 @@ jobs:
           assert hashlib.sha256(ledger).hexdigest()==admission["admission_ledger_sha256"]
           assert hashlib.sha256(derived).hexdigest()==admission["derived_manifest_sha256"]
           expected=(("CC0-1.0","classiang-expanded-cc0-64x2.pt","classiang-expanded-cc0-64x2-report.json"),
-                    ("CC-BY-SA-4.0","classiang-expanded-cc-by-sa-64x2.pt","classiang-expanded-cc-by-sa-64x2-report.json"))
+                    ("CC-BY-SA-4.0","classiang-expanded-cc-by-sa-64x2.pt","classiang-expanded-cc-by-sa-64x2-report.json"),
+                    ("CC-BY-SA-4.0","classiang-expanded-cc-by-sa-causal-only-64x2.pt","classiang-expanded-cc-by-sa-causal-only-64x2-report.json"))
           for lid,ck,rp in expected:
               report=json.loads((Path("artifacts")/rp).read_text(encoding="utf-8"))
               assert report["license_cohort"]==lid
@@ -798,6 +846,7 @@ jobs:
           path: |
             artifacts/classiang-expanded-*
             artifacts/classiang-expanded-data-comparison.json
+            artifacts/classiang-expanded-cc-by-sa-objective-ablation.json
             artifacts/expanded-provenance/**
           if-no-files-found: error
           retention-days: 30
