@@ -99,9 +99,140 @@ jobs:
             echo "has_checkpoints=false" >> "$GITHUB_OUTPUT"
           fi
 
-  pretrain:
+  pretrain-admission:
     needs: detect
     if: (needs.detect.outputs.should_run == 'true' || (needs.detect.outputs.should_run == 'false' && needs.detect.outputs.has_checkpoints == 'false' && github.event_name == 'pull_request')) && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    outputs:
+      admitted: ${{ steps.gate.outputs.admitted }}
+    steps:
+      - name: Download the exact pinned source-text seed for policy admission
+        uses: actions/download-artifact@v4
+        with:
+          name: classical-source-text-seed-candidates-m1
+          path: .cache/upstream-classical-gold
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id || inputs.source_run_id || 47439581125 }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Require per-source unsupervised pretraining permission
+        id: gate
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(".cache/upstream-classical-gold/source_text_seed")
+          manifest_raw = (root / "manifest.json").read_bytes()
+          manifest = json.loads(manifest_raw.decode("utf-8"))
+          if manifest.get("release_tier") != "provisional_source_text_seed":
+              raise SystemExit("unexpected source-text seed release tier")
+          if manifest.get("status") != "candidate_source_text_package_ready":
+              raise SystemExit("source-text seed is not in the expected candidate-ready state")
+
+          cohorts = {
+              "CC0-1.0": (root, manifest["splits"]),
+              "CC-BY-SA-4.0": (
+                  root / "cc_by_sa_4.0",
+                  manifest["licensed_sets"]["CC-BY-SA-4.0"]["splits"],
+              ),
+          }
+          blocked = []
+          summary = {}
+          for license_id, (split_root, split_specs) in cohorts.items():
+              if license_id == "CC-BY-SA-4.0":
+                  licensed = manifest["licensed_sets"]["CC-BY-SA-4.0"]
+                  if licensed.get("source_license") != "CC BY-SA 4.0":
+                      raise SystemExit("CC BY-SA source declaration mismatch")
+                  if licensed.get("attribution_required") is not True or licensed.get("share_alike_required") is not True:
+                      raise SystemExit("CC BY-SA obligations are missing")
+              train_families = set()
+              for split in ("train", "dev"):
+                  spec = split_specs[split]
+                  rel = spec["path"]
+                  if Path(rel).name != rel:
+                      raise SystemExit(f"unsafe {license_id} {split} path")
+                  raw = (split_root / rel).read_bytes()
+                  if hashlib.sha256(raw).hexdigest() != spec["sha256"]:
+                      raise SystemExit(f"{license_id} {split} SHA-256 mismatch")
+                  rows = [json.loads(line) for line in raw.decode("utf-8").splitlines() if line.strip()]
+                  if len(rows) != spec["record_count"]:
+                      raise SystemExit(f"{license_id} {split} record count mismatch")
+                  families = {row.get("source_family_id") for row in rows}
+                  if None in families or families != set(spec["source_families"]):
+                      raise SystemExit(f"{license_id} {split} source-family manifest mismatch")
+                  if split == "train":
+                      train_families = families
+                  elif train_families & families:
+                      raise SystemExit(f"{license_id} train/dev source-family leakage")
+                  for index, row in enumerate(rows, 1):
+                      if row.get("license_id") != license_id:
+                          raise SystemExit(f"{license_id} {split} row {index} license mismatch")
+                      text = row.get("text")
+                      if not isinstance(text, str) or not text.strip():
+                          raise SystemExit(f"{license_id} {split} row {index} has empty text")
+                      text_bytes = text.encode("utf-8")
+                      if row.get("text_sha256") != hashlib.sha256(text_bytes).hexdigest():
+                          raise SystemExit(f"{license_id} {split} row {index} text digest mismatch")
+                      if row.get("utf8_bytes") != len(text_bytes):
+                          raise SystemExit(f"{license_id} {split} row {index} byte count mismatch")
+                      permitted = row.get("unsupervised_pretraining_permitted") is True
+                      review_id = row.get("unsupervised_pretraining_review_id")
+                      has_review = isinstance(review_id, str) and bool(review_id.strip())
+                      if not permitted or not has_review:
+                          blocked.append({
+                              "license_cohort": license_id,
+                              "split": split,
+                              "record_index": index,
+                              "source_family_id": row["source_family_id"],
+                              "work_id": row.get("work_id"),
+                              "permission": permitted,
+                              "review_reference_present": has_review,
+                          })
+                  summary.setdefault(license_id, {})[split] = {
+                      "records": len(rows),
+                      "source_families": len(families),
+                  }
+
+          admitted = not blocked
+          report = {
+              "format": "zhouyi-ai.native-classiang-unsupervised-pretraining-admission",
+              "schema_version": 1,
+              "source_manifest_sha256": hashlib.sha256(manifest_raw).hexdigest(),
+              "decision": "admitted" if admitted else "blocked_missing_use_specific_admission",
+              "policy": "every train and dev source record must carry unsupervised_pretraining_permitted=true and a non-empty unsupervised_pretraining_review_id",
+              "cohorts": summary,
+              "blocked_record_count": len(blocked),
+              "blocked_records": blocked,
+              "locked_test_opened": False,
+              "semantic_gold_admitted": False,
+              "claim_boundary": "This is a project use-specific gate, not a legal opinion or semantic Gold admission.",
+          }
+          report_path = Path("artifacts/source-text-pretraining-admission.json")
+          report_path.parent.mkdir(parents=True, exist_ok=True)
+          report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"admitted={'true' if admitted else 'false'}\n")
+          print(json.dumps({
+              "decision": report["decision"],
+              "source_manifest_sha256": report["source_manifest_sha256"],
+              "cohorts": summary,
+              "blocked_record_count": len(blocked),
+          }, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload the source-text admission decision
+        uses: actions/upload-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admission
+          path: artifacts/source-text-pretraining-admission.json
+          if-no-files-found: error
+          retention-days: 30
+
+  pretrain:
+    needs: [detect, pretrain-admission]
+    if: needs.pretrain-admission.outputs.admitted == 'true' && (needs.detect.outputs.should_run == 'true' || (needs.detect.outputs.should_run == 'false' && needs.detect.outputs.has_checkpoints == 'false' && github.event_name == 'pull_request')) && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
