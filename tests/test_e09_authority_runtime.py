@@ -358,6 +358,16 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
 
         temp = tempfile.TemporaryDirectory(prefix="e09-native-service-owner-")
         root = Path(temp.name)
+        staging_root = root / "runtime-code"
+        staging_root.mkdir()
+        shutil.copytree(
+            Path.cwd() / "prototype",
+            staging_root / "prototype",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+        for staged_path in staging_root.rglob("*"):
+            os.chmod(staged_path, 0o755 if staged_path.is_dir() else 0o644)
+        os.chmod(staging_root, 0o755)
 
         def cleanup_temp():
             subprocess.run(
@@ -367,9 +377,10 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
             temp.cleanup()
 
         self.addCleanup(cleanup_temp)
-        # The service UID and the unprivileged client must be able to traverse
-        # the temporary root; the database and socket directories below retain
-        # their own strict service-owned modes.
+        # Use an independently readable staging copy: hosted runner workspaces
+        # may intentionally be private to the checkout owner. Do not relax those
+        # workspace permissions just to launch the service under another UID.
+        # The database and socket directories below retain their own strict modes.
         os.chmod(root, 0o711)
         database_dir = root / "private-db"
         socket_dir = root / "client-ipc"
@@ -480,10 +491,10 @@ print(json.dumps({
                 [
                     sudo, "-n", "-u", service_user.pw_name, "--",
                     sys.executable, "-c", service_script,
-                    os.getcwd(), str(database_path), str(socket_path),
+                    str(staging_root), str(database_path), str(socket_path),
                     str(client_user.pw_uid), str(socket_group.gr_gid), scope,
                 ],
-                cwd=os.getcwd(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                cwd=str(staging_root), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE, text=True,
             )
             ready, _, _ = select.select([process.stdout], [], [], 15)
@@ -513,10 +524,10 @@ print(json.dumps({
                 [
                     sudo, "-n", "-u", client_user.pw_name, "--",
                     sys.executable, "-c", client_script,
-                    os.getcwd(), str(socket_path), scope, "episode:service-owner",
+                    str(staging_root), str(socket_path), scope, "episode:service-owner",
                     "episode:service-owner:observation:1",
                 ],
-                cwd=os.getcwd(), capture_output=True, text=True, timeout=10,
+                cwd=str(staging_root), capture_output=True, text=True, timeout=10,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)
