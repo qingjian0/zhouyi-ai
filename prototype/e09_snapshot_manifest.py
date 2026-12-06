@@ -35,7 +35,7 @@ _UNSIGNED_FIELDS = frozenset({
     "signature_algorithm",
 })
 _MANIFEST_FIELDS = _UNSIGNED_FIELDS | {"signature"}
-_SIGNATURE_DOMAIN = b"zhouyi-ai:e09-snapshot-manifest:v1\\x00"
+_SIGNATURE_DOMAIN = b"zhouyi-ai:e09-snapshot-manifest:v1\x00"
 
 
 def _manifest_signing_bytes(unsigned_manifest: dict) -> bytes:
