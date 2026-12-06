@@ -14,6 +14,7 @@ import signal
 import stat
 import sys
 import threading
+import time
 from typing import Any
 
 
@@ -132,11 +133,17 @@ def run_service(config_path: str | Path, *, expected_parent_pid: int | None = No
             "error_type": type(exc).__name__,
         }, ensure_ascii=False), file=sys.stderr, flush=True)
         if runtime is not None:
-            try:
-                runtime.close()
-            except Exception as close_exc:
-                print(f"STARTUP_CLEANUP_FAILED: {type(close_exc).__name__}: {close_exc}",
-                      file=sys.stderr, flush=True)
+            while True:
+                try:
+                    runtime.close()
+                    break
+                except Exception as close_exc:
+                    print(json.dumps({
+                        "event": "STARTUP_CLEANUP_RETRY",
+                        "service_id": config["service_id"],
+                        "error_type": type(close_exc).__name__,
+                    }, separators=(",", ":")), file=sys.stderr, flush=True)
+                    time.sleep(1.0)
         return 1
 
     # Keep the service process alive and retry a failed bounded drain. Existing
