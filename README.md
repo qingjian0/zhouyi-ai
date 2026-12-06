@@ -29,7 +29,7 @@ Zhouyi-AI 的主体是 **CPG-EI（组合并行生成与易象启发式认知架�
 - 《老子》传世本候选已完成上游结构审计：ECT-KRP 固定文件含 81 条连续章节记录，已复用既有 M1/M19 队列；Kanripo 主文本样本 `BASEEDITION=tls` 与总目录 `BASEEDITION=ZHW` 不同；KR5 包装语料确认 TLS 来源标记，并与 ECT-KRP 逐章 81/81 对齐，属于同一上游的不同加工，不是独立见证。具体 TLS 来源名称及 ZHW 版本仍未解析。文本是清洗候选，不是外交式转录或 Gold，见 [《老子》来源审计](docs/LAOZI_ECT_KRP_SOURCE_AUDIT_V1.md)。
 - Classiang 类象认知能力核心已通过 PR #543 合并；PR #605/#607 建立统一符号闭环与 SROK 结构训练；PR #611/#612 增加监督文本跨度学习、审阅反馈、困难负例训练及三阶关系对照；PR #613 增加证据保真的主动审阅队列。PR #614（精确跨度边界修复）和 PR #616（移除精确短语查表捷径）均已合并到 dev。**数据策略已调整为“宽语料先训练、核心 Gold 再审核”**：普通来源文本可在满足最低来源/许可与数据完整性要求后直接用于无监督预训练；AI 弱标注/候选可用于明确标记的探索性训练；只有核心概念、关键关系和正式能力评测样本才进入严格 Gold 审核。Gold 不再阻塞主模型训练。来源与许可追踪、许可隔离、数据去重和评测集隔离仍须保留；CI 通过不等于语义能力通过。
 - E12-A6/ZPCM：权威事件日志、candidate/evidence/action SQLite 当前状态投影（事务触发器）、digest 校验与原子重建、SQLite scratch 有界重放已进入 dev；启动仍为 O(N) 语义重放，持久化快速 checkpoint、故障压力和 exact-head RSS 验收未完成。
-- M19 古籍审核链路（2026-12-01）：PR #659 校正《老子》规范见证目录；#660 增加 AI 内容审核与来源权利尽调档案；#661/#662 增加三调用审核执行器、逐调用 fsync 检查点与输出锁；#663 将已完成输出逐字段绑定到固定队列和三条调用日志；#664 已 squash 合并到 dev（`53c857f739c2421de57f2add0391916eec87b14c`），增加所有者显式授权、按许可分组、有界批次和可校验续跑的 M19 执行入口。PR #663 精确头 CI #46665345638 通过；PR #664 精确头 CI #46671393369 通过：2,983 项测试通过、30 项跳过，E12-A6/M2 RSS 和 research detection 成功，research-evaluations 按路径跳过。最新队列 #46671393464 有 16 部 / 756 条 M1 字节证据绑定记录（CC0 535、CC BY-SA 4.0 221），全部仍为 source_unverified；真实 AI 审核、独立评议、M2 Gold span、权利收据、正式 Gold 和训练资格仍为 0。CI 与 AI 预筛不等于真实来源核验或训练准入。
+- 典籍文本默认处理策略（2026-12-05）：采用 [Gold-Lite 一次性 AI 批处理规范](docs/GOLD_LITE_ONE_PASS_TEXT_PROCESSING_V1.md)，按上下文容量分批读取，一次完成文本清洗、明显异常、异文/疑难字提示和争议标记，并输出不可覆盖原文的候选训练文本。普通整理不要求逐条人工校勘或多轮仲裁；但只有具备可用训练权限的来源才可进入无监督预训练，仍须通过逐来源用途授权与来源绑定门禁（见 [Classiang 原生联合训练手册](docs/CLASSIANG_NATIVE_JOINT_RUNBOOK_V1.md)）。来源许可未知或禁止训练时不得自动放行。M19/G1/G2/G3 保留为专项高保证或正式评测路径。
 - 近期已合并：PR #517、#519–#521、#523–#530（CPG-EI、N0.10、M1/M2、易象编码及实验审计支撑；#518 已由 #529 重建替代）、#543–#551（类象核心与计算/记忆支撑）、#605–#607、#611–#622（类象闭环、训练、主动审阅、Gold 准入、E09 快照、原生组合及互操作）、#624（稀疏高阶组合头）、#627（原生结构/语言工程基线）、#628（组合学习器梯度回归）、#629（古籍文本优先规范）、#631（15 部上游古籍候选复用与 M1 暂存）；更早成果见 Git 历史。
 - 已清理重复/过时 PR：#433、#438、#445–#449、#518。M22、M24–M26 文件与测试已在 dev；M23 的 dev 版本比旧 PR 分支更新。#433 的旧聚合分支没有带来 dev 缺失文件，保留的编码转移和配对校验改进已单独移植。
 - Gold / 原生模型主线：PR #617（Gold 准入门禁）、#606（E09 SQLite 原子快照）、#620（原生有序关系组合）、#621（CPG-EI 互操作）、#622（M58 证据约束非路径映射）和 #627（原生结构+UTF-8 byte 语言模型及 Gold-gated 训练入口）已合并到 dev。PR #627 合并提交 `0cbc73fbaf56e911d6f9b3ae03f1d547646410cb`；精确头 `da1d7c4d55c60666de37a1a4a427c560c1386e41` 的原生语言专项 CI #46248124904 与整仓 CI #46248124877 全部成功。该 PR 的初始结构基线当时仍为独立手工梯度；后续 PR #643/#644 已将可微结构镜像、语言/结构/对齐联合梯度、validation 选模、early stopping 和 optimizer checkpoint 恢复合并到 dev。当前真实 Gold 训练结果仍为 0；联合训练的文件级入口与隔离 locked-test evaluator 见 [联合训练运行手册](docs/CLASSIANG_NATIVE_JOINT_RUNBOOK_V1.md)。
@@ -64,6 +64,8 @@ Zhouyi-AI 的主体是 **CPG-EI（组合并行生成与易象启发式认知架�
 - [仓库结构与研发导航](docs/REPOSITORY_MAP.md) — 目录职责、核心模块入口、数据分层、分支/PR/CI 整理规则。
 
 - [权限、授权与执行限制记录](docs/ACCESS_AND_EXECUTION_LIMITATIONS.md)
+- [Gold-Lite 一次性 AI 典籍整理器使用说明](docs/GOLD_LITE_PROCESSOR_USAGE_V1.md)
+- [Gold-Lite 一次性 AI 典籍整理器](prototype/gold_lite_processor.py)
 - [M19 有界 AI 古籍审核执行手册](docs/M19_AI_REVIEW_EXECUTION_V1.md)
 - [历史：Classiang Gold 数据准入 v2（已废弃）](docs/CLASSIANG_GOLD_DATASET_ADMISSION_V2.md)
 - [Classiang Gold 分级准入 G1/G2/G3 v1](docs/CLASSIANG_GOLD_ADMISSION_TIERS_V1.md)
