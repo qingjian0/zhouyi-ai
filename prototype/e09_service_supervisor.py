@@ -60,12 +60,12 @@ class RunningService:
 
 def _systemd_notify(state: str) -> bool:
     """Send one datagram to systemd's optional NOTIFY_SOCKET."""
-    if not isinstance(state, str) or not state or "\\x00" in state:
+    if not isinstance(state, str) or not state or "\x00" in state:
         raise DeploymentSupervisorError("systemd notification state is invalid")
     target = os.environ.get("NOTIFY_SOCKET")
     if not target:
         return False
-    address = "\\x00" + target[1:] if target.startswith("@") else target
+    address = "\x00" + target[1:] if target.startswith("@") else target
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
             client.connect(address)
