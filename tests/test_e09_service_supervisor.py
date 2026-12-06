@@ -1,0 +1,174 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import pwd
+import select
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+class SharedServiceSupervisorProcessTests(unittest.TestCase):
+    def test_three_service_processes_start_probe_and_drain_in_dependency_order(self):
+        sudo = shutil.which("sudo")
+        if sudo is None or os.name != "posix" or not hasattr(socket, "SO_PEERCRED"):
+            self.skipTest("sudo and Linux SO_PEERCRED are required")
+        try:
+            identities = [
+                pwd.getpwnam("daemon"),
+                pwd.getpwnam("nobody"),
+                pwd.getpwnam("www-data"),
+            ]
+        except KeyError:
+            self.skipTest("daemon, nobody and www-data users are required")
+        if len({item.pw_uid for item in identities}) != 3:
+            self.skipTest("the three service UIDs must be distinct")
+        if os.geteuid() == 0:
+            self.skipTest("the integration controller must be unprivileged and invoke the supervisor via sudo")
+
+        temporary = tempfile.TemporaryDirectory(prefix="e09-shared-supervisor-")
+        root = Path(temporary.name)
+        self.addCleanup(temporary.cleanup)
+        staging = root / "staging"
+        staging.mkdir()
+        shutil.copytree(
+            Path.cwd() / "prototype", staging / "prototype",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+        shutil.copytree(
+            Path.cwd() / "tests", staging / "tests",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+
+        def sudo_run(args, *, timeout=10):
+            result = subprocess.run(
+                [sudo, "-n", *args],
+                capture_output=True, text=True, timeout=timeout,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result
+
+        sudo_run(["chown", "-R", "root:root", str(root)])
+        sudo_run(["chmod", "0755", str(root), str(staging)])
+        service_ids = ("e09-authority", "e09-verifier", "e12a6-writer")
+        socket_modes = {
+            "e09-authority": 0o2710,
+            "e09-verifier": 0o710,
+            "e12a6-writer": 0o700,
+        }
+        socket_paths = {}
+        config_paths = {}
+        for service_id, identity in zip(service_ids, identities):
+            parent = root / f"socket-{service_id}"
+            socket_path = parent / "service.sock"
+            socket_modes[service_id]
+            sudo_run([
+                "install", "-d", "-o", str(identity.pw_uid), "-g", str(identity.pw_gid),
+                "-m", format(socket_modes[service_id], "04o"), str(parent),
+            ])
+            socket_paths[service_id] = socket_path
+
+        def write_configuration(*, fail_service=None):
+            services = []
+            for service_id, identity in zip(service_ids, identities):
+                parent_mode = socket_modes[service_id]
+                socket_gid = None if service_id == "e12a6-writer" else identity.pw_gid
+                factory_config = {
+                    "service_id": service_id,
+                    "socket_path": str(socket_paths[service_id]),
+                    "socket_parent_mode": parent_mode,
+                    "socket_gid": socket_gid,
+                    "health_probe_uids": [0],
+                    "fail_start": service_id == fail_service,
+                }
+                config = {
+                    "schema_version": 1,
+                    "service_id": service_id,
+                    "expected_uid": identity.pw_uid,
+                    "expected_gid": identity.pw_gid,
+                    "factory": "tests.service_supervisor_fixtures:make_fake_runtime",
+                    "factory_config": factory_config,
+                }
+                config_path = root / f"{service_id}.json"
+                config_path.write_text(json.dumps(config, sort_keys=True) + "\n", encoding="utf-8")
+                sudo_run(["chown", f"root:{identity.pw_gid}", str(config_path)])
+                sudo_run(["chmod", "0640", str(config_path)])
+                config_paths[service_id] = config_path
+                services.append({
+                    "service_id": service_id,
+                    "uid": identity.pw_uid,
+                    "gid": identity.pw_gid,
+                    "supplementary_gids": [],
+                    "working_directory": str(staging),
+                    "config_path": str(config_path),
+                    "socket_path": str(socket_paths[service_id]),
+                    "startup_timeout_seconds": 10,
+                    "shutdown_timeout_seconds": 10,
+                })
+            manifest = root / "services.json"
+            manifest.write_text(json.dumps({
+                "schema_version": 1,
+                "services": services,
+            }, sort_keys=True) + "\n", encoding="utf-8")
+            sudo_run(["chown", "root:root", str(manifest)])
+            sudo_run(["chmod", "0640", str(manifest)])
+            return manifest
+
+        def launch_supervisor(manifest):
+            return subprocess.Popen(
+                [
+                    sudo, "-n", "-u", "root", "--",
+                    sys.executable, "-m", "prototype.e09_service_supervisor",
+                    "--manifest", str(manifest),
+                ],
+                cwd=staging,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+
+        manifest = write_configuration()
+        process = launch_supervisor(manifest)
+        try:
+            ready, _, _ = select.select([process.stdout], [], [], 30)
+            self.assertTrue(ready, "supervisor did not emit readiness")
+            line = process.stdout.readline()
+            self.assertEqual(json.loads(line), {
+                "event": "READY",
+                "services": list(service_ids),
+            })
+            for service_id in service_ids:
+                self.assertTrue(socket_paths[service_id].is_socket(), service_id)
+            process.send_signal(signal.SIGTERM)
+            output, _ = process.communicate(timeout=30)
+            self.assertEqual(process.returncode, 0, output)
+            self.assertIn('"event":"STOPPED"', output)
+            for service_id in service_ids:
+                self.assertFalse(socket_paths[service_id].exists(), service_id)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+
+        # A Verifier startup failure must roll back the already-ready Authority
+        # without starting the Writer or leaving an owned socket behind.
+        manifest = write_configuration(fail_service="e09-verifier")
+        failed = launch_supervisor(manifest)
+        output, _ = failed.communicate(timeout=30)
+        self.assertEqual(failed.returncode, 1, output)
+        self.assertIn("SUPERVISOR_FAILED", output)
+        self.assertFalse(socket_paths["e09-authority"].exists())
+        self.assertFalse(socket_paths["e09-verifier"].exists())
+        self.assertFalse(socket_paths["e12a6-writer"].exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
