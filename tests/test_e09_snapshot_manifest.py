@@ -400,6 +400,11 @@ class SnapshotManifestTests(unittest.TestCase):
         old_keyring = SnapshotManifestEd25519Keyring({
             old_identity: public_bytes(old_private),
         })
+        with self.assertRaisesRegex(SnapshotManifestError, "revoked snapshot key identity is malformed"):
+            SnapshotManifestEd25519Keyring(
+                {old_identity: public_bytes(old_private)},
+                revoked_keys=([old_identity[0], old_identity[1], old_identity[2]],),
+            )
         self.assertTrue(old_keyring.verify(
             old_identity[0], "Ed25519", old_message, old_signature,
         ))
