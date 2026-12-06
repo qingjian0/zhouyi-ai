@@ -1,0 +1,451 @@
+"""Signed E09 snapshot manifests with an external monotonic commit checkpoint.
+
+A signature alone does not prevent rollback. The verifier therefore accepts a
+snapshot only when its exact immutable snapshot/manifest pair is selected by an
+independently durable compare-and-swap checkpoint.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import tempfile
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Callable, Protocol
+
+from prototype.shared_evidence_protocol import canonical_json
+
+
+MANIFEST_FORMAT = "zhouyi-ai.e09-snapshot-manifest"
+MANIFEST_SCHEMA_VERSION = 1
+SIGNATURE_ALGORITHM = "Ed25519"
+_MAX_MANIFEST_BYTES = 1024 * 1024
+_PUBLICATION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+_UNSIGNED_FIELDS = frozenset({
+    "format", "schema_version", "generation", "publication_id",
+    "snapshot_filename", "snapshot_size", "snapshot_sha256",
+    "journal_mode", "event_high_water_marks", "published_at",
+    "signer_issuer_id", "signer_key_id", "signer_key_epoch",
+    "signature_algorithm",
+})
+_MANIFEST_FIELDS = _UNSIGNED_FIELDS | {"signature"}
+
+
+class SnapshotManifestError(RuntimeError):
+    """A signed snapshot could not be committed or safely verified."""
+
+
+@dataclass(frozen=True)
+class SnapshotCheckpoint:
+    """Value stored by an external, durable monotonic checkpoint service.
+
+    event_high_water_marks is a sorted immutable tuple of (episode_id,
+    sequence_no) pairs. A production implementation must persist this value
+    outside the snapshot/manifest rollback domain.
+    """
+
+    generation: int
+    publication_id: str
+    snapshot_filename: str
+    snapshot_sha256: str
+    manifest_filename: str
+    manifest_sha256: str
+    event_high_water_marks: tuple[tuple[str, int], ...]
+
+    def as_dict(self) -> dict:
+        return {
+            "generation": self.generation,
+            "publication_id": self.publication_id,
+            "snapshot_filename": self.snapshot_filename,
+            "snapshot_sha256": self.snapshot_sha256,
+            "manifest_filename": self.manifest_filename,
+            "manifest_sha256": self.manifest_sha256,
+            "event_high_water_marks": {
+                episode_id: sequence_no
+                for episode_id, sequence_no in self.event_high_water_marks
+            },
+        }
+
+    @classmethod
+    def from_dict(cls, value: dict) -> "SnapshotCheckpoint":
+        if not isinstance(value, dict) or set(value) != {
+            "generation", "publication_id", "snapshot_filename",
+            "snapshot_sha256", "manifest_filename", "manifest_sha256",
+            "event_high_water_marks",
+        }:
+            raise SnapshotManifestError("checkpoint has an invalid closed schema")
+        marks = value["event_high_water_marks"]
+        if not isinstance(marks, dict):
+            raise SnapshotManifestError("checkpoint high-water marks must be an object")
+        return cls(
+            generation=value["generation"],
+            publication_id=value["publication_id"],
+            snapshot_filename=value["snapshot_filename"],
+            snapshot_sha256=value["snapshot_sha256"],
+            manifest_filename=value["manifest_filename"],
+            manifest_sha256=value["manifest_sha256"],
+            event_high_water_marks=tuple(sorted(marks.items())),
+        )
+
+
+class SnapshotCheckpointStore(Protocol):
+    """External anti-rollback anchor with durable monotonic CAS semantics."""
+
+    def read_committed(self) -> SnapshotCheckpoint | None:
+        """Return the only committed pair, or None before first publication."""
+
+    def compare_and_swap(
+        self, expected_generation: int, new_checkpoint: SnapshotCheckpoint,
+    ) -> bool:
+        """Durably commit only when the current generation equals the expected one."""
+
+
+class SnapshotSigner(Protocol):
+    def sign(self, issuer_id: str, message: bytes) -> str:
+        """Return a Base64 Ed25519 signature from an external signer."""
+
+
+def _publication_names(generation: int, publication_id: str) -> tuple[str, str]:
+    if type(generation) is not int or generation < 1:
+        raise SnapshotManifestError("snapshot generation must be a positive integer")
+    if (not isinstance(publication_id, str)
+            or not _PUBLICATION_ID_RE.fullmatch(publication_id)):
+        raise SnapshotManifestError("publication_id is not a safe filename token")
+    stem = f"e09-snapshot-g{generation}-{publication_id}"
+    return f"{stem}.sqlite3", f"{stem}.manifest.json"
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _read_high_water_marks(snapshot_path: Path) -> dict[str, int]:
+    if snapshot_path.is_symlink() or not snapshot_path.is_file():
+        raise SnapshotManifestError("snapshot must be an existing regular file")
+    for suffix in ("-wal", "-shm"):
+        if Path(str(snapshot_path) + suffix).exists():
+            raise SnapshotManifestError("snapshot must not have SQLite WAL/SHM sidecars")
+    connection = None
+    try:
+        connection = sqlite3.connect(
+            snapshot_path.resolve(strict=True).as_uri() + "?mode=ro&immutable=1",
+            uri=True,
+        )
+        connection.execute("PRAGMA query_only=ON")
+        integrity = connection.execute("PRAGMA quick_check").fetchone()
+        if integrity is None or integrity[0] != "ok":
+            raise SnapshotManifestError("snapshot database integrity check failed")
+        journal = connection.execute("PRAGMA journal_mode").fetchone()
+        if journal is None or str(journal[0]).upper() != "DELETE":
+            raise SnapshotManifestError("snapshot database must use standalone DELETE journal mode")
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        if "events" not in tables:
+            raise SnapshotManifestError("snapshot database lacks the events table")
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(events)").fetchall()
+        }
+        if not {"episode_id", "sequence_no"}.issubset(columns):
+            raise SnapshotManifestError("snapshot events table lacks sequence high-water fields")
+        rows = connection.execute(
+            "SELECT episode_id, MAX(sequence_no) FROM events "
+            "GROUP BY episode_id ORDER BY episode_id"
+        ).fetchall()
+        marks: dict[str, int] = {}
+        for episode_id, sequence_no in rows:
+            if (not isinstance(episode_id, str) or not episode_id
+                    or type(sequence_no) is not int or sequence_no < 0):
+                raise SnapshotManifestError("snapshot contains an invalid event high-water mark")
+            marks[episode_id] = sequence_no
+        return marks
+    except SnapshotManifestError:
+        raise
+    except (OSError, sqlite3.Error) as exc:
+        raise SnapshotManifestError("unable to inspect snapshot database") from exc
+    finally:
+        if connection is not None:
+            connection.close()
+
+
+def _validate_checkpoint(checkpoint: SnapshotCheckpoint) -> None:
+    if not isinstance(checkpoint, SnapshotCheckpoint):
+        raise SnapshotManifestError("checkpoint backend returned an unsupported value")
+    expected_snapshot, expected_manifest = _publication_names(
+        checkpoint.generation, checkpoint.publication_id
+    )
+    if checkpoint.snapshot_filename != expected_snapshot:
+        raise SnapshotManifestError("checkpoint snapshot filename does not match its generation")
+    if checkpoint.manifest_filename != expected_manifest:
+        raise SnapshotManifestError("checkpoint manifest filename does not match its generation")
+    if not _SHA256_RE.fullmatch(checkpoint.snapshot_sha256 or ""):
+        raise SnapshotManifestError("checkpoint snapshot digest is invalid")
+    if not _SHA256_RE.fullmatch(checkpoint.manifest_sha256 or ""):
+        raise SnapshotManifestError("checkpoint manifest digest is invalid")
+    if (not isinstance(checkpoint.event_high_water_marks, tuple)
+            or tuple(sorted(checkpoint.event_high_water_marks)) != checkpoint.event_high_water_marks):
+        raise SnapshotManifestError("checkpoint high-water marks must be a sorted tuple")
+    seen: set[str] = set()
+    for item in checkpoint.event_high_water_marks:
+        if (not isinstance(item, tuple) or len(item) != 2
+                or not isinstance(item[0], str) or not item[0]
+                or type(item[1]) is not int or item[1] < 0 or item[0] in seen):
+            raise SnapshotManifestError("checkpoint high-water marks are malformed")
+        seen.add(item[0])
+
+
+def publish_snapshot_manifest(
+    *,
+    snapshot_path: str | Path,
+    manifest_directory: str | Path,
+    generation: int,
+    publication_id: str,
+    signer_issuer_id: str,
+    signer_key_id: str,
+    signer_key_epoch: int,
+    signer: SnapshotSigner,
+    checkpoint_store: SnapshotCheckpointStore,
+    reader_gid: int,
+) -> SnapshotCheckpoint:
+    """Write an immutable signed manifest, then advance the external checkpoint.
+
+    The snapshot itself must already have been published under its immutable,
+    generation-specific filename. A failed CAS leaves an uncommitted orphan
+    pair; it never rolls back or overwrites the previous committed pair.
+    """
+    snapshot_path = Path(snapshot_path)
+    manifest_directory = Path(manifest_directory)
+    snapshot_name, manifest_name = _publication_names(generation, publication_id)
+    if snapshot_path.name != snapshot_name:
+        raise SnapshotManifestError("snapshot path must use its immutable generation filename")
+    if (not manifest_directory.is_absolute() or not snapshot_path.is_absolute()
+            or manifest_directory.resolve(strict=True) != snapshot_path.parent.resolve(strict=True)):
+        raise SnapshotManifestError("snapshot and manifest must share an existing publication directory")
+    if type(reader_gid) is not int or reader_gid < 0:
+        raise SnapshotManifestError("reader_gid must be a non-negative integer")
+    if (not isinstance(signer_issuer_id, str) or not signer_issuer_id.strip()
+            or not isinstance(signer_key_id, str) or not signer_key_id.strip()
+            or type(signer_key_epoch) is not int or signer_key_epoch < 0):
+        raise SnapshotManifestError("snapshot signer identity and key epoch are required")
+    if not callable(getattr(signer, "sign", None)):
+        raise SnapshotManifestError("snapshot signer must implement sign")
+    if not callable(getattr(checkpoint_store, "read_committed", None)) or not callable(
+        getattr(checkpoint_store, "compare_and_swap", None)
+    ):
+        raise SnapshotManifestError("checkpoint store must implement durable read and compare-and-swap")
+
+    try:
+        current = checkpoint_store.read_committed()
+    except Exception as exc:
+        raise SnapshotManifestError("external monotonic checkpoint is unavailable") from exc
+    expected_generation = 0
+    if current is not None:
+        _validate_checkpoint(current)
+        expected_generation = current.generation
+    if generation != expected_generation + 1:
+        raise SnapshotManifestError("new snapshot generation must advance the committed generation by exactly one")
+
+    if snapshot_path.is_symlink() or not snapshot_path.is_file():
+        raise SnapshotManifestError("immutable snapshot file is unavailable")
+    manifest_path = manifest_directory / manifest_name
+    if manifest_path.exists() or manifest_path.is_symlink():
+        raise SnapshotManifestError("refusing to overwrite an existing snapshot manifest")
+    marks = _read_high_water_marks(snapshot_path)
+    unsigned = {
+        "format": MANIFEST_FORMAT,
+        "schema_version": MANIFEST_SCHEMA_VERSION,
+        "generation": generation,
+        "publication_id": publication_id,
+        "snapshot_filename": snapshot_name,
+        "snapshot_size": snapshot_path.stat().st_size,
+        "snapshot_sha256": _sha256_file(snapshot_path),
+        "journal_mode": "DELETE",
+        "event_high_water_marks": marks,
+        "published_at": datetime.now().astimezone().isoformat(),
+        "signer_issuer_id": signer_issuer_id,
+        "signer_key_id": signer_key_id,
+        "signer_key_epoch": signer_key_epoch,
+        "signature_algorithm": SIGNATURE_ALGORITHM,
+    }
+    signing_bytes = canonical_json(unsigned).encode("utf-8")
+    try:
+        signature = signer.sign(signer_issuer_id, signing_bytes)
+    except Exception as exc:
+        raise SnapshotManifestError("snapshot manifest signing failed") from exc
+    if not isinstance(signature, str) or not signature.strip():
+        raise SnapshotManifestError("snapshot signer returned an empty signature")
+    manifest_bytes = (canonical_json({**unsigned, "signature": signature}) + "\n").encode("utf-8")
+    if len(manifest_bytes) > _MAX_MANIFEST_BYTES:
+        raise SnapshotManifestError("snapshot manifest exceeds the size limit")
+
+    fd, temporary_name = tempfile.mkstemp(
+        prefix=f".{manifest_name}.", suffix=".tmp", dir=manifest_directory
+    )
+    temporary = Path(temporary_name)
+    try:
+        os.fchown(fd, -1, reader_gid)
+        os.fchmod(fd, 0o440)
+        with os.fdopen(fd, "wb", closefd=True) as handle:
+            handle.write(manifest_bytes)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.link(temporary, manifest_path, follow_symlinks=False)
+        temporary.unlink()
+        directory_fd = os.open(
+            manifest_directory,
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0),
+        )
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    except FileExistsError as exc:
+        raise SnapshotManifestError("refusing to overwrite an existing snapshot manifest") from exc
+    except OSError as exc:
+        raise SnapshotManifestError("unable to durably publish snapshot manifest") from exc
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    checkpoint = SnapshotCheckpoint(
+        generation=generation,
+        publication_id=publication_id,
+        snapshot_filename=snapshot_name,
+        snapshot_sha256=unsigned["snapshot_sha256"],
+        manifest_filename=manifest_name,
+        manifest_sha256=hashlib.sha256(manifest_bytes).hexdigest(),
+        event_high_water_marks=tuple(sorted(marks.items())),
+    )
+    _validate_checkpoint(checkpoint)
+    try:
+        committed = checkpoint_store.compare_and_swap(expected_generation, checkpoint)
+    except Exception as exc:
+        raise SnapshotManifestError("external monotonic checkpoint advancement failed") from exc
+    if committed is not True:
+        raise SnapshotManifestError("snapshot pair was published but lost the checkpoint compare-and-swap")
+    return checkpoint
+
+
+class SignedSnapshotManifestVerifier:
+    """Validate exact signed snapshot bytes against the external commit pointer."""
+
+    def __init__(self, signature_verifier: Callable[[str, str, bytes, str], bool]) -> None:
+        if not callable(signature_verifier):
+            raise TypeError("snapshot signature_verifier must be callable")
+        self._signature_verifier = signature_verifier
+
+    def verify(
+        self,
+        *,
+        snapshot_path: str | Path,
+        manifest_path: str | Path,
+        checkpoint_store: SnapshotCheckpointStore,
+    ) -> SnapshotCheckpoint:
+        snapshot_path = Path(snapshot_path)
+        manifest_path = Path(manifest_path)
+        try:
+            checkpoint = checkpoint_store.read_committed()
+        except Exception as exc:
+            raise SnapshotManifestError("external monotonic checkpoint is unavailable") from exc
+        if checkpoint is None:
+            raise SnapshotManifestError("no committed snapshot checkpoint is available")
+        _validate_checkpoint(checkpoint)
+        if (snapshot_path.name != checkpoint.snapshot_filename
+                or manifest_path.name != checkpoint.manifest_filename):
+            raise SnapshotManifestError("configured snapshot pair is not selected by the committed checkpoint")
+        if snapshot_path.is_symlink() or manifest_path.is_symlink():
+            raise SnapshotManifestError("snapshot and manifest must not be symlinks")
+        if not snapshot_path.is_file() or not manifest_path.is_file():
+            raise SnapshotManifestError("committed snapshot or manifest is missing")
+        try:
+            raw = manifest_path.read_bytes()
+        except OSError as exc:
+            raise SnapshotManifestError("committed snapshot manifest is unavailable") from exc
+        if len(raw) > _MAX_MANIFEST_BYTES:
+            raise SnapshotManifestError("snapshot manifest exceeds the size limit")
+        if hashlib.sha256(raw).hexdigest() != checkpoint.manifest_sha256:
+            raise SnapshotManifestError("snapshot manifest digest differs from the committed checkpoint")
+        try:
+            manifest = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise SnapshotManifestError("snapshot manifest is not valid UTF-8 JSON") from exc
+        if not isinstance(manifest, dict) or set(manifest) != _MANIFEST_FIELDS:
+            raise SnapshotManifestError("snapshot manifest has an invalid closed schema")
+        if (canonical_json(manifest) + "\n").encode("utf-8") != raw:
+            raise SnapshotManifestError("snapshot manifest is not canonically encoded")
+        unsigned = {key: manifest[key] for key in _UNSIGNED_FIELDS}
+        if (manifest["format"] != MANIFEST_FORMAT
+                or manifest["schema_version"] != MANIFEST_SCHEMA_VERSION):
+            raise SnapshotManifestError("unsupported snapshot manifest format or version")
+        if (type(manifest["generation"]) is not int
+                or manifest["generation"] != checkpoint.generation
+                or manifest["publication_id"] != checkpoint.publication_id):
+            raise SnapshotManifestError("snapshot generation or publication identity differs from checkpoint")
+        expected_snapshot, expected_manifest = _publication_names(
+            checkpoint.generation, checkpoint.publication_id
+        )
+        if manifest["snapshot_filename"] != expected_snapshot or manifest_path.name != expected_manifest:
+            raise SnapshotManifestError("snapshot manifest filenames do not match the committed generation")
+        if manifest["snapshot_filename"] != checkpoint.snapshot_filename:
+            raise SnapshotManifestError("snapshot filename differs from the committed checkpoint")
+        if (manifest["snapshot_sha256"] != checkpoint.snapshot_sha256
+                or not _SHA256_RE.fullmatch(str(manifest["snapshot_sha256"]))):
+            raise SnapshotManifestError("snapshot digest differs from the committed checkpoint")
+        if type(manifest["snapshot_size"]) is not int or manifest["snapshot_size"] <= 0:
+            raise SnapshotManifestError("snapshot manifest byte size is invalid")
+        if manifest["journal_mode"] != "DELETE":
+            raise SnapshotManifestError("snapshot manifest must declare DELETE journal mode")
+        if (not isinstance(manifest["event_high_water_marks"], dict)
+                or any(not isinstance(k, str) or not k or type(v) is not int or v < 0
+                       for k, v in manifest["event_high_water_marks"].items())):
+            raise SnapshotManifestError("snapshot manifest high-water marks are malformed")
+        marks = tuple(sorted(manifest["event_high_water_marks"].items()))
+        if marks != checkpoint.event_high_water_marks:
+            raise SnapshotManifestError("snapshot high-water marks differ from the committed checkpoint")
+        try:
+            published_at = datetime.fromisoformat(manifest["published_at"])
+        except (TypeError, ValueError) as exc:
+            raise SnapshotManifestError("snapshot manifest timestamp is invalid") from exc
+        if published_at.tzinfo is None or published_at.utcoffset() is None:
+            raise SnapshotManifestError("snapshot manifest timestamp must include a timezone")
+        for field in ("signer_issuer_id", "signer_key_id"):
+            if not isinstance(manifest[field], str) or not manifest[field].strip():
+                raise SnapshotManifestError(f"snapshot manifest {field} is required")
+        if type(manifest["signer_key_epoch"]) is not int or manifest["signer_key_epoch"] < 0:
+            raise SnapshotManifestError("snapshot signer key epoch is invalid")
+        if manifest["signature_algorithm"] != SIGNATURE_ALGORITHM:
+            raise SnapshotManifestError("unsupported snapshot manifest signature algorithm")
+        signature = manifest["signature"]
+        if not isinstance(signature, str) or not signature.strip():
+            raise SnapshotManifestError("snapshot manifest signature is missing")
+        if _sha256_file(snapshot_path) != checkpoint.snapshot_sha256:
+            raise SnapshotManifestError("snapshot bytes differ from the committed checkpoint")
+        if snapshot_path.stat().st_size != manifest["snapshot_size"]:
+            raise SnapshotManifestError("snapshot byte size differs from the signed manifest")
+        actual_marks = _read_high_water_marks(snapshot_path)
+        if actual_marks != manifest["event_high_water_marks"]:
+            raise SnapshotManifestError("snapshot event high-water marks differ from the signed manifest")
+        try:
+            verified = self._signature_verifier(
+                manifest["signer_issuer_id"], SIGNATURE_ALGORITHM,
+                canonical_json(unsigned).encode("utf-8"), signature,
+            )
+        except Exception as exc:
+            raise SnapshotManifestError("snapshot manifest signature verification failed") from exc
+        if verified is not True:
+            raise SnapshotManifestError("snapshot manifest signer is untrusted, revoked, or signature-invalid")
+        return checkpoint
