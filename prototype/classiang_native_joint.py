@@ -1448,7 +1448,11 @@ def _load_cc0_source_text_initialization(
     if (
         source_config.get("parallel_prediction_horizon") != config.parallel_prediction_horizon
         or source_config.get("stateful_stream_training") is not True
-        or source_config.get("training_objective") != "next_byte_ce+0.25*parallel_span_ce"
+        or source_config.get("parallel_span_loss_weight") != 0.25
+        or source_config.get("parallel_span_boundary_policy") != "within_document_only"
+        or source_config.get("parallel_span_cross_document_masking") is not True
+        or source_config.get("training_objective")
+        != "next_byte_ce+0.25*parallel_span_ce+within_document_eos_mask"
     ):
         raise ValueError("source-text checkpoint was not trained with the expected stateful parallel objective")
     model = load_native_language_checkpoint(checkpoint, map_location=device)
