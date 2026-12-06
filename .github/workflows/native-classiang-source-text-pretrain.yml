@@ -2,7 +2,7 @@ name: native-classiang-source-text-pretrain
 
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, feat/native-stream-state-resume-20261205]
     paths:
       - 'prototype/classiang_native_text_pretrain.py'
       - 'prototype/classiang_native_generation_eval.py'
@@ -93,7 +93,7 @@ jobs:
             echo "should_run=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if grep -Fqx -e 'prototype/classiang_native_pretraining_scope_expansion.py' -e 'prototype/classiang_native_seed_artifact_extract.py' -e 'tests/test_classiang_native_pretraining_scope_expansion.py' -e 'tests/test_classiang_native_seed_artifact_extract.py' -e 'data/classiang_native_pretraining_source_scope_expansion_decision_v1.json' -e '.github/workflows/native-classiang-source-text-pretrain.yml' <<< "$changed_files"; then
+          if grep -Fqx -e 'prototype/classiang_native_pretraining_scope_expansion.py' -e 'prototype/classiang_native_seed_artifact_extract.py' -e 'tests/test_classiang_native_pretraining_scope_expansion.py' -e 'tests/test_classiang_native_seed_artifact_extract.py' -e 'data/classiang_native_pretraining_source_scope_expansion_decision_v1.json' -e 'prototype/classiang_native_text_pretrain.py' -e 'tests/test_classiang_native_text_pretrain.py' -e '.github/workflows/native-classiang-source-text-pretrain.yml' <<< "$changed_files"; then
             echo "should_run_expanded=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_run_expanded=false" >> "$GITHUB_OUTPUT"
@@ -696,7 +696,7 @@ jobs:
         run: |
           python -m prototype.classiang_native_generation_eval \
             --checkpoint artifacts/classiang-expanded-cc0-64x2.pt \
-            --report artifacts/classiang-expanded-cc0-generation-report.json
+            --report artifacts/classiang-expanded-cc0-generation-report.json \
             --sampling-temperatures 0.7 1.0 1.3 --sampling-seeds 17 29
       - name: Train expanded CC BY-SA 64x2 candidate in an isolated cohort
         run: |
@@ -710,7 +710,7 @@ jobs:
         run: |
           python -m prototype.classiang_native_generation_eval \
             --checkpoint artifacts/classiang-expanded-cc-by-sa-64x2.pt \
-            --report artifacts/classiang-expanded-cc-by-sa-generation-report.json
+            --report artifacts/classiang-expanded-cc-by-sa-generation-report.json \
             --sampling-temperatures 0.7 1.0 1.3 --sampling-seeds 17 29
       - name: Train CC BY-SA causal-only objective ablation on identical admitted records
         run: |
@@ -724,7 +724,7 @@ jobs:
         run: |
           python -m prototype.classiang_native_generation_eval \
             --checkpoint artifacts/classiang-expanded-cc-by-sa-causal-only-64x2.pt \
-            --report artifacts/classiang-expanded-cc-by-sa-causal-only-generation-report.json
+            --report artifacts/classiang-expanded-cc-by-sa-causal-only-generation-report.json \
             --sampling-temperatures 0.7 1.0 1.3 --sampling-seeds 17 29
       - name: Compare joint and causal-only CC BY-SA objectives
         run: |
@@ -806,6 +806,103 @@ jobs:
           (root/"classiang-expanded-data-comparison.json").write_text(json.dumps(out,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
           print(json.dumps(out,ensure_ascii=False,indent=2))
           PY
+      - name: Train expanded CC0 with capped source-family temperature sampling
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-expanded/expanded_admitted_seed \
+            --license-cohort CC0-1.0 --checkpoint artifacts/classiang-expanded-cc0-family-temp05-64x2.pt \
+            --report artifacts/classiang-expanded-cc0-family-temp05-64x2-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 32 --epochs 2 --seed 17 \
+            --source-family-temperature 0.5 --source-family-max-repeat-factor 1.5
+      - name: Evaluate CC0 source-family candidate with canonical sampling diagnostics
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-expanded-cc0-family-temp05-64x2.pt \
+            --report artifacts/classiang-expanded-cc0-family-temp05-generation-report.json \
+            --sampling-temperatures 0.7 1.0 1.3 --sampling-seeds 17 29
+      - name: Train isolated CC BY-SA with capped source-family temperature sampling
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-expanded/expanded_admitted_seed \
+            --license-cohort CC-BY-SA-4.0 --checkpoint artifacts/classiang-expanded-cc-by-sa-family-temp05-64x2.pt \
+            --report artifacts/classiang-expanded-cc-by-sa-family-temp05-64x2-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 16 --epochs 2 --seed 17 \
+            --source-family-temperature 0.5 --source-family-max-repeat-factor 1.5
+      - name: Evaluate CC BY-SA source-family candidate with canonical sampling diagnostics
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-expanded-cc-by-sa-family-temp05-64x2.pt \
+            --report artifacts/classiang-expanded-cc-by-sa-family-temp05-generation-report.json \
+            --sampling-temperatures 0.7 1.0 1.3 --sampling-seeds 17 29
+      - name: Compare capped source-family sampling against original mixture
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root=Path("artifacts")
+          out={"format":"zhouyi-ai.native-classiang-source-family-temperature-comparison",
+               "schema_version":1,"temperature":0.5,"max_repeat_factor":1.5,
+               "cohorts":{}}
+          for lid,stem in (("CC0-1.0","cc0"),("CC-BY-SA-4.0","cc-by-sa")):
+              baseline=json.loads((root/f"classiang-expanded-{stem}-64x2-report.json").read_text(encoding="utf-8"))
+              sampled=json.loads((root/f"classiang-expanded-{stem}-family-temp05-64x2-report.json").read_text(encoding="utf-8"))
+              baseline_gen=json.loads((root/f"classiang-expanded-{stem}-generation-report.json").read_text(encoding="utf-8"))
+              sampled_gen=json.loads((root/f"classiang-expanded-{stem}-family-temp05-generation-report.json").read_text(encoding="utf-8"))
+              for report in (baseline,sampled):
+                  assert report["license_cohort"]==lid
+                  assert report["locked_test_loaded"] is False and report["semantic_gold_used"] is False
+              assert baseline["corpus_manifest_sha256"]==sampled["corpus_manifest_sha256"]
+              assert baseline["source_seed_manifest_sha256"]==sampled["source_seed_manifest_sha256"]
+              assert baseline["pretraining_admission_ledger_sha256"]==sampled["pretraining_admission_ledger_sha256"]
+              assert (baseline["train_records"],baseline["dev_records"],baseline["parameter_count"],baseline["seed"]) == (sampled["train_records"],sampled["dev_records"],sampled["parameter_count"],sampled["seed"])
+              for key in ("dimension","layers","slots","max_seq_len_bytes","batch_size","epochs","parallel_span_loss_weight"):
+                  assert baseline["config"][key]==sampled["config"][key], (lid,key)
+              assert sampled["config"]["source_family_temperature"]==0.5
+              assert sampled["config"]["source_family_max_repeat_factor"]==1.5
+
+              base_families=baseline["source_distribution"]["train"]["source_families_by_bytes"]
+              base_total=baseline["source_distribution"]["train"]["utf8_byte_count"]
+              base_top5=sum(row["utf8_byte_count"] for row in base_families[:5])/base_total
+              per_epoch=sampled["source_family_sampling"]["per_epoch"]
+              sampled_top5=[]
+              for epoch in per_epoch:
+                  families=sorted(epoch["families"],key=lambda row:row["selected_utf8_bytes"],reverse=True)
+                  selected_total=epoch["selected_utf8_bytes"]
+                  top5=sum(row["selected_utf8_bytes"] for row in families[:5])/selected_total
+                  sampled_top5.append(top5)
+                  assert all(row["repeat_factor"]<=1.5+1e-9 for row in families)
+                  assert all(row["max_record_repeats"]<=2 for row in families)
+                  assert all(row["selected_records"]>0 for row in families)
+              average_top5=sum(sampled_top5)/len(sampled_top5)
+              assert average_top5 < base_top5, (lid,base_top5,average_top5)
+              assert sampled_gen["utf8_valid_output_count"]==sampled_gen["prompt_count"]
+              assert sampled_gen["outputs_with_replacement_character"]==0
+              out["cohorts"][lid]={
+                  "baseline_train_bytes":base_total,
+                  "sampled_train_bytes_per_epoch":[epoch["selected_utf8_bytes"] for epoch in per_epoch],
+                  "baseline_top5_family_byte_share":base_top5,
+                  "sampled_top5_family_byte_share_per_epoch":sampled_top5,
+                  "mean_sampled_top5_family_byte_share":average_top5,
+                  "validation_perplexity_baseline":baseline["validation_metrics"]["perplexity"],
+                  "validation_perplexity_family_sampled":sampled["validation_metrics"]["perplexity"],
+                  "validation_nll_bits_per_byte_baseline":baseline["validation_metrics"]["mean_next_byte_cross_entropy"]/__import__("math").log(2),
+                  "validation_nll_bits_per_byte_family_sampled":sampled["validation_metrics"]["mean_next_byte_cross_entropy"]/__import__("math").log(2),
+                  "baseline_generation_unique_character_ratio":baseline_gen["mean_unique_character_ratio"],
+                  "sampled_generation_unique_character_ratio":sampled_gen["mean_unique_character_ratio"],
+                  "baseline_generation_trigram_repeat_rate":baseline_gen["mean_trigram_repeat_rate"],
+                  "sampled_generation_trigram_repeat_rate":sampled_gen["mean_trigram_repeat_rate"],
+                  "family_sampling_diagnostics":sampled["source_family_sampling"],
+                  "claim_boundary":sampled_gen["claim_boundary"]
+              }
+          out["claim_boundary"]=("A controlled train-split exposure ablation on identical admitted license-separated corpora. "
+              "Top-five source-family byte-share reduction is not evidence of semantic capability; judge validation and generation metrics separately.")
+          (root/"classiang-expanded-source-family-temperature-comparison.json").write_text(json.dumps(out,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          print(json.dumps(out,ensure_ascii=False,indent=2))
+          PY
+
       - name: Bind expanded checkpoints to exact source admission
         run: |
           python - <<'PY'

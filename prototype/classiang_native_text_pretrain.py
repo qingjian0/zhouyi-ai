@@ -356,12 +356,175 @@ def _source_distribution(rows):
     }
 
 
+def _sample_source_family_rows(
+    rows, *, temperature: float = 1.0, max_repeat_factor: float = 1.5, seed: int = 17,
+) -> tuple[list[dict], dict]:
+    """Build a deterministic family-tempered whole-record sample from train rows.
+
+    Family target byte budgets are proportional to original family bytes raised
+    to temperature. Capped water filling redistributes budget when a family
+    reaches max_repeat_factor. Whole source records are retained; a record can
+    appear at most twice. This is exposure control, not semantic promotion.
+    """
+    if (isinstance(temperature, bool) or not isinstance(temperature, (int, float))
+            or not math.isfinite(temperature) or not 0.0 <= temperature <= 1.0):
+        raise ValueError("source_family_temperature must be finite and in [0, 1]")
+    if (isinstance(max_repeat_factor, bool)
+            or not isinstance(max_repeat_factor, (int, float))
+            or not math.isfinite(max_repeat_factor)
+            or not 1.0 <= max_repeat_factor <= 2.0):
+        raise ValueError("source_family_max_repeat_factor must be finite and in [1, 2]")
+    if not rows:
+        raise ValueError("source-family sampling requires non-empty train rows")
+
+    grouped = defaultdict(list)
+    row_bytes = {}
+    for row in rows:
+        family, text = row.get("source_family_id"), row.get("text")
+        if not isinstance(family, str) or not family or not isinstance(text, str) or not text:
+            raise ValueError("source-family sampling requires non-empty text and source_family_id")
+        size = len(text.encode("utf-8"))
+        if size < 1:
+            raise ValueError("source-family sampling encountered an empty record")
+        grouped[family].append(row)
+        row_bytes[id(row)] = size
+
+    family_bytes = {
+        family: sum(row_bytes[id(row)] for row in family_rows)
+        for family, family_rows in grouped.items()
+    }
+    total_bytes = sum(family_bytes.values())
+    if temperature == 1.0:
+        baseline_families = []
+        for family in sorted(grouped):
+            original_bytes = family_bytes[family]
+            count = len(grouped[family])
+            baseline_families.append({
+                "source_family_id": family,
+                "original_utf8_bytes": original_bytes,
+                "target_utf8_bytes": original_bytes,
+                "selected_utf8_bytes": original_bytes,
+                "original_byte_share": original_bytes / total_bytes,
+                "target_byte_share": original_bytes / total_bytes,
+                "selected_byte_share": original_bytes / total_bytes,
+                "original_records": count,
+                "selected_records": count,
+                "unique_selected_records": count,
+                "repeated_record_count": 0,
+                "max_record_repeats": 1,
+                "repeat_factor": 1.0,
+            })
+        return list(rows), {
+            "temperature": 1.0,
+            "max_repeat_factor": float(max_repeat_factor),
+            "max_record_repeats": 1,
+            "original_utf8_bytes": total_bytes,
+            "selected_utf8_bytes": total_bytes,
+            "original_record_count": len(rows),
+            "selected_record_count": len(rows),
+            "source_family_count": len(grouped),
+            "families": baseline_families,
+        }
+    weights = {family: family_bytes[family] ** float(temperature) for family in grouped}
+    quotas = {}
+    active = set(grouped)
+    remaining = float(total_bytes)
+    while active:
+        weight_total = sum(weights[family] for family in active)
+        capped = []
+        for family in active:
+            proposed = remaining * weights[family] / weight_total
+            limit = family_bytes[family] * float(max_repeat_factor)
+            if proposed > limit:
+                quotas[family] = limit
+                remaining -= limit
+                capped.append(family)
+        if not capped:
+            for family in active:
+                quotas[family] = remaining * weights[family] / weight_total
+            break
+        active.difference_update(capped)
+
+    rng = random.Random(seed)
+    selected_by_family = {}
+    family_reports = []
+    for family in sorted(grouped):
+        original_rows = list(grouped[family])
+        candidates = list(original_rows)
+        rng.shuffle(candidates)
+        original_bytes = family_bytes[family]
+        target_bytes = quotas[family]
+        chosen = []
+        selected_bytes = 0
+        if target_bytes <= original_bytes:
+            # Down-sample complete records, preserving at least one witness.
+            for row in candidates:
+                if not chosen or selected_bytes < target_bytes:
+                    chosen.append(row)
+                    selected_bytes += row_bytes[id(row)]
+                else:
+                    break
+        else:
+            # Keep every original once; add at most one copy of each record.
+            chosen.extend(original_rows)
+            selected_bytes = original_bytes
+            family_cap = original_bytes * float(max_repeat_factor)
+            for row in candidates:
+                size = row_bytes[id(row)]
+                if selected_bytes >= target_bytes:
+                    break
+                if selected_bytes + size <= family_cap:
+                    chosen.append(row)
+                    selected_bytes += size
+        if not chosen:
+            raise RuntimeError(f"source-family sampler removed every row from {family}")
+        repeat_counts = Counter(id(row) for row in chosen)
+        if max(repeat_counts.values(), default=0) > 2:
+            raise RuntimeError("source-family sampler repeated a source record more than twice")
+        selected_by_family[family] = chosen
+        family_reports.append({
+            "source_family_id": family,
+            "original_utf8_bytes": original_bytes,
+            "target_utf8_bytes": round(target_bytes),
+            "selected_utf8_bytes": selected_bytes,
+            "original_byte_share": original_bytes / total_bytes,
+            "target_byte_share": target_bytes / total_bytes,
+            "original_records": len(original_rows),
+            "selected_records": len(chosen),
+            "unique_selected_records": len(repeat_counts),
+            "repeated_record_count": len(chosen) - len(repeat_counts),
+            "max_record_repeats": max(repeat_counts.values(), default=0),
+            "repeat_factor": selected_bytes / original_bytes,
+        })
+
+    selected = [row for family in sorted(selected_by_family) for row in selected_by_family[family]]
+    rng.shuffle(selected)
+    selected_bytes_total = sum(row_bytes[id(row)] for row in selected)
+    for item in family_reports:
+        item["selected_byte_share"] = (
+            item["selected_utf8_bytes"] / selected_bytes_total if selected_bytes_total else 0.0
+        )
+    report = {
+        "temperature": float(temperature),
+        "max_repeat_factor": float(max_repeat_factor),
+        "max_record_repeats": 2,
+        "original_utf8_bytes": total_bytes,
+        "selected_utf8_bytes": selected_bytes_total,
+        "original_record_count": len(rows),
+        "selected_record_count": len(selected),
+        "source_family_count": len(grouped),
+        "families": family_reports,
+    }
+    return selected, report
+
+
 def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         license_cohort="CC0-1.0", train_work=None,
         dimension=64, layers=1, slots=8, max_seq_len=256, batch_size=8,
         epochs=1, learning_rate=2e-4, weight_decay=0.01, seed=17,
         max_train_records=0, max_dev_records=0,
-        mask_cross_document_parallel_spans=True, parallel_span_weight=0.25):
+        mask_cross_document_parallel_spans=True, parallel_span_weight=0.25,
+        source_family_temperature=1.0, source_family_max_repeat_factor=1.5):
     if min(dimension, layers, slots, batch_size, epochs) < 1 or max_seq_len < 2:
         raise ValueError("invalid model dimensions or training settings")
     if learning_rate <= 0 or weight_decay < 0:
@@ -370,6 +533,16 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         raise ValueError("mask_cross_document_parallel_spans must be a boolean")
     if isinstance(parallel_span_weight, bool) or not isinstance(parallel_span_weight, (int, float)) or not math.isfinite(parallel_span_weight) or parallel_span_weight < 0:
         raise ValueError("parallel_span_weight must be finite and non-negative")
+    if (isinstance(source_family_temperature, bool)
+            or not isinstance(source_family_temperature, (int, float))
+            or not math.isfinite(source_family_temperature)
+            or not 0.0 <= source_family_temperature <= 1.0):
+        raise ValueError("source_family_temperature must be finite and in [0, 1]")
+    if (isinstance(source_family_max_repeat_factor, bool)
+            or not isinstance(source_family_max_repeat_factor, (int, float))
+            or not math.isfinite(source_family_max_repeat_factor)
+            or not 1.0 <= source_family_max_repeat_factor <= 2.0):
+        raise ValueError("source_family_max_repeat_factor must be finite and in [1, 2]")
     if Path(checkpoint_path).resolve() == Path(report_path).resolve():
         raise ValueError("checkpoint and report paths must differ")
     snapshot, train, dev = load_source_text_seed(corpus_dir, license_cohort=license_cohort)
@@ -389,16 +562,26 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate,
                                   weight_decay=weight_decay)
     epoch_metrics = []
+    family_sampling_epochs = []
     for epoch in range(epochs):
+        epoch_rows, family_sampling = _sample_source_family_rows(
+            train,
+            temperature=source_family_temperature,
+            max_repeat_factor=source_family_max_repeat_factor,
+            seed=seed + epoch,
+        )
+        family_sampling_epochs.append(family_sampling)
         model.train()
         metrics = _run_stateful_stream_epoch(
-            model, train, max_seq_len=max_seq_len, batch_size=batch_size,
+            model, epoch_rows, max_seq_len=max_seq_len, batch_size=batch_size,
             seed=seed, epoch=epoch, shuffle=True, optimizer=optimizer,
             mask_cross_document_parallel_spans=mask_cross_document_parallel_spans,
             parallel_span_weight=parallel_span_weight,
         )
         epoch_metrics.append({
             "epoch": epoch + 1,
+            "train_records_sampled": len(epoch_rows),
+            "source_family_sampling": family_sampling,
             "train_cross_entropy": metrics["mean_next_byte_cross_entropy"],
             "train_target_bytes": metrics["target_byte_count"],
             "train_windows": metrics["window_count"],
@@ -433,6 +616,8 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         ),
         "learning_rate": learning_rate, "weight_decay": weight_decay,
         "parallel_span_loss_weight": parallel_span_weight,
+        "source_family_temperature": source_family_temperature,
+        "source_family_max_repeat_factor": source_family_max_repeat_factor,
         "stateful_stream_training": True, "truncated_bptt_chunk_bytes": max_seq_len,
         "training_objective": (
             f"next_byte_ce+{parallel_span_weight:g}*parallel_span_ce"
@@ -462,6 +647,14 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         },
         "train_records": len(train), "dev_records": len(dev), "train_work_filter": train_work,
         "source_distribution": {"train": _source_distribution(train), "dev": _source_distribution(dev)},
+        "source_family_sampling": {
+            "method": "per-epoch UTF-8 byte quotas proportional to family_bytes ** temperature, capped whole-record resampling",
+            "temperature": source_family_temperature,
+            "max_repeat_factor": source_family_max_repeat_factor,
+            "max_record_repeats": 2,
+            "per_epoch": family_sampling_epochs,
+            "claim_boundary": "Family exposure control only; this does not establish semantic quality or promote underrepresented works to Gold.",
+        },
         "train_source_families": sorted({r["source_family_id"] for r in train}),
         "dev_source_families": sorted({r["source_family_id"] for r in dev}),
         "epoch_metrics": epoch_metrics, "validation_metrics": validation,
@@ -492,6 +685,10 @@ def main(argv=None):
     p.add_argument("--learning-rate", type=float, default=2e-4)
     p.add_argument("--weight-decay", type=float, default=0.01)
     p.add_argument("--parallel-span-weight", type=float, default=0.25)
+    p.add_argument("--source-family-temperature", type=float, default=1.0,
+                   help="family-byte sampling exponent in [0, 1]; 1.0 preserves the original mixture")
+    p.add_argument("--source-family-max-repeat-factor", type=float, default=1.5,
+                   help="maximum selected bytes per family divided by original bytes (1-2)")
     p.add_argument("--seed", type=int, default=17)
     p.add_argument("--max-train-records", type=int, default=0)
     p.add_argument("--max-dev-records", type=int, default=0)
@@ -508,7 +705,9 @@ def main(argv=None):
         batch_size=a.batch_size, epochs=a.epochs, learning_rate=a.learning_rate,
         weight_decay=a.weight_decay, parallel_span_weight=a.parallel_span_weight, seed=a.seed,
         max_train_records=a.max_train_records, max_dev_records=a.max_dev_records,
-        mask_cross_document_parallel_spans=a.mask_cross_document_parallel_spans)
+        mask_cross_document_parallel_spans=a.mask_cross_document_parallel_spans,
+        source_family_temperature=a.source_family_temperature,
+        source_family_max_repeat_factor=a.source_family_max_repeat_factor)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
 
