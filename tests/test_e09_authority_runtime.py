@@ -400,11 +400,12 @@ import hashlib
 import os
 import sys
 import traceback
+repo_root, database_path, socket_path, observer_uid, socket_gid, scope = sys.argv[1:]
+sys.path.insert(0, repo_root)
 from prototype.e09_authority_runtime import E09AuthorityRuntime
 from prototype.e09_authority_services import E09AuthenticatedWorkload
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
 
-database_path, socket_path, observer_uid, socket_gid, scope = sys.argv[1:]
 identity = E09AuthenticatedWorkload(
     workload_id="spiffe://integration/observer",
     issuer_id="issuer:integration-observer",
@@ -450,8 +451,9 @@ except BaseException:
         client_script = r'''
 import json
 import sys
+repo_root, socket_path, scope, episode, event_id = sys.argv[1:]
+sys.path.insert(0, repo_root)
 from prototype.e09_authority_ipc import E09AuthorityIPCClient
-socket_path, scope, episode, event_id = sys.argv[1:]
 client = E09AuthorityIPCClient(socket_path, timeout=5)
 receipt = client.append_observation(
     episode_id=episode,
@@ -478,7 +480,7 @@ print(json.dumps({
                 [
                     sudo, "-n", "-u", service_user.pw_name, "--",
                     sys.executable, "-c", service_script,
-                    str(database_path), str(socket_path),
+                    os.getcwd(), str(database_path), str(socket_path),
                     str(client_user.pw_uid), str(socket_group.gr_gid), scope,
                 ],
                 cwd=os.getcwd(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -511,7 +513,7 @@ print(json.dumps({
                 [
                     sudo, "-n", "-u", client_user.pw_name, "--",
                     sys.executable, "-c", client_script,
-                    str(socket_path), scope, "episode:service-owner",
+                    os.getcwd(), str(socket_path), scope, "episode:service-owner",
                     "episode:service-owner:observation:1",
                 ],
                 cwd=os.getcwd(), capture_output=True, text=True, timeout=10,
