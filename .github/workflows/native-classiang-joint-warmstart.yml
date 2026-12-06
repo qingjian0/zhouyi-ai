@@ -1,0 +1,32 @@
+name: native-classiang-joint-warmstart
+
+on:
+  pull_request:
+    branches: [feat/native-stream-state-resume-20261205]
+    paths:
+      - 'prototype/classiang_native_joint.py'
+      - 'tests/test_classiang_native_joint.py'
+      - '.github/workflows/native-classiang-joint-warmstart.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-classiang-joint-warmstart-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  joint-warmstart-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model and evidence dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+      - name: Run native joint training and warm-start regression suite
+        run: python -m unittest tests.test_classiang_native_joint -v
