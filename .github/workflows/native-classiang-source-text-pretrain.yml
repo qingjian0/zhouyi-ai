@@ -36,7 +36,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: native-classiang-source-text-pretrain-${{ github.event.pull_request.number || github.ref }}
+  group: native-classiang-source-text-pretrain-${{ github.head_ref || github.ref_name }}
   # Full-corpus pretraining is expensive; preserve the active run when a newer PR commit arrives.
   cancel-in-progress: false
 
