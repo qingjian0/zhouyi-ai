@@ -67,4 +67,21 @@ class AdmissionTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as t:
    c,q,cm,rp,e=self.fixture(t); cm.write_text('{"different":true}')
    with self.assertRaisesRegex(ValueError,"candidate-manifest digest mismatch"): build_admitted_pretraining_seed(c,q,cm,rp,Path(t)/"o",Path(t)/"r",Path(t)/"l",e)
+ def test_locked_test_row_omitted_using_seed_work_assignment(self):
+  with tempfile.TemporaryDirectory() as t:
+   c,q,cm,rp,e=self.fixture(t)
+   seed=json.loads((c/"manifest.json").read_text()); seed["source_family_assignments"]["zhongyong"]="locked_test"
+   (c/"manifest.json").write_bytes(j(seed))
+   z=row("CC0-1.0","zhongyong","zhongyong#1",None,"gpin","https://github.com/gujilab/chinese-classical-corpus","中庸",200)
+   p=q/"cc0.jsonl"; rows=[json.loads(x) for x in p.read_text().splitlines()]+[z]; b=l(rows); p.write_bytes(b)
+   qm=json.loads((q/"manifest.json").read_text()); qm["record_count"]=5
+   qm["files"]["cc0.jsonl"].update({"sha256":h(b),"utf8_bytes":len(b),"record_count":3})
+   (q/"manifest.json").write_bytes(j(qm))
+   rights=json.loads(rp.read_text()); rights["decisions"][0]["authorized_scope"]["queue_records"]=2; rp.write_bytes(j(rights))
+   e.update({"cc0_total":3,"cc0_allowed":2,"cc0_locked":1,"cc0_missing":0})
+   report=build_admitted_pretraining_seed(c,q,cm,rp,Path(t)/"out",Path(t)/"report.json",Path(t)/"ledger.jsonl",e)
+   self.assertEqual(report["approved_cc0_locked_test_omitted"],1)
+   self.assertFalse(report["locked_test_opened"])
+   self.assertFalse((c/"locked_test.jsonl").exists())
+
 if __name__=="__main__": unittest.main()

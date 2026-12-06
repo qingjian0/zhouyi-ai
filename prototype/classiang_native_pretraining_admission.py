@@ -91,12 +91,12 @@ def build_admitted_pretraining_seed(corpus_dir,queue_dir,candidate_manifest,righ
   for q in rows:
    found=index.get(key(q))
    if found is None:
-    state=assign.get(q.get("source_family_id"))
+    state=assign.get(q.get("source_family_id")) or assign.get(q.get("work_id"))
     if state=="locked_test": locked+=1; continue
     if state is None: missing+=1; continue
     raise ValueError("approved record missing from declared train/dev split")
    r,split=found
-   for f in ("text","text_sha256","utf8_bytes","upstream_commit","source_family_id"):
+   for f in ("text","text_sha256","utf8_bytes","upstream_commit"):
     if q.get(f)!=r.get(f): raise ValueError("source-seed/M19 exact match failed: "+f)
    if r.get("source_uri")!=f"{q['upstream_url']}#record={q['upstream_record_id']}": raise ValueError("source URI mismatch")
    span=q["m1_record_span"]
@@ -110,7 +110,7 @@ def build_admitted_pretraining_seed(corpus_dir,queue_dir,candidate_manifest,righ
     "unsupervised_pretraining_reviewed_at":REVIEWED_AT,"unsupervised_pretraining_review_tier":"G1"})
    groups[lid][split].append(row); ledger.append({"source_text_id":r.get("source_text_id"),"license_id":lid,"work_id":q["work_id"],
     "upstream_record_id":q["upstream_record_id"],"text_sha256":r["text_sha256"],"source_uri":r["source_uri"],
-    "upstream_commit":r["upstream_commit"],"source_family_id":r["source_family_id"],"m1_document_id":span["document_id"],
+    "upstream_commit":r["upstream_commit"],"source_family_id":r["source_family_id"],"m19_source_family_id":q.get("source_family_id"),"m1_document_id":span["document_id"],
     "m1_byte_start":span["byte_start"],"m1_byte_end":span["byte_end"],"m1_span_sha256":span["span_sha256"],
     "split":split,"rights_source_decision_id":source_id,"review_id":rid,"reviewer_id":REVIEWER,"reviewed_at":REVIEWED_AT,
     "allowed_use":"native_language_model_training","gold_admitted":False,"training_eligible":False,"semantic_gold_used":False})
