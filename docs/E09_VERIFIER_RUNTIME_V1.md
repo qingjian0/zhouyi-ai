@@ -38,6 +38,17 @@ The verifier runtime now requires both a signed manifest and an external checkpo
 - The verifier requires snapshot and manifest to share one publication directory, authenticates the bounded manifest before asking SQLite to parse the snapshot, and only then checks snapshot digest, SQLite integrity and event high-water marks.
 - Publication order is: write and fsync the immutable snapshot; write and fsync the immutable signed manifest; then advance the external checkpoint with compare-and-swap. A failed CAS leaves an uncommitted orphan pair and preserves the previously committed generation.
 
+### Persistent checkpoint backend
+
+`prototype.e09_snapshot_manifest.SQLiteSnapshotCheckpointStore` provides a file-backed implementation of the checkpoint CAS contract:
+
+- A singleton checkpoint row is stored in a separate SQLite database using `journal_mode=DELETE` and `synchronous=FULL`; each transition uses `BEGIN IMMEDIATE` so independent publisher processes serialize through SQLite's write lock.
+- The transaction compares the expected generation and enforces non-decreasing high-water marks for every previously committed episode before replacing the checkpoint row. The mark set is not allowed to drop an episode.
+- Reopening the store after process restart returns the exact committed checkpoint. A `read_only=True` instance exposes the same committed value to a read-only Verifier process. New files default to mode `0600`; `0640` may be selected when deployment provisions a dedicated trusted reader group.
+- The publisher and verifier reject a checkpoint database located inside the snapshot publication directory. Example: publisher uses `/var/lib/zhouyi-checkpoint/anchor.sqlite3` and verifier uses the same path in read-only mode; configure the directory and underlying volume outside the snapshot/manifest rollback domain, with ownership and group permissions provisioned by deployment.
+
+This SQLite adapter provides durable local transactions and cross-process CAS, but **cannot protect itself if its own database or volume is rolled back**. Production anti-rollback still depends on the checkpoint path residing in independently managed durable storage (or an external monotonic service) with a restore policy separate from the Authority snapshot volume. The integration tests use a temporary second directory and do not certify a production storage topology.
+
 The reusable implementation is in `prototype/e09_snapshot_manifest.py`:
 
 - `publish_snapshot_manifest(...)` signs and durably publishes the manifest, then performs the checkpoint CAS.
