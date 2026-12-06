@@ -66,6 +66,16 @@ jobs:
       - name: Run Authority under a distinct service UID with restart replay
         timeout-minutes: 2
         run: python -m unittest tests.test_e09_authority_runtime.E09AuthorityRuntimeTests.test_native_authority_runtime_is_owned_by_a_distinct_os_service_process -v
+      - name: Run authenticated Authority, Verifier and Writer readiness probes
+        timeout-minutes: 2
+        run: |
+          python -m unittest \
+            tests.test_e09_authority_ipc.E09AuthorityIPCTests.test_health_probe_is_authenticated_separate_from_business_credentials \
+            tests.test_e09_verifier_runtime.VerifierRuntimeTests.test_readiness_probe_uses_health_only_uid_and_keeps_receipt_endpoint_closed \
+            tests.test_e09_verifier_runtime.VerifierRuntimeTests.test_verifier_health_client_enforces_short_deadline_and_closed_response \
+            tests.test_e09_verifier_runtime.VerifierRuntimeTests.test_health_probe_uid_must_not_overlap_verifier_or_receipt_clients \
+            tests.test_e12a6_uds_writer_application.E12A6UDSWriterApplicationTests.test_health_probe_is_separate_from_writer_submitter_identity \
+            tests.test_e12a6_uds_writer_application.E12A6UDSWriterApplicationTests.test_writer_health_client_uses_bounded_deadline_and_closed_response -v
       - name: Run UDS active-dispatcher shutdown drain test
         timeout-minutes: 1
         run: python -m unittest tests.test_e12a6_unix_socket.TestE12A6UnixSocketServer.test_shutdown_fails_closed_until_active_dispatcher_drains -v
