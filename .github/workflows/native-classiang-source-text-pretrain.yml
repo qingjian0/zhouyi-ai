@@ -64,7 +64,7 @@ jobs:
 
           changed_files="$(git diff --name-only HEAD^ HEAD)"
           echo "$changed_files"
-          if grep -Fqx -e 'prototype/classiang_native_text_pretrain.py' -e 'tests/test_classiang_native_text_pretrain.py' -e '.github/workflows/native-classiang-source-text-pretrain.yml' <<< "$changed_files"; then
+          if grep -Fqx -e 'prototype/classiang_native_text_pretrain.py' -e 'tests/test_classiang_native_text_pretrain.py' <<< "$changed_files"; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_run=false" >> "$GITHUB_OUTPUT"
@@ -292,7 +292,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47513963738' }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47522917846' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -305,7 +305,7 @@ jobs:
       - name: Download existing dual-license checkpoints without retraining
         uses: actions/download-artifact@v4
         with:
-          name: classiang-source-text-pretraining-smoke
+          name: classiang-source-text-pretraining-results
           path: artifacts
           repository: ${{ github.repository }}
           run-id: ${{ env.SOURCE_RUN_ID }}
@@ -316,6 +316,65 @@ jobs:
           test -s artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt
           test -s artifacts/classiang-source-text-generation-cc0-report.json
           test -s artifacts/classiang-source-text-generation-cc-by-sa-report.json
+      - name: Verify checkpoint digests, source manifest, and license isolation
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          root = Path("artifacts")
+          manifest_path = root / "provenance/source_text_seed_manifest.json"
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          manifest_digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+          cohorts = {
+              "CC0-1.0": ("classiang-source-text-pretrain-cc0-full.pt",
+                          "classiang-source-text-pretrain-cc0-full-report.json"),
+              "CC-BY-SA-4.0": ("classiang-source-text-pretrain-cc-by-sa-full.pt",
+                               "classiang-source-text-pretrain-cc-by-sa-full-report.json"),
+          }
+          for license_id, (checkpoint_name, report_name) in cohorts.items():
+              checkpoint = root / checkpoint_name
+              report = json.loads((root / report_name).read_text(encoding="utf-8"))
+              assert report["license_cohort"] == license_id
+              assert report["checkpoint_sha256"] == hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+              assert report["corpus_manifest_sha256"] == manifest_digest
+              assert report["locked_test_loaded"] is False
+              assert report["semantic_gold_used"] is False
+              assert report["train_records"] > 0 and report["dev_records"] > 0
+              assert len(report["corpus_manifest_sha256"]) == 64
+          cc_by_sa = manifest["licensed_sets"]["CC-BY-SA-4.0"]
+          assert cc_by_sa["attribution_required"] is True
+          assert cc_by_sa["share_alike_required"] is True
+
+          from prototype.classiang_native_joint import _load_cc0_source_text_initialization
+          from prototype.classiang_native_language import NativeLanguageConfig
+          config = NativeLanguageConfig(
+              d_model=32, n_layers=1, num_classiang_slots=8, max_seq_len=128,
+          )
+          model, provenance = _load_cc0_source_text_initialization(
+              checkpoint_path=root / cohorts["CC0-1.0"][0],
+              report_path=root / cohorts["CC0-1.0"][1],
+              config=config,
+              device="cpu",
+          )
+          assert model.config == config
+          assert provenance["license_cohort"] == "CC0-1.0"
+          assert provenance["locked_test_loaded"] is False
+          assert provenance["semantic_gold_used"] is False
+          try:
+              _load_cc0_source_text_initialization(
+                  checkpoint_path=root / cohorts["CC-BY-SA-4.0"][0],
+                  report_path=root / cohorts["CC-BY-SA-4.0"][1],
+                  config=config,
+                  device="cpu",
+              )
+          except ValueError as exc:
+              assert "only an isolated CC0-1.0" in str(exc)
+          else:
+              raise AssertionError("joint warm-start must reject the separate CC BY-SA checkpoint")
+          print("Checkpoint SHA, corpus manifest, CC0 strict-load, and CC BY-SA isolation verified.")
+          PY
       - name: Re-evaluate CC0 checkpoint with current canonical UTF-8 constrained decoder
         run: |
           python -m prototype.classiang_native_generation_eval \
