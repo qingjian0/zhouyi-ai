@@ -6,7 +6,7 @@ sequence block and loads no external pretrained weights.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 import hashlib
 import math
 from pathlib import Path
@@ -210,16 +210,21 @@ class NativeLanguageStreamState:
     next_parallel_logits: Tensor | None = None
     utf8_states: tuple[tuple[int, int, int] | None, ...] | None = None
     eos_finished: bool = False
+    model_sha256: str = ""
+    model_identity: int | None = field(default=None, repr=False, compare=False)
 
     def to_payload(self, model: "NativeClassiangLanguageModel") -> dict:
         if not isinstance(model, NativeClassiangLanguageModel):
             raise TypeError("model must be NativeClassiangLanguageModel")
         self.validate_for(model)
+        current_model_sha256 = native_language_model_sha256(model)
+        if self.model_sha256 != current_model_sha256:
+            raise ValueError("stream-state model weights fingerprint mismatch")
         return {
             "format": "zhouyi-classiang-native-stream-state-v4",
             "model_type": model.model_type,
             "model_config": asdict(model.config),
-            "model_sha256": native_language_model_sha256(model),
+            "model_sha256": self.model_sha256,
             "position_offset": self.position_offset,
             "batch_size": self.batch_size,
             "recurrent_states": [value.detach().cpu().clone() for value in self.recurrent_states],
@@ -236,6 +241,14 @@ class NativeLanguageStreamState:
         }
 
     def validate_for(self, model: "NativeClassiangLanguageModel") -> None:
+        if self.model_identity != id(model):
+            raise ValueError("stream-state belongs to a different model instance")
+        if (
+            not isinstance(self.model_sha256, str)
+            or len(self.model_sha256) != 64
+            or any(char not in "0123456789abcdef" for char in self.model_sha256)
+        ):
+            raise ValueError("stream-state model fingerprint is missing or malformed")
         if isinstance(self.position_offset, bool) or not isinstance(self.position_offset, int) or self.position_offset < 0:
             raise ValueError("stream-state position_offset must be a non-negative integer")
         if isinstance(self.batch_size, bool) or not isinstance(self.batch_size, int) or self.batch_size < 1:
@@ -335,8 +348,15 @@ class NativeLanguageStreamState:
         restored_logits = logits.to(map_location)
         restored_parallel = None if parallel_logits is None else parallel_logits.to(map_location)
         result = cls(
-            restored_states, offset, batch_size, restored_logits, restored_parallel,
-            restored_utf8_states, eos_finished,
+            recurrent_states=restored_states,
+            position_offset=offset,
+            batch_size=batch_size,
+            next_token_logits=restored_logits,
+            next_parallel_logits=restored_parallel,
+            utf8_states=restored_utf8_states,
+            eos_finished=eos_finished,
+            model_sha256=payload["model_sha256"],
+            model_identity=id(model),
         )
         result.validate_for(model)
         return result
@@ -526,6 +546,10 @@ class NativeClassiangLanguageModel(nn.Module):
             next_parallel_logits=self._parallel_proposals_from_hidden(output["hidden_states"][:, -1, :]),
             utf8_states=utf8_states,
             eos_finished=False if state is None else state.eos_finished,
+            model_sha256=(
+                native_language_model_sha256(self) if state is None else state.model_sha256
+            ),
+            model_identity=id(self),
         )
         return output, next_state
 
@@ -555,6 +579,7 @@ class NativeClassiangLanguageModel(nn.Module):
                 raise ValueError("stream-state batch size mismatch")
             if state.next_token_logits.device != input_ids.device:
                 raise ValueError("stream-state and input must be on the same device")
+        model_sha256 = native_language_model_sha256(self) if state is None else state.model_sha256
         was_training = self.training
         self.eval()
         try:
@@ -581,6 +606,8 @@ class NativeClassiangLanguageModel(nn.Module):
                     next_token_logits=output["logits"][:, -1, :],
                     next_parallel_logits=None,
                     utf8_states=utf8_states,
+                    model_sha256=model_sha256,
+                    model_identity=id(self),
                 )
             if next_state is None or output is None:
                 raise RuntimeError("non-empty prefill did not produce a stream state")
@@ -592,6 +619,8 @@ class NativeClassiangLanguageModel(nn.Module):
                 next_parallel_logits=self._parallel_proposals_from_hidden(output["hidden_states"][:, -1, :]),
                 utf8_states=next_state.utf8_states,
                 eos_finished=False if state is None else state.eos_finished,
+                model_sha256=model_sha256,
+                model_identity=id(self),
             )
         finally:
             self.train(was_training)
@@ -649,6 +678,8 @@ class NativeClassiangLanguageModel(nn.Module):
             next_parallel_logits=state.next_parallel_logits,
             utf8_states=utf8_states,
             eos_finished=state.eos_finished,
+            model_sha256=state.model_sha256,
+            model_identity=state.model_identity,
         )
 
     def parameter_count(self) -> int:

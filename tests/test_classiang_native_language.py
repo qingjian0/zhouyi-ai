@@ -309,6 +309,24 @@ class NativeClassiangLanguageTests(unittest.TestCase):
             continued.next_token_logits, combined.next_token_logits, atol=1e-5, rtol=1e-5,
         ))
 
+    def test_stream_state_rejects_a_different_model_instance(self):
+        prompt = torch.tensor([encode_utf8_bytes("模型绑定")], dtype=torch.long)
+        continuation = torch.tensor([encode_utf8_bytes("不可跨模型")], dtype=torch.long)
+        with torch.no_grad():
+            state = self.model.prefill_stream(prompt)
+        other = NativeClassiangLanguageModel(self.model.config)
+        other.load_state_dict(self.model.state_dict())
+        with self.assertRaisesRegex(ValueError, "different model instance"):
+            other.forward_stream(continuation, state)
+
+    def test_stream_state_payload_rejects_weights_changed_after_state_creation(self):
+        prompt = torch.tensor([encode_utf8_bytes("指纹校验")], dtype=torch.long)
+        with torch.no_grad():
+            state = self.model.prefill_stream(prompt)
+            self.model.token_embedding.weight[0, 0].add_(0.01)
+        with self.assertRaisesRegex(ValueError, "weights fingerprint mismatch"):
+            state.to_payload(self.model)
+
     def test_stream_state_round_trip_preserves_exact_continuation(self):
         ids = torch.tensor([encode_utf8_bytes("状态恢复")], dtype=torch.long)
         continuation = torch.tensor([encode_utf8_bytes("精确续写")], dtype=torch.long)

@@ -128,8 +128,16 @@ def _batches(rows, *, max_seq_len, batch_size, seed, epoch, shuffle):
     if pending:
         yield collate(pending)
 
-def _detach_stream_state(state: NativeLanguageStreamState) -> NativeLanguageStreamState:
-    """Truncate BPTT at a chunk boundary while retaining recurrent memory."""
+def _detach_stream_state(
+    state: NativeLanguageStreamState, *, model: NativeClassiangLanguageModel,
+) -> NativeLanguageStreamState:
+    """Truncate BPTT and deliberately bind carried state to post-step weights.
+
+    Stateful pretraining updates weights between chunks while retaining the
+    detached recurrent summary. This explicit rebind records that documented
+    truncated-BPTT transition; ordinary callers cannot silently relabel a stale
+    state as belonging to new weights.
+    """
     return NativeLanguageStreamState(
         recurrent_states=tuple(value.detach() for value in state.recurrent_states),
         position_offset=state.position_offset,
@@ -137,6 +145,10 @@ def _detach_stream_state(state: NativeLanguageStreamState) -> NativeLanguageStre
         next_token_logits=state.next_token_logits.detach(),
         next_parallel_logits=(None if state.next_parallel_logits is None
                               else state.next_parallel_logits.detach()),
+        utf8_states=state.utf8_states,
+        eos_finished=state.eos_finished,
+        model_sha256=native_language_model_sha256(model),
+        model_identity=id(model),
     )
 
 
@@ -205,7 +217,7 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
             objective.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
-        state = _detach_stream_state(next_state)
+        state = _detach_stream_state(next_state, model=model)
         offset += width
     if not targets:
         raise ValueError("stateful stream produced no next-byte targets")
