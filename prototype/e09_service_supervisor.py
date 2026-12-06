@@ -323,6 +323,8 @@ class E09SharedServiceSupervisor:
             "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
             "LANG": "C.UTF-8",
             "PYTHONUNBUFFERED": "1",
+            "PYTHONNOUSERSITE": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
         }
 
     def _launch(self, spec: ServiceSpec) -> RunningService:
