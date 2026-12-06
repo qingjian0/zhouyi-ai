@@ -87,6 +87,13 @@ python -m prototype.classiang_native_joint train \
 一次训练成功只证明工程路径可执行。真实类象能力仍需多随机种子、source-family/object-family/context-family holdout、组合 OOD、跨域迁移、反例修正、校准、拒绝质量、消融和预算匹配强基线。合成训练结果不能表述为已经理解《周易》或《道德经》。
 
 
+## Unsupervised source-text pretraining admission
+
+The provisional byte-LM pretraining lane is separate from semantic Gold admission, but it is not an unrestricted use of every text row in an open-license cohort. The consumer requires each train **and** dev record to carry both **unsupervised_pretraining_permitted: true** and a non-empty **unsupervised_pretraining_review_id**. The trainer records the admitted row counts and review references in its checkpoint sidecar.
+
+These fields are intentionally distinct from **semantic_gold_admitted** and the general **training_eligible** field. A false Gold/general-training flag is not silently reinterpreted as permission for byte-LM training, and an open license declaration alone does not satisfy this project-specific use gate. No field is inferred or auto-filled by the trainer.
+
+The source-text pretraining workflow first emits a pinned-manifest admission report. If any train/dev row lacks the explicit use-specific permission or review reference, the report is **blocked_missing_use_specific_admission** and the expensive pretraining job is skipped. This is a project data-use control, not a legal opinion or a Gold review. Existing checkpoints produced before this gate remain historical artifacts; re-evaluation does not retroactively establish their admission status.
 ## CC0 source-text warm-start (native language pretraining → joint CPG-EI Gold)
 
 The source-text pretraining checkpoint can initialize the language branch of the joint model. This is a parameter warm-start, not a promotion of source text into semantic Gold. The joint run must still pass its independent M19/M1/M2 and dual-purpose language/structure rights preflight.
