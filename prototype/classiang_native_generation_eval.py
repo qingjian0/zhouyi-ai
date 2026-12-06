@@ -68,6 +68,19 @@ def _decode_generated(token_ids: list[int], *, byte_offset: int, decode_utf8_byt
         return decode_utf8_bytes(token_ids), False
 
 
+def _common_prefix_ratio(left: str, right: str) -> float:
+    """Return shared-prefix length divided by the longer output length."""
+    denominator = max(len(left), len(right))
+    if denominator == 0:
+        return 1.0
+    prefix = 0
+    for left_char, right_char in zip(left, right):
+        if left_char != right_char:
+            break
+        prefix += 1
+    return prefix / denominator
+
+
 def _summarize_outputs(outputs: list[str]) -> dict:
     overlap = _pairwise_common_span_metrics(outputs)
     return {
@@ -130,10 +143,12 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
                 "parallel_generated_token_count": len(parallel_token_ids),
                 "parallel_utf8_valid": parallel_utf8_valid,
                 "parallel_contains_replacement_character": "\ufffd" in parallel_text,
+                "serial_parallel_common_prefix_ratio": _common_prefix_ratio(text, parallel_text),
+                "serial_parallel_exact_match": text == parallel_text,
             })
     return {
         "format": "zhouyi-ai.native-classiang-generation-evaluation",
-        "schema_version": 3,
+        "schema_version": 4,
         "checkpoint": str(checkpoint),
         "parameter_count": model.parameter_count(),
         "architecture": model.architecture,
@@ -151,6 +166,12 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
         "mean_bigram_repeat_rate": sum(r["bigram_repeat_rate"] for r in rows) / len(rows),
         "mean_trigram_repeat_rate": sum(r["trigram_repeat_rate"] for r in rows) / len(rows),
         **_pairwise_common_span_metrics(serial_outputs),
+        "serial_parallel_agreement": {
+            "mean_common_prefix_ratio": sum(r["serial_parallel_common_prefix_ratio"] for r in rows) / len(rows),
+            "exact_match_count": sum(1 for r in rows if r["serial_parallel_exact_match"]),
+            "exact_match_rate": sum(1 for r in rows if r["serial_parallel_exact_match"]) / len(rows),
+            "normalization": "common_prefix_characters / max(serial_length, parallel_length)",
+        },
         "parallel_greedy": {
             **_summarize_outputs(parallel_outputs),
             "utf8_valid_output_count": sum(1 for row in rows if row["parallel_utf8_valid"]),
