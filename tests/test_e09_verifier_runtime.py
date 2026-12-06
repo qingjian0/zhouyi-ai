@@ -9,7 +9,10 @@ from pathlib import Path
 
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
 from prototype.e09_verifier_runtime import E09VerifierRuntime, E09VerifierRuntimeError
-from prototype.e09_snapshot_manifest import publish_snapshot_manifest
+from prototype.e09_snapshot_manifest import (
+    SignedSnapshotManifestVerifier,
+    publish_snapshot_manifest,
+)
 from prototype.shared_evidence_protocol import SQLiteEvidenceStore
 
 
@@ -140,9 +143,9 @@ class VerifierRuntimeTests(unittest.TestCase):
 
     def test_untrusted_snapshot_signer_fails_before_verifier_socket_starts(self):
         runtime = self.runtime()
-        runtime._snapshot_manifest_verifier = __import__(
-            "prototype.e09_snapshot_manifest", fromlist=["SignedSnapshotManifestVerifier"]
-        ).SignedSnapshotManifestVerifier(lambda *_args: False)
+        runtime._snapshot_manifest_verifier = SignedSnapshotManifestVerifier(
+            lambda *_args: False
+        )
         with patch.object(runtime, "_check_snapshot_permissions"):
             with self.assertRaisesRegex(E09VerifierRuntimeError, "signed anti-rollback verification"):
                 runtime.start()
