@@ -344,9 +344,7 @@ def _source_distribution(rows):
         "top_characters": [
             {"character": character, "count": count,
              "share": count / total_characters}
-            for character, count in sorted(
-                character_counts.items(), key=lambda item: (-item[1], item[0])
-            )[:20]
+            for character, count in character_counts.most_common(20)
         ],
         "source_families_by_bytes": [
             {"source_family_id": family, "record_count": family_records[family],
