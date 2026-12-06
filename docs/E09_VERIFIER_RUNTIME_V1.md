@@ -25,3 +25,21 @@ Request schema is closed and versioned by the operation name. The only operation
 ## Limitations
 
 This increment establishes a distinct Verifier process entrypoint and a read-only SQLite snapshot boundary. It does not by itself prove the full Authority → Verifier → Writer deployment, automated snapshot freshness, KMS key rotation/revocation, or cross-process kill/restart recovery. Keep #282 open until those gates have end-to-end integration tests.
+
+## Signed monotonic snapshot commit gate (v1 implementation)
+
+The verifier runtime now requires both a signed manifest and an external checkpoint-store implementation. It validates the manifest before opening SQLite read-only:
+
+- The snapshot is an immutable, generation-specific file named `e09-snapshot-g{generation}-{publication_id}.sqlite3`; a same-name generation is never overwritten.
+- The closed v1 manifest binds the generation, publication ID, exact snapshot filename, byte size, SHA-256, DELETE journal mode, signed publication timestamp, signer issuer/key ID/key epoch, and a deterministic per-episode `MAX(sequence_no)` map.
+- The signature covers canonical JSON for every manifest field except the signature itself. The configured signature-verifier callback must verify the Ed25519 signature and enforce the signer key ID/epoch policy, including key rotation and revocation. Key metadata is inside the signed message; a generic “signature is valid” callback that ignores key epoch is not a sufficient production trust policy.
+- The external checkpoint binds both filenames and digests plus generation and event high-water marks. The verifier opens only the exact pair selected by `read_committed()`; missing/unavailable checkpoints, missing files, mismatches, and old signed generations fail closed. It never falls back to the newest file found in the directory.
+- Publication order is: write and fsync the immutable snapshot; write and fsync the immutable signed manifest; then advance the external checkpoint with compare-and-swap. A failed CAS leaves an uncommitted orphan pair and preserves the previously committed generation.
+
+The reusable implementation is in `prototype/e09_snapshot_manifest.py`:
+
+- `publish_snapshot_manifest(...)` signs and durably publishes the manifest, then performs the checkpoint CAS.
+- `SignedSnapshotManifestVerifier.verify(...)` checks the externally committed pair, exact bytes, signer callback, SQLite integrity, journal mode and episode high-water marks.
+- `SnapshotCheckpointStore` is a protocol, not a local-file implementation. Production must supply a durable linearizable monotonic store that lives outside the snapshot/manifest rollback domain (for example, a separately administered KMS-backed or remote transactional store). A file stored beside the snapshots, timestamps, flock, or atomic rename is not an acceptable anti-rollback anchor.
+
+The current unit tests use an in-memory checkpoint fake to verify ordering, tamper rejection, stale-generation rejection, signer rejection and CAS conflict handling. They validate the algorithm contract, not production checkpoint durability, independent-domain isolation, a real HSM/KMS key policy, or crash recovery across the deployment's external service. Those deployment acceptance gates remain open until a real backend and process-level fault-injection tests are supplied.
