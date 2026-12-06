@@ -70,6 +70,18 @@ def _load_split(root: Path, split_specs: dict, split: str, license_id: str) -> l
             raise ValueError(f"{split} row {n} is outside the requested license cohort")
         if not row.get("source_family_id"):
             raise ValueError(f"{split} row {n} lacks source-family identity")
+        # This byte-LM fast lane has a separate use-specific admission gate.
+        # Neither an open-source license nor semantic_gold_admitted=False
+        # implies permission to use a source row for unsupervised pretraining.
+        if row.get("unsupervised_pretraining_permitted") is not True:
+            raise ValueError(
+                f"{split} row {n} lacks explicit unsupervised_pretraining_permitted=true"
+            )
+        review_id = row.get("unsupervised_pretraining_review_id")
+        if not isinstance(review_id, str) or not review_id.strip():
+            raise ValueError(
+                f"{split} row {n} lacks an unsupervised pretraining review reference"
+            )
         rows.append(row)
     if len(rows) != spec["record_count"]:
         raise ValueError(f"{split} record count mismatch")
@@ -359,6 +371,14 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         "source_commit": snapshot.get("source_commit"),
         "attribution_required": snapshot["attribution_required"],
         "share_alike_required": snapshot["share_alike_required"],
+        "unsupervised_pretraining_admission": {
+            "policy": "explicit_per_record_permission_and_review_reference",
+            "train_rows_admitted": len(train),
+            "dev_rows_admitted": len(dev),
+            "review_references": sorted({
+                row["unsupervised_pretraining_review_id"] for row in train + dev
+            }),
+        },
         "train_records": len(train), "dev_records": len(dev), "train_work_filter": train_work,
         "train_source_families": sorted({r["source_family_id"] for r in train}),
         "dev_source_families": sorted({r["source_family_id"] for r in dev}),
