@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from prototype.shared_evidence_protocol import SQLiteEvidenceStore
 
@@ -106,6 +107,28 @@ class SnapshotManifestTests(unittest.TestCase):
         self.assertEqual(verified, checkpoint)
         self.assertEqual(os.stat(manifest).st_mode & 0o777, 0o440)
 
+    def test_verifier_requires_snapshot_and_manifest_in_one_publication_directory(self):
+        snapshot, manifest, _ = self.publish()
+        other_directory = self.root / "other-publication"
+        other_directory.mkdir()
+        copied_manifest = other_directory / manifest.name
+        copied_manifest.write_bytes(manifest.read_bytes())
+        with self.assertRaisesRegex(SnapshotManifestError, "same publication directory"):
+            self.verifier.verify(
+                snapshot_path=snapshot,
+                manifest_path=copied_manifest,
+                checkpoint_store=self.checkpoint_store,
+            )
+
+    def test_new_generation_cannot_drop_or_rewind_committed_episode_history(self):
+        self.publish(generation=1, publication_id="first", sequence_no=3)
+        with self.assertRaisesRegex(
+            SnapshotManifestError, "high-water mark regressed for episode 'episode-a'"
+        ):
+            self.publish(generation=2, publication_id="rollback", sequence_no=2)
+        self.assertEqual(self.checkpoint_store.current.generation, 1)
+        self.assertFalse((self.root / "e09-snapshot-g2-rollback.manifest.json").exists())
+
     def test_missing_external_checkpoint_fails_closed(self):
         snapshot, manifest, _ = self.publish()
         empty_store = MemoryCheckpointStore()
@@ -150,12 +173,17 @@ class SnapshotManifestTests(unittest.TestCase):
     def test_revoked_or_untrusted_signer_epoch_is_rejected(self):
         snapshot, manifest, _ = self.publish()
         revoked = SignedSnapshotManifestVerifier(lambda *_args: False)
-        with self.assertRaisesRegex(SnapshotManifestError, "untrusted, revoked"):
-            revoked.verify(
-                snapshot_path=snapshot,
-                manifest_path=manifest,
-                checkpoint_store=self.checkpoint_store,
-            )
+        with patch(
+            "prototype.e09_snapshot_manifest._read_high_water_marks",
+            side_effect=AssertionError("SQLite must not be opened before signature verification"),
+        ) as inspect_database:
+            with self.assertRaisesRegex(SnapshotManifestError, "untrusted, revoked"):
+                revoked.verify(
+                    snapshot_path=snapshot,
+                    manifest_path=manifest,
+                    checkpoint_store=self.checkpoint_store,
+                )
+            inspect_database.assert_not_called()
 
     def test_checkpoint_cas_conflict_leaves_uncommitted_pair_unaccepted(self):
         self.checkpoint_store.force_conflict = True
