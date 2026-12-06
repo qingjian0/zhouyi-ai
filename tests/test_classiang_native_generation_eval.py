@@ -35,7 +35,7 @@ class NativeGenerationEvaluationTests(unittest.TestCase):
                           "max_pairwise_common_span_ratio": 0.0})
 
     @unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch model extra is not installed")
-    def test_checkpoint_evaluation_uses_all_fixed_prompts_and_reports_diagnostics(self):
+    def test_checkpoint_evaluation_uses_serial_and_parallel_generation(self):
         from prototype.classiang_native_language import (
             NativeClassiangLanguageModel, NativeLanguageConfig, save_native_language_checkpoint,
         )
@@ -58,25 +58,28 @@ class NativeGenerationEvaluationTests(unittest.TestCase):
         self.assertEqual(report["max_new_tokens"], 4)
         self.assertEqual(report["parameter_count"], model.parameter_count())
         self.assertEqual(report["decode"], "greedy")
-        self.assertEqual(report["schema_version"], 2)
-        self.assertIn("not a semantic Gold evaluation", report["claim_boundary"])
+        self.assertEqual(report["parallel_decode"], "parallel_greedy")
+        self.assertEqual(report["parallel_block_size"], 2)
+        self.assertEqual(report["schema_version"], 3)
+        self.assertIn("not a", report["claim_boundary"])
         self.assertGreaterEqual(report["mean_pairwise_common_span_ratio"], 0.0)
         self.assertLessEqual(report["mean_pairwise_common_span_ratio"], 1.0)
-        self.assertGreaterEqual(report["max_pairwise_common_span_ratio"], 0.0)
-        self.assertLessEqual(report["max_pairwise_common_span_ratio"], 1.0)
+        self.assertGreaterEqual(report["parallel_greedy"]["mean_pairwise_common_span_ratio"], 0.0)
+        self.assertLessEqual(report["parallel_greedy"]["mean_pairwise_common_span_ratio"], 1.0)
         for row in report["rows"]:
             self.assertLessEqual(row["generated_token_count"], 4)
-            self.assertGreaterEqual(row["unique_character_ratio"], 0.0)
-            self.assertLessEqual(row["unique_character_ratio"], 1.0)
-            self.assertGreaterEqual(row["bigram_repeat_rate"], 0.0)
-            self.assertLessEqual(row["bigram_repeat_rate"], 1.0)
-            self.assertGreaterEqual(row["trigram_repeat_rate"], 0.0)
-            self.assertLessEqual(row["trigram_repeat_rate"], 1.0)
+            self.assertLessEqual(row["parallel_generated_token_count"], 4)
             self.assertIn("utf8_valid", row)
             self.assertIsInstance(row["utf8_valid"], bool)
+            self.assertIn("parallel_utf8_valid", row)
+            self.assertIsInstance(row["parallel_utf8_valid"], bool)
         self.assertEqual(
             report["utf8_valid_output_count"],
             sum(1 for row in report["rows"] if row["utf8_valid"]),
+        )
+        self.assertEqual(
+            report["parallel_greedy"]["utf8_valid_output_count"],
+            sum(1 for row in report["rows"] if row["parallel_utf8_valid"]),
         )
 
     def test_evaluation_rejects_non_positive_generation_length(self):

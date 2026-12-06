@@ -1,7 +1,7 @@
 """Canonical prompt-conditioned generation probe for native Classiang checkpoints.
 
 This evaluates checkpoints through the repository's production model loader and
-streaming generation API. It is a diagnostic, not a semantic capability score.
+streaming generation APIs. It is a diagnostic, not a semantic capability score.
 """
 from __future__ import annotations
 
@@ -57,6 +57,31 @@ def _pairwise_common_span_metrics(outputs: list[str]) -> dict[str, float]:
     }
 
 
+def _decode_generated(token_ids: list[int], *, byte_offset: int, decode_utf8_bytes) -> tuple[str, bool]:
+    generated_bytes = bytes(
+        int(token_id) - byte_offset for token_id in token_ids
+        if int(token_id) >= byte_offset
+    )
+    try:
+        return generated_bytes.decode("utf-8", errors="strict"), True
+    except UnicodeDecodeError:
+        return decode_utf8_bytes(token_ids), False
+
+
+def _summarize_outputs(outputs: list[str]) -> dict:
+    overlap = _pairwise_common_span_metrics(outputs)
+    return {
+        "prompt_count": len(outputs),
+        "distinct_output_count": len(set(outputs)),
+        "mean_unique_character_ratio": sum(
+            len(set(text)) / len(text) if text else 0.0 for text in outputs
+        ) / len(outputs) if outputs else 0.0,
+        "mean_bigram_repeat_rate": sum(_repeat_rate(text, 2) for text in outputs) / len(outputs) if outputs else 0.0,
+        "mean_trigram_repeat_rate": sum(_repeat_rate(text, 3) for text in outputs) / len(outputs) if outputs else 0.0,
+        **overlap,
+    }
+
+
 def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) -> dict:
     if max_new_tokens < 1:
         raise ValueError("max_new_tokens must be positive")
@@ -68,6 +93,9 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
     model = load_native_language_checkpoint(checkpoint, map_location="cpu")
     model.eval()
     rows = []
+    serial_outputs = []
+    parallel_outputs = []
+    block_size = model.config.parallel_prediction_horizon
     with torch.no_grad():
         for prompt in DEFAULT_PROMPTS:
             prompt_ids = torch.tensor([[BOS_ID, *encode_utf8_bytes(prompt, add_special_tokens=False)]], dtype=torch.long)
@@ -75,41 +103,46 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
                 prompt_ids, max_new_tokens=max_new_tokens, temperature=1.0,
                 do_sample=False,
             )
-            token_ids = generated[0].tolist()
-            generated_bytes = bytes(
-                int(token_id) - BYTE_OFFSET for token_id in token_ids
-                if int(token_id) >= BYTE_OFFSET
+            parallel_generated, _ = model.generate_parallel_stream(
+                prompt_ids, max_new_tokens=max_new_tokens, temperature=1.0,
+                do_sample=False, block_size=block_size,
             )
-            try:
-                text = generated_bytes.decode("utf-8", errors="strict")
-                utf8_valid = True
-            except UnicodeDecodeError:
-                text = decode_utf8_bytes(token_ids)
-                utf8_valid = False
+            token_ids = generated[0].tolist()
+            parallel_token_ids = parallel_generated[0].tolist()
+            text, utf8_valid = _decode_generated(
+                token_ids, byte_offset=BYTE_OFFSET, decode_utf8_bytes=decode_utf8_bytes,
+            )
+            parallel_text, parallel_utf8_valid = _decode_generated(
+                parallel_token_ids, byte_offset=BYTE_OFFSET, decode_utf8_bytes=decode_utf8_bytes,
+            )
+            serial_outputs.append(text)
+            parallel_outputs.append(parallel_text)
             rows.append({
                 "prompt": prompt,
                 "generated": text,
                 "generated_token_count": len(token_ids),
                 "utf8_valid": utf8_valid,
-                "unique_character_ratio": (
-                    len(set(text)) / len(text) if text else 0.0
-                ),
+                "unique_character_ratio": len(set(text)) / len(text) if text else 0.0,
                 "bigram_repeat_rate": _repeat_rate(text, 2),
                 "trigram_repeat_rate": _repeat_rate(text, 3),
                 "contains_replacement_character": "\ufffd" in text,
+                "parallel_generated": parallel_text,
+                "parallel_generated_token_count": len(parallel_token_ids),
+                "parallel_utf8_valid": parallel_utf8_valid,
+                "parallel_contains_replacement_character": "\ufffd" in parallel_text,
             })
-    outputs = [row["generated"] for row in rows]
-    overlap = _pairwise_common_span_metrics(outputs)
     return {
         "format": "zhouyi-ai.native-classiang-generation-evaluation",
-        "schema_version": 2,
+        "schema_version": 3,
         "checkpoint": str(checkpoint),
         "parameter_count": model.parameter_count(),
         "architecture": model.architecture,
         "decode": "greedy",
+        "parallel_decode": "parallel_greedy",
+        "parallel_block_size": block_size,
         "max_new_tokens": max_new_tokens,
         "prompt_count": len(rows),
-        "distinct_output_count": len(set(outputs)),
+        "distinct_output_count": len(set(serial_outputs)),
         "utf8_valid_output_count": sum(1 for row in rows if row["utf8_valid"]),
         "outputs_with_replacement_character": sum(
             1 for row in rows if row["contains_replacement_character"]
@@ -117,13 +150,21 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
         "mean_unique_character_ratio": sum(r["unique_character_ratio"] for r in rows) / len(rows),
         "mean_bigram_repeat_rate": sum(r["bigram_repeat_rate"] for r in rows) / len(rows),
         "mean_trigram_repeat_rate": sum(r["trigram_repeat_rate"] for r in rows) / len(rows),
-        **overlap,
+        **_pairwise_common_span_metrics(serial_outputs),
+        "parallel_greedy": {
+            **_summarize_outputs(parallel_outputs),
+            "utf8_valid_output_count": sum(1 for row in rows if row["parallel_utf8_valid"]),
+            "outputs_with_replacement_character": sum(
+                1 for row in rows if row["parallel_contains_replacement_character"]
+            ),
+        },
         "rows": rows,
         "claim_boundary": (
-            "Deterministic generation diagnostic through the canonical checkpoint "
-            "loader and streaming API; cross-prompt common-span ratios measure output "
-            "overlap only, not semantic quality. This is not a semantic Gold evaluation "
-            "or proof of general language/reasoning capability."
+            "Deterministic serial and parallel-within-block generation diagnostics "
+            "through canonical streaming APIs. Parallel decoding commits each block "
+            "recurrently and is not fully non-autoregressive. Cross-prompt overlap "
+            "measures output similarity only, not semantic quality. This is not a "
+            "semantic Gold evaluation or proof of general language/reasoning capability."
         ),
     }
 
