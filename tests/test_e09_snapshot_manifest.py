@@ -3,14 +3,18 @@ import hmac
 import os
 import sqlite3
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
 from prototype.shared_evidence_protocol import SQLiteEvidenceStore
 
 from prototype.e09_snapshot_manifest import (
+    SnapshotCheckpoint,
     SnapshotManifestError,
+    SQLiteSnapshotCheckpointStore,
     SignedSnapshotManifestVerifier,
     publish_signed_authority_snapshot,
     publish_snapshot_manifest,
@@ -91,6 +95,107 @@ class SnapshotManifestTests(unittest.TestCase):
         )
         manifest = self.root / checkpoint.manifest_filename
         return snapshot, manifest, checkpoint
+
+    def _checkpoint(self, generation, publication_id, marks):
+        return SnapshotCheckpoint(
+            generation=generation,
+            publication_id=publication_id,
+            snapshot_filename=f"e09-snapshot-g{generation}-{publication_id}.sqlite3",
+            snapshot_sha256="a" * 64,
+            manifest_filename=f"e09-snapshot-g{generation}-{publication_id}.manifest.json",
+            manifest_sha256="b" * 64,
+            event_high_water_marks=tuple(sorted(marks.items())),
+        )
+
+    def test_sqlite_checkpoint_store_persists_restart_and_read_only_projection(self):
+        checkpoint_dir = self.root / "external-checkpoint"
+        checkpoint_dir.mkdir(mode=0o700)
+        database = checkpoint_dir / "authority-checkpoint.sqlite3"
+        writer = SQLiteSnapshotCheckpointStore(database, database_mode=0o640)
+        first = self._checkpoint(1, "persistent-1", {"episode-a": 3, "episode-b": 2})
+        self.assertIsNone(writer.read_committed())
+        self.assertTrue(writer.compare_and_swap(0, first))
+        self.assertEqual(os.stat(database).st_mode & 0o777, 0o640)
+
+        restarted_writer = SQLiteSnapshotCheckpointStore(database, database_mode=0o640)
+        self.assertEqual(restarted_writer.read_committed(), first)
+        reader = SQLiteSnapshotCheckpointStore(database, read_only=True)
+        self.assertEqual(reader.read_committed(), first)
+        with self.assertRaisesRegex(SnapshotManifestError, "read-only"):
+            reader.compare_and_swap(1, self._checkpoint(2, "persistent-2", {
+                "episode-a": 4, "episode-b": 2,
+            }))
+
+    def test_sqlite_checkpoint_store_enforces_generation_and_episode_monotonicity(self):
+        checkpoint_dir = self.root / "external-checkpoint"
+        checkpoint_dir.mkdir(mode=0o700)
+        database = checkpoint_dir / "authority-checkpoint.sqlite3"
+        store = SQLiteSnapshotCheckpointStore(database)
+        first = self._checkpoint(1, "monotonic-1", {"episode-a": 3, "episode-b": 2})
+        self.assertTrue(store.compare_and_swap(0, first))
+
+        with self.assertRaisesRegex(SnapshotManifestError, "high-water mark regressed"):
+            store.compare_and_swap(
+                1, self._checkpoint(2, "monotonic-regressed", {
+                    "episode-a": 2, "episode-b": 2,
+                }),
+            )
+        with self.assertRaisesRegex(SnapshotManifestError, "drop committed episode"):
+            store.compare_and_swap(
+                1, self._checkpoint(2, "monotonic-dropped", {"episode-a": 4}),
+            )
+        self.assertFalse(store.compare_and_swap(
+            0, self._checkpoint(1, "stale-generation", {
+                "episode-a": 4, "episode-b": 2,
+            }),
+        ))
+        self.assertEqual(store.read_committed(), first)
+
+        second = self._checkpoint(2, "monotonic-2", {"episode-a": 4, "episode-b": 2})
+        self.assertTrue(store.compare_and_swap(1, second))
+        self.assertEqual(store.read_committed(), second)
+
+    def test_sqlite_checkpoint_store_serializes_competing_cross_instance_cas(self):
+        checkpoint_dir = self.root / "external-checkpoint"
+        checkpoint_dir.mkdir(mode=0o700)
+        database = checkpoint_dir / "authority-checkpoint.sqlite3"
+        SQLiteSnapshotCheckpointStore(database)
+        barrier = threading.Barrier(2)
+
+        def attempt(publication_id):
+            independent_store = SQLiteSnapshotCheckpointStore(database)
+            checkpoint = self._checkpoint(
+                1, publication_id, {"episode-a": 1},
+            )
+            barrier.wait(timeout=5)
+            return independent_store.compare_and_swap(0, checkpoint)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(attempt, ("race-a", "race-b")))
+        self.assertEqual(sum(results), 1)
+        committed = SQLiteSnapshotCheckpointStore(database, read_only=True).read_committed()
+        self.assertIn(committed.publication_id, {"race-a", "race-b"})
+
+    def test_sqlite_checkpoint_database_must_be_outside_snapshot_publication_directory(self):
+        database = self.root / "checkpoint.sqlite3"
+        store = SQLiteSnapshotCheckpointStore(database)
+        snapshot = self.create_snapshot()
+        with self.assertRaisesRegex(
+            SnapshotManifestError, "outside the snapshot publication directory"
+        ):
+            publish_snapshot_manifest(
+                snapshot_path=snapshot,
+                manifest_directory=self.root,
+                generation=1,
+                publication_id="inside-dir",
+                signer_issuer_id="authority-snapshot",
+                signer_key_id="authority-ed25519-2026",
+                signer_key_epoch=2,
+                signer=self.signer,
+                checkpoint_store=store,
+                reader_gid=os.getegid(),
+            )
+        self.assertFalse((self.root / "e09-snapshot-g1-inside-dir.manifest.json").exists())
 
     def test_publishes_and_verifies_exact_committed_snapshot_pair(self):
         snapshot, manifest, checkpoint = self.publish()
