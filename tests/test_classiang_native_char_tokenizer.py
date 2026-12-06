@@ -112,7 +112,7 @@ class CharacterByteFallbackTokenizerTests(unittest.TestCase):
             "max_characters": 4,
         }
         with self.assertRaisesRegex(ValueError, "surrogate code points"):
-            CharacterByteFallbackTokenizer(("\\ud800",), **kwargs)
+            CharacterByteFallbackTokenizer((chr(0xD800),), **kwargs)
 
     def test_duplicate_and_ascii_vocabulary_entries_are_rejected(self):
         kwargs = {
