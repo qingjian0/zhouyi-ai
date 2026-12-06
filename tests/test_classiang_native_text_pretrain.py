@@ -195,7 +195,7 @@ class SourceTextPretrainingTests(unittest.TestCase):
                              + len("类象关系与状态变化。".encode("utf-8")))
             self.assertEqual(distribution["dev"]["source_families_by_bytes"][0]["source_family_id"],
                              "dev-a")
-            self.assertEqual(distribution["train"]["top_characters"][0]["character"], "，")
+            self.assertEqual(distribution["train"]["top_characters"][0]["character"], "。")
 
     def test_trains_laozi_from_isolated_cc_by_sa_cohort(self):
         with tempfile.TemporaryDirectory() as tmp:
