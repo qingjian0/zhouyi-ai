@@ -110,7 +110,7 @@ jobs:
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') || needs.detect.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     outputs:
-      admitted: \${{ steps.gate.outputs.admitted }}
+      admitted: ${{ steps.gate.outputs.admitted }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -123,17 +123,17 @@ jobs:
         with:
           name: classical-source-text-seed-candidates-m1
           path: .cache/upstream-classical-gold
-          repository: \${{ github.repository }}
-          run-id: \${{ github.event.workflow_run.id || inputs.source_run_id || 47439581125 }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id || inputs.source_run_id || 47439581125 }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Download matching immutable M19 review queue
         uses: actions/download-artifact@v4
         with:
           name: classical-16-m19-review-queue
           path: .cache/upstream-classical-gold/m19_review_queue
-          repository: \${{ github.repository }}
-          run-id: \${{ github.event.workflow_run.id || inputs.source_run_id || 47439581125 }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id || inputs.source_run_id || 47439581125 }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Derive exact train/dev source-rights-admitted subset
         id: gate
         run: |
@@ -173,9 +173,9 @@ jobs:
         with:
           name: classiang-source-text-pretraining-admitted-seed-v1
           path: .cache/pretraining-admitted
-          repository: \${{ github.repository }}
-          run-id: \${{ github.run_id }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify exact admitted package and license isolation
         run: |
           python - <<'PY'
