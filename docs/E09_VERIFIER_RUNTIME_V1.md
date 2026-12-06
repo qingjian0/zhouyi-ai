@@ -44,6 +44,7 @@ The verifier runtime now requires both a signed manifest and an external checkpo
 
 - A singleton checkpoint row is stored in a separate SQLite database using `journal_mode=DELETE` and `synchronous=FULL`; each transition uses `BEGIN IMMEDIATE` so independent publisher processes serialize through SQLite's write lock.
 - The transaction compares the expected generation and enforces non-decreasing high-water marks for every previously committed episode before replacing the checkpoint row. The mark set is not allowed to drop an episode.
+- A barrier-based integration test starts two independent OS Python processes against the same checkpoint file and releases them to CAS the same generation simultaneously; exactly one process may commit, and the losing process must observe a stale generation.
 - Reopening the store after process restart returns the exact committed checkpoint. A `read_only=True` instance exposes the same committed value to a read-only Verifier process. New files default to mode `0600`; `0640` may be selected when deployment provisions a dedicated trusted reader group.
 - The publisher and verifier reject a checkpoint database located inside the snapshot publication directory. Example: publisher uses `/var/lib/zhouyi-checkpoint/anchor.sqlite3` and verifier uses the same path in read-only mode; configure the directory and underlying volume outside the snapshot/manifest rollback domain, with ownership and group permissions provisioned by deployment.
 
