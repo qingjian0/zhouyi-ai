@@ -7,7 +7,10 @@ from unittest.mock import patch
 from pathlib import Path
 
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
-from prototype.e09_verifier_runtime import E09VerifierRuntime, E09VerifierRuntimeError
+from prototype.e09_verifier_runtime import (
+    E09VerifierIPCClient, E09VerifierRuntime, E09VerifierRuntimeError,
+)
+from prototype.e12a6_unix_socket import E12A6PeerCredentials
 from prototype.shared_evidence_protocol import SQLiteEvidenceStore
 
 
@@ -41,7 +44,7 @@ class VerifierRuntimeTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def runtime(self, *, uid=None, scopes=None):
+    def runtime(self, *, uid=None, scopes=None, health_probe_uids=frozenset()):
         # The fixture models a distinct verifier workload UID. Tests that need
         # same-process UDS clients explicitly isolate the filesystem gate below.
         uid = os.getuid() + 100000 if uid is None else uid
@@ -55,6 +58,7 @@ class VerifierRuntimeTests(unittest.TestCase):
             uid_to_scopes={uid: frozenset({self.scope} if scopes is None else scopes)},
             snapshot_gid=os.getegid(),
             socket_gid=os.getgid(),
+            health_probe_uids=health_probe_uids,
         )
 
     def request(self, scope=None):
@@ -77,6 +81,86 @@ class VerifierRuntimeTests(unittest.TestCase):
             while b"\n" not in data:
                 data.extend(client.recv(65536))
             return json.loads(bytes(data).split(b"\n", 1)[0])
+
+    def test_readiness_probe_uses_health_only_uid_and_keeps_receipt_endpoint_closed(self):
+        health_uid = os.getuid() + 200000
+        client_uid = os.getuid() + 100000
+        runtime = self.runtime(uid=client_uid, health_probe_uids={health_uid})
+        with patch.object(runtime, "_check_snapshot_permissions"):
+            runtime.start()
+        try:
+            health_peer = E12A6PeerCredentials(pid=100, uid=health_uid, gid=os.getgid())
+            self.assertEqual(
+                runtime._dispatch(health_peer, {"operation": "health@1"}),
+                {
+                    "service": "e09-verifier",
+                    "status": "ready",
+                    "protocol_version": "e09-verifier-ipc@1",
+                },
+            )
+            with self.assertRaisesRegex(E09VerifierRuntimeError, "health-only"):
+                runtime._dispatch(health_peer, self.request())
+            business_peer = E12A6PeerCredentials(pid=101, uid=client_uid, gid=os.getgid())
+            with self.assertRaisesRegex(E09VerifierRuntimeError, "not authorized for verifier readiness"):
+                runtime._dispatch(business_peer, {"operation": "health@1"})
+        finally:
+            runtime.close()
+
+    def test_verifier_health_client_enforces_short_deadline_and_closed_response(self):
+        response = (
+            json.dumps({
+                "ok": True,
+                "result": {
+                    "service": "e09-verifier",
+                    "status": "ready",
+                    "protocol_version": "e09-verifier-ipc@1",
+                },
+            }, separators=(",", ":")) + "\\n"
+        ).encode()
+
+        class FakeSocket:
+            def __init__(self, payload):
+                self.payload = payload
+                self.sent = b""
+                self.timeout = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, traceback):
+                return False
+
+            def settimeout(self, value):
+                self.timeout = value
+
+            def connect(self, path):
+                self.path = path
+
+            def sendall(self, payload):
+                self.sent = payload
+
+            def recv(self, size):
+                payload, self.payload = self.payload, b""
+                return payload
+
+        fake = FakeSocket(response)
+        client = E09VerifierIPCClient(self.socket, timeout=0.4)
+        with patch("prototype.e09_verifier_runtime.socket.socket", return_value=fake):
+            self.assertTrue(client.health())
+        self.assertEqual(fake.timeout, 0.4)
+        self.assertEqual(json.loads(fake.sent)["operation"], "health@1")
+        self.assertLessEqual(len(fake.sent), 4096)
+
+        malformed = FakeSocket(b'{"ok":true,"result":{"status":"ready"}}\\n')
+        with patch("prototype.e09_verifier_runtime.socket.socket", return_value=malformed):
+            with self.assertRaisesRegex(E09VerifierRuntimeError, "response schema"):
+                client.health()
+
+    def test_health_probe_uid_must_not_overlap_verifier_or_receipt_clients(self):
+        with self.assertRaisesRegex(E09VerifierRuntimeError, "separate from receipt-authorized"):
+            self.runtime(uid=os.getuid() + 100000, health_probe_uids={os.getuid() + 100000})
+        with self.assertRaisesRegex(E09VerifierRuntimeError, "distinct from the Verifier service UID"):
+            self.runtime(health_probe_uids={os.getuid()})
 
     def test_snapshot_is_opened_read_only_and_peer_scope_is_enforced(self):
         runtime = self.runtime()
