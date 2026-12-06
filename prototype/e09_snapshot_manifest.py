@@ -301,9 +301,15 @@ class SQLiteSnapshotCheckpointStore:
 
     def _validate_existing_database(self, *, require_owner_write: bool) -> None:
         try:
+            parent_info = self._path.parent.lstat()
             info = self._path.lstat()
         except OSError as exc:
-            raise SnapshotManifestError("checkpoint database file is unavailable") from exc
+            raise SnapshotManifestError("checkpoint database or parent directory is unavailable") from exc
+        if (stat.S_ISLNK(parent_info.st_mode) or not stat.S_ISDIR(parent_info.st_mode)
+                or parent_info.st_mode & 0o022):
+            raise SnapshotManifestError("checkpoint database parent must be a protected real directory")
+        if require_owner_write and parent_info.st_uid != os.geteuid():
+            raise SnapshotManifestError("writable checkpoint database parent must be owned by its service process")
         if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
             raise SnapshotManifestError("checkpoint database must be a regular non-symlink file")
         if info.st_uid != parent_info.st_uid:
