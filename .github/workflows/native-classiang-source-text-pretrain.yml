@@ -328,7 +328,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47513963738' }}
+      CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47614891475' }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47439581125' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -337,11 +338,11 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install CPU model runtime
-        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3" numpy
       - name: Download existing dual-license checkpoints without retraining
         uses: actions/download-artifact@v4
         with:
-          name: classiang-source-text-pretraining-smoke
+          name: classiang-source-text-pretraining-results
           path: artifacts
           repository: ${{ github.repository }}
           run-id: ${{ env.CHECKPOINT_SOURCE_RUN_ID }}
