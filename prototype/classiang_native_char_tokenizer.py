@@ -65,6 +65,8 @@ class CharacterByteFallbackTokenizer:
         rows = tuple(characters)
         if any(not isinstance(char, str) or len(char) != 1 for char in rows):
             raise ValueError("characters must contain individual Unicode code points")
+        if any(0xD800 <= ord(char) <= 0xDFFF for char in rows):
+            raise ValueError("surrogate code points are not valid Unicode scalar values")
         if any(ord(char) < 128 for char in rows):
             raise ValueError("ASCII characters remain in the existing byte vocabulary")
         if len(rows) != len(set(rows)):
@@ -227,7 +229,8 @@ class CharacterByteFallbackTokenizer:
         return total
 
     def to_dict(self) -> dict:
-        return {**self._payload, "sha256": self.sha256}
+        # Return a defensive copy: callers must not mutate the internal digest payload.
+        return {**self._payload, "characters": list(self.characters), "sha256": self.sha256}
 
     def save(self, path: str | Path) -> None:
         target = Path(path)
