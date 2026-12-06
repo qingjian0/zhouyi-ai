@@ -287,7 +287,7 @@ jobs:
                   "claim_boundary": "Controlled validation-only objective-weight experiment; no semantic capability claim.",
               }
           (root / "classiang-native-parallel-loss-weight-sweep.json").write_text(
-              json.dumps(comparison, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+              json.dumps(comparison, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           print(json.dumps(comparison, ensure_ascii=False, indent=2))
           PY
       - name: Verify and compare scaled candidates without promoting them
