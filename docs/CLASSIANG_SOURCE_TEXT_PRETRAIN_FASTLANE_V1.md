@@ -1,58 +1,18 @@
 # Classiang source-text pretraining fast lane v1
 
-Status: executable unsupervised byte-language pretraining from the existing pinned source-text seed. This lane is independent of semantic Gold, M19 review, and M2 claim admission.
+Status: native byte-language-model training over an exact, source-rights-admitted train/dev subset. Open-license labels alone do not grant implicit pretraining admission.
 
-## Purpose
+## Exact admitted package
 
-Reuse existing text immediately so source-review queues do not block model engineering. The trainer uses the existing `NativeClassiangLanguageModel` from scratch with next-byte prediction. CC0 and CC BY-SA 4.0 are trained in separate runs and produce separate checkpoints and reports; their weights and data are never mixed.
+The workflow joins the pinned source-text seed and immutable M19 queue to the active AI-delegated internal source-use decisions. Each row must match text SHA-256, UTF-8 byte count, upstream repository/commit/record URI, M1 document ID, byte offsets and span SHA-256. The source seed and original M1 objects remain unchanged; CI creates a separate derived package.
 
-## Inputs and split policy
+The verified current scope is **619 train/dev records**:
+- CC0-1.0: 398 (386 train, 12 dev), selected from the 409 approved Gujilab M19 records. The 126 mixed-document records in Zhouyi/Shangshu remain held; all ctext-derived material stays excluded. Ten approved queue records are not present in the current source seed and are not synthesized.
+- CC BY-SA 4.0: 221 (201 train, 20 dev), from ECT-KRP across seven works. The cohort is trained separately and preserves attribution, source/license link, modification notice and share-alike obligations.
 
-Input is the existing `classical-source-text-seed-candidates-m1` artifact's `source_text_seed/` directory. The trainer verifies the manifest, per-split SHA-256, per-record UTF-8 byte count and text SHA-256, requested license-cohort marker, and source-family identities.
+A CC0 record assigned to locked-test is omitted based on the manifest assignment only; the locked-test file is never opened or copied. The derived package contains train/dev only, a per-record JSONL admission ledger, and pinned rights/seed/M19 provenance digests.
 
-- CC0 primary cohort: `train.jsonl` is training and `dev.jsonl` is validation.
-- CC BY-SA 4.0 sidecar: `cc_by_sa_4.0/train.jsonl` is training and `cc_by_sa_4.0/dev.jsonl` is validation.
-- Both cohorts preserve their existing deterministic source-family-disjoint splits.
-- Neither cohort's `locked_test.jsonl` is opened by the trainer.
-- CC BY-SA 4.0 remains a separate checkpoint with attribution and share-alike obligations recorded in its report.
+## Model and rights boundary
 
-Records are not moved across splits or license cohorts. The optional `--train-work laozi` selector supports a focused run over the existing 《道德经》 source-family records.
+The byte-LM is trained from scratch on separate CC0 and CC BY-SA cohorts. Its report binds the derived manifest, original source-seed manifest and exact admission-ledger digests. This is internal source-use admission only: it does not change the original seed `training_eligible` status, promote semantic Gold, authenticate a physical witness, or prove CPG-EI reasoning capability. Preserve ECT-KRP/Kanseki Repository attribution and CC BY-SA conditions; checkpoint/model public release is a separate scope assessment.
 
-## What this lane does not require
-
-- No M19 AI or human review.
-- No semantic Gold labels.
-- No M2 claim spans or structural relation labels.
-- No Gold-admission or training-rights receipt files.
-
-This is unsupervised byte-language pretraining on an existing declared source-text package. It does not promote any row to semantic Gold, change the source package's `training_eligible` field, authenticate an edition/transcription, or establish legal rights beyond the upstream cohort declaration. CC BY-SA attribution and share-alike obligations remain applicable to that cohort.
-
-## Output and claim boundary
-
-The command writes a native language checkpoint and JSON report binding the checkpoint to the source manifest digest, upstream commit, license cohort, source-family split, training configuration, validation loss/perplexity, and exact record/window counts. The workflow uploads the two isolated checkpoints and reports as a GitHub Actions artifact.
-
-The result is a language-model pretraining checkpoint, not a claim that CPG-EI has learned reliable semantic reasoning. The current byte-LM is a small native baseline; it is not yet the graph-reasoning model used by the CPG-EI native cycle. **This is the default broad-corpus training lane, not a temporary exception.** The strict M19/M1/M2 joint trainer is retained for a small, high-confidence core Gold lane and must not block language pretraining, weakly supervised structure experiments, or CPG-EI architecture work.
-
-## Run
-
-CC0 primary cohort:
-
-```bash
-python -m prototype.classiang_native_text_pretrain \
-  --corpus-dir .cache/upstream-classical-gold/source_text_seed \
-  --license-cohort CC0-1.0 \
-  --checkpoint artifacts/classiang-source-text-pretrain-cc0.pt \
-  --report artifacts/classiang-source-text-pretrain-cc0-report.json
-```
-
-CC BY-SA 4.0 sidecar:
-
-```bash
-python -m prototype.classiang_native_text_pretrain \
-  --corpus-dir .cache/upstream-classical-gold/source_text_seed \
-  --license-cohort CC-BY-SA-4.0 \
-  --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa.pt \
-  --report artifacts/classiang-source-text-pretrain-cc-by-sa-report.json
-```
-
-For a fast smoke run, add `--max-train-records 256 --max-dev-records 16 --epochs 1`.

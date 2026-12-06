@@ -357,6 +357,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         mask_cross_document_parallel_spans=mask_cross_document_parallel_spans,
     )
     save_native_language_checkpoint(model, checkpoint_path)
+    admission_metadata = snapshot["manifest"].get("unsupervised_pretraining_admission", {})
     report = {
         "format": "zhouyi-ai.native-classiang-source-text-pretraining-report",
         "schema_version": 1, "model_type": model.model_type,
@@ -377,6 +378,9 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
             + ("+within_document_eos_mask" if mask_cross_document_parallel_spans else "")
         )},
         "corpus_manifest_sha256": snapshot["manifest_sha256"],
+        "source_seed_manifest_sha256": admission_metadata.get("source_seed_manifest_sha256", snapshot["manifest_sha256"]),
+        "pretraining_admission_policy_id": admission_metadata.get("policy_id"),
+        "pretraining_admission_ledger_sha256": admission_metadata.get("admission_ledger_sha256"),
         "seed_manifest_upstream_commit": snapshot["manifest"].get("upstream_commit"),
         "license_cohort": snapshot["license"],
         "source_repository": snapshot.get("source_repository"),
@@ -384,7 +388,11 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         "attribution_required": snapshot["attribution_required"],
         "share_alike_required": snapshot["share_alike_required"],
         "unsupervised_pretraining_admission": {
-            "policy": "explicit_per_record_permission_and_review_reference",
+            "policy": admission_metadata.get("policy", "explicit_per_record_permission_and_review_reference"),
+            "policy_id": admission_metadata.get("policy_id"),
+            "source_seed_manifest_sha256": admission_metadata.get("source_seed_manifest_sha256", snapshot["manifest_sha256"]),
+            "admission_ledger_sha256": admission_metadata.get("admission_ledger_sha256"),
+            "locked_test_opened": False,
             "train_rows_admitted": len(train),
             "dev_rows_admitted": len(dev),
             "review_references": sorted({
