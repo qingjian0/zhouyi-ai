@@ -15,6 +15,7 @@ from pathlib import Path
 import pwd
 import select
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -55,6 +56,23 @@ class RunningService:
     process: subprocess.Popen
     ready: bool = False
     output_thread: Any | None = None
+
+
+def _systemd_notify(state: str) -> bool:
+    """Send one datagram to systemd's optional NOTIFY_SOCKET."""
+    if not isinstance(state, str) or not state or "\\x00" in state:
+        raise DeploymentSupervisorError("systemd notification state is invalid")
+    target = os.environ.get("NOTIFY_SOCKET")
+    if not target:
+        return False
+    address = "\\x00" + target[1:] if target.startswith("@") else target
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
+            client.connect(address)
+            client.sendall(state.encode("utf-8"))
+    except OSError as exc:
+        raise DeploymentSupervisorError("systemd readiness notification failed") from exc
+    return True
 
 
 def _pairs_no_duplicates(pairs):
@@ -464,6 +482,10 @@ class E09SharedServiceSupervisor:
                 time.sleep(poll_interval)
             else:
                 stop_event.wait(poll_interval)
+        try:
+            _systemd_notify("STOPPING=1\\nSTATUS=Draining Writer, Verifier and Authority")
+        except DeploymentSupervisorError as exc:
+            print(f"systemd stop notification failed: {type(exc).__name__}", file=sys.stderr, flush=True)
         self.stop_all()
 
 
@@ -480,6 +502,9 @@ def run_supervisor(manifest_path: str | Path) -> int:
         old_handlers[signum] = signal.signal(signum, request_stop)
     try:
         supervisor.start_all()
+        _systemd_notify(
+            "READY=1\\nSTATUS=Authority, Verifier and Writer passed authenticated readiness"
+        )
         print(json.dumps({
             "event": "READY",
             "services": [item.service_id for item in specs],
