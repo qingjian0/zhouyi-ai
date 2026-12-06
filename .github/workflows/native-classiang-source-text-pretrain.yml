@@ -101,7 +101,9 @@ jobs:
 
   pretrain-admission:
     needs: detect
-    if: (needs.detect.outputs.should_run == 'true' || (needs.detect.outputs.should_run == 'false' && needs.detect.outputs.has_checkpoints == 'false' && github.event_name == 'pull_request')) && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    # Always emit an auditable admission decision for PR syncs; source authorization
+    # must remain visible even when an old checkpoint can be re-evaluated.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') || needs.detect.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     outputs:
       admitted: ${{ steps.gate.outputs.admitted }}
