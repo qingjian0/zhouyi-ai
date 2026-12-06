@@ -14,6 +14,7 @@ except ImportError as exc:
 from prototype.classiang_native_language import (
     PAD_ID, NativeClassiangLanguageModel, NativeLanguageConfig, NativeLanguageStreamState,
     causal_language_loss, parallel_span_loss, encode_utf8_bytes, save_native_language_checkpoint,
+    native_language_model_sha256,
 )
 
 def _sha(data: bytes) -> str:
