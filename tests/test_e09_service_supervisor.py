@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -150,13 +151,34 @@ class SharedServiceSupervisorProcessTests(unittest.TestCase):
         manifest = write_configuration()
         process = launch_supervisor(manifest)
         try:
-            ready, _, _ = select.select([process.stdout], [], [], 30)
-            self.assertTrue(ready, "supervisor did not emit readiness")
-            line = process.stdout.readline()
-            self.assertEqual(json.loads(line), {
-                "event": "READY",
-                "services": list(service_ids),
-            })
+            deadline = time.monotonic() + 30
+            observed = []
+            supervisor_ready = None
+            while time.monotonic() < deadline and supervisor_ready is None:
+                ready, _, _ = select.select(
+                    [process.stdout], [], [], min(0.25, deadline - time.monotonic())
+                )
+                if not ready:
+                    if process.poll() is not None:
+                        break
+                    continue
+                line = process.stdout.readline()
+                if not line:
+                    break
+                observed.append(line.rstrip())
+                try:
+                    envelope = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(envelope, dict) and envelope.get("event") in {
+                    "READY", "SUPERVISOR_FAILED",
+                }:
+                    supervisor_ready = envelope
+            self.assertEqual(
+                supervisor_ready,
+                {"event": "READY", "services": list(service_ids)},
+                f"supervisor readiness/failure output: {observed!r}",
+            )
             for service_id in service_ids:
                 sudo_run(["test", "-S", str(socket_paths[service_id])])
             process.send_signal(signal.SIGTERM)
