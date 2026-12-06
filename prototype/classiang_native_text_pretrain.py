@@ -12,10 +12,11 @@ try:
 except ImportError as exc:
     raise ImportError("Install the optional model extra: pip install -e '.[model]'") from exc
 from prototype.classiang_native_language import (
-    PAD_ID, NativeClassiangLanguageModel, NativeLanguageConfig, NativeLanguageStreamState,
+    PAD_ID, VOCAB_SIZE, NativeClassiangLanguageModel, NativeLanguageConfig, NativeLanguageStreamState,
     causal_language_loss, parallel_span_boundary_mask, parallel_span_loss, encode_utf8_bytes, save_native_language_checkpoint,
     native_language_model_sha256, native_language_model_parameter_versions,
 )
+from prototype.classiang_native_char_tokenizer import CharacterByteFallbackTokenizer
 
 UNSUPERVISED_USE = "unsupervised_byte_lm_pretraining"
 
@@ -142,6 +143,29 @@ def load_source_text_seed(corpus_dir, license_cohort="CC0-1.0"):
         raise ValueError("source-family leakage between train and dev")
     return {"manifest": manifest, "manifest_sha256": _sha(raw), **cohort}, train, dev
 
+def _tokenization_metrics(rows, tokenizer):
+    total_bytes = total_tokens = total_non_ascii = covered_non_ascii = 0
+    for row in rows:
+        text = row["text"]
+        total_bytes += len(text.encode("utf-8"))
+        encoded = tokenizer.encode(text, add_special_tokens=False)
+        total_tokens += len(encoded)
+        for char in text:
+            if ord(char) >= 128:
+                total_non_ascii += 1
+                if char in tokenizer.char_to_id:
+                    covered_non_ascii += 1
+    return {
+        "record_count": len(rows),
+        "utf8_bytes": total_bytes,
+        "unicode_codepoints": sum(len(row["text"]) for row in rows),
+        "token_count_without_specials": total_tokens,
+        "tokens_per_utf8_byte": total_tokens / total_bytes if total_bytes else 0.0,
+        "sequence_reduction_vs_utf8_bytes": 1.0 - total_tokens / total_bytes if total_bytes else 0.0,
+        "non_ascii_codepoint_coverage": covered_non_ascii / total_non_ascii if total_non_ascii else 1.0,
+    }
+
+
 def _batches(rows, *, max_seq_len, batch_size, seed, epoch, shuffle):
     ordered = list(rows)
     if shuffle:
@@ -185,7 +209,7 @@ def _detach_stream_state(
 def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
                                epoch=0, shuffle=False, optimizer=None,
                                mask_cross_document_parallel_spans=True,
-                               parallel_span_weight=0.25):
+                               parallel_span_weight=0.25, tokenizer=None):
     """Pack admitted records into continuous lanes and carry GRU state across chunks.
 
     BOS/EOS delimit documents. Each lane is contiguous within the packed train
@@ -196,19 +220,34 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
         raise ValueError("mask_cross_document_parallel_spans must be a boolean")
     if isinstance(parallel_span_weight, bool) or not isinstance(parallel_span_weight, (int, float)) or not math.isfinite(parallel_span_weight) or parallel_span_weight < 0:
         raise ValueError("parallel_span_weight must be finite and non-negative")
+    if isinstance(char_vocab_size, bool) or not isinstance(char_vocab_size, int) or char_vocab_size < 0:
+        raise ValueError("char_vocab_size must be a non-negative integer")
+    if tokenizer_output_path is not None and char_vocab_size == 0:
+        raise ValueError("tokenizer_output_path requires char_vocab_size > 0")
 
     ordered = list(rows)
     if shuffle:
         random.Random(seed + epoch).shuffle(ordered)
     tokens = []
+    token_byte_lengths = []
     for row in ordered:
-        tokens.extend(encode_utf8_bytes(row["text"]))
+        if tokenizer is None:
+            encoded = encode_utf8_bytes(row["text"])
+            byte_lengths = [0, *([1] * len(row["text"].encode("utf-8"))), 0]
+        else:
+            encoded, byte_lengths = tokenizer.encode_with_byte_lengths(row["text"])
+        tokens.extend(encoded)
+        token_byte_lengths.extend(byte_lengths)
     if len(tokens) <= batch_size:
         raise ValueError("packed stream is too short for the requested batch size")
     lane_length = (len(tokens) - 1) // batch_size
     if lane_length < 1:
         raise ValueError("packed stream lanes must contain at least one prediction target")
     lane_starts = [index * lane_length for index in range(batch_size)]
+    target_utf8_byte_count = sum(
+        sum(token_byte_lengths[start + 1:start + lane_length + 1])
+        for start in lane_starts
+    )
     state = None
     offset = targets = steps = loss_sum = 0
     parallel_loss_sum = parallel_targets = parallel_correct = 0
@@ -268,9 +307,15 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
     if not targets:
         raise ValueError("stateful stream produced no next-byte targets")
     mean = loss_sum / targets
+    if target_utf8_byte_count < 1:
+        raise ValueError("packed stream produced no UTF-8 payload bytes")
     return {"mean_next_byte_cross_entropy": mean,
+            "mean_next_token_cross_entropy": mean,
             "perplexity": math.exp(min(mean, 30.0)),
             "target_byte_count": targets,
+            "target_token_count": targets,
+            "target_utf8_byte_count": target_utf8_byte_count,
+            "mean_nll_bits_per_utf8_byte": loss_sum / target_utf8_byte_count / math.log(2.0),
             "window_count": steps * batch_size,
             "stream_chunk_count": steps,
             "stream_lane_tokens": lane_length,
@@ -283,6 +328,7 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
 def _evaluate(
     model, rows, *, max_seq_len, batch_size,
     mask_cross_document_parallel_spans=True, parallel_span_weight=0.25,
+    tokenizer=None,
 ):
     was_training = model.training
     model.eval()
@@ -293,6 +339,7 @@ def _evaluate(
                 seed=0, epoch=0, shuffle=False,
                 mask_cross_document_parallel_spans=mask_cross_document_parallel_spans,
                 parallel_span_weight=parallel_span_weight,
+                tokenizer=tokenizer,
             )
     finally:
         model.train(was_training)
@@ -303,7 +350,8 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         dimension=64, layers=1, slots=8, max_seq_len=256, batch_size=8,
         epochs=1, learning_rate=2e-4, weight_decay=0.01, seed=17,
         max_train_records=0, max_dev_records=0,
-        mask_cross_document_parallel_spans=True, parallel_span_weight=0.25):
+        mask_cross_document_parallel_spans=True, parallel_span_weight=0.25,
+        char_vocab_size=0, tokenizer_output_path=None):
     if min(dimension, layers, slots, batch_size, epochs) < 1 or max_seq_len < 2:
         raise ValueError("invalid model dimensions or training settings")
     if learning_rate <= 0 or weight_decay < 0:
@@ -323,9 +371,43 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         dev = dev[:max_dev_records]
     if not train or not dev:
         raise ValueError("source-text train and dev splits must both be non-empty")
+    tokenizer = None
+    tokenizer_path = None
+    if char_vocab_size > 0:
+        training_identity = [
+            {
+                "source_text_id": row.get("source_text_id"),
+                "work_id": row.get("work_id"),
+                "text_sha256": row["text_sha256"],
+            }
+            for row in train
+        ]
+        training_records_sha256 = _sha(json.dumps(
+            training_identity, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8"))
+        tokenizer = CharacterByteFallbackTokenizer.build_from_texts(
+            (row["text"] for row in train),
+            max_characters=char_vocab_size,
+            source_manifest_sha256=snapshot["manifest_sha256"],
+            training_records_sha256=training_records_sha256,
+            license_cohort=license_cohort,
+        )
+        tokenizer_path = (
+            Path(tokenizer_output_path)
+            if tokenizer_output_path is not None
+            else Path(checkpoint_path).with_suffix(".tokenizer.json")
+        )
+        if tokenizer_path.resolve() in {
+            Path(checkpoint_path).resolve(), Path(report_path).resolve(),
+        }:
+            raise ValueError("tokenizer output must differ from checkpoint and report paths")
+        tokenizer.save(tokenizer_path)
     torch.manual_seed(seed)
     random.seed(seed)
     model = NativeClassiangLanguageModel(NativeLanguageConfig(
+        vocab_size=VOCAB_SIZE if tokenizer is None else tokenizer.vocab_size,
+        tokenizer_sha256=None if tokenizer is None else tokenizer.sha256,
         d_model=dimension, n_layers=layers, num_classiang_slots=slots,
         max_seq_len=max_seq_len))
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate,
@@ -338,6 +420,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
             seed=seed, epoch=epoch, shuffle=True, optimizer=optimizer,
             mask_cross_document_parallel_spans=mask_cross_document_parallel_spans,
             parallel_span_weight=parallel_span_weight,
+            tokenizer=tokenizer,
         )
         epoch_metrics.append({
             "epoch": epoch + 1,
@@ -358,6 +441,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
     validation = _evaluate(
         model, dev, max_seq_len=max_seq_len, batch_size=batch_size,
         mask_cross_document_parallel_spans=mask_cross_document_parallel_spans,
+        tokenizer=tokenizer,
     )
     save_native_language_checkpoint(model, checkpoint_path)
     admission_metadata = snapshot["manifest"].get("unsupervised_pretraining_admission", {})
@@ -366,7 +450,9 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         "schema_version": 1, "model_type": model.model_type,
         "architecture": model.architecture, "parameter_count": model.parameter_count(),
         "seed": seed, "config": {"dimension": dimension, "layers": layers, "slots": slots,
-        "max_seq_len_bytes": max_seq_len, "batch_size": batch_size, "epochs": epochs,
+        "max_seq_len_tokens": max_seq_len, "sequence_unit": "tokens",
+        "batch_size": batch_size, "epochs": epochs,
+        "vocab_size": model.config.vocab_size,
         "parallel_prediction_horizon": model.config.parallel_prediction_horizon,
         "parallel_span_cross_document_masking": mask_cross_document_parallel_spans,
         "parallel_span_boundary_policy": (
@@ -380,6 +466,26 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
             f"next_byte_ce+{parallel_span_weight:g}*parallel_span_ce"
             + ("+within_document_eos_mask" if mask_cross_document_parallel_spans else "")
         )},
+        "tokenizer": (
+            {
+                "type": "character_byte_fallback",
+                "path": str(tokenizer_path),
+                "sha256": tokenizer.sha256,
+                "vocab_size": tokenizer.vocab_size,
+                "character_token_count": len(tokenizer.characters),
+                "source_manifest_sha256": tokenizer.source_manifest_sha256,
+                "training_records_sha256": tokenizer.training_records_sha256,
+                "license_cohort": tokenizer.license_cohort,
+                "train_split": _tokenization_metrics(train, tokenizer),
+                "validation_split": _tokenization_metrics(dev, tokenizer),
+                "claim_boundary": "Vocabulary is built only from the selected admitted training rows; unseen code points fall back to exact UTF-8 bytes.",
+            }
+            if tokenizer is not None else {
+                "type": "utf8_bytes",
+                "vocab_size": VOCAB_SIZE,
+                "sha256": None,
+            }
+        ),
         "corpus_manifest_sha256": snapshot["manifest_sha256"],
         "source_seed_manifest_sha256": admission_metadata.get("source_seed_manifest_sha256", snapshot["manifest_sha256"]),
         "pretraining_admission_policy_id": admission_metadata.get("policy_id"),
@@ -409,7 +515,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         "checkpoint_sha256": _sha_file(Path(checkpoint_path)),
         "locked_test_loaded": False, "cc_by_sa_cohort_loaded": snapshot["license"] == "CC-BY-SA-4.0",
         "semantic_gold_used": False, "m19_review_required": False,
-        "claim_boundary": (f"Unsupervised byte-LM pretraining on a pinned, declared {snapshot['license']} source-text cohort; not semantic Gold, source authentication, or proof of CPG-EI reasoning capability."),
+        "claim_boundary": (f"Unsupervised {('character-byte-fallback' if tokenizer is not None else 'UTF-8 byte')} language-model pretraining on a pinned, declared {snapshot['license']} source-text cohort; not semantic Gold, source authentication, or proof of CPG-EI reasoning capability."),
     }
     target = Path(report_path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -436,6 +542,8 @@ def main(argv=None):
     p.add_argument("--seed", type=int, default=17)
     p.add_argument("--max-train-records", type=int, default=0)
     p.add_argument("--max-dev-records", type=int, default=0)
+    p.add_argument("--char-vocab-size", type=int, default=0, help="build a train-only Unicode character vocabulary with UTF-8 byte fallback; 0 keeps the original byte model")
+    p.add_argument("--tokenizer-output", default=None, help="optional tokenizer JSON path (defaults beside checkpoint)")
     p.add_argument(
         "--mask-cross-document-parallel-spans",
         action=argparse.BooleanOptionalAction,
@@ -449,7 +557,8 @@ def main(argv=None):
         batch_size=a.batch_size, epochs=a.epochs, learning_rate=a.learning_rate,
         weight_decay=a.weight_decay, parallel_span_weight=a.parallel_span_weight, seed=a.seed,
         max_train_records=a.max_train_records, max_dev_records=a.max_dev_records,
-        mask_cross_document_parallel_spans=a.mask_cross_document_parallel_spans)
+        mask_cross_document_parallel_spans=a.mask_cross_document_parallel_spans,
+        char_vocab_size=a.char_vocab_size, tokenizer_output_path=a.tokenizer_output)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
 
