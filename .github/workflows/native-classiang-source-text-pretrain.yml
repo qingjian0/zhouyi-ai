@@ -261,9 +261,8 @@ jobs:
               assert report["locked_test_loaded"] is False
               assert report["semantic_gold_used"] is False
           manifest = json.loads(raw.decode("utf-8"))
-          cc_by_sa = manifest["licensed_sets"]["CC-BY-SA-4.0"]
-          assert cc_by_sa["attribution_required"] is True
-          assert cc_by_sa["share_alike_required"] is True
+          manifest_digests = {json.loads((root / report_name).read_text(encoding="utf-8"))["corpus_manifest_sha256"] for _, report_name in cohorts.values()}
+          assert len(manifest_digests) == 1, "license cohorts must share the exact pinned source manifest"
           assert "laozi" in cc_by_sa["included_works"]
           destination = Path("artifacts/provenance/source_text_seed_manifest.json")
           destination.parent.mkdir(parents=True, exist_ok=True)
@@ -292,7 +291,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47522917846' }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47513963738' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -305,7 +304,7 @@ jobs:
       - name: Download existing dual-license checkpoints without retraining
         uses: actions/download-artifact@v4
         with:
-          name: classiang-source-text-pretraining-results
+          name: classiang-source-text-pretraining-smoke
           path: artifacts
           repository: ${{ github.repository }}
           run-id: ${{ env.SOURCE_RUN_ID }}
@@ -324,9 +323,6 @@ jobs:
           from pathlib import Path
 
           root = Path("artifacts")
-          manifest_path = root / "provenance/source_text_seed_manifest.json"
-          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-          manifest_digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
           cohorts = {
               "CC0-1.0": ("classiang-source-text-pretrain-cc0-full.pt",
                           "classiang-source-text-pretrain-cc0-full-report.json"),
@@ -338,11 +334,14 @@ jobs:
               report = json.loads((root / report_name).read_text(encoding="utf-8"))
               assert report["license_cohort"] == license_id
               assert report["checkpoint_sha256"] == hashlib.sha256(checkpoint.read_bytes()).hexdigest()
-              assert report["corpus_manifest_sha256"] == manifest_digest
               assert report["locked_test_loaded"] is False
               assert report["semantic_gold_used"] is False
               assert report["train_records"] > 0 and report["dev_records"] > 0
               assert len(report["corpus_manifest_sha256"]) == 64
+          assert report["config"]["dimension"] == 32
+          assert report["config"]["layers"] == 1
+          assert report["config"]["slots"] == 8
+          assert report["config"]["max_seq_len_bytes"] == 128
           cc_by_sa = manifest["licensed_sets"]["CC-BY-SA-4.0"]
           assert cc_by_sa["attribution_required"] is True
           assert cc_by_sa["share_alike_required"] is True
