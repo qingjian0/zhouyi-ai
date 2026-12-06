@@ -279,6 +279,8 @@ class SQLiteSnapshotCheckpointStore:
             raise SnapshotManifestError("checkpoint database parent is unavailable") from exc
         if stat.S_ISLNK(parent_info.st_mode) or not stat.S_ISDIR(parent_info.st_mode):
             raise SnapshotManifestError("checkpoint database parent must be a real directory")
+        if parent_info.st_mode & 0o022:
+            raise SnapshotManifestError("checkpoint database parent must not be group/world writable")
         if path.is_symlink():
             raise SnapshotManifestError("checkpoint database must not be a symlink")
         self._path = path
@@ -303,10 +305,10 @@ class SQLiteSnapshotCheckpointStore:
         if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
             raise SnapshotManifestError("checkpoint database must be a regular non-symlink file")
         mode = stat.S_IMODE(info.st_mode)
-        if mode & 0o007:
-            raise SnapshotManifestError("checkpoint database must not be accessible by other users")
-        if require_owner_write and not (mode & 0o200):
-            raise SnapshotManifestError("checkpoint database owner must have write permission")
+        if mode not in (0o600, 0o640):
+            raise SnapshotManifestError("checkpoint database mode must be 0600 or 0640 (reader group is read-only)")
+        if require_owner_write and info.st_uid != os.geteuid():
+            raise SnapshotManifestError("writable checkpoint database must be owned by its service process")
 
     def _connect(self) -> sqlite3.Connection:
         if self._path.is_symlink():
