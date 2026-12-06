@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 DEFAULT_PROMPTS = (
@@ -105,7 +106,7 @@ def evaluate_checkpoint(
     temperatures = tuple(sampling_temperatures)
     seeds = tuple(sampling_seeds)
     if any(isinstance(value, bool) or not isinstance(value, (int, float))
-           or value <= 0 or not __import__("math").isfinite(value)
+           or value <= 0 or not math.isfinite(value)
            for value in temperatures):
         raise ValueError("sampling temperatures must be finite and positive")
     if temperatures and (
