@@ -208,5 +208,28 @@ class SharedServiceSupervisorProcessTests(unittest.TestCase):
             sudo_run(["test", "!", "-S", str(socket_paths[service_id])])
 
 
+class SystemdReadinessNotificationTests(unittest.TestCase):
+    def test_ready_notification_uses_systemd_abstract_unix_datagram(self):
+        from prototype.e09_service_supervisor import _systemd_notify
+
+        receiver = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        address = "\\x00zhouyi-ai-notify-" + str(os.getpid())
+        receiver.bind(address)
+        receiver.settimeout(2)
+        prior = os.environ.get("NOTIFY_SOCKET")
+        os.environ["NOTIFY_SOCKET"] = "@" + address[1:]
+        try:
+            self.assertTrue(_systemd_notify("READY=1\\nSTATUS=all services ready"))
+            self.assertEqual(
+                receiver.recv(4096),
+                b"READY=1\\nSTATUS=all services ready",
+            )
+        finally:
+            if prior is None:
+                os.environ.pop("NOTIFY_SOCKET", None)
+            else:
+                os.environ["NOTIFY_SOCKET"] = prior
+            receiver.close()
+
 if __name__ == "__main__":
     unittest.main()
