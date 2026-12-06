@@ -90,6 +90,35 @@ class NativeGenerationEvaluationTests(unittest.TestCase):
             sum(1 for row in report["rows"] if row["parallel_utf8_valid"]),
         )
 
+    @unittest.skipUnless(importlib.util.find_spec("torch"), "PyTorch model extra is not installed")
+    def test_checkpoint_evaluation_reports_seeded_sampling_sweep(self):
+        from prototype.classiang_native_language import (
+            NativeClassiangLanguageModel, NativeLanguageConfig, save_native_language_checkpoint,
+        )
+        model = NativeClassiangLanguageModel(
+            NativeLanguageConfig(
+                d_model=8, n_layers=1, num_classiang_slots=2,
+                max_seq_len=16, parallel_prediction_horizon=2,
+            )
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "sampling-native.pt"
+            save_native_language_checkpoint(model, checkpoint)
+            report = evaluate_checkpoint(
+                checkpoint, max_new_tokens=4,
+                sampling_temperatures=(0.8, 1.1), sampling_seeds=(3, 5),
+            )
+        sweep = report["sampling_diagnostics"]
+        self.assertEqual(sweep["temperatures"], [0.8, 1.1])
+        self.assertEqual(sweep["seeds"], [3, 5])
+        self.assertEqual(len(sweep["results"]), 2)
+        self.assertEqual(len(sweep["rows"]), 2 * 2 * len(DEFAULT_PROMPTS))
+        for result in sweep["results"]:
+            self.assertEqual(result["seed_count"], 2)
+            self.assertGreaterEqual(result["mean_bigram_repeat_rate"], 0.0)
+            self.assertLessEqual(result["mean_bigram_repeat_rate"], 1.0)
+        self.assertIn("not evidence", sweep["claim_boundary"])
+
     def test_evaluation_rejects_non_positive_generation_length(self):
         with self.assertRaisesRegex(ValueError, "max_new_tokens"):
             evaluate_checkpoint("unused.pt", max_new_tokens=0)
