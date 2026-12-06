@@ -34,7 +34,9 @@
     "base_edition_code": "tls",
     "base_edition_identity_status": "unresolved",
     "chapter_heading_evidence": "Each source file contains an explicit '** n 第n章' heading.",
-    "upstream_cleaning_script": "direct-phonology/ect-krp@b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f:bin/util.py"
+    "upstream_cleaning_script": "direct-phonology/ect-krp@b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f:bin/util.py",
+    "alternate_version_index_status": "Readme.org lists a separate B sequence (B/KR5c0057_082.txt through B/KR5c0057_162.txt), but those paths are absent from the pinned submodule commit tree and return not found; they are not an available second witness in this snapshot.",
+    "available_version_scope": "Only the 81-file primary sequence KR5c0057_001.txt through KR5c0057_081.txt is present in the pinned submodule tree."
   },
   "alignment_audit": {
     "source_records_checked": 81,
