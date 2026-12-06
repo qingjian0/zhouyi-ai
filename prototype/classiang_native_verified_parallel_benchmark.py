@@ -6,6 +6,7 @@ It measures wall time only; it does not assume the verified decoder is faster.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -22,6 +23,7 @@ from prototype.classiang_native_language import (
     NativeClassiangLanguageModel,
     NativeLanguageConfig,
     encode_utf8_bytes,
+    load_native_language_checkpoint,
 )
 from prototype.classiang_native_verified_parallel import generate_verified_parallel_stream
 
@@ -54,6 +56,7 @@ def run_benchmark(
     max_seq_len: int = 64,
     horizon: int = 4,
     threads: int = 1,
+    checkpoint: str | Path | None = None,
     prompts: tuple[str, ...] = DEFAULT_PROMPTS,
 ) -> dict:
     """Run paired greedy comparisons on fixed prompts and initialized weights."""
@@ -67,7 +70,26 @@ def run_benchmark(
         raise ValueError("max_new_tokens must be a positive integer")
     if not prompts or any(not isinstance(prompt, str) or not prompt for prompt in prompts):
         raise ValueError("prompts must be non-empty strings")
-    max_block_size = min(horizon, max_seq_len)
+    if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
+        raise ValueError("threads must be a positive integer")
+
+    checkpoint_model = None
+    if checkpoint is None:
+        config = NativeLanguageConfig(
+            d_model=d_model,
+            n_layers=n_layers,
+            num_classiang_slots=slots,
+            max_seq_len=max_seq_len,
+            dropout=0.0,
+            parallel_prediction_horizon=horizon,
+        )
+    else:
+        checkpoint_model = load_native_language_checkpoint(checkpoint, map_location="cpu")
+        config = checkpoint_model.config
+
+    max_block_size = min(
+        config.parallel_prediction_horizon, config.max_seq_len,
+    )
     if (
         not block_sizes
         or len(set(block_sizes)) != len(block_sizes)
@@ -75,17 +97,6 @@ def run_benchmark(
                or not 1 <= size <= max_block_size for size in block_sizes)
     ):
         raise ValueError(f"block_sizes must be unique integers in [1, {max_block_size}]")
-    if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
-        raise ValueError("threads must be a positive integer")
-
-    config = NativeLanguageConfig(
-        d_model=d_model,
-        n_layers=n_layers,
-        num_classiang_slots=slots,
-        max_seq_len=max_seq_len,
-        dropout=0.0,
-        parallel_prediction_horizon=horizon,
-    )
     serial_times: list[float] = []
     serial_token_counts: list[int] = []
     verified = {
@@ -97,8 +108,11 @@ def run_benchmark(
     torch.set_num_threads(threads)
     try:
         for seed in seeds:
-            torch.manual_seed(seed)
-            model = NativeClassiangLanguageModel(config)
+            if checkpoint_model is None:
+                torch.manual_seed(seed)
+                model = NativeClassiangLanguageModel(config)
+            else:
+                model = checkpoint_model
             model.eval()
             for prompt in prompts:
                 prompt_ids = torch.tensor(
@@ -198,15 +212,30 @@ def run_benchmark(
         "schema_version": 1,
         "device": "cpu",
         "model": {
-            "d_model": d_model,
-            "layers": n_layers,
-            "slots": slots,
-            "max_seq_len": max_seq_len,
-            "parallel_prediction_horizon": horizon,
-            "parameter_count": NativeClassiangLanguageModel(config).parameter_count(),
+            "d_model": config.d_model,
+            "layers": config.n_layers,
+            "slots": config.num_classiang_slots,
+            "max_seq_len": config.max_seq_len,
+            "parallel_prediction_horizon": config.parallel_prediction_horizon,
+            "parameter_count": (
+                checkpoint_model.parameter_count()
+                if checkpoint_model is not None
+                else NativeClassiangLanguageModel(config).parameter_count()
+            ),
+            "weight_source": "trained_checkpoint" if checkpoint_model is not None else "random_initialization",
+            "checkpoint_path": str(checkpoint) if checkpoint is not None else None,
+            "checkpoint_sha256": (
+                hashlib.sha256(Path(checkpoint).read_bytes()).hexdigest()
+                if checkpoint is not None else None
+            ),
         },
         "protocol": {
             "seeds": list(seeds),
+            "seed_semantics": (
+                "repeat labels for one fixed checkpoint; weights are not reinitialized"
+                if checkpoint_model is not None
+                else "independent random model initialization seeds"
+            ),
             "prompts": list(prompts),
             "repeats": repeats,
             "warmup": warmup,
@@ -244,6 +273,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-seq-len", type=int, default=64)
     parser.add_argument("--horizon", type=int, default=4)
     parser.add_argument("--threads", type=int, default=1)
+    parser.add_argument("--checkpoint", default=None, help="trained native language checkpoint; if set, benchmark this fixed model instead of random initialization")
     args = parser.parse_args(argv)
 
     report = run_benchmark(
@@ -258,6 +288,7 @@ def main(argv: list[str] | None = None) -> int:
         max_seq_len=args.max_seq_len,
         horizon=args.horizon,
         threads=args.threads,
+        checkpoint=args.checkpoint,
     )
     target = Path(args.output)
     target.parent.mkdir(parents=True, exist_ok=True)
