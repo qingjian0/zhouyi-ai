@@ -348,7 +348,10 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         "learning_rate": learning_rate, "weight_decay": weight_decay,
         "parallel_span_loss_weight": parallel_span_weight,
         "stateful_stream_training": True, "truncated_bptt_chunk_bytes": max_seq_len,
-        "training_objective": f"next_byte_ce+{parallel_span_weight:g}*parallel_span_ce"},
+        "training_objective": (
+            f"next_byte_ce+{parallel_span_weight:g}*parallel_span_ce"
+            + ("+within_document_eos_mask" if mask_cross_document_parallel_spans else "")
+        )},
         "corpus_manifest_sha256": snapshot["manifest_sha256"],
         "seed_manifest_upstream_commit": snapshot["manifest"].get("upstream_commit"),
         "license_cohort": snapshot["license"],
