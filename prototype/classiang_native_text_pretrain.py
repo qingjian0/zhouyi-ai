@@ -394,6 +394,37 @@ def _sample_source_family_rows(
         for family, family_rows in grouped.items()
     }
     total_bytes = sum(family_bytes.values())
+    if temperature == 1.0:
+        baseline_families = []
+        for family in sorted(grouped):
+            original_bytes = family_bytes[family]
+            count = len(grouped[family])
+            baseline_families.append({
+                "source_family_id": family,
+                "original_utf8_bytes": original_bytes,
+                "target_utf8_bytes": original_bytes,
+                "selected_utf8_bytes": original_bytes,
+                "original_byte_share": original_bytes / total_bytes,
+                "target_byte_share": original_bytes / total_bytes,
+                "selected_byte_share": original_bytes / total_bytes,
+                "original_records": count,
+                "selected_records": count,
+                "unique_selected_records": count,
+                "repeated_record_count": 0,
+                "max_record_repeats": 1,
+                "repeat_factor": 1.0,
+            })
+        return list(rows), {
+            "temperature": 1.0,
+            "max_repeat_factor": float(max_repeat_factor),
+            "max_record_repeats": 1,
+            "original_utf8_bytes": total_bytes,
+            "selected_utf8_bytes": total_bytes,
+            "original_record_count": len(rows),
+            "selected_record_count": len(rows),
+            "source_family_count": len(grouped),
+            "families": baseline_families,
+        }
     weights = {family: family_bytes[family] ** float(temperature) for family in grouped}
     quotas = {}
     active = set(grouped)
