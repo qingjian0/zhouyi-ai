@@ -3,8 +3,11 @@ import hmac
 import json
 import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -122,6 +125,79 @@ class SnapshotManifestTests(unittest.TestCase):
             ):
                 SQLiteSnapshotCheckpointStore(directory / "checkpoint.sqlite3")
         self.assertFalse((directory / "checkpoint.sqlite3").exists())
+
+    def test_sqlite_checkpoint_store_serializes_real_cross_process_generation_cas(self):
+        checkpoint_dir = self.root / "cross-process-checkpoint"
+        checkpoint_dir.mkdir(mode=0o700)
+        database = checkpoint_dir / "authority-checkpoint.sqlite3"
+        SQLiteSnapshotCheckpointStore(database)
+        ready_dir = checkpoint_dir / "ready"
+        ready_dir.mkdir(mode=0o700)
+        gate = checkpoint_dir / "go"
+
+        worker = String.raw'''
+import sys
+import time
+from pathlib import Path
+from prototype.e09_snapshot_manifest import SnapshotCheckpoint, SQLiteSnapshotCheckpointStore
+
+database, publication_id, ready_path, gate_path = sys.argv[1:]
+store = SQLiteSnapshotCheckpointStore(database)
+checkpoint = SnapshotCheckpoint(
+    generation=1,
+    publication_id=publication_id,
+    snapshot_filename=f"e09-snapshot-g1-{publication_id}.sqlite3",
+    snapshot_sha256="a" * 64,
+    manifest_filename=f"e09-snapshot-g1-{publication_id}.manifest.json",
+    manifest_sha256="b" * 64,
+    event_high_water_marks=(("episode-a", 1),),
+)
+Path(ready_path).touch()
+deadline = time.monotonic() + 15
+while not Path(gate_path).exists():
+    if time.monotonic() >= deadline:
+        raise SystemExit("cross-process CAS gate timed out")
+    time.sleep(0.005)
+print("COMMITTED" if store.compare_and_swap(0, checkpoint) else "STALE", flush=True)
+'''
+        processes = []
+        try:
+            for publication_id in ("process-a", "process-b"):
+                processes.append(subprocess.Popen(
+                    [
+                        sys.executable, "-c", worker,
+                        str(database), publication_id,
+                        str(ready_dir / f"{publication_id}.ready"), str(gate),
+                    ],
+                    cwd=str(Path.cwd()),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                ))
+
+            deadline = time.monotonic() + 15
+            while len(tuple(ready_dir.glob("*.ready"))) != 2:
+                if time.monotonic() >= deadline:
+                    self.fail("cross-process checkpoint workers did not reach the CAS barrier")
+                time.sleep(0.005)
+            gate.touch()
+
+            outcomes = []
+            for process in processes:
+                stdout, stderr = process.communicate(timeout=15)
+                self.assertEqual(process.returncode, 0, stderr)
+                outcomes.append(stdout.strip())
+            self.assertCountEqual(outcomes, ["COMMITTED", "STALE"])
+            committed = SQLiteSnapshotCheckpointStore(
+                database, read_only=True,
+            ).read_committed()
+            self.assertEqual(committed.generation, 1)
+            self.assertIn(committed.publication_id, {"process-a", "process-b"})
+        finally:
+            for process in processes:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
 
     def test_sqlite_checkpoint_store_rejects_group_writable_or_world_accessible_paths(self):
         writable_parent = self.root / "unsafe-checkpoint-parent"
