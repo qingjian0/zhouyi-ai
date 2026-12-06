@@ -186,6 +186,7 @@ class NativeVerifiedParallelTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             checkpoint = Path(directory) / "trained-native-model.pt"
             save_native_language_checkpoint(self.model, checkpoint)
+            checkpoint_sha256 = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
             report = run_benchmark(
                 checkpoint=checkpoint,
                 seeds=(17,),
@@ -196,10 +197,7 @@ class NativeVerifiedParallelTests(unittest.TestCase):
                 threads=1,
             )
         self.assertEqual(report["model"]["weight_source"], "trained_checkpoint")
-        self.assertEqual(
-            report["model"]["checkpoint_sha256"],
-            hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
-        )
+        self.assertEqual(report["model"]["checkpoint_sha256"], checkpoint_sha256)
         self.assertEqual(report["model"]["parameter_count"], self.model.parameter_count())
         self.assertTrue(report["protocol"]["greedy_output_equivalence_required"])
 
