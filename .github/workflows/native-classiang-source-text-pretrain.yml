@@ -78,7 +78,7 @@ jobs:
           SOURCE_RUN_ID: ${{ inputs.source_run_id || '47522917846' }}
         run: |
           payload="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100")"
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" || printf '{"artifacts":[]}')"
           if python -c 'import json,sys; data=json.load(sys.stdin); raise SystemExit(0 if any(a.get("name") == "classiang-source-text-pretraining-results" and not a.get("expired", True) for a in data.get("artifacts", [])) else 1)' <<< "$payload"; then
             echo "has_checkpoints=true" >> "$GITHUB_OUTPUT"
           else
@@ -346,6 +346,10 @@ jobs:
           from pathlib import Path
 
           root = Path("artifacts")
+          manifest_path = root / "provenance/source_text_seed_manifest.json"
+          manifest_raw = manifest_path.read_bytes()
+          manifest = json.loads(manifest_raw.decode("utf-8"))
+          manifest_digest = hashlib.sha256(manifest_raw).hexdigest()
           cohorts = {
               "CC0-1.0": ("classiang-source-text-pretrain-cc0-full.pt",
                           "classiang-source-text-pretrain-cc0-full-report.json"),
@@ -360,7 +364,7 @@ jobs:
               assert report["locked_test_loaded"] is False
               assert report["semantic_gold_used"] is False
               assert report["train_records"] > 0 and report["dev_records"] > 0
-              assert len(report["corpus_manifest_sha256"]) == 64
+              assert report["corpus_manifest_sha256"] == manifest_digest
               assert report["config"]["dimension"] == 32
               assert report["config"]["layers"] == 1
               assert report["config"]["slots"] == 8
