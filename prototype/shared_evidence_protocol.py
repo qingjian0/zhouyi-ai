@@ -183,6 +183,13 @@ class SQLiteEvidenceStore:
         if payload.get("split") not in EVIDENCE_SPLITS:
             raise ProtocolError(f"v0.3 {event_name} has an invalid evidence split")
 
+    def health_check(self) -> None:
+        """Run a serialized, read-only SQLite liveness query."""
+        with self._lock:
+            row = self._db.execute("SELECT 1").fetchone()
+            if row is None or row[0] != 1:
+                raise ProtocolError("SQLite evidence store health check failed")
+
     def close(self) -> None:
         with self._lock:
             self._db.close()
