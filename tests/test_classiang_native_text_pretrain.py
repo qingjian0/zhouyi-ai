@@ -12,7 +12,7 @@ except ImportError:
 if torch is not None:
     from prototype.classiang_native_text_pretrain import (
         load_source_text_seed, train_from_source_text_seed, _batches,
-        _run_stateful_stream_epoch,
+        _run_stateful_stream_epoch, _sample_source_family_rows,
     )
     from prototype.classiang_native_language import NativeClassiangLanguageModel, NativeLanguageConfig
 
@@ -80,6 +80,76 @@ class SourceTextPretrainingTests(unittest.TestCase):
                 "attribution_required": True, "share_alike_required": True,
                 "splits": cc_splits}}}
         (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+    def test_source_family_temperature_preserves_baseline_and_caps_repeats(self):
+        rows = []
+        for index in range(4):
+            rows.append({
+                "source_family_id": "history-major",
+                "source_text_id": f"major-{index}",
+                "text": "甲" * 2000,
+            })
+        for index in range(10):
+            rows.append({
+                "source_family_id": "classic-medium",
+                "source_text_id": f"medium-{index}",
+                "text": "乙" * 100,
+            })
+        rows.append({
+            "source_family_id": "classic-small",
+            "source_text_id": "small-0",
+            "text": "丙" * 10,
+        })
+
+        baseline, baseline_report = _sample_source_family_rows(
+            rows, temperature=1.0, max_repeat_factor=1.5, seed=17,
+        )
+        self.assertEqual(len(baseline), len(rows))
+        self.assertEqual(
+            sorted(row["source_text_id"] for row in baseline),
+            sorted(row["source_text_id"] for row in rows),
+        )
+        self.assertEqual(baseline_report["selected_utf8_bytes"],
+                         baseline_report["original_utf8_bytes"])
+
+        tempered, report = _sample_source_family_rows(
+            rows, temperature=0.5, max_repeat_factor=1.5, seed=17,
+        )
+        tempered_again, _ = _sample_source_family_rows(
+            rows, temperature=0.5, max_repeat_factor=1.5, seed=17,
+        )
+        ids = [row["source_text_id"] for row in tempered]
+        self.assertEqual(ids, [row["source_text_id"] for row in tempered_again])
+        counts = {}
+        for row in tempered:
+            counts[row["source_text_id"]] = counts.get(row["source_text_id"], 0) + 1
+        self.assertLessEqual(max(counts.values()), 2)
+
+        family_report = {
+            item["source_family_id"]: item for item in report["families"]
+        }
+        major_original_share = next(
+            item["original_byte_share"] for item in baseline_report["families"]
+            if item["source_family_id"] == "history-major"
+        )
+        major_selected_share = family_report["history-major"]["selected_byte_share"]
+        self.assertLess(major_selected_share, major_original_share)
+        for item in report["families"]:
+            self.assertLessEqual(item["repeat_factor"], 1.5)
+            self.assertLessEqual(item["max_record_repeats"], 2)
+            self.assertGreater(item["selected_records"], 0)
+
+    def test_source_family_temperature_rejects_invalid_controls(self):
+        rows = [{"source_family_id": "family-a", "text": "有道"}]
+        for value in (-0.1, 1.1, float("nan"), float("inf"), True):
+            with self.subTest(temperature=value):
+                with self.assertRaisesRegex(ValueError, "source_family_temperature"):
+                    _sample_source_family_rows(rows, temperature=value)
+        for value in (0.9, 2.1, float("nan"), True):
+            with self.subTest(repeat_factor=value):
+                with self.assertRaisesRegex(ValueError, "source_family_max_repeat_factor"):
+                    _sample_source_family_rows(rows, max_repeat_factor=value)
 
     def test_scaled_native_model_configuration_has_greater_capacity(self):
         baseline = NativeClassiangLanguageModel(
