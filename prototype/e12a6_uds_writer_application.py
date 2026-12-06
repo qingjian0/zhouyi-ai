@@ -450,6 +450,7 @@ class E12A6UDSWriterApplication:
         socket_mode: int = 0o600,
         socket_gid: int | None = None,
         native_receipt_issuer: Any | None = None,
+        health_probe_uids: set[int] | frozenset[int] = frozenset(),
     ) -> None:
         if not isinstance(scope, str) or not scope.strip():
             raise ValueError("scope must be a non-empty string")
@@ -468,6 +469,15 @@ class E12A6UDSWriterApplication:
         self._allowed_uids = frozenset(allowed_uids)
         if frozenset(uid for uid, _ in mapping) != self._allowed_uids:
             raise ValueError("allowed_uids must exactly match the configured peer-binding UIDs")
+        if not isinstance(health_probe_uids, (set, frozenset)):
+            raise TypeError("health_probe_uids must be a set or frozenset")
+        if any(type(uid) is not int or uid < 0 for uid in health_probe_uids):
+            raise ValueError("health probe UIDs must be non-negative integers")
+        if set(health_probe_uids) & self._allowed_uids:
+            raise ValueError("health probe UIDs must be separate from writer submitter UIDs")
+        if os.geteuid() in health_probe_uids:
+            raise ValueError("health probe UIDs must be distinct from the E12-A6 writer service UID")
+        self._health_probe_uids = frozenset(health_probe_uids)
         self._database_path = Path(database_path)
         self._socket_path = Path(socket_path)
         self._runtime: E12A6WriterRuntime | None = None
@@ -482,6 +492,22 @@ class E12A6UDSWriterApplication:
         self._native_receipt_issuer = native_receipt_issuer
 
     def _dispatch(self, peer: E12A6PeerCredentials, request: dict[str, Any]) -> dict[str, Any]:
+        if isinstance(request, dict) and request.get("operation") == "health":
+            if set(request) != {"version", "operation"} or request.get("version") != PROTOCOL_VERSION:
+                raise E12A6IPCError("writer health request schema is invalid")
+            if peer.uid not in self._health_probe_uids:
+                raise E12A6IPCError("kernel peer UID is not authorized for writer readiness probes")
+            if self._runtime is None or self._runtime.service is None:
+                raise E12A6IPCError("writer runtime is not available")
+            try:
+                self._runtime.health_check()
+            except Exception as exc:
+                raise E12A6IPCError("E12-A6 writer readiness probe failed") from exc
+            return {
+                "service": "e12a6-writer",
+                "status": "ready",
+                "version": PROTOCOL_VERSION,
+            }
         credential = self._mapping.get((peer.uid, peer.gid))
         if credential is None:
             raise E12A6IPCError("kernel peer UID/GID has no configured workload binding")
@@ -526,7 +552,7 @@ class E12A6UDSWriterApplication:
         try:
             self._server = E12A6UnixSocketServer(
                 self._socket_path, self._dispatch,
-                allowed_uids=self._allowed_uids,
+                allowed_uids=frozenset(set(self._allowed_uids) | set(self._health_probe_uids)),
                 parent_mode=self._socket_parent_mode,
                 socket_mode=self._socket_mode,
                 socket_gid=self._socket_gid,
@@ -694,6 +720,46 @@ class E12A6UDSWriterClient:
         self.socket_path = str(socket_path)
         self.timeout = float(timeout)
         self.max_frame_bytes = max_frame_bytes
+
+    def health(self) -> bool:
+        """Probe authenticated writer readiness with this client's bounded deadline."""
+        request = json.dumps(
+            {"version": PROTOCOL_VERSION, "operation": "health"},
+            ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8") + b"\\n"
+        response = bytearray()
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(self.timeout)
+                client.connect(self.socket_path)
+                client.sendall(request)
+                while b"\\n" not in response:
+                    chunk = client.recv(min(4096, self.max_frame_bytes + 1 - len(response)))
+                    if not chunk:
+                        raise E12A6IPCError("writer closed before readiness response")
+                    response.extend(chunk)
+                    if len(response) > self.max_frame_bytes:
+                        raise E12A6IPCError("writer readiness response exceeds frame limit")
+        except OSError as exc:
+            raise E12A6IPCError("E12-A6 writer readiness probe failed or timed out") from exc
+        line, trailing = bytes(response).split(b"\\n", 1)
+        if trailing:
+            raise E12A6IPCError("writer returned multiple readiness frames")
+        try:
+            envelope = json.loads(line.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise E12A6IPCError("writer readiness response is invalid JSON") from exc
+        expected = {
+            "ok": True,
+            "result": {
+                "service": "e12a6-writer",
+                "status": "ready",
+                "version": PROTOCOL_VERSION,
+            },
+        }
+        if envelope != expected:
+            raise E12A6IPCError("writer readiness response schema is invalid")
+        return True
 
     def submit_authorized_merge_candidate(
         self,
