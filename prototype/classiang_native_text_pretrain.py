@@ -157,7 +157,7 @@ def _detach_stream_state(
 
 def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
                                epoch=0, shuffle=False, optimizer=None,
-                               mask_cross_document_parallel_spans=False,
+                               mask_cross_document_parallel_spans=True,
                                parallel_span_weight=0.25):
     """Pack admitted records into continuous lanes and carry GRU state across chunks.
 
@@ -255,7 +255,7 @@ def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
 
 def _evaluate(
     model, rows, *, max_seq_len, batch_size,
-    mask_cross_document_parallel_spans=False, parallel_span_weight=0.25,
+    mask_cross_document_parallel_spans=True, parallel_span_weight=0.25,
 ):
     was_training = model.training
     model.eval()
@@ -276,7 +276,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         dimension=64, layers=1, slots=8, max_seq_len=256, batch_size=8,
         epochs=1, learning_rate=2e-4, weight_decay=0.01, seed=17,
         max_train_records=0, max_dev_records=0,
-        mask_cross_document_parallel_spans=False, parallel_span_weight=0.25):
+        mask_cross_document_parallel_spans=True, parallel_span_weight=0.25):
     if min(dimension, layers, slots, batch_size, epochs) < 1 or max_seq_len < 2:
         raise ValueError("invalid model dimensions or training settings")
     if learning_rate <= 0 or weight_decay < 0:
@@ -392,8 +392,9 @@ def main(argv=None):
     p.add_argument("--max-dev-records", type=int, default=0)
     p.add_argument(
         "--mask-cross-document-parallel-spans",
-        action="store_true",
-        help="exclude parallel-span targets that cross an EOS document boundary",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="exclude parallel-span targets that cross an EOS document boundary (default: enabled)",
     )
     a = p.parse_args(argv)
     report = train_from_source_text_seed(corpus_dir=a.corpus_dir, license_cohort=a.license_cohort, train_work=a.train_work,
