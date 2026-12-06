@@ -344,8 +344,11 @@ class E09AuthorityIPCClient:
         return result
 
     def health(self) -> bool:
-        """Probe authenticated Authority readiness using this client's short timeout."""
-        result = self._request("health")
+        """Probe authenticated Authority readiness with a maximum one-second deadline."""
+        probe = E09AuthorityIPCClient(
+            self.socket_path, timeout=min(self.timeout, 1.0),
+        )
+        result = probe._request("health")
         if result != {
             "service": "e09-authority",
             "status": "ready",
