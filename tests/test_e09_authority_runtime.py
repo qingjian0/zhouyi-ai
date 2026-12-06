@@ -78,7 +78,8 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def runtime(self, uid=None, learner_binding_resolver=None, authenticator=None, uid_to_credential=None,
-                native_ipc=False, native_receipt_verifier=None, native_receipt_uids=frozenset()):
+                native_ipc=False, native_receipt_verifier=None, native_receipt_uids=frozenset(),
+                health_probe_uids=frozenset()):
         uid = os.getuid() if uid is None else uid
         # Simulate a distinct service UID only for constructor policy validation.
         # The UDS tests still run as this process UID and do not claim OS isolation.
@@ -95,6 +96,7 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
                 native_ipc=native_ipc,
                 native_receipt_verifier=native_receipt_verifier,
                 native_receipt_uids=native_receipt_uids,
+                health_probe_uids=health_probe_uids,
             )
 
     def test_same_uid_client_is_rejected_without_runtime_bypass(self):
@@ -147,6 +149,19 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
             self.assertTrue(replay.replayed)
             self.assertIsNotNone(runtime._reader)
             self.assertEqual(len(runtime._store.replay_episode(episode)), 1)
+
+    def test_health_probe_uid_requires_native_mode_and_separate_service_identity(self):
+        business_uid = os.getuid()
+        health_uid = os.getuid() + 100000
+        with self.assertRaisesRegex(ValueError, "health probe UIDs require native_ipc"):
+            self.runtime(health_probe_uids={health_uid})
+        with self.assertRaisesRegex(ValueError, "separate from business client UIDs"):
+            self.runtime(native_ipc=True, health_probe_uids={business_uid})
+        with self.assertRaisesRegex(E09AuthorityRuntimeError, "distinct from the Authority service UID"):
+            self.runtime(
+                native_ipc=True,
+                health_probe_uids={business_uid + 1},
+            )
 
     def test_native_receipt_configuration_requires_native_ipc(self):
         with self.assertRaisesRegex(ValueError, "require native_ipc=True"):
