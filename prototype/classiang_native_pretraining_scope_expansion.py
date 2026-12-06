@@ -18,6 +18,7 @@ EXPECTED={"cc0_train":9666,"cc0_dev":147,"ect_train":561,"ect_dev":79,
 ZREC="ai-rights-g1-gujilab-zhouyi-jing-spans-20261204"
 SREC="ai-rights-g1-gujilab-ten-wings-shuogua-20261203"
 XREC="ai-rights-g1-gujilab-ten-wings-xici-lower-20261203"
+UNSUPERVISED_USE="unsupervised_byte_lm_pretraining"
 
 def sha(b): return hashlib.sha256(b).hexdigest()
 def file_sha(p):
@@ -61,13 +62,15 @@ def m1_span(db,docid,start,end):
  return b"".join(pieces),{"source_name":d[0],"manifest_digest":d[2],"manifest_bytes":d[3]}
 def decision_ok(d):
  if d.get("decision_id")!=POLICY or d.get("authorization_mode")!="ai_delegated_internal_project_use": raise ValueError("source-scope decision identity mismatch")
- if d.get("reviewer_id")!=REVIEWER or d.get("review_tier")!="G1" or "native_language_model_training" not in d.get("required_use",[]): raise ValueError("source-scope review identity mismatch")
+ if (d.get("reviewer_id")!=REVIEWER or d.get("review_tier")!="G1"
+     or UNSUPERVISED_USE not in d.get("required_use",[])):
+  raise ValueError("explicit unsupervised byte-LM pretraining authorization missing")
  if d.get("training_boundary",{}).get("external_rights_granted_by_ai") is not False: raise ValueError("external rights boundary missing")
  x={r.get("source_id"):r for r in d.get("decisions",[])}
  c=x.get("gujilab-pinned-cc0-train-dev-record-spans-v1",{})
  e=x.get("ect-krp-pinned-cc-by-sa-train-dev-record-spans-v1",{})
- if (c.get("snapshot"),c.get("license_id"),c.get("authorized_train_dev_records"),c.get("authorized_source_families"))!=(GUJI,"CC0-1.0",9799,25): raise ValueError("Gujilab decision scope mismatch")
- if (e.get("snapshot"),e.get("license_id"),e.get("authorized_train_dev_records"),e.get("authorized_source_families"))!=(ECT,"CC BY-SA 4.0",640,45) or not e.get("conditions") or not any("by-sa/4.0" in str(v).lower() for v in e.get("license_evidence",[])): raise ValueError("ECT-KRP decision scope mismatch")
+ if (c.get("snapshot"),c.get("license_id"),c.get("authorized_train_dev_records"),c.get("authorized_source_families"))!=(GUJI,"CC0-1.0",9799,25) or UNSUPERVISED_USE not in c.get("allowed_uses",[]): raise ValueError("Gujilab decision scope mismatch or byte-LM use not authorized")
+ if (e.get("snapshot"),e.get("license_id"),e.get("authorized_train_dev_records"),e.get("authorized_source_families"))!=(ECT,"CC BY-SA 4.0",640,45) or UNSUPERVISED_USE not in e.get("allowed_uses",[]) or not e.get("conditions") or not any("by-sa/4.0" in str(v).lower() for v in e.get("license_evidence",[])): raise ValueError("ECT-KRP decision scope mismatch or byte-LM use not authorized")
  ex=d.get("explicit_exclusions",{})
  held={(a.get("work_id"),a.get("upstream_record_id")) for a in ex.get("ctext_records",[])}
  if held!=CTEXT_ALL: raise ValueError("ctext hold list changed")
@@ -75,6 +78,7 @@ def decision_ok(d):
  if fam.get("nopuzzle_zhiyi_wikisource")!=296: raise ValueError("NoPuzzle hold count changed")
  receipt_ids={a.get("receipt_id") for a in d.get("decisions",[])}
  if not {ZREC,SREC,XREC}.issubset(receipt_ids): raise ValueError("existing G1 receipt references missing")
+ return x
 def index_candidate(c):
  out={}
  for w in c.get("works",[]):
@@ -105,7 +109,9 @@ def validate_seed_row(r,w,c,lid,db):
  if m!=raw or sha(m)!=r["source_span_sha256"]: raise ValueError(f"exact M1 bytes mismatch: {r.get('work_id')}:{rid}")
  if meta["source_name"].split("#",1)[0]!=w["upstream_url"] or meta["manifest_bytes"]!=w.get("m1_document_bytes"): raise ValueError("M1 document metadata mismatch")
  return meta
-def admit(r,did,receipt=None):
+def admit(r,did,receipt=None,*,allowed_uses=()):
+ if not isinstance(allowed_uses,(list,tuple,set)) or UNSUPERVISED_USE not in allowed_uses:
+  raise ValueError("explicit unsupervised byte-LM pretraining authorization missing")
  lid=lic(r["license_id"]); x=dict(r)
  x.update({"unsupervised_pretraining_permitted":True,
   "unsupervised_pretraining_review_id":f"ai-native-pretraining-scope-v1-{lid.lower()}-{r['work_id']}-20261206",
@@ -114,6 +120,7 @@ def admit(r,did,receipt=None):
   "unsupervised_pretraining_review_source_uri":r["source_uri"],
   "unsupervised_pretraining_review_upstream_commit":r["upstream_commit"],
   "unsupervised_pretraining_review_source_decision_id":did,
+  "unsupervised_pretraining_review_allowed_use":UNSUPERVISED_USE,
   "unsupervised_pretraining_review_receipt_id":receipt,
   "unsupervised_pretraining_review_reviewer_id":REVIEWER,
   "unsupervised_pretraining_reviewed_at":DATE,"unsupervised_pretraining_review_tier":"G1",
@@ -129,13 +136,13 @@ def build_expanded_pretraining_seed(*,corpus_dir,candidate_manifest_path,m1_db_p
  candidate,craw=readj(candidate_manifest_path); d,draw=readj(rights_decision_path); receipts,rraw=readl(receipts_path)
  if (seed.get("release_tier"),seed.get("status"),seed.get("upstream_commit"))!=("provisional_source_text_seed","candidate_source_text_package_ready",GUJI): raise ValueError("source seed pin mismatch")
  if seed.get("license_cohort_sources",{}).get("CC-BY-SA-4.0",{}).get("commit")!=ECT: raise ValueError("ECT pin mismatch")
- decision_ok(d)
+ source_decisions=decision_ok(d)
  rb={x.get("receipt_id"):x for x in receipts}
  if len(rb)!=len(receipts): raise ValueError("duplicate receipt IDs")
  zr,sr,xr=rb.get(ZREC),rb.get(SREC),rb.get(XREC)
  if not all((zr,sr,xr)): raise ValueError("required Gujilab receipts missing")
  for x in (zr,sr,xr):
-  if x.get("decision")!="approved" or "native_language_model_training" not in x.get("allowed_uses",[]) or x.get("review_tier")!="G1" or not x.get("reviewer_ids") or not any(GUJI in str(v) for v in x.get("source_lineage",[])): raise ValueError(f"receipt scope mismatch: {x.get('receipt_id')}")
+  if x.get("decision")!="approved" or UNSUPERVISED_USE not in x.get("allowed_uses",[]) or x.get("review_tier")!="G1" or not x.get("reviewer_ids") or not any(GUJI in str(v) for v in x.get("source_lineage",[])): raise ValueError(f"receipt scope mismatch or byte-LM use not authorized: {x.get('receipt_id')}")
  if zr.get("license_id")!="CC0-1.0" or zr.get("document_id")!="upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578" or len(zr.get("authorized_spans",[]))!=12: raise ValueError("Zhouyi span receipt mismatch")
  workmap=index_candidate(candidate); dbpath=Path(m1_db_path); dbhash=file_sha(dbpath)
  db=sqlite3.connect(f"file:{dbpath.resolve()}?mode=ro&immutable=1",uri=True)
@@ -159,14 +166,14 @@ def build_expanded_pretraining_seed(*,corpus_dir,candidate_manifest_path,m1_db_p
     else:
      if w.get("source_family")!="ect_krp" or w.get("upstream_commit")!=ECT: raise ValueError("ECT source lineage mismatch")
      did,recid="ect-krp-pinned-cc-by-sa-train-dev-record-spans-v1",None
-    meta=validate_seed_row(r,w,c,lid,db); a=admit(r,did,recid); k=key(a)
+    meta=validate_seed_row(r,w,c,lid,db); a=admit(r,did,recid,allowed_uses=source_decisions[did].get("allowed_uses",[])); k=key(a)
     if k in seen: raise ValueError(f"duplicate source row: {k}")
     seen.add(k); groups[lid][split].append(a)
     ledger.append({"source_text_id":r.get("source_text_id"),"license_id":lid,"work_id":r["work_id"],"upstream_record_id":r["upstream_record_id"],
      "text_sha256":r["text_sha256"],"source_uri":r["source_uri"],"upstream_commit":r["upstream_commit"],"source_family_id":r["source_family_id"],
      "m1_document_id":r["m1_document_id"],"m1_byte_start":r["source_byte_start"],"m1_byte_end":r["source_byte_end"],
      "m1_span_sha256":r["source_span_sha256"],"m1_manifest_digest":meta["manifest_digest"],"split":split,"rights_source_decision_id":did,
-     "receipt_id":recid,"allowed_use":"native_language_model_training","review_id":a["unsupervised_pretraining_review_id"],
+     "receipt_id":recid,"allowed_use":UNSUPERVISED_USE,"review_id":a["unsupervised_pretraining_review_id"],
      "reviewer_id":REVIEWER,"reviewed_at":DATE,"semantic_gold_admitted":False,"training_eligible":False})
   for s in ("train","dev"):
    consume(s,root/seed["splits"][s]["path"],"CC0-1.0")
@@ -183,7 +190,7 @@ def build_expanded_pretraining_seed(*,corpus_dir,candidate_manifest_path,m1_db_p
     "source_family_id":"zhouyi_jing","source_uri":f"{zw['upstream_url']}#record={rid}","upstream_commit":GUJI,
     "text":raw.decode("utf-8"),"text_sha256":h,"utf8_bytes":len(raw),"m1_document_id":zr["document_id"],
     "source_byte_start":start,"source_byte_end":end,"source_span_sha256":h,"semantic_gold_admitted":False,"training_eligible":False}
-   a=admit(r,"existing-gujilab-zhouyi-span-scoped-receipt-v1",ZREC); k=key(a)
+   a=admit(r,"existing-gujilab-zhouyi-span-scoped-receipt-v1",ZREC,allowed_uses=zr.get("allowed_uses",[])); k=key(a)
    if k in seen: raise ValueError(f"duplicate Zhouyi supplement: {k}")
    seen.add(k); groups["CC0-1.0"]["train"].append(a)
    ledger.append({"source_text_id":r["source_text_id"],"license_id":"CC0-1.0","work_id":"zhouyi_jing","upstream_record_id":rid,
@@ -209,7 +216,7 @@ def build_expanded_pretraining_seed(*,corpus_dir,candidate_manifest_path,m1_db_p
     "source_family_id":family,"source_uri":f"{base}#derived-wing={wing}","upstream_commit":GUJI,"text":raw.decode("utf-8"),
     "text_sha256":sha(raw),"utf8_bytes":len(raw),"m1_document_id":docid,"source_byte_start":0,"source_byte_end":len(raw),
     "source_span_sha256":sha(raw),"semantic_gold_admitted":False,"training_eligible":False}
-   receiptid=receipt["receipt_id"]; did=f"existing-gujilab-ten-wings-{wing}-receipt-v1"; a=admit(r,did,receiptid); k=key(a)
+   receiptid=receipt["receipt_id"]; did=f"existing-gujilab-ten-wings-{wing}-receipt-v1"; a=admit(r,did,receiptid,allowed_uses=receipt.get("allowed_uses",[])); k=key(a)
    if k in seen: raise ValueError(f"duplicate Ten-Wings supplement: {k}")
    seen.add(k); groups["CC0-1.0"]["train"].append(a)
    ledger.append({"source_text_id":r["source_text_id"],"license_id":"CC0-1.0","work_id":"zhouyi_shiyi","upstream_record_id":r["upstream_record_id"],
