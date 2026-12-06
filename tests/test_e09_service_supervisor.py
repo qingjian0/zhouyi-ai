@@ -219,10 +219,10 @@ class SystemdReadinessNotificationTests(unittest.TestCase):
         prior = os.environ.get("NOTIFY_SOCKET")
         os.environ["NOTIFY_SOCKET"] = "@" + address[1:]
         try:
-            self.assertTrue(_systemd_notify("READY=1\\nSTATUS=all services ready"))
+            self.assertTrue(_systemd_notify("READY=1\nSTATUS=all services ready"))
             self.assertEqual(
                 receiver.recv(4096),
-                b"READY=1\\nSTATUS=all services ready",
+                b"READY=1\nSTATUS=all services ready",
             )
         finally:
             if prior is None:
@@ -230,6 +230,19 @@ class SystemdReadinessNotificationTests(unittest.TestCase):
             else:
                 os.environ["NOTIFY_SOCKET"] = prior
             receiver.close()
+
+    def test_systemd_unit_waits_for_readiness_and_never_forces_kill(self):
+        unit = Path("deploy/systemd/zhouyi-ai-e09-stack.service").read_text(encoding="utf-8")
+        for contract in (
+            "Type=notify",
+            "NotifyAccess=main",
+            "KillMode=mixed",
+            "TimeoutStopSec=infinity",
+            "SendSIGKILL=no",
+            "ProtectSystem=strict",
+            "NoNewPrivileges=true",
+        ):
+            self.assertIn(contract, unit)
 
 if __name__ == "__main__":
     unittest.main()
