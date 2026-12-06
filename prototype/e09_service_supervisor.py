@@ -305,7 +305,6 @@ class E09SharedServiceSupervisor:
             "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
             "LANG": "C.UTF-8",
             "PYTHONUNBUFFERED": "1",
-            "PYTHONPATH": os.environ.get("PYTHONPATH", ""),
         }
 
     def _launch(self, spec: ServiceSpec) -> RunningService:
