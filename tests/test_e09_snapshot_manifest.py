@@ -140,7 +140,7 @@ class SnapshotManifestTests(unittest.TestCase):
                     "episode-a": 2, "episode-b": 2,
                 }),
             )
-        with self.assertRaisesRegex(SnapshotManifestError, "drop committed episode"):
+        with self.assertRaisesRegex(SnapshotManifestError, "dropped committed episode"):
             store.compare_and_swap(
                 1, self._checkpoint(2, "monotonic-dropped", {"episode-a": 4}),
             )
@@ -179,7 +179,7 @@ class SnapshotManifestTests(unittest.TestCase):
     def test_sqlite_checkpoint_database_must_be_outside_snapshot_publication_directory(self):
         database = self.root / "checkpoint.sqlite3"
         store = SQLiteSnapshotCheckpointStore(database)
-        snapshot = self.create_snapshot()
+        snapshot = self.create_snapshot(publication_id="inside-dir")
         with self.assertRaisesRegex(
             SnapshotManifestError, "outside the snapshot publication directory"
         ):
