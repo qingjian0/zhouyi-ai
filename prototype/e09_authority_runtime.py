@@ -1,9 +1,10 @@
 """Process boundary for the E09 authority and its private SQLite store.
 
 The database directory is service-only (0700/0600). Clients receive access
-only through a group-scoped Unix socket (0710/0660); kernel SO_PEERCRED maps
-UIDs to server-side workload credentials. The request cannot choose its role,
-credential, domain, or identity metadata.
+only through a group-scoped Unix socket (0710/0660); an optional setgid parent
+(2710) lets the socket inherit its configured client group without privileged
+chown. Kernel SO_PEERCRED maps UIDs to server-side workload credentials. The
+request cannot choose its role, credential, domain, or identity metadata.
 """
 from __future__ import annotations
 
@@ -36,6 +37,7 @@ class E09AuthorityRuntime:
         domain_registry: E09DomainRegistry,
         uid_to_credential: Mapping[int, object],
         socket_gid: int,
+        socket_parent_mode: int = 0o710,
         learner_binding_resolver: E09LearnerBindingResolver | None = None,
         native_ipc: bool = False,
         native_receipt_verifier: Any | None = None,
@@ -53,12 +55,15 @@ class E09AuthorityRuntime:
             raise ValueError("UID map keys must be non-negative integers")
         if type(socket_gid) is not int or socket_gid < 0:
             raise ValueError("socket_gid must be a non-negative integer")
+        if type(socket_parent_mode) is not int or socket_parent_mode not in (0o710, 0o2710):
+            raise ValueError("socket_parent_mode must be 0710 or setgid 2710")
         if os.geteuid() in uid_to_credential:
             raise E09AuthorityRuntimeError(
                 "client UIDs must be distinct from the E09 database owner UID"
             )
         self._uid_to_credential = dict(uid_to_credential)
         self._socket_gid = socket_gid
+        self._socket_parent_mode = socket_parent_mode
         self._authenticator = authenticator
         self._signer = signer
         self._domain_registry = domain_registry
@@ -238,7 +243,7 @@ class E09AuthorityRuntime:
                     self.socket_path,
                     allowed_uids=frozenset(self._uid_to_credential),
                     credential_by_uid=self._uid_to_credential,
-                    parent_mode=0o710,
+                    parent_mode=self._socket_parent_mode,
                     socket_mode=0o660,
                     socket_gid=self._socket_gid,
                     native_receipt_verifier=self._native_receipt_verifier,
@@ -249,7 +254,7 @@ class E09AuthorityRuntime:
                 self._server = E12A6UnixSocketServer(
                     self.socket_path, self._dispatch,
                     allowed_uids=frozenset(self._uid_to_credential),
-                    parent_mode=0o710, socket_mode=0o660, socket_gid=self._socket_gid,
+                    parent_mode=self._socket_parent_mode, socket_mode=0o660, socket_gid=self._socket_gid,
                 ).start()
             return self
         except Exception:
