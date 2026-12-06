@@ -115,7 +115,7 @@ class VerifierRuntimeTests(unittest.TestCase):
                     "status": "ready",
                     "protocol_version": "e09-verifier-ipc@1",
                 },
-            }, separators=(",", ":")) + "\\n"
+            }, separators=(",", ":")) + "\n"
         ).encode()
 
         class FakeSocket:
@@ -151,7 +151,7 @@ class VerifierRuntimeTests(unittest.TestCase):
         self.assertEqual(json.loads(fake.sent)["operation"], "health@1")
         self.assertLessEqual(len(fake.sent), 4096)
 
-        malformed = FakeSocket(b'{"ok":true,"result":{"status":"ready"}}\\n')
+        malformed = FakeSocket(b'{"ok":true,"result":{"status":"ready"}}\n')
         with patch("prototype.e09_verifier_runtime.socket.socket", return_value=malformed):
             with self.assertRaisesRegex(E09VerifierRuntimeError, "response schema"):
                 client.health()
