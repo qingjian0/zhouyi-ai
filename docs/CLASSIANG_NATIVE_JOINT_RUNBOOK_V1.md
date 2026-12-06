@@ -89,7 +89,7 @@ python -m prototype.classiang_native_joint train \
 
 ## Unsupervised source-text pretraining admission
 
-The provisional byte-LM pretraining lane is separate from semantic Gold admission, but it is not an unrestricted use of every text row in an open-license cohort. The consumer requires each train **and** dev record to carry both **unsupervised_pretraining_permitted: true** and a non-empty **unsupervised_pretraining_review_id**. The trainer records the admitted row counts and review references in its checkpoint sidecar.
+The provisional byte-LM pretraining lane is separate from semantic Gold admission, but it is not an unrestricted use of every text row in an open-license cohort. The consumer requires each train **and** dev record to carry both **unsupervised_pretraining_permitted: true** and a non-empty **unsupervised_pretraining_review_id**. The trainer records the admitted row counts and review references in its JSON training report.
 
 These fields are intentionally distinct from **semantic_gold_admitted** and the general **training_eligible** field. A false Gold/general-training flag is not silently reinterpreted as permission for byte-LM training, and an open license declaration alone does not satisfy this project-specific use gate. No field is inferred or auto-filled by the trainer.
 
