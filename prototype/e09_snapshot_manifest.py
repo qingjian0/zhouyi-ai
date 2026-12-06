@@ -281,6 +281,8 @@ class SQLiteSnapshotCheckpointStore:
             raise SnapshotManifestError("checkpoint database parent must be a real directory")
         if parent_info.st_mode & 0o022:
             raise SnapshotManifestError("checkpoint database parent must not be group/world writable")
+        if not read_only and parent_info.st_uid != os.geteuid():
+            raise SnapshotManifestError("writable checkpoint database parent must be owned by its service process")
         if path.is_symlink():
             raise SnapshotManifestError("checkpoint database must not be a symlink")
         self._path = path
@@ -304,6 +306,8 @@ class SQLiteSnapshotCheckpointStore:
             raise SnapshotManifestError("checkpoint database file is unavailable") from exc
         if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
             raise SnapshotManifestError("checkpoint database must be a regular non-symlink file")
+        if info.st_uid != parent_info.st_uid:
+            raise SnapshotManifestError("checkpoint database owner must match its parent directory owner")
         mode = stat.S_IMODE(info.st_mode)
         if mode not in (0o600, 0o640):
             raise SnapshotManifestError("checkpoint database mode must be 0600 or 0640 (reader group is read-only)")
@@ -313,6 +317,11 @@ class SQLiteSnapshotCheckpointStore:
     def _connect(self) -> sqlite3.Connection:
         if self._path.is_symlink():
             raise SnapshotManifestError("checkpoint database must not be a symlink")
+        self._validate_existing_database(require_owner_write=not self._read_only)
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(str(self._path) + suffix)
+            if sidecar.exists() or sidecar.is_symlink():
+                raise SnapshotManifestError("checkpoint database must not have WAL/SHM sidecars")
         if self._read_only:
             uri = self._path.as_uri() + "?mode=ro"
             connection = sqlite3.connect(
@@ -326,18 +335,46 @@ class SQLiteSnapshotCheckpointStore:
             connection.execute("PRAGMA synchronous=FULL")
         connection.execute(f"PRAGMA busy_timeout={int(self._timeout * 1000)}")
         connection.execute("PRAGMA trusted_schema=OFF")
+        journal = connection.execute("PRAGMA journal_mode").fetchone()
+        if journal is None or str(journal[0]).lower() != "delete":
+            connection.close()
+            raise SnapshotManifestError("checkpoint database must use DELETE journal mode")
         return connection
 
     def _initialize(self) -> None:
         existed = self._path.exists()
         if existed:
             self._validate_existing_database(require_owner_write=True)
+        else:
+            # Create the database with its restrictive mode before SQLite ever
+            # opens it; do not leave a umask-dependent 0644 window.
+            flags = os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_CLOEXEC
+            flags |= getattr(os, "O_NOFOLLOW", 0)
+            fd = None
+            try:
+                fd = os.open(self._path, flags, self._database_mode)
+                os.fchmod(fd, self._database_mode)
+                os.fsync(fd)
+            except OSError as exc:
+                raise SnapshotManifestError("unable to securely create checkpoint database") from exc
+            finally:
+                if fd is not None:
+                    os.close(fd)
+            try:
+                directory_fd = os.open(
+                    self._path.parent,
+                    os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
+                )
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError as exc:
+                raise SnapshotManifestError("unable to durably provision checkpoint database") from exc
+
         connection = None
         try:
             connection = self._connect()
-            journal = connection.execute("PRAGMA journal_mode=DELETE").fetchone()
-            if journal is None or str(journal[0]).lower() != "delete":
-                raise SnapshotManifestError("checkpoint database must use DELETE journal mode")
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS e09_snapshot_checkpoint ("
                 "singleton INTEGER PRIMARY KEY CHECK(singleton = 1), "
@@ -350,19 +387,6 @@ class SQLiteSnapshotCheckpointStore:
         finally:
             if connection is not None:
                 connection.close()
-        if not existed:
-            try:
-                os.chmod(self._path, self._database_mode, follow_symlinks=False)
-                directory_fd = os.open(
-                    self._path.parent,
-                    os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
-                )
-                try:
-                    os.fsync(directory_fd)
-                finally:
-                    os.close(directory_fd)
-            except OSError as exc:
-                raise SnapshotManifestError("unable to durably provision checkpoint database") from exc
         self._validate_existing_database(require_owner_write=True)
 
     def read_committed(self) -> SnapshotCheckpoint | None:
