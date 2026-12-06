@@ -149,14 +149,15 @@ class SnapshotManifestEd25519Keyring:
             if not isinstance(raw_key, bytes) or len(raw_key) != 32:
                 raise SnapshotManifestError("snapshot Ed25519 public keys must contain exactly 32 bytes")
             normalized[identity] = bytes(raw_key)
-        if (not isinstance(revoked_keys, tuple)
-                or len(set(revoked_keys)) != len(revoked_keys)):
-            raise SnapshotManifestError("revoked snapshot keys must be a unique tuple")
+        if not isinstance(revoked_keys, tuple):
+            raise SnapshotManifestError("revoked snapshot keys must be a tuple")
         for identity in revoked_keys:
             if (not isinstance(identity, tuple) or len(identity) != 3
                     or any(not isinstance(item, str) or not item.strip() for item in identity[:2])
                     or type(identity[2]) is not int or identity[2] < 0):
                 raise SnapshotManifestError("revoked snapshot key identity is malformed")
+        if len(set(revoked_keys)) != len(revoked_keys):
+            raise SnapshotManifestError("revoked snapshot keys must be unique")
         if not set(revoked_keys).issubset(normalized):
             raise SnapshotManifestError("revoked snapshot keys must exist in the configured trust set")
         self._public_keys = MappingProxyType(normalized)
@@ -185,7 +186,8 @@ class SnapshotManifestEd25519Keyring:
         """Verify an authenticated key ID/epoch from the domain-separated message."""
         if (algorithm != SIGNATURE_ALGORITHM or not isinstance(issuer_id, str)
                 or not isinstance(message, bytes) or len(message) > _MAX_MANIFEST_BYTES + len(_SIGNATURE_DOMAIN)
-                or not message.startswith(_SIGNATURE_DOMAIN) or not isinstance(signature, str)):
+                or not message.startswith(_SIGNATURE_DOMAIN) or not isinstance(signature, str)
+                or len(signature) > 128):
             return False
         try:
             unsigned_raw = message[len(_SIGNATURE_DOMAIN):]
