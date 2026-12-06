@@ -11,7 +11,7 @@ except ImportError:
 if torch is not None:
     from prototype.classiang_native_language import (
         NativeClassiangLanguageModel, NativeLanguageConfig, NativeLanguageStreamState,
-        causal_language_loss, parallel_span_loss, decode_utf8_bytes, encode_utf8_bytes,
+        causal_language_loss, parallel_span_boundary_mask, parallel_span_loss, decode_utf8_bytes, encode_utf8_bytes,
         load_native_language_checkpoint, save_native_language_checkpoint,
         load_native_language_stream_state, save_native_language_stream_state,
         _UTF8_BOUNDARY_STATE, _utf8_advance_state, _select_generation_tokens,
@@ -778,6 +778,41 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         short_logits = torch.zeros((1, 1, 3, 259), dtype=torch.float32, requires_grad=True)
         zero = parallel_span_loss(short_logits, short_ids)
         self.assertEqual(float(zero), 0.0)
+
+    def test_parallel_span_boundary_mask_excludes_cross_document_targets(self):
+        ids = torch.tensor([[1, 20, 2, 1, 21, 22, 2]], dtype=torch.long)
+        mask = parallel_span_boundary_mask(ids, horizon=3)
+        expected = torch.tensor([[
+            [True, True, False],
+            [True, False, False],
+            [False, False, False],
+            [True, True, True],
+            [True, True, False],
+            [True, False, False],
+            [False, False, False],
+        ]], dtype=torch.bool)
+        self.assertTrue(torch.equal(mask, expected))
+
+        logits = torch.randn((1, 7, 3, 259), dtype=torch.float32, requires_grad=True)
+        loss = parallel_span_loss(logits, ids, target_mask=mask)
+        self.assertTrue(torch.isfinite(loss))
+        loss.backward()
+        self.assertGreater(float(logits.grad[0, 0, 0].abs().sum()), 0.0)
+        self.assertGreater(float(logits.grad[0, 1, 0].abs().sum()), 0.0)
+        self.assertEqual(float(logits.grad[0, 0, 2].abs().sum()), 0.0)
+        self.assertEqual(float(logits.grad[0, 1, 1].abs().sum()), 0.0)
+        self.assertEqual(float(logits.grad[0, 2].abs().sum()), 0.0)
+
+    def test_parallel_span_boundary_mask_validates_shape_and_horizon(self):
+        ids = torch.tensor([[1, 20, 2]], dtype=torch.long)
+        with self.assertRaisesRegex(ValueError, "positive integer"):
+            parallel_span_boundary_mask(ids, horizon=True)
+        with self.assertRaisesRegex(ValueError, "non-PAD"):
+            parallel_span_boundary_mask(ids, horizon=2, eos_token_id=0)
+        logits = torch.zeros((1, 3, 2, 259), dtype=torch.float32)
+        malformed = torch.ones((1, 3, 2), dtype=torch.float32)
+        with self.assertRaisesRegex(ValueError, "boolean"):
+            parallel_span_loss(logits, ids, target_mask=malformed)
 
     def test_streaming_projects_parallel_proposals_only_for_final_state(self):
         prompt = torch.tensor([encode_utf8_bytes("长上下文流式预填")], dtype=torch.long)

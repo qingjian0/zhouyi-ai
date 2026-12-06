@@ -1205,10 +1205,45 @@ def native_language_model_parameter_versions(
     )
 
 
+def parallel_span_boundary_mask(
+    input_ids: Tensor, horizon: int, *, eos_token_id: int = EOS_ID,
+) -> Tensor:
+    """Return [batch,time,horizon] validity for within-document future spans.
+
+    EOS is a valid target when it closes the current document. A proposal is
+    masked when its source token is EOS or an EOS occurs strictly between the
+    source and target. Thus no future-offset head learns across document joins.
+    """
+    if input_ids.ndim != 2 or input_ids.dtype not in (torch.int32, torch.int64):
+        raise ValueError("input_ids must be an integer tensor with shape [batch,time]")
+    if isinstance(horizon, bool) or not isinstance(horizon, int) or horizon < 1:
+        raise ValueError("horizon must be a positive integer")
+    if (
+        isinstance(eos_token_id, bool) or not isinstance(eos_token_id, int)
+        or eos_token_id <= PAD_ID or eos_token_id >= VOCAB_SIZE
+    ):
+        raise ValueError("eos_token_id must be a non-PAD token in the model vocabulary")
+
+    batch, time = input_ids.shape
+    valid = torch.zeros(
+        (batch, time, horizon), dtype=torch.bool, device=input_ids.device,
+    )
+    for offset in range(1, horizon + 1):
+        usable = time - offset
+        if usable <= 0:
+            continue
+        row_valid = input_ids[:, :usable].ne(eos_token_id)
+        for distance in range(1, offset):
+            row_valid &= input_ids[:, distance:distance + usable].ne(eos_token_id)
+        valid[:, :usable, offset - 1] = row_valid
+    return valid
+
+
 def parallel_span_loss(
     parallel_logits: Tensor, input_ids: Tensor, *, ignore_index: int = PAD_ID,
+    target_mask: Tensor | None = None,
 ) -> Tensor:
-    """Train independent future-offset proposals from each causal state."""
+    """Train future-offset proposals, optionally excluding cross-document targets."""
     if parallel_logits.ndim != 4 or input_ids.ndim != 2:
         raise ValueError("expected parallel_logits [batch,time,horizon,vocab] and input_ids [batch,time]")
     if parallel_logits.shape[:2] != input_ids.shape:
@@ -1216,6 +1251,16 @@ def parallel_span_loss(
     horizon = parallel_logits.shape[2]
     if horizon < 1 or parallel_logits.shape[3] < 1:
         raise ValueError("parallel prediction horizon and vocabulary must be non-empty")
+    if parallel_logits.device != input_ids.device:
+        raise ValueError("parallel logits and input tokens must be on the same device")
+    if target_mask is not None and (
+        not torch.is_tensor(target_mask)
+        or target_mask.dtype != torch.bool
+        or tuple(target_mask.shape) != (input_ids.shape[0], input_ids.shape[1], horizon)
+        or target_mask.device != input_ids.device
+    ):
+        raise ValueError("target_mask must be a boolean [batch,time,horizon] tensor on the input device")
+
     total_loss = parallel_logits.new_zeros(())
     total_targets = 0
     time = input_ids.shape[1]
@@ -1224,20 +1269,22 @@ def parallel_span_loss(
         if usable <= 0:
             continue
         targets = input_ids[:, offset:]
-        count = int(targets.ne(ignore_index).sum().item())
+        valid_targets = targets.ne(ignore_index)
+        if target_mask is not None:
+            valid_targets &= target_mask[:, :usable, offset - 1]
+        count = int(valid_targets.sum().item())
         if not count:
             continue
+        masked_targets = targets.masked_fill(~valid_targets, ignore_index)
         logits = parallel_logits[:, :usable, offset - 1, :]
         total_loss = total_loss + F.cross_entropy(
             logits.contiguous().view(-1, logits.shape[-1]),
-            targets.contiguous().view(-1), ignore_index=ignore_index, reduction="sum",
+            masked_targets.contiguous().view(-1), ignore_index=ignore_index, reduction="sum",
         )
         total_targets += count
     if total_targets == 0:
         return parallel_logits.sum() * 0.0
     return total_loss / total_targets
-
-
 def causal_language_loss(logits: Tensor, input_ids: Tensor, *, ignore_index: int = PAD_ID) -> Tensor:
     if logits.ndim != 3 or input_ids.ndim != 2 or logits.shape[:2] != input_ids.shape:
         raise ValueError("expected logits [batch,time,vocab] and input_ids [batch,time]")
