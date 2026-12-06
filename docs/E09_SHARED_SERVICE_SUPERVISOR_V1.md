@@ -47,7 +47,7 @@ The service daemon independently checks its effective UID and primary GID agains
 
 ## Socket and readiness contract
 
-The supervisor requires the runtime factory config and manifest socket paths to match exactly. It validates each socket parent before starting a process: the directory must be a real non-symlink directory owned by that service UID, with the configured primary service GID and exact runtime mode.
+The supervisor requires the runtime factory config and manifest socket paths to match exactly. It validates each socket parent before starting a process: the directory must be a real non-symlink directory owned by that service UID, with the configured primary service GID and exact runtime mode. It also validates every ancestor of privileged config and working-directory paths; replaceable group/world-writable ancestors are rejected. Root-owned sticky directories such as `/tmp` are allowed because the sticky bit prevents untrusted users from renaming another owner's protected child.
 
 - Authority: setgid socket parent mode 02710, group-scoped socket mode 0660, socket GID equal to the service primary GID.
 - Verifier: service-owned socket parent mode 0710, group-scoped socket mode 0660, socket GID equal to the service primary GID.
@@ -62,6 +62,7 @@ Do not reuse the supervisor UID as a service UID or business client. Do not add 
 - Startup order is Authority → Verifier → Writer. Every service must emit READY and pass authenticated health before the next starts.
 - Any start/readiness failure triggers reverse-order rollback. A process that exits unexpectedly causes siblings to be drained and the supervisor to exit non-zero for the host service manager to restart.
 - Normal shutdown is Writer → Verifier → Authority. Each service receives SIGTERM and closes through its existing runtime's bounded drain method.
+- If a downstream service misses its drain deadline, shutdown stops at that service: upstream dependencies remain running until the downstream service has completed its drain. Retries resume from the still-running downstream service rather than advancing the dependency chain.
 - The supervisor never sends SIGKILL on a drain timeout; this avoids killing a dispatcher while its runtime still owns a database/lock. It keeps retrying graceful close and leaves the process alive for operator/service-manager intervention.
 - Each child records the supervisor PID and monitors for parent loss, so a SIGKILL/crash of the supervisor still triggers service-owned graceful shutdown. This is a fallback, not a replacement for systemd/container process-group supervision.
 - Stale socket paths are not deleted automatically. Startup fails closed; an operator must verify ownership/inode and clean a stale path.
@@ -78,6 +79,6 @@ After reviewing paths and identities: `systemctl daemon-reload`, `systemctl enab
 
 ## Acceptance evidence and limitations
 
-`tests.test_e09_service_supervisor` starts the real supervisor as root, launches three fake protocol-compatible runtimes under three distinct service UIDs, verifies all three existing authenticated health clients, performs reverse-order graceful shutdown and confirms socket cleanup. It then makes Verifier startup fail and verifies Authority rollback and that Writer was never started. This proves supervisor/daemon process and readiness orchestration mechanics; it does not certify the production runtime factories, real cryptographic identities, KMS/HSM integration, production filesystem provisioning or host init-system policy.
+`tests.test_e09_service_supervisor` starts the real supervisor as root, launches three fake protocol-compatible runtimes under three distinct service UIDs, verifies all three existing authenticated health clients, performs reverse-order graceful shutdown and confirms socket cleanup. Unit regressions verify that a failed Writer drain preserves Verifier and Authority, including during startup rollback, and that privileged path checks reject replaceable writable ancestors. It then makes Verifier startup fail and verifies Authority rollback and that Writer was never started. This proves supervisor/daemon process and readiness orchestration mechanics; it does not certify the production runtime factories, real cryptographic identities, KMS/HSM integration, production filesystem provisioning or host init-system policy.
 
 Production rollout still requires deployment-owner-supplied service factories, unique UIDs/GIDs, socket and database directories, secret references, E09 signer/verifier keyrings, the #728 independent monotonic checkpoint backend, and an external process manager. Keep the service configs and deployment manifest outside the repository.
