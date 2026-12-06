@@ -2,7 +2,7 @@ name: tests
 
 on:
   push:
-    branches: [main, dev, integration/m1-m2-e09-runtime-on-main-2026-11-17-batch1]
+    branches: [main, dev, integration/m1-m2-e09-runtime-on-main-2026-11-17-batch1, feat/e09-shared-service-composition-stacked-20261206]
     paths:
       - 'prototype/**'
       - 'tests/**'
@@ -14,7 +14,7 @@ on:
       - 'README.md'
       - '.github/workflows/**'
   pull_request:
-    branches: [main, dev, integration/m23-m70-on-main-2026-11-17, integration/m1-m2-e09-runtime-on-main-2026-11-17-batch1, research/e02e-autonomous-discovery, research/e02f-falsification, research/e02g-multienvironment-stability, research/e02h-boolean-rule-discovery, research/e02i-streaming-drift-lifecycle]
+    branches: [main, dev, feat/e09-authority-write-ipc-20261204, integration/m23-m70-on-main-2026-11-17, integration/m1-m2-e09-runtime-on-main-2026-11-17-batch1, research/e02e-autonomous-discovery, research/e02f-falsification, research/e02g-multienvironment-stability, research/e02h-boolean-rule-discovery, research/e02i-streaming-drift-lifecycle]
     paths:
       - 'prototype/**'
       - 'tests/**'
@@ -66,6 +66,9 @@ jobs:
       - name: Run Authority under a distinct service UID with restart replay
         timeout-minutes: 2
         run: python -m unittest tests.test_e09_authority_runtime.E09AuthorityRuntimeTests.test_native_authority_runtime_is_owned_by_a_distinct_os_service_process -v
+      - name: Run shared Authority, Verifier and Writer service supervisor process acceptance
+        timeout-minutes: 3
+        run: python -m unittest tests.test_e09_service_supervisor.SharedServiceSupervisorProcessTests.test_three_service_processes_start_probe_and_drain_in_dependency_order -v
       - name: Run authenticated Authority, Verifier and Writer readiness probes
         timeout-minutes: 2
         run: |
