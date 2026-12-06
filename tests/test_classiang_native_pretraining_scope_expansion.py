@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from prototype.classiang_native_pretraining_scope_expansion import (
-    CTEXT, CTEXT_ALL, NOPUZZLE, admit, excluded, license_key, m1_span,
+    CTEXT, CTEXT_ALL, NOPUZZLE, admit, excluded, lic, m1_span,
     source_key, spec, decision_ok,
 )
 
@@ -132,7 +132,7 @@ class ExpandedScopeTests(unittest.TestCase):
         self.assertEqual(result["unsupervised_pretraining_review_receipt_id"], "receipt-1")
         self.assertFalse(result["semantic_gold_admitted"])
         self.assertFalse(result["training_eligible"])
-        self.assertEqual(license_key("CC BY-SA 4.0"), "CC-BY-SA-4.0")
+        self.assertEqual(lic("CC BY-SA 4.0"), "CC-BY-SA-4.0")
         self.assertEqual(source_key(result), ("CC0-1.0", "lunyu", "lunyu#1"))
 
     def test_split_spec_binds_exact_jsonl_serialization(self):
