@@ -255,7 +255,7 @@ class SourceTextPretrainingTests(unittest.TestCase):
                 parallel_span_weight=0.75)
             self.assertEqual(report["config"]["parallel_span_loss_weight"], 0.75)
             self.assertEqual(report["config"]["training_objective"],
-                             "next_byte_ce+0.75*parallel_span_ce+within_document_eos_mask")
+                             "next_token_ce+0.75*parallel_span_ce+within_document_eos_mask")
             self.assertEqual(report["epoch_metrics"][0]["train_objective"],
                              "next_byte_ce+0.75*parallel_span_ce+within_document_eos_mask")
 

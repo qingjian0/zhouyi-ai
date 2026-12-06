@@ -63,10 +63,14 @@ class CharacterByteFallbackTokenizer:
         ):
             raise ValueError("max_characters must be a positive integer")
         rows = tuple(characters)
+        if any(
+            isinstance(char, str) and len(char) == 1
+            and 0xD800 <= ord(char) <= 0xDFFF
+            for char in rows
+        ):
+            raise ValueError("surrogate code points are not valid Unicode scalar values")
         if any(not isinstance(char, str) or len(char) != 1 for char in rows):
             raise ValueError("characters must contain individual Unicode code points")
-        if any(0xD800 <= ord(char) <= 0xDFFF for char in rows):
-            raise ValueError("surrogate code points are not valid Unicode scalar values")
         if any(ord(char) < 128 for char in rows):
             raise ValueError("ASCII characters remain in the existing byte vocabulary")
         if len(rows) != len(set(rows)):
