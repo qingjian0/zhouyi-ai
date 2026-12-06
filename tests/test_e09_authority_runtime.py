@@ -346,7 +346,7 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
         if not Path("/proc").is_dir():
             self.skipTest("Linux procfs is required for the service-process integration test")
         try:
-            service_user = pwd.getpwnam("messagebus")
+            service_user = pwd.getpwnam("daemon")
             client_user = pwd.getpwnam("nobody")
             socket_group = grp.getgrnam("nogroup")
         except KeyError:
@@ -388,7 +388,7 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
             [
                 sudo, "-n", "install", "-d",
                 "-o", str(service_user.pw_uid), "-g", str(socket_group.gr_gid),
-                "-m", "0710", str(socket_dir),
+                "-m", "2710", str(socket_dir),
             ],
             capture_output=True, text=True, timeout=5,
         )
@@ -434,6 +434,7 @@ runtime = E09AuthorityRuntime(
     }),
     uid_to_credential={int(observer_uid): "observer-test-cert"},
     socket_gid=int(socket_gid),
+    socket_parent_mode=0o2710,
     native_ipc=True,
 )
 try:
@@ -475,8 +476,7 @@ print(json.dumps({
         def start_service():
             process = subprocess.Popen(
                 [
-                    sudo, "-n", "-u", service_user.pw_name,
-                    "-g", socket_group.gr_name, "--",
+                    sudo, "-n", "-u", service_user.pw_name, "--",
                     sys.executable, "-c", service_script,
                     str(database_path), str(socket_path),
                     str(client_user.pw_uid), str(socket_group.gr_gid), scope,
@@ -509,8 +509,7 @@ print(json.dumps({
         def run_client():
             result = subprocess.run(
                 [
-                    sudo, "-n", "-u", client_user.pw_name,
-                    "-g", socket_group.gr_name, "--",
+                    sudo, "-n", "-u", client_user.pw_name, "--",
                     sys.executable, "-c", client_script,
                     str(socket_path), scope, "episode:service-owner",
                     "episode:service-owner:observation:1",
@@ -532,8 +531,7 @@ print(json.dumps({
             # valid IPC client cannot bypass that boundary with a direct open.
             probe = subprocess.run(
                 [
-                    sudo, "-n", "-u", client_user.pw_name,
-                    "-g", socket_group.gr_name, "--",
+                    sudo, "-n", "-u", client_user.pw_name, "--",
                     sys.executable, "-c", database_probe, str(database_path),
                 ],
                 capture_output=True, text=True, timeout=5,
