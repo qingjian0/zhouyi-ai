@@ -5,6 +5,7 @@ the existing source-family train/dev split and never opens locked_test.
 """
 from __future__ import annotations
 import argparse, hashlib, json, math, random
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Sequence
 try:
@@ -343,6 +344,63 @@ def _evaluate(
         model.train(was_training)
     return metrics
 
+def _source_distribution(rows):
+    """Summarize byte/document/character balance without copying source text."""
+    family_bytes = defaultdict(int)
+    family_records = Counter()
+    character_counts = Counter()
+    document_lengths = []
+    for row in rows:
+        text = row["text"]
+        family = row.get("source_family_id")
+        if not isinstance(family, str) or not family:
+            raise ValueError("source distribution requires source_family_id")
+        byte_count = len(text.encode("utf-8"))
+        family_bytes[family] += byte_count
+        family_records[family] += 1
+        document_lengths.append(byte_count)
+        character_counts.update(text)
+    total_bytes = sum(family_bytes.values())
+    total_characters = sum(character_counts.values())
+    entropy = (
+        -sum((count / total_characters) * math.log2(count / total_characters)
+             for count in character_counts.values())
+        if total_characters else 0.0
+    )
+    ordered_lengths = sorted(document_lengths)
+    p95_index = max(0, math.ceil(0.95 * len(ordered_lengths)) - 1)
+    return {
+        "record_count": len(rows),
+        "utf8_byte_count": total_bytes,
+        "source_family_count": len(family_bytes),
+        "document_length_bytes": {
+            "mean": total_bytes / len(rows) if rows else 0.0,
+            "median": (
+                (ordered_lengths[(len(ordered_lengths) - 1) // 2]
+                 + ordered_lengths[len(ordered_lengths) // 2]) / 2
+                if ordered_lengths else 0.0
+            ),
+            "p95": ordered_lengths[p95_index] if ordered_lengths else 0,
+            "max": max(ordered_lengths, default=0),
+        },
+        "character_count": total_characters,
+        "unique_character_count": len(character_counts),
+        "character_entropy_bits": entropy,
+        "top_characters": [
+            {"character": character, "count": count,
+             "share": count / total_characters}
+            for character, count in character_counts.most_common(20)
+        ],
+        "source_families_by_bytes": [
+            {"source_family_id": family, "record_count": family_records[family],
+             "utf8_byte_count": count, "byte_share": count / total_bytes}
+            for family, count in sorted(
+                family_bytes.items(), key=lambda item: (-item[1], item[0])
+            )
+        ],
+    }
+
+
 def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         license_cohort="CC0-1.0", train_work=None,
         dimension=64, layers=1, slots=8, max_seq_len=256, batch_size=8,
@@ -514,6 +572,7 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
             }),
         },
         "train_records": len(train), "dev_records": len(dev), "train_work_filter": train_work,
+        "source_distribution": {"train": _source_distribution(train), "dev": _source_distribution(dev)},
         "train_source_families": sorted({r["source_family_id"] for r in train}),
         "dev_source_families": sorted({r["source_family_id"] for r in dev}),
         "epoch_metrics": epoch_metrics, "validation_metrics": validation,
