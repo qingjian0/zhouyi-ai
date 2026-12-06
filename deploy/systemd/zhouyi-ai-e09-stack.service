@@ -1,0 +1,40 @@
+[Unit]
+Description=Zhouyi-AI E09 Authority, Verifier and E12-A6 Writer service stack
+Documentation=file:/opt/zhouyi-ai/docs/E09_SHARED_SERVICE_SUPERVISOR_V1.md
+Wants=network-online.target
+After=local-fs.target network-online.target
+RequiresMountsFor=/var/lib/zhouyi-ai /run/zhouyi-ai /etc/zhouyi-ai
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=root
+Group=root
+WorkingDirectory=/opt/zhouyi-ai
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONNOUSERSITE=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStartPre=/usr/bin/test -d /opt/zhouyi-ai
+ExecStartPre=/usr/bin/test -r /etc/zhouyi-ai/deployment.json
+ExecStart=/usr/bin/python3 -m prototype.e09_service_supervisor --manifest /etc/zhouyi-ai/deployment.json
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=infinity
+TimeoutStopSec=infinity
+KillMode=mixed
+SendSIGKILL=no
+UMask=0077
+LimitNOFILE=65536
+TasksMax=256
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=zhouyi-ai-e09-stack
+
+[Install]
+WantedBy=multi-user.target
