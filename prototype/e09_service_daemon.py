@@ -58,7 +58,7 @@ def _read_service_config(path: str | Path) -> dict[str, Any]:
         )
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         raise ServiceDaemonError("service config is not valid UTF-8 JSON") from exc
-    required = {"schema_version", "service_id", "expected_uid", "factory", "factory_config"}
+    required = {"schema_version", "service_id", "expected_uid", "expected_gid", "factory", "factory_config"}
     if not isinstance(value, dict) or set(value) != required:
         raise ServiceDaemonError("service config must use the exact v1 closed schema")
     if type(value["schema_version"]) is not int or value["schema_version"] != 1:
@@ -67,8 +67,12 @@ def _read_service_config(path: str | Path) -> dict[str, Any]:
         raise ServiceDaemonError("unknown managed service identifier")
     if type(value["expected_uid"]) is not int or value["expected_uid"] < 0:
         raise ServiceDaemonError("expected_uid must be a non-negative integer")
+    if type(value["expected_gid"]) is not int or value["expected_gid"] < 0:
+        raise ServiceDaemonError("expected_gid must be a non-negative integer")
     if os.geteuid() != value["expected_uid"]:
         raise ServiceDaemonError("service process UID differs from its deployment binding")
+    if os.getegid() != value["expected_gid"]:
+        raise ServiceDaemonError("service process GID differs from its deployment binding")
     factory = value["factory"]
     if (not isinstance(factory, str) or factory.count(":") != 1
             or any(not part for part in factory.split(":"))):
