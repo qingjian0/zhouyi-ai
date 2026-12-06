@@ -212,6 +212,7 @@ class NativeLanguageStreamState:
     eos_finished: bool = False
     model_sha256: str = ""
     model_identity: int | None = field(default=None, repr=False, compare=False)
+    model_parameter_versions: tuple[tuple[str, int], ...] = field(default=(), repr=False, compare=False)
 
     def to_payload(self, model: "NativeClassiangLanguageModel") -> dict:
         if not isinstance(model, NativeClassiangLanguageModel):
@@ -249,6 +250,8 @@ class NativeLanguageStreamState:
             or any(char not in "0123456789abcdef" for char in self.model_sha256)
         ):
             raise ValueError("stream-state model fingerprint is missing or malformed")
+        if self.model_parameter_versions != native_language_model_parameter_versions(model):
+            raise ValueError("stream-state model weights fingerprint mismatch")
         if isinstance(self.position_offset, bool) or not isinstance(self.position_offset, int) or self.position_offset < 0:
             raise ValueError("stream-state position_offset must be a non-negative integer")
         if isinstance(self.batch_size, bool) or not isinstance(self.batch_size, int) or self.batch_size < 1:
@@ -357,6 +360,7 @@ class NativeLanguageStreamState:
             eos_finished=eos_finished,
             model_sha256=payload["model_sha256"],
             model_identity=id(model),
+            model_parameter_versions=native_language_model_parameter_versions(model),
         )
         result.validate_for(model)
         return result
@@ -538,6 +542,10 @@ class NativeClassiangLanguageModel(nn.Module):
         utf8_states = None if state is None else state.utf8_states
         if utf8_states is not None:
             utf8_states = _advance_utf8_states(utf8_states, input_ids)
+        model_parameter_versions = (
+            native_language_model_parameter_versions(self)
+            if state is None else state.model_parameter_versions
+        )
         next_state = NativeLanguageStreamState(
             recurrent_states=recurrent_states,
             position_offset=offset + input_ids.shape[1],
@@ -550,6 +558,7 @@ class NativeClassiangLanguageModel(nn.Module):
                 native_language_model_sha256(self) if state is None else state.model_sha256
             ),
             model_identity=id(self),
+            model_parameter_versions=model_parameter_versions,
         )
         return output, next_state
 
@@ -580,6 +589,10 @@ class NativeClassiangLanguageModel(nn.Module):
             if state.next_token_logits.device != input_ids.device:
                 raise ValueError("stream-state and input must be on the same device")
         model_sha256 = native_language_model_sha256(self) if state is None else state.model_sha256
+        model_parameter_versions = (
+            native_language_model_parameter_versions(self)
+            if state is None else state.model_parameter_versions
+        )
         was_training = self.training
         self.eval()
         try:
@@ -608,6 +621,7 @@ class NativeClassiangLanguageModel(nn.Module):
                     utf8_states=utf8_states,
                     model_sha256=model_sha256,
                     model_identity=id(self),
+                    model_parameter_versions=model_parameter_versions,
                 )
             if next_state is None or output is None:
                 raise RuntimeError("non-empty prefill did not produce a stream state")
@@ -621,6 +635,7 @@ class NativeClassiangLanguageModel(nn.Module):
                 eos_finished=False if state is None else state.eos_finished,
                 model_sha256=model_sha256,
                 model_identity=id(self),
+                model_parameter_versions=model_parameter_versions,
             )
         finally:
             self.train(was_training)
@@ -680,6 +695,7 @@ class NativeClassiangLanguageModel(nn.Module):
             eos_finished=state.eos_finished,
             model_sha256=state.model_sha256,
             model_identity=state.model_identity,
+            model_parameter_versions=state.model_parameter_versions,
         )
 
     def parameter_count(self) -> int:
@@ -1079,6 +1095,21 @@ def native_language_model_sha256(model: NativeClassiangLanguageModel) -> str:
         digest.update(json.dumps(list(tensor.shape), separators=(",", ":")).encode("ascii"))
         digest.update(tensor.view(torch.uint8).numpy().tobytes())
     return digest.hexdigest()
+
+
+def native_language_model_parameter_versions(
+    model: NativeClassiangLanguageModel,
+) -> tuple[tuple[str, int], ...]:
+    """Return cheap in-process mutation versions for parameters and persistent buffers.
+
+    This is an in-memory continuation guard, not a serialized cryptographic
+    identity. Serialized states remain bound by the full SHA-256 fingerprint.
+    Standard in-place optimizer updates increment each tensor's PyTorch version.
+    """
+    return tuple(
+        (name, int(value._version))
+        for name, value in sorted(model.state_dict().items())
+    )
 
 
 def parallel_span_loss(

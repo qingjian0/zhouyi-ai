@@ -14,7 +14,7 @@ except ImportError as exc:
 from prototype.classiang_native_language import (
     PAD_ID, NativeClassiangLanguageModel, NativeLanguageConfig, NativeLanguageStreamState,
     causal_language_loss, parallel_span_loss, encode_utf8_bytes, save_native_language_checkpoint,
-    native_language_model_sha256,
+    native_language_model_sha256, native_language_model_parameter_versions,
 )
 
 def _sha(data: bytes) -> str:
@@ -150,6 +150,7 @@ def _detach_stream_state(
         eos_finished=state.eos_finished,
         model_sha256=native_language_model_sha256(model),
         model_identity=id(model),
+        model_parameter_versions=native_language_model_parameter_versions(model),
     )
 
 
