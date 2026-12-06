@@ -6,6 +6,7 @@ independently durable compare-and-swap checkpoint.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -17,7 +18,8 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Protocol
+from types import MappingProxyType
+from typing import Callable, Mapping, Protocol
 
 from prototype.shared_evidence_protocol import canonical_json
 
@@ -121,6 +123,102 @@ class SnapshotCheckpointStore(Protocol):
         non-decreasing per-episode sequence high-water marks. A process-local
         lock or a checkpoint stored in the snapshot rollback domain is not enough.
         """
+
+
+class SnapshotManifestEd25519Keyring:
+    """Immutable (issuer, key ID, epoch) trust set for signed snapshot manifests.
+
+    Rotation adds a new key identity; revocation explicitly removes trust from
+    an exact key epoch. Private key material is never accepted or stored here.
+    """
+
+    def __init__(
+        self,
+        public_keys: Mapping[tuple[str, str, int], bytes],
+        *,
+        revoked_keys: tuple[tuple[str, str, int], ...] = (),
+    ) -> None:
+        if not isinstance(public_keys, Mapping) or not public_keys:
+            raise SnapshotManifestError("snapshot public_keys must be a non-empty mapping")
+        normalized: dict[tuple[str, str, int], bytes] = {}
+        for identity, raw_key in public_keys.items():
+            if (not isinstance(identity, tuple) or len(identity) != 3
+                    or any(not isinstance(item, str) or not item.strip() for item in identity[:2])
+                    or type(identity[2]) is not int or identity[2] < 0):
+                raise SnapshotManifestError("snapshot key identity must be (issuer, key ID, non-negative epoch)")
+            if not isinstance(raw_key, bytes) or len(raw_key) != 32:
+                raise SnapshotManifestError("snapshot Ed25519 public keys must contain exactly 32 bytes")
+            normalized[identity] = bytes(raw_key)
+        if (not isinstance(revoked_keys, tuple)
+                or len(set(revoked_keys)) != len(revoked_keys)):
+            raise SnapshotManifestError("revoked snapshot keys must be a unique tuple")
+        for identity in revoked_keys:
+            if (not isinstance(identity, tuple) or len(identity) != 3
+                    or any(not isinstance(item, str) or not item.strip() for item in identity[:2])
+                    or type(identity[2]) is not int or identity[2] < 0):
+                raise SnapshotManifestError("revoked snapshot key identity is malformed")
+        if not set(revoked_keys).issubset(normalized):
+            raise SnapshotManifestError("revoked snapshot keys must exist in the configured trust set")
+        self._public_keys = MappingProxyType(normalized)
+        self._revoked = frozenset(revoked_keys)
+        trust_manifest = {
+            "algorithm": SIGNATURE_ALGORITHM,
+            "keys": [
+                {
+                    "issuer_id": issuer,
+                    "key_id": key_id,
+                    "key_epoch": epoch,
+                    "public_key_sha256": hashlib.sha256(raw).hexdigest(),
+                }
+                for (issuer, key_id, epoch), raw in sorted(normalized.items())
+            ],
+            "revoked_keys": [
+                {"issuer_id": issuer, "key_id": key_id, "key_epoch": epoch}
+                for issuer, key_id, epoch in sorted(self._revoked)
+            ],
+        }
+        self.verifier_id = "e09-snapshot-ed25519-keyring-v1:" + hashlib.sha256(
+            canonical_json(trust_manifest).encode("utf-8")
+        ).hexdigest()
+
+    def verify(self, issuer_id: str, algorithm: str, message: bytes, signature: str) -> bool:
+        """Verify an authenticated key ID/epoch from the domain-separated message."""
+        if (algorithm != SIGNATURE_ALGORITHM or not isinstance(issuer_id, str)
+                or not isinstance(message, bytes) or len(message) > _MAX_MANIFEST_BYTES + len(_SIGNATURE_DOMAIN)
+                or not message.startswith(_SIGNATURE_DOMAIN) or not isinstance(signature, str)):
+            return False
+        try:
+            unsigned_raw = message[len(_SIGNATURE_DOMAIN):]
+            unsigned = json.loads(unsigned_raw.decode("utf-8"))
+            if (not isinstance(unsigned, dict) or set(unsigned) != _UNSIGNED_FIELDS
+                    or canonical_json(unsigned).encode("utf-8") != unsigned_raw
+                    or unsigned.get("format") != MANIFEST_FORMAT
+                    or type(unsigned.get("schema_version")) is not int
+                    or unsigned["schema_version"] != MANIFEST_SCHEMA_VERSION
+                    or unsigned.get("signature_algorithm") != SIGNATURE_ALGORITHM
+                    or unsigned.get("signer_issuer_id") != issuer_id):
+                return False
+            key_id = unsigned.get("signer_key_id")
+            key_epoch = unsigned.get("signer_key_epoch")
+            if (not isinstance(key_id, str) or not key_id.strip()
+                    or type(key_epoch) is not int or key_epoch < 0):
+                return False
+            identity = (issuer_id, key_id, key_epoch)
+            if identity in self._revoked:
+                return False
+            raw_key = self._public_keys.get(identity)
+            if raw_key is None:
+                return False
+            from cryptography.exceptions import InvalidSignature
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+            signature_bytes = base64.b64decode(signature, validate=True)
+            Ed25519PublicKey.from_public_bytes(raw_key).verify(signature_bytes, message)
+            return True
+        except Exception:
+            return False
+
+    def __call__(self, issuer_id: str, algorithm: str, message: bytes, signature: str) -> bool:
+        return self.verify(issuer_id, algorithm, message, signature)
 
 
 class SnapshotSigner(Protocol):
