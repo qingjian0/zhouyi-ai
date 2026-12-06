@@ -14,7 +14,9 @@ from prototype.shared_evidence_protocol import SQLiteEvidenceStore
 from prototype.e09_snapshot_manifest import (
     SnapshotCheckpoint,
     SnapshotManifestError,
+    SnapshotManifestEd25519Keyring,
     SQLiteSnapshotCheckpointStore,
+    _manifest_signing_bytes,
     SignedSnapshotManifestVerifier,
     publish_signed_authority_snapshot,
     publish_snapshot_manifest,
@@ -349,6 +351,112 @@ class SnapshotManifestTests(unittest.TestCase):
                 checkpoint_store=self.checkpoint_store,
             )
 
+
+    def test_snapshot_ed25519_keyring_binds_key_id_epoch_rotation_and_revocation(self):
+        import base64
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        old_private = Ed25519PrivateKey.generate()
+        new_private = Ed25519PrivateKey.generate()
+        old_identity = ("authority-snapshot", "authority-key-2026", 1)
+        new_identity = ("authority-snapshot", "authority-key-2027", 2)
+
+        def public_bytes(private_key):
+            return private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+
+        class Ed25519TestSigner:
+            def __init__(self, private_key):
+                self.private_key = private_key
+
+            def sign(self, issuer_id, message):
+                return base64.b64encode(self.private_key.sign(message)).decode("ascii")
+
+        old_snapshot = self.create_snapshot(
+            generation=1, publication_id="key-old", sequence_no=3,
+        )
+        old_checkpoint = publish_snapshot_manifest(
+            snapshot_path=old_snapshot,
+            manifest_directory=self.root,
+            generation=1,
+            publication_id="key-old",
+            signer_issuer_id=old_identity[0],
+            signer_key_id=old_identity[1],
+            signer_key_epoch=old_identity[2],
+            signer=Ed25519TestSigner(old_private),
+            checkpoint_store=self.checkpoint_store,
+            reader_gid=os.getegid(),
+        )
+        old_manifest_path = self.root / old_checkpoint.manifest_filename
+        old_manifest = json.loads(old_manifest_path.read_text(encoding="utf-8"))
+        old_unsigned = {key: value for key, value in old_manifest.items() if key != "signature"}
+        old_message = _manifest_signing_bytes(old_unsigned)
+        old_signature = old_manifest["signature"]
+
+        old_keyring = SnapshotManifestEd25519Keyring({
+            old_identity: public_bytes(old_private),
+        })
+        self.assertTrue(old_keyring.verify(
+            old_identity[0], "Ed25519", old_message, old_signature,
+        ))
+        wrong_epoch_keyring = SnapshotManifestEd25519Keyring({
+            (old_identity[0], old_identity[1], 0): public_bytes(old_private),
+        })
+        self.assertFalse(wrong_epoch_keyring.verify(
+            old_identity[0], "Ed25519", old_message, old_signature,
+        ))
+        revoked_old_keyring = SnapshotManifestEd25519Keyring(
+            {
+                old_identity: public_bytes(old_private),
+                new_identity: public_bytes(new_private),
+            },
+            revoked_keys=(old_identity,),
+        )
+        self.assertFalse(revoked_old_keyring.verify(
+            old_identity[0], "Ed25519", old_message, old_signature,
+        ))
+
+        new_snapshot = self.create_snapshot(
+            generation=2, publication_id="key-new", sequence_no=4,
+        )
+        new_checkpoint = publish_snapshot_manifest(
+            snapshot_path=new_snapshot,
+            manifest_directory=self.root,
+            generation=2,
+            publication_id="key-new",
+            signer_issuer_id=new_identity[0],
+            signer_key_id=new_identity[1],
+            signer_key_epoch=new_identity[2],
+            signer=Ed25519TestSigner(new_private),
+            checkpoint_store=self.checkpoint_store,
+            reader_gid=os.getegid(),
+        )
+        new_manifest_path = self.root / new_checkpoint.manifest_filename
+        rollover_keyring = SnapshotManifestEd25519Keyring({
+            old_identity: public_bytes(old_private),
+            new_identity: public_bytes(new_private),
+        })
+        new_manifest = json.loads(new_manifest_path.read_text(encoding="utf-8"))
+        new_unsigned = {key: value for key, value in new_manifest.items() if key != "signature"}
+        new_message = _manifest_signing_bytes(new_unsigned)
+        self.assertTrue(rollover_keyring.verify(
+            new_identity[0], "Ed25519", new_message, new_manifest["signature"],
+        ))
+        self.assertFalse(old_keyring.verify(
+            new_identity[0], "Ed25519", new_message, new_manifest["signature"],
+        ))
+        self.assertTrue(
+            SignedSnapshotManifestVerifier(rollover_keyring).verify(
+                snapshot_path=new_snapshot,
+                manifest_path=new_manifest_path,
+                checkpoint_store=self.checkpoint_store,
+            ) == new_checkpoint
+        )
+        self.assertNotEqual(old_keyring.verifier_id, rollover_keyring.verifier_id)
+        self.assertNotEqual(old_keyring.verifier_id, revoked_old_keyring.verifier_id)
 
     def test_end_to_end_authority_publisher_commits_immutable_generations(self):
         os.chown(self.root, -1, os.getegid())
