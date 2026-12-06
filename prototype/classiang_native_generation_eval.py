@@ -95,9 +95,24 @@ def _summarize_outputs(outputs: list[str]) -> dict:
     }
 
 
-def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) -> dict:
+def evaluate_checkpoint(
+    checkpoint: str | Path, *, max_new_tokens: int = 160,
+    sampling_temperatures: tuple[float, ...] | list[float] = (),
+    sampling_seeds: tuple[int, ...] | list[int] = (17, 29, 43),
+) -> dict:
     if max_new_tokens < 1:
         raise ValueError("max_new_tokens must be positive")
+    temperatures = tuple(sampling_temperatures)
+    seeds = tuple(sampling_seeds)
+    if any(isinstance(value, bool) or not isinstance(value, (int, float))
+           or value <= 0 or not __import__("math").isfinite(value)
+           for value in temperatures):
+        raise ValueError("sampling temperatures must be finite and positive")
+    if temperatures and (
+        not seeds or any(isinstance(seed, bool) or not isinstance(seed, int) for seed in seeds)
+        or len(set(seeds)) != len(seeds)
+    ):
+        raise ValueError("sampling seeds must be non-empty, unique integers")
     import torch
     from prototype.classiang_native_language import (
         BOS_ID, BYTE_OFFSET, decode_utf8_bytes, encode_utf8_bytes, load_native_language_checkpoint,
@@ -146,6 +161,61 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
                 "serial_parallel_common_prefix_ratio": _common_prefix_ratio(text, parallel_text),
                 "serial_parallel_exact_match": text == parallel_text,
             })
+    sampling_diagnostics = None
+    if temperatures:
+        sampling_results = []
+        sampling_rows = []
+        with torch.random.fork_rng(devices=[]):
+            for temperature in temperatures:
+                sampled_outputs = []
+                temperature_rows = []
+                for seed in seeds:
+                    torch.manual_seed(seed)
+                    for prompt in DEFAULT_PROMPTS:
+                        prompt_ids = torch.tensor(
+                            [[BOS_ID, *encode_utf8_bytes(prompt, add_special_tokens=False)]],
+                            dtype=torch.long,
+                        )
+                        sampled, _ = model.generate_stream(
+                            prompt_ids, max_new_tokens=max_new_tokens,
+                            temperature=float(temperature), do_sample=True,
+                        )
+                        token_ids = sampled[0].tolist()
+                        text, utf8_valid = _decode_generated(
+                            token_ids, byte_offset=BYTE_OFFSET,
+                            decode_utf8_bytes=decode_utf8_bytes,
+                        )
+                        sampled_outputs.append(text)
+                        row = {
+                            "temperature": float(temperature),
+                            "seed": seed,
+                            "prompt": prompt,
+                            "generated": text,
+                            "generated_token_count": len(token_ids),
+                            "utf8_valid": utf8_valid,
+                            "contains_replacement_character": "\\ufffd" in text,
+                        }
+                        sampling_rows.append(row)
+                        temperature_rows.append(row)
+                sampling_results.append({
+                    "temperature": float(temperature),
+                    "seed_count": len(seeds),
+                    **_summarize_outputs(sampled_outputs),
+                    "utf8_valid_output_count": sum(
+                        1 for row in temperature_rows if row["utf8_valid"]
+                    ),
+                })
+        sampling_diagnostics = {
+            "method": "categorical sampling from temperature-scaled logits; no top-k/top-p or repetition penalty",
+            "temperatures": [float(value) for value in temperatures],
+            "seeds": list(seeds),
+            "results": sampling_results,
+            "rows": sampling_rows,
+            "claim_boundary": (
+                "Sampling diversity is a decoding diagnostic, not evidence of semantic correctness. "
+                "Sampling cannot repair a model that has not learned the source distribution."
+            ),
+        }
     return {
         "format": "zhouyi-ai.native-classiang-generation-evaluation",
         "schema_version": 4,
@@ -154,6 +224,7 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
         "architecture": model.architecture,
         "decode": "greedy",
         "parallel_decode": "parallel_greedy",
+        "sampling_diagnostics": sampling_diagnostics,
         "parallel_block_size": block_size,
         "max_new_tokens": max_new_tokens,
         "prompt_count": len(rows),
@@ -195,8 +266,14 @@ def main(argv=None) -> int:
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--report", required=True)
     parser.add_argument("--max-new-tokens", type=int, default=160)
+    parser.add_argument("--sampling-temperatures", type=float, nargs="*", default=[])
+    parser.add_argument("--sampling-seeds", type=int, nargs="*", default=[17, 29, 43])
     args = parser.parse_args(argv)
-    report = evaluate_checkpoint(args.checkpoint, max_new_tokens=args.max_new_tokens)
+    report = evaluate_checkpoint(
+        args.checkpoint, max_new_tokens=args.max_new_tokens,
+        sampling_temperatures=args.sampling_temperatures,
+        sampling_seeds=args.sampling_seeds,
+    )
     target = Path(args.report)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
