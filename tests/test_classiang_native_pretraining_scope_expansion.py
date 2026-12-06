@@ -7,7 +7,7 @@ from pathlib import Path
 
 from prototype.classiang_native_pretraining_scope_expansion import (
     CTEXT, CTEXT_ALL, NOPUZZLE, admit, excluded, lic, m1_span,
-    source_key, spec, decision_ok,
+    key, spec, decision_ok,
 )
 
 def sha(data):
@@ -133,7 +133,7 @@ class ExpandedScopeTests(unittest.TestCase):
         self.assertFalse(result["semantic_gold_admitted"])
         self.assertFalse(result["training_eligible"])
         self.assertEqual(lic("CC BY-SA 4.0"), "CC-BY-SA-4.0")
-        self.assertEqual(source_key(result), ("CC0-1.0", "lunyu", "lunyu#1"))
+        self.assertEqual(key(result), ("CC0-1.0", "lunyu", "lunyu#1"))
 
     def test_split_spec_binds_exact_jsonl_serialization(self):
         rows = [{"source_family_id": "lunyu", "work_id": "lunyu"},
