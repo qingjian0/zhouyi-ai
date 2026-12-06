@@ -36,7 +36,9 @@ class SharedServiceSupervisorProcessTests(unittest.TestCase):
         root = Path(temporary.name)
         self.addCleanup(temporary.cleanup)
         staging = root / "staging"
+        config_dir = root / "config-files"
         staging.mkdir()
+        config_dir.mkdir()
         shutil.copytree(
             Path.cwd() / "prototype", staging / "prototype",
             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
@@ -54,8 +56,18 @@ class SharedServiceSupervisorProcessTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             return result
 
-        sudo_run(["chown", "-R", "root:root", str(root)])
+        sudo_run(["chown", "-R", "root:root", str(staging)])
+        sudo_run(["chown", "root:root", str(root)])
         sudo_run(["chmod", "0755", str(root), str(staging)])
+        sudo_run(["chmod", "0755", str(config_dir)])
+
+        def cleanup():
+            subprocess.run(
+                [sudo, "-n", "rm", "-rf", str(root)],
+                capture_output=True, text=True, timeout=15,
+            )
+            temporary.cleanup()
+        self.addCleanup(cleanup)
         service_ids = ("e09-authority", "e09-verifier", "e12a6-writer")
         socket_modes = {
             "e09-authority": 0o2710,
@@ -95,7 +107,7 @@ class SharedServiceSupervisorProcessTests(unittest.TestCase):
                     "factory": "tests.service_supervisor_fixtures:make_fake_runtime",
                     "factory_config": factory_config,
                 }
-                config_path = root / f"{service_id}.json"
+                config_path = config_dir / f"{service_id}.json"
                 config_path.write_text(json.dumps(config, sort_keys=True) + "\n", encoding="utf-8")
                 sudo_run(["chown", f"root:{identity.pw_gid}", str(config_path)])
                 sudo_run(["chmod", "0640", str(config_path)])
@@ -111,7 +123,7 @@ class SharedServiceSupervisorProcessTests(unittest.TestCase):
                     "startup_timeout_seconds": 10,
                     "shutdown_timeout_seconds": 10,
                 })
-            manifest = root / "services.json"
+            manifest = config_dir / "services.json"
             manifest.write_text(json.dumps({
                 "schema_version": 1,
                 "services": services,
