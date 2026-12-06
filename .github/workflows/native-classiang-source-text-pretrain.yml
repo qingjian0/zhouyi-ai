@@ -87,7 +87,7 @@ jobs:
 
   pretrain:
     needs: detect
-    if: needs.detect.outputs.should_run == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: (needs.detect.outputs.should_run == 'true' || (needs.detect.outputs.should_run == 'false' && needs.detect.outputs.has_checkpoints == 'false' && (github.event_name == 'pull_request' || github.event_name == 'push'))) && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
