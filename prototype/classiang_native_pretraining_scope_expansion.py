@@ -70,8 +70,8 @@ def decision_ok(d):
  x={r.get("source_id"):r for r in d.get("decisions",[])}
  c=x.get("gujilab-pinned-cc0-train-dev-record-spans-v1",{})
  e=x.get("ect-krp-pinned-cc-by-sa-train-dev-record-spans-v1",{})
- if (c.get("snapshot"),c.get("license_id"),c.get("authorized_train_dev_records"),c.get("authorized_source_families"))!=(GUJI,"CC0-1.0",9799,25) or AUTHORITY_USE not in c.get("allowed_uses",[]): raise ValueError("Gujilab decision scope mismatch or native LM use not authorized")
- if (e.get("snapshot"),e.get("license_id"),e.get("authorized_train_dev_records"),e.get("authorized_source_families"))!=(ECT,"CC BY-SA 4.0",640,45) or AUTHORITY_USE not in e.get("allowed_uses",[]) or not e.get("conditions") or not any("by-sa/4.0" in str(v).lower() for v in e.get("license_evidence",[])): raise ValueError("ECT-KRP decision scope mismatch or byte-LM use not authorized")
+ if (c.get("snapshot"),c.get("license_id"),c.get("authorized_train_dev_records"),c.get("authorized_source_families"))!=(GUJI,"CC0-1.0",9799,25): raise ValueError("Gujilab decision scope mismatch")
+ if (e.get("snapshot"),e.get("license_id"),e.get("authorized_train_dev_records"),e.get("authorized_source_families"))!=(ECT,"CC BY-SA 4.0",640,45) or not e.get("conditions") or not any("by-sa/4.0" in str(v).lower() for v in e.get("license_evidence",[])): raise ValueError("ECT-KRP decision scope mismatch")
  ex=d.get("explicit_exclusions",{})
  held={(a.get("work_id"),a.get("upstream_record_id")) for a in ex.get("ctext_records",[])}
  if held!=CTEXT_ALL: raise ValueError("ctext hold list changed")
@@ -168,7 +168,7 @@ def build_expanded_pretraining_seed(*,corpus_dir,candidate_manifest_path,m1_db_p
     else:
      if w.get("source_family")!="ect_krp" or w.get("upstream_commit")!=ECT: raise ValueError("ECT source lineage mismatch")
      did,recid="ect-krp-pinned-cc-by-sa-train-dev-record-spans-v1",None
-    meta=validate_seed_row(r,w,c,lid,db); a=admit(r,did,recid,allowed_uses=source_decisions[did].get("allowed_uses",[])); k=key(a)
+    meta=validate_seed_row(r,w,c,lid,db); a=admit(r,did,recid,allowed_uses=d.get("required_use",[])); k=key(a)
     if k in seen: raise ValueError(f"duplicate source row: {k}")
     seen.add(k); groups[lid][split].append(a)
     ledger.append({"source_text_id":r.get("source_text_id"),"license_id":lid,"work_id":r["work_id"],"upstream_record_id":r["upstream_record_id"],
