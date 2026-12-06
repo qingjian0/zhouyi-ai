@@ -253,7 +253,10 @@ jobs:
           path: |
             .cache/upstream-classical-gold/candidate_manifest.json
             .cache/upstream-classical-gold/m1-evidence.sqlite3
-            .cache/upstream-classical-gold/source_text_seed/
-            .cache/upstream-classical-gold/nopuzzle-zhiyi/
+            .cache/upstream-classical-gold/source_text_seed/manifest.json
+            .cache/upstream-classical-gold/source_text_seed/train.jsonl
+            .cache/upstream-classical-gold/source_text_seed/dev.jsonl
+            .cache/upstream-classical-gold/source_text_seed/cc_by_sa_4.0/train.jsonl
+            .cache/upstream-classical-gold/source_text_seed/cc_by_sa_4.0/dev.jsonl
           if-no-files-found: error
           retention-days: 90

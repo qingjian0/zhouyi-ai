@@ -7,7 +7,12 @@ on:
       - 'prototype/classiang_native_text_pretrain.py'
       - 'prototype/classiang_native_generation_eval.py'
       - 'prototype/classiang_native_pretraining_admission.py'
+      - 'prototype/classiang_native_pretraining_scope_expansion.py'
+      - 'prototype/classiang_native_seed_artifact_extract.py'
       - 'tests/test_classiang_native_text_pretrain.py'
+      - 'tests/test_classiang_native_pretraining_scope_expansion.py'
+      - 'tests/test_classiang_native_seed_artifact_extract.py'
+      - 'data/classiang_native_pretraining_source_scope_expansion_decision_v1.json'
       - 'tests/test_classiang_native_pretraining_admission.py'
       - 'data/classical_source_rights_ai_decisions_v2.json'
       - 'tests/test_classiang_native_generation_eval.py'
@@ -18,7 +23,12 @@ on:
       - 'prototype/classiang_native_text_pretrain.py'
       - 'prototype/classiang_native_generation_eval.py'
       - 'prototype/classiang_native_pretraining_admission.py'
+      - 'prototype/classiang_native_pretraining_scope_expansion.py'
+      - 'prototype/classiang_native_seed_artifact_extract.py'
       - 'tests/test_classiang_native_text_pretrain.py'
+      - 'tests/test_classiang_native_pretraining_scope_expansion.py'
+      - 'tests/test_classiang_native_seed_artifact_extract.py'
+      - 'data/classiang_native_pretraining_source_scope_expansion_decision_v1.json'
       - 'tests/test_classiang_native_pretraining_admission.py'
       - 'data/classical_source_rights_ai_decisions_v2.json'
       - 'tests/test_classiang_native_generation_eval.py'
@@ -34,7 +44,7 @@ on:
       checkpoint_source_run_id:
         description: "Successful native-classiang-source-text-pretrain run ID containing reusable model checkpoints and reports"
         required: false
-        default: "47614891475"
+        default: "47652437043"
         type: string
 
 permissions:
@@ -55,6 +65,7 @@ jobs:
     outputs:
       should_run: ${{ steps.gate.outputs.should_run }}
       has_checkpoints: ${{ steps.artifact_gate.outputs.has_checkpoints }}
+      should_run_expanded: ${{ steps.gate.outputs.should_run_expanded }}
     steps:
       - name: Checkout the latest PR or push commit for one-commit change detection
         if: github.event_name == 'pull_request' || github.event_name == 'push'
@@ -69,7 +80,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           if [[ "$EVENT_NAME" != "pull_request" && "$EVENT_NAME" != "push" ]]; then
-            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "should_run_expanded=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -80,12 +92,18 @@ jobs:
           else
             echo "should_run=false" >> "$GITHUB_OUTPUT"
           fi
+
+          if grep -Fqx -e 'prototype/classiang_native_pretraining_scope_expansion.py' -e 'prototype/classiang_native_seed_artifact_extract.py' -e 'tests/test_classiang_native_pretraining_scope_expansion.py' -e 'tests/test_classiang_native_seed_artifact_extract.py' -e 'data/classiang_native_pretraining_source_scope_expansion_decision_v1.json' <<< "$changed_files"; then
+            echo "should_run_expanded=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run_expanded=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Check whether reusable full checkpoints are available
         id: artifact_gate
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47614891475' }}
+          CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47652437043' }}
         run: |
           if [[ ! "$CHECKPOINT_SOURCE_RUN_ID" =~ ^[0-9]+$ ]]; then
             echo "has_checkpoints=false" >> "$GITHUB_OUTPUT"
@@ -107,10 +125,11 @@ jobs:
 
   pretrain-admission:
     needs: detect
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') || needs.detect.outputs.should_run == 'true'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') || needs.detect.outputs.should_run == 'true' || needs.detect.outputs.should_run_expanded == 'true'
     runs-on: ubuntu-latest
     outputs:
       admitted: ${{ steps.gate.outputs.admitted }}
+      expanded_admitted: ${{ steps.expanded_gate.outputs.admitted }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -118,21 +137,41 @@ jobs:
           python-version: "3.11"
       - name: Test exact source-rights admission builder
         run: python -m unittest tests.test_classiang_native_pretraining_admission -v
-      - name: Download pinned source-text seed
-        uses: actions/download-artifact@v4
-        with:
-          name: classical-source-text-seed-candidates-m1
-          path: .cache/upstream-classical-gold
-          repository: ${{ github.repository }}
-          run-id: ${{ github.event.workflow_run.id || inputs.source_run_id || 47439581125 }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download source-seed ZIP without automatic split extraction
+        id: seed_archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id || 47652437016 }}
+        run: |
+          set -euo pipefail
+          run_payload="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          python -c 'import json,sys; r=json.load(sys.stdin); assert r.get("status")=="completed" and r.get("conclusion")=="success", r' <<< "$run_payload"
+          artifact_payload="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100")"
+          artifact_id="$(python -c 'import json,sys; d=json.load(sys.stdin); a=[x for x in d.get("artifacts",[]) if x.get("name")=="classical-source-text-seed-candidates-m1" and not x.get("expired",True) and int(x.get("size_in_bytes",0))>0]; assert len(a)==1, a; print(a[0]["id"])' <<< "$artifact_payload")"
+          curl -fL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" \
+            -o "$RUNNER_TEMP/classical-source-seed.zip"
+          test -s "$RUNNER_TEMP/classical-source-seed.zip"
+          echo "artifact_id=$artifact_id" >> "$GITHUB_OUTPUT"
+      - name: Materialize only train/dev and M1 evidence ZIP members
+        run: |
+          python -m prototype.classiang_native_seed_artifact_extract \
+            --archive "$RUNNER_TEMP/classical-source-seed.zip" \
+            --destination .cache/upstream-classical-gold \
+            --report artifacts/source-seed-allowlist-extraction-report.json
+          rm -f "$RUNNER_TEMP/classical-source-seed.zip"
+          test ! -e .cache/upstream-classical-gold/source_text_seed/locked_test.jsonl
+          test ! -e .cache/upstream-classical-gold/source_text_seed/cc_by_sa_4.0/locked_test.jsonl
       - name: Download matching immutable M19 review queue
         uses: actions/download-artifact@v4
         with:
           name: classical-16-m19-review-queue
           path: .cache/upstream-classical-gold/m19_review_queue
           repository: ${{ github.repository }}
-          run-id: ${{ github.event.workflow_run.id || inputs.source_run_id || 47439581125 }}
+          run-id: ${{ github.event.workflow_run.id || inputs.source_run_id || 47652437016 }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Derive exact train/dev source-rights-admitted subset
         id: gate
@@ -145,6 +184,53 @@ jobs:
             --output-dir admitted_seed \
             --report artifacts/source-text-pretraining-admission.json \
             --ledger artifacts/source-text-pretraining-admissions.jsonl
+      - name: Test M1-verified expanded source-scope builder
+        run: python -m unittest tests.test_classiang_native_pretraining_scope_expansion -v
+      - name: Test allowlist-only source-seed ZIP extraction
+        run: python -m unittest tests.test_classiang_native_seed_artifact_extract -v
+      - name: Build expanded CC0 and isolated ECT-KRP train/dev package
+        id: expanded_gate
+        run: |
+          python -m prototype.classiang_native_pretraining_scope_expansion \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --candidate-manifest .cache/upstream-classical-gold/candidate_manifest.json \
+            --m1-evidence-db .cache/upstream-classical-gold/m1-evidence.sqlite3 \
+            --rights-decision data/classiang_native_pretraining_source_scope_expansion_decision_v1.json \
+            --g1-receipts data/classical_m1_ai_rights_receipts_g1_2026-12-03.jsonl \
+            --output-dir expanded_admitted_seed \
+            --report artifacts/expanded-source-admission.json \
+            --ledger artifacts/expanded-source-admission-ledger.jsonl
+          echo "admitted=true" >> "$GITHUB_OUTPUT"
+      - name: Verify expanded cohort counts and locked-test isolation
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path("expanded_admitted_seed")
+          m=json.loads((root/"manifest.json").read_text(encoding="utf-8"))
+          a=json.loads(Path("artifacts/expanded-source-admission.json").read_text(encoding="utf-8"))
+          assert m["dataset_id"]=="zhouyi-ai.authorized-classiang-native-pretraining-expanded-v2"
+          assert m["splits"]["train"]["record_count"]==9666 and m["splits"]["dev"]["record_count"]==147
+          sa=m["licensed_sets"]["CC-BY-SA-4.0"]
+          assert sa["splits"]["train"]["record_count"]==561 and sa["splits"]["dev"]["record_count"]==79
+          assert a["authorized_total_rows"]==10453 and a["excluded_counts"]=={"ctext":4,"nopuzzle":296}
+          assert a["locked_test_opened"] is False and a["locked_test_copied"] is False
+          assert a["semantic_gold_admitted"] is False and a["training_eligible"] is False
+          assert not (root/"locked_test.jsonl").exists() and not (root/"cc_by_sa_4.0/locked_test.jsonl").exists()
+          print(json.dumps({"authorized_rows":a["authorized_total_rows"],"counts":a["authorized_counts"],
+                            "excluded":a["excluded_counts"],"locked_test_opened":False},ensure_ascii=False,indent=2))
+          PY
+      - name: Upload expanded source package and complete provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-expanded-seed-v2
+          path: |
+            expanded_admitted_seed/**
+            artifacts/expanded-source-admission.json
+            artifacts/expanded-source-admission-ledger.jsonl
+            artifacts/source-seed-allowlist-extraction-report.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload exact admitted seed and complete provenance
         uses: actions/upload-artifact@v4
         with:
@@ -524,6 +610,198 @@ jobs:
           retention-days: 30
 
 
+  pretrain-expanded:
+    needs: [detect, pretrain-admission]
+    if: needs.pretrain-admission.outputs.expanded_admitted == 'true' && needs.detect.outputs.should_run_expanded == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47652437043' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3" numpy
+      - name: Download exact expanded train/dev package
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-expanded-seed-v2
+          path: .cache/pretraining-expanded
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download reusable 619-row baseline checkpoints
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-results-admitted-v1
+          path: .cache/pretraining-baseline
+          repository: ${{ github.repository }}
+          run-id: ${{ env.CHECKPOINT_SOURCE_RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify expanded and baseline provenance before training
+        run: |
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          root=Path(".cache/pretraining-expanded")
+          corpus=root/"expanded_admitted_seed"
+          m=json.loads((corpus/"manifest.json").read_text(encoding="utf-8"))
+          a=json.loads((root/"artifacts/expanded-source-admission.json").read_text(encoding="utf-8"))
+          ledger=(root/"artifacts/expanded-source-admission-ledger.jsonl").read_bytes()
+          assert hashlib.sha256(ledger).hexdigest()==a["admission_ledger_sha256"]
+          assert hashlib.sha256((corpus/"manifest.json").read_bytes()).hexdigest()==a["derived_manifest_sha256"]
+          assert a["authorized_total_rows"]==10453 and a["locked_test_opened"] is False and a["locked_test_copied"] is False
+          assert a["semantic_gold_admitted"] is False and a["training_eligible"] is False
+          assert m["total_record_count_across_license_sets"]==10453
+          assert not (corpus/"locked_test.jsonl").exists() and not (corpus/"cc_by_sa_4.0/locked_test.jsonl").exists()
+          baseline=Path(".cache/pretraining-baseline")
+          for stem in ("cc0","cc-by-sa"):
+              report=json.loads((baseline/f"classiang-source-text-pretrain-{stem}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              c=report["config"]
+              assert (c["dimension"],c["layers"],c["slots"],c["epochs"],c["max_seq_len_bytes"],c["parallel_span_loss_weight"])==(64,2,16,2,128,0.25)
+              assert report["locked_test_loaded"] is False and report["semantic_gold_used"] is False
+          print(json.dumps({"expanded_rows":10453,"baseline_run_id":os.environ["CHECKPOINT_SOURCE_RUN_ID"],"locked_test_opened":False}))
+          PY
+      - name: Test direct source-text pretraining on expanded cohorts
+        run: python -m unittest tests.test_classiang_native_text_pretrain -v
+      - name: Smoke-pretrain expanded CC0 cohort
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-expanded/expanded_admitted_seed \
+            --license-cohort CC0-1.0 --checkpoint artifacts/classiang-expanded-cc0-smoke.pt \
+            --report artifacts/classiang-expanded-cc0-smoke-report.json \
+            --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
+            --batch-size 4 --epochs 1 --max-train-records 4 --max-dev-records 4
+      - name: Smoke-pretrain expanded CC BY-SA cohort
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-expanded/expanded_admitted_seed \
+            --license-cohort CC-BY-SA-4.0 --checkpoint artifacts/classiang-expanded-cc-by-sa-smoke.pt \
+            --report artifacts/classiang-expanded-cc-by-sa-smoke-report.json \
+            --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
+            --batch-size 4 --epochs 1 --max-train-records 4 --max-dev-records 4
+      - name: Train expanded CC0 64x2 candidate on exact admitted records
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-expanded/expanded_admitted_seed \
+            --license-cohort CC0-1.0 --checkpoint artifacts/classiang-expanded-cc0-64x2.pt \
+            --report artifacts/classiang-expanded-cc0-64x2-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 32 --epochs 2
+      - name: Evaluate expanded CC0 model with canonical streaming decoder
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-expanded-cc0-64x2.pt \
+            --report artifacts/classiang-expanded-cc0-generation-report.json
+      - name: Train expanded CC BY-SA 64x2 candidate in an isolated cohort
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-expanded/expanded_admitted_seed \
+            --license-cohort CC-BY-SA-4.0 --checkpoint artifacts/classiang-expanded-cc-by-sa-64x2.pt \
+            --report artifacts/classiang-expanded-cc-by-sa-64x2-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 16 --epochs 2
+      - name: Evaluate expanded CC BY-SA model with canonical streaming decoder
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-expanded-cc-by-sa-64x2.pt \
+            --report artifacts/classiang-expanded-cc-by-sa-generation-report.json
+      - name: Compare expanded data against reusable 619-row baseline
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          baseline=Path(".cache/pretraining-baseline")
+          root=Path("artifacts")
+          out={"format":"zhouyi-ai.native-classiang-expanded-data-comparison","schema_version":1,
+               "baseline_run_id":int(os.environ["CHECKPOINT_SOURCE_RUN_ID"]),
+               "fixed_model_config":{"dimension":64,"layers":2,"slots":16,"epochs":2,"max_seq_len_bytes":128,"parallel_span_loss_weight":0.25},
+               "cohorts":{}}
+          for lid,stem in (("CC0-1.0","cc0"),("CC-BY-SA-4.0","cc-by-sa")):
+              old=json.loads((baseline/f"classiang-source-text-pretrain-{stem}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              new=json.loads((root/f"classiang-expanded-{stem}-64x2-report.json").read_text(encoding="utf-8"))
+              oldgen=json.loads((baseline/f"classiang-source-text-generation-{stem}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              newgen=json.loads((root/f"classiang-expanded-{stem}-generation-report.json").read_text(encoding="utf-8"))
+              for report in (old,new):
+                  c=report["config"]
+                  assert report["license_cohort"]==lid
+                  assert (c["dimension"],c["layers"],c["slots"],c["epochs"],c["max_seq_len_bytes"],c["parallel_span_loss_weight"])==(64,2,16,2,128,0.25)
+                  assert report["locked_test_loaded"] is False and report["semantic_gold_used"] is False
+              assert new["train_records"]>old["train_records"] and new["dev_records"]>=old["dev_records"]
+              assert newgen["utf8_valid_output_count"]==newgen["prompt_count"] and newgen["outputs_with_replacement_character"]==0
+              before,after=old["validation_metrics"],new["validation_metrics"]
+              out["cohorts"][lid]={
+                  "baseline_train_records":old["train_records"],"expanded_train_records":new["train_records"],
+                  "baseline_dev_records":old["dev_records"],"expanded_dev_records":new["dev_records"],
+                  "baseline_validation_perplexity":before["perplexity"],"expanded_validation_perplexity":after["perplexity"],
+                  "expanded_over_baseline_ppl_ratio":after["perplexity"]/before["perplexity"],
+                  "baseline_next_byte_cross_entropy":before["mean_next_byte_cross_entropy"],
+                  "expanded_next_byte_cross_entropy":after["mean_next_byte_cross_entropy"],
+                  "baseline_parallel_span_top1":before["parallel_span_top1_accuracy"],
+                  "expanded_parallel_span_top1":after["parallel_span_top1_accuracy"],
+                  "baseline_parallel_span_cross_entropy":before["mean_parallel_span_cross_entropy"],
+                  "expanded_parallel_span_cross_entropy":after["mean_parallel_span_cross_entropy"],
+                  "baseline_generation_unique_character_ratio":oldgen["mean_unique_character_ratio"],
+                  "expanded_generation_unique_character_ratio":newgen["mean_unique_character_ratio"],
+                  "baseline_generation_trigram_repeat_rate":oldgen["mean_trigram_repeat_rate"],
+                  "expanded_generation_trigram_repeat_rate":newgen["mean_trigram_repeat_rate"],
+                  "expanded_utf8_valid_outputs":newgen["utf8_valid_output_count"],
+                  "generation_claim_boundary":newgen["claim_boundary"]}
+          out["claim_boundary"]=("Same 64x2 architecture, two epochs, EOS-masked parallel objective and separated license cohorts. "
+              "Validation loss and five-prompt greedy diagnostics do not establish semantic quality or foundation-model competence.")
+          (root/"classiang-expanded-data-comparison.json").write_text(json.dumps(out,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          print(json.dumps(out,ensure_ascii=False,indent=2))
+          PY
+      - name: Bind expanded checkpoints to exact source admission
+        run: |
+          python - <<'PY'
+          import hashlib,json,shutil
+          from pathlib import Path
+          root=Path(".cache/pretraining-expanded")
+          corpus=root/"expanded_admitted_seed"
+          admission=json.loads((root/"artifacts/expanded-source-admission.json").read_text(encoding="utf-8"))
+          ledger=(root/"artifacts/expanded-source-admission-ledger.jsonl").read_bytes()
+          derived=(corpus/"manifest.json").read_bytes()
+          assert hashlib.sha256(ledger).hexdigest()==admission["admission_ledger_sha256"]
+          assert hashlib.sha256(derived).hexdigest()==admission["derived_manifest_sha256"]
+          expected=(("CC0-1.0","classiang-expanded-cc0-64x2.pt","classiang-expanded-cc0-64x2-report.json"),
+                    ("CC-BY-SA-4.0","classiang-expanded-cc-by-sa-64x2.pt","classiang-expanded-cc-by-sa-64x2-report.json"))
+          for lid,ck,rp in expected:
+              report=json.loads((Path("artifacts")/rp).read_text(encoding="utf-8"))
+              assert report["license_cohort"]==lid
+              assert report["checkpoint_sha256"]==hashlib.sha256((Path("artifacts")/ck).read_bytes()).hexdigest()
+              assert report["corpus_manifest_sha256"]==hashlib.sha256(derived).hexdigest()
+              assert report["pretraining_admission_policy_id"]==admission["policy_id"]
+              assert report["pretraining_admission_ledger_sha256"]==admission["admission_ledger_sha256"]
+              assert report["locked_test_loaded"] is False and report["semantic_gold_used"] is False
+          p=Path("artifacts/expanded-provenance"); p.mkdir(parents=True,exist_ok=True)
+          files=((corpus/"manifest.json","expanded_source_manifest.json"),
+                 (corpus/"provenance-source-seed-manifest.json","source_seed_manifest.json"),
+                 (corpus/"provenance-source-scope-expansion-decision.json","source_scope_expansion_decision.json"),
+                 (corpus/"provenance-existing-g1-receipts.jsonl","existing_g1_receipts.jsonl"),
+                 (corpus/"provenance-input-digests.json","expanded_input_digests.json"),
+                 (root/"artifacts/expanded-source-admission.json","expanded_source_admission.json"),
+                 (root/"artifacts/expanded-source-admission-ledger.jsonl","expanded_source_admission_ledger.jsonl"),
+                 (root/"artifacts/source-seed-allowlist-extraction-report.json","seed_allowlist_extraction_report.json"))
+          for source,target in files: shutil.copyfile(source,p/target)
+          print(json.dumps({"authorized_rows":admission["authorized_total_rows"],"ledger_sha256":admission["admission_ledger_sha256"],
+                            "locked_test_opened":False,"semantic_gold_admitted":False}))
+          PY
+      - name: Upload expanded checkpoints, comparisons and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: classiang-expanded-source-text-model-results-v2
+          path: |
+            artifacts/classiang-expanded-*
+            artifacts/classiang-expanded-data-comparison.json
+            artifacts/expanded-provenance/**
+          if-no-files-found: error
+          retention-days: 30
+
   # Decoder-only/model-inference changes should reuse the already-built dual-license
   # checkpoints. They must not launch the expensive full-corpus pretraining job.
   evaluate-existing-checkpoints:
@@ -534,8 +812,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47614891475' }}
-      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47439581125' }}
+      CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47652437043' }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47652437016' }}
     steps:
       - uses: actions/checkout@v4
         with:

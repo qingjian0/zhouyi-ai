@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "decision_id": "zhouyi-ai.native-classiang-source-scope-expansion-20261206-v1",
+  "created_at": "2026-12-06",
+  "authorization_mode": "ai_delegated_internal_project_use",
+  "owner_delegation": "The project owner delegated autonomous internal source-use decisions to AI for Zhouyi-AI. This decision is limited to the exact train/dev objects and byte ranges emitted in the bound admission ledger.",
+  "legal_boundary": "This is an internal project-use decision based on pinned source declarations and existing project delegation. It is not legal advice, does not grant third-party rights, does not override source/platform terms, and does not authorize public distribution of source text, derived datasets, checkpoints, weights, or outputs. Public-release and adaptation questions require a separate review.",
+  "required_use": [
+    "classiang_text_span_training",
+    "native_language_model_training"
+  ],
+  "reviewer_id": "ai:openai:gpt-6:source-rights-reviewer",
+  "review_tier": "G1",
+  "reviewed_at": "2026-12-06",
+  "decisions": [
+    {
+      "source_id": "gujilab-pinned-cc0-train-dev-record-spans-v1",
+      "repository": "https://github.com/gujilab/chinese-classical-corpus",
+      "snapshot": "09a6873e46760f20027e20bf48814f5c5cc05d66",
+      "license_id": "CC0-1.0",
+      "license_evidence": [
+        "https://github.com/gujilab/chinese-classical-corpus/blob/09a6873e46760f20027e20bf48814f5c5cc05d66/LICENSE",
+        "https://github.com/gujilab/chinese-classical-corpus/blob/09a6873e46760f20027e20bf48814f5c5cc05d66/README.md",
+        "https://creativecommons.org/publicdomain/zero/1.0/legalcode"
+      ],
+      "scope": "Exact M1-record byte spans for 9,799 Gujilab CC0 source-seed train/dev rows after exclusion of four ctext-derived records. No document-wide rights are claimed for mixed M1 documents; only exact row spans matching pinned upstream record hashes and byte boundaries are included.",
+      "authorized_train_dev_records": 9799,
+      "authorized_source_families": 25,
+      "decision": "approved_with_exact_m1_span_scope",
+      "conditions": [
+        "Use only source-seed train/dev rows; never open, copy, or infer text from any locked-test split.",
+        "Bind every included row to candidate-manifest work ID, upstream record ID, upstream commit, source URI, M1 document ID, exact byte offsets, and matching SHA-256.",
+        "Exclude Shangshu #56/#57 and Zizhi Tongjian #158/#171 because their source lineage is ctext-derived or unresolved.",
+        "Retain original source text and provenance; do not silently normalize or correct source characters.",
+        "Do not change semantic_gold_admitted or training_eligible from false."
+      ]
+    },
+    {
+      "source_id": "ect-krp-pinned-cc-by-sa-train-dev-record-spans-v1",
+      "repository": "https://github.com/direct-phonology/ect-krp",
+      "snapshot": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "license_id": "CC BY-SA 4.0",
+      "license_evidence": [
+        "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/LICENSE",
+        "https://github.com/direct-phonology/ect-krp/blob/b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f/README.md",
+        "https://creativecommons.org/licenses/by-sa/4.0/",
+        "https://creativecommons.org/using-cc-licensed-works-for-ai-training-2/"
+      ],
+      "scope": "Exact M1-record byte spans for 640 ECT-KRP CC BY-SA 4.0 train/dev rows whose source family is ECT-KRP and whose upstream commit is pinned. The 296 NoPuzzle/Wikisource transcription rows are excluded by existing project policy.",
+      "authorized_train_dev_records": 640,
+      "authorized_source_families": 45,
+      "decision": "approved_with_attribution_and_sharealike_conditions",
+      "conditions": [
+        "Train and store this cohort separately from CC0 material.",
+        "Attribute ECT-KRP and Kanseki Repository and link CC BY-SA 4.0.",
+        "Record preprocessing/modification notice in the package and every public source-material release.",
+        "If an adapted version of licensed source material is publicly shared, use CC BY-SA 4.0 or a compatible license.",
+        "Do not presume model weights or outputs are adaptations; assess any public release separately.",
+        "Keep the 296 NoPuzzle/Wikisource transcription records excluded under existing project policy."
+      ]
+    },
+    {
+      "source_id": "existing-gujilab-zhouyi-span-scoped-receipt",
+      "receipt_id": "ai-rights-g1-gujilab-zhouyi-jing-spans-20261204",
+      "document_id": "upstream-candidate:gujilab:zhouyi_jing:ed09bf852780d578",
+      "source_version": "manifest-sha256:5c0c97d89e353c64856c7a3a5e76ea584ff5abfe75af996201cff9acf14502b0",
+      "license_id": "CC0-1.0",
+      "authorized_record_count": 12,
+      "decision": "reuse_existing_exact_byte_span_receipt",
+      "conditions": [
+        "Include only the twelve byte ranges listed in the receipt; exclude Zhouyi #68/#69 and all other unlisted bytes.",
+        "Verify each exact M1 span SHA-256 before packaging."
+      ]
+    },
+    {
+      "source_id": "existing-gujilab-ten-wings-shuogua-receipt",
+      "receipt_id": "ai-rights-g1-gujilab-ten-wings-shuogua-20261203",
+      "document_id": "upstream-candidate:gujilab-ten-wings:zhouyi_shiyi:shuogua:455687b5201f1573",
+      "source_version": "manifest-sha256:3c4b6880023c66a4360d6a6d35e7a6deac52c321604939b6a6ae9b7817e3d83e",
+      "license_id": "CC0-1.0",
+      "authorized_record_count": 1,
+      "decision": "reuse_existing_exact_object_receipt"
+    },
+    {
+      "source_id": "existing-gujilab-ten-wings-xici-lower-receipt",
+      "receipt_id": "ai-rights-g1-gujilab-ten-wings-xici-lower-20261203",
+      "document_id": "upstream-candidate:gujilab-ten-wings:zhouyi_shiyi:xici_lower:13682277d1a6a5ba",
+      "source_version": "manifest-sha256:a669e44e019cb85d8726ebea35488f0a51d7f371d46c77379579ab1c6f69ff49",
+      "license_id": "CC0-1.0",
+      "authorized_record_count": 1,
+      "decision": "reuse_existing_exact_object_receipt"
+    }
+  ],
+  "explicit_exclusions": {
+    "ctext_records": [
+      {
+        "work_id": "zhouyi_jing",
+        "upstream_record_id": "zhouyi#68"
+      },
+      {
+        "work_id": "zhouyi_jing",
+        "upstream_record_id": "zhouyi#69"
+      },
+      {
+        "work_id": "shangshu",
+        "upstream_record_id": "shangshu#56"
+      },
+      {
+        "work_id": "shangshu",
+        "upstream_record_id": "shangshu#57"
+      },
+      {
+        "work_id": "zizhi_tongjian",
+        "upstream_record_id": "zizhi-tongjian#158"
+      },
+      {
+        "work_id": "zizhi_tongjian",
+        "upstream_record_id": "zizhi-tongjian#171"
+      }
+    ],
+    "source_families": [
+      {
+        "source_family_id": "nopuzzle_zhiyi_wikisource",
+        "expected_train_dev_records": 296,
+        "reason": "Existing project policy excludes the Wikisource transcription layer from source-text training."
+      }
+    ],
+    "locked_test": "Never open, read, copy, or include the locked-test split for either license cohort."
+  },
+  "training_boundary": {
+    "semantic_gold_admitted": false,
+    "training_eligible": false,
+    "source_authentication_claim": false,
+    "model_capability_claim": false,
+    "cc0_and_cc_by_sa_separate": true,
+    "internal_project_use_only": true,
+    "external_rights_granted_by_ai": false
+  }
+}

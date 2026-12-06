@@ -22,3 +22,23 @@ The generated `classiang-native-training-duration-sweep.json` compares held-out 
 
 The byte-LM is trained from scratch on separate CC0 and CC BY-SA cohorts. Its report binds the derived manifest, original source-seed manifest and exact admission-ledger digests. This is internal source-use admission only: it does not change the original seed `training_eligible` status, promote semantic Gold, authenticate a physical witness, or prove CPG-EI reasoning capability. Preserve ECT-KRP/Kanseki Repository attribution and CC BY-SA conditions; checkpoint/model public release is a separate scope assessment.
 
+
+
+## 2026-12-06 controlled training-duration comparison
+
+Both license cohorts were trained from the same exact 619-row admitted subset with the same 64-dimension, two-layer, 16-slot model, 128-byte stream chunks, EOS-boundary-masked parallel spans and parallel loss weight 0.25. Four epochs reduced dev next-byte perplexity but degraded five-prompt greedy diversity/repetition diagnostics:
+
+| Cohort | 2-epoch PPL | 4-epoch PPL | 2-epoch unique-char ratio | 4-epoch unique-char ratio | 4-epoch trigram repeat |
+|---|---:|---:|---:|---:|---:|
+| CC0 | 41.87 | 14.79 | 67.99% | 36.26% | 46.51% |
+| CC BY-SA 4.0 | 13.85 | 11.07 | 38.89% | 23.33% | 16.54% |
+
+The CC0 pairwise common-span ratio rose from 0.617 to 0.879; the CC BY-SA ratio rose from 0.843 to 0.872, and distinct outputs fell from five to four. These are only five greedy prompts, not semantic benchmarks. Four epochs are **not promoted**: lower teacher-forced loss alone is insufficient evidence of better free-running language generation. Keep two epochs as the conservative baseline until larger-data experiments and semantic Gold evaluation are complete.
+
+The parallel-span weight comparison also retains 0.25 as the current default. Weight 1.0 slightly improved parallel-span Top-1 (CC0 10.79% to 11.81%; CC BY-SA 15.36% to 16.36%) but worsened the primary next-byte PPL (CC0 41.87 to 42.66; CC BY-SA 13.85 to 14.24).
+
+## 2026-12-06 expanded source-text train/dev scope
+
+A second exact-scope package is being added alongside the original 619-row pilot. It preserves 25 Gujilab CC0 source families (9,666 train / 147 dev after excluding four ctext-derived rows and adding 12 already receipt-authorized Zhouyi spans plus the separate Shuogua and Xici-Lower G1 objects) and 45 ECT-KRP CC BY-SA 4.0 source families (561 train / 79 dev after excluding 296 NoPuzzle/Wikisource transcription rows). Total: 10,453 separately licensed train/dev rows. Every source-seed row is rechecked against the pinned candidate-manifest identity, upstream commit, URI, text digest and exact M1 byte span. The M1 SQLite evidence is opened immutable/read-only. Existing G1 receipt scopes are reused for the twelve Zhouyi spans and two Ten-Wings objects; all unlisted bytes remain excluded.
+
+The source-seed ZIP is extracted through a fixed seven-member allowlist: candidate metadata, M1 evidence, seed manifest and train/dev files only. Locked-test members are never opened or extracted. The upstream acquisition workflow now publishes only those train/dev files, not locked-test files. CC0 and CC BY-SA remain isolated; ECT-KRP attribution, license link, modification notice and share-alike conditions are preserved. This is internal project-use admission only: semantic Gold and general training eligibility remain false, and public distribution is a separate review.
