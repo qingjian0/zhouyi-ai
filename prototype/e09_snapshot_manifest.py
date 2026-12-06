@@ -35,6 +35,14 @@ _UNSIGNED_FIELDS = frozenset({
     "signature_algorithm",
 })
 _MANIFEST_FIELDS = _UNSIGNED_FIELDS | {"signature"}
+_SIGNATURE_DOMAIN = b"zhouyi-ai:e09-snapshot-manifest:v1\\x00"
+
+
+def _manifest_signing_bytes(unsigned_manifest: dict) -> bytes:
+    """Return canonical, domain-separated bytes for snapshot signatures."""
+    if not isinstance(unsigned_manifest, dict) or set(unsigned_manifest) != _UNSIGNED_FIELDS:
+        raise SnapshotManifestError("snapshot signing payload has an invalid closed schema")
+    return _SIGNATURE_DOMAIN + canonical_json(unsigned_manifest).encode("utf-8")
 
 
 class SnapshotManifestError(RuntimeError):
@@ -285,7 +293,7 @@ def publish_snapshot_manifest(
         "signer_key_epoch": signer_key_epoch,
         "signature_algorithm": SIGNATURE_ALGORITHM,
     }
-    signing_bytes = canonical_json(unsigned).encode("utf-8")
+    signing_bytes = _manifest_signing_bytes(unsigned)
     try:
         signature = signer.sign(signer_issuer_id, signing_bytes)
     except Exception as exc:
@@ -449,7 +457,7 @@ class SignedSnapshotManifestVerifier:
         try:
             verified = self._signature_verifier(
                 manifest["signer_issuer_id"], SIGNATURE_ALGORITHM,
-                canonical_json(unsigned).encode("utf-8"), signature,
+                _manifest_signing_bytes(unsigned), signature,
             )
         except Exception as exc:
             raise SnapshotManifestError("snapshot manifest signature verification failed") from exc
