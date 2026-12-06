@@ -12,6 +12,12 @@ The verified current scope is **619 train/dev records**:
 
 A CC0 record assigned to locked-test is omitted based on the manifest assignment only; the locked-test file is never opened or copied. The derived package contains train/dev only, a per-record JSONL admission ledger, and pinned rights/seed/M19 provenance digests.
 
+## Training-duration follow-up experiment
+
+The full pretraining workflow keeps the existing two-epoch 32/1/8 baseline and two-epoch 64/2/16 capacity candidates unchanged. It now adds a paired four-epoch 64/2/16 candidate for each isolated license cohort using the identical admitted train/dev rows, byte window, optimizer settings and 0.25 parallel-span loss weight.
+
+The generated `classiang-native-training-duration-sweep.json` compares held-out dev next-byte perplexity, parallel-span metrics, greedy repetition and cross-prompt overlap. It is a validation-only capacity/training-duration experiment; four-epoch candidates are exploratory, are not promoted automatically, and do not change the training default. UTF-8 validity and output-diversity diagnostics do not establish semantic language quality.
+
 ## Model and rights boundary
 
 The byte-LM is trained from scratch on separate CC0 and CC BY-SA cohorts. Its report binds the derived manifest, original source-seed manifest and exact admission-ledger digests. This is internal source-use admission only: it does not change the original seed `training_eligible` status, promote semantic Gold, authenticate a physical witness, or prove CPG-EI reasoning capability. Preserve ECT-KRP/Kanseki Repository attribution and CC BY-SA conditions; checkpoint/model public release is a separate scope assessment.
