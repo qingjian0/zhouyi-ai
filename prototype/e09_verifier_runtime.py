@@ -43,6 +43,7 @@ class E09VerifierRuntime:
         snapshot_database_path: str | Path,
         snapshot_manifest_path: str | Path | None = None,
         snapshot_checkpoint_store: SnapshotCheckpointStore | None = None,
+        snapshot_signature_verifier: Callable[[str, str, bytes, str], bool] | None = None,
         socket_path: str | Path,
         signature_verifier: Callable[[str, str, bytes, str], bool],
         verifier_id: str,
@@ -55,9 +56,11 @@ class E09VerifierRuntime:
         clock: E09Clock | None = None,
     ) -> None:
         self.snapshot_database_path = Path(snapshot_database_path)
-        if snapshot_manifest_path is None or snapshot_checkpoint_store is None:
+        if (snapshot_manifest_path is None or snapshot_checkpoint_store is None
+                or not callable(snapshot_signature_verifier)):
             raise E09VerifierRuntimeError(
-                "E09 verifier requires a signed snapshot manifest and an external monotonic checkpoint"
+                "E09 verifier requires a signed snapshot manifest, external monotonic checkpoint, "
+                "and dedicated snapshot signature verifier"
             )
         self.snapshot_manifest_path = Path(snapshot_manifest_path)
         if not self.snapshot_database_path.is_absolute() or not self.snapshot_manifest_path.is_absolute() or not Path(socket_path).is_absolute():
@@ -68,7 +71,7 @@ class E09VerifierRuntime:
                 or not callable(getattr(snapshot_checkpoint_store, "compare_and_swap", None))):
             raise ValueError("snapshot_checkpoint_store must implement read_committed and compare_and_swap")
         self._snapshot_checkpoint_store = snapshot_checkpoint_store
-        self._snapshot_manifest_verifier = SignedSnapshotManifestVerifier(signature_verifier)
+        self._snapshot_manifest_verifier = SignedSnapshotManifestVerifier(snapshot_signature_verifier)
         self.socket_path = Path(socket_path)
         if not self.snapshot_database_path.is_absolute() or not self.socket_path.is_absolute():
             raise ValueError("E09 verifier snapshot and socket paths must be absolute")
