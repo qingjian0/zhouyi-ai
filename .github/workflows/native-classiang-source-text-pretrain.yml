@@ -16,7 +16,6 @@ on:
       - 'prototype/classiang_native_generation_eval.py'
       - 'tests/test_classiang_native_text_pretrain.py'
       - 'tests/test_classiang_native_generation_eval.py'
-      - '.github/workflows/native-classiang-source-text-pretrain.yml'
   workflow_run:
     workflows: ["upstream-classical-candidate-acquisition"]
     types: [completed]
@@ -75,7 +74,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SOURCE_RUN_ID: ${{ inputs.source_run_id || '47522917846' }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '47614891475' }}
         run: |
           payload="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" || printf '{"artifacts":[]}')"
@@ -87,7 +86,7 @@ jobs:
 
   pretrain:
     needs: detect
-    if: (needs.detect.outputs.should_run == 'true' || (needs.detect.outputs.should_run == 'false' && needs.detect.outputs.has_checkpoints == 'false' && (github.event_name == 'pull_request' || github.event_name == 'push'))) && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: (needs.detect.outputs.should_run == 'true' || (needs.detect.outputs.should_run == 'false' && needs.detect.outputs.has_checkpoints == 'false' && github.event_name == 'pull_request')) && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
