@@ -311,7 +311,7 @@ class NativeClassiangLanguageTests(unittest.TestCase):
 
     def test_stream_state_rejects_a_different_model_instance(self):
         prompt = torch.tensor([encode_utf8_bytes("模型绑定")], dtype=torch.long)
-        continuation = torch.tensor([encode_utf8_bytes("不可跨模型")], dtype=torch.long)
+        continuation = torch.tensor([encode_utf8_bytes("续")], dtype=torch.long)
         with torch.no_grad():
             state = self.model.prefill_stream(prompt)
         other = NativeClassiangLanguageModel(self.model.config)
