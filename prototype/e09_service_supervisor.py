@@ -42,6 +42,8 @@ class ServiceSpec:
     working_directory: Path
     config_path: Path
     socket_path: Path
+    socket_parent_mode: int
+    socket_gid: int | None
     startup_timeout: float
     shutdown_timeout: float
 
@@ -51,6 +53,7 @@ class RunningService:
     spec: ServiceSpec
     process: subprocess.Popen
     ready: bool = False
+    output_thread: Any | None = None
 
 
 def _pairs_no_duplicates(pairs):
@@ -100,6 +103,19 @@ def _check_protected_directory(path: Path, *, label: str) -> None:
     if (stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
             or info.st_mode & 0o022 or info.st_uid not in (0, os.geteuid())):
         raise DeploymentSupervisorError(f"{label} must be a protected real directory")
+
+
+def _check_socket_parent(path: Path, *, uid: int, gid: int, mode: int, label: str) -> None:
+    try:
+        info = path.lstat()
+    except OSError as exc:
+        raise DeploymentSupervisorError(f"{label} is unavailable") from exc
+    if (stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != uid or info.st_gid != gid
+            or stat.S_IMODE(info.st_mode) != mode):
+        raise DeploymentSupervisorError(
+            f"{label} must be service-owned with group {gid} and mode {mode:04o}"
+        )
 
 
 def _contains_inline_secret(value: Any) -> bool:
@@ -178,8 +194,28 @@ def load_service_specs(manifest_path: str | Path) -> tuple[ServiceSpec, ...]:
             )
         if factory_config.get("socket_path") != str(socket_path):
             raise DeploymentSupervisorError(f"{expected_service} socket path differs from the runtime factory config")
-        parent = socket_path.parent
-        _check_protected_directory(parent, label=f"{expected_service} socket parent")
+        expected_socket_modes = {
+            "e09-authority": {0o2710},
+            "e09-verifier": {0o710},
+            "e12a6-writer": {0o700},
+        }
+        socket_parent_mode = factory_config.get("socket_parent_mode")
+        if type(socket_parent_mode) is not int or socket_parent_mode not in expected_socket_modes[expected_service]:
+            raise DeploymentSupervisorError(f"{expected_service} socket parent mode does not match runtime policy")
+        socket_gid = factory_config.get("socket_gid")
+        if expected_service == "e12a6-writer":
+            if socket_gid is not None:
+                raise DeploymentSupervisorError("writer socket must not expose a group-shared endpoint")
+        elif type(socket_gid) is not int or socket_gid != gid:
+            raise DeploymentSupervisorError(f"{expected_service} socket GID must equal its service primary GID")
+        health_probe_uids = factory_config.get("health_probe_uids")
+        if (not isinstance(health_probe_uids, list)
+                or any(type(item) is not int or item < 0 for item in health_probe_uids)
+                or len(health_probe_uids) != len(set(health_probe_uids))
+                or os.geteuid() not in health_probe_uids):
+            raise DeploymentSupervisorError(f"{expected_service} must explicitly authorize the supervisor UID for readiness probes")
+        _check_socket_parent(socket_path.parent, uid=uid, gid=gid,
+                             mode=socket_parent_mode, label=f"{expected_service} socket parent")
         if len(os.fsencode(str(socket_path))) >= 104:
             raise DeploymentSupervisorError(f"{expected_service} socket path exceeds Linux AF_UNIX limit")
         if socket_path.exists() or socket_path.is_symlink():
@@ -198,6 +234,8 @@ def load_service_specs(manifest_path: str | Path) -> tuple[ServiceSpec, ...]:
             working_directory=cwd,
             config_path=config_path,
             socket_path=socket_path,
+            socket_parent_mode=socket_parent_mode,
+            socket_gid=socket_gid,
             startup_timeout=float(startup),
             shutdown_timeout=float(shutdown),
         ))
@@ -245,6 +283,7 @@ class E09SharedServiceSupervisor:
         command = [
             sys.executable, "-m", "prototype.e09_service_daemon",
             "--config", str(spec.config_path),
+            "--parent-pid", str(os.getpid()),
         ]
         try:
             process = subprocess.Popen(
@@ -296,6 +335,11 @@ class E09SharedServiceSupervisor:
         if envelope != expected:
             raise DeploymentSupervisorError(f"{spec.service_id} readiness identity does not match the launched process")
 
+        running.output_thread = __import__("threading").Thread(
+            target=self._forward_output, args=(running,),
+            name=f"{spec.service_id}-output", daemon=True,
+        )
+        running.output_thread.start()
         client = _health_client(spec)
         last_error: Exception | None = None
         while time.monotonic() < deadline:
@@ -311,6 +355,15 @@ class E09SharedServiceSupervisor:
                 time.sleep(min(0.1, max(0.0, deadline - time.monotonic())))
         raise DeploymentSupervisorError(f"{spec.service_id} authenticated readiness failed") from last_error
 
+    @staticmethod
+    def _forward_output(running: RunningService) -> None:
+        stream = running.process.stdout
+        if stream is None:
+            return
+        for line in stream:
+            sys.stdout.write(f"[{running.spec.service_id}] {line}")
+            sys.stdout.flush()
+
     def _stop_one(self, running: RunningService) -> None:
         process, spec = running.process, running.spec
         if process.poll() is None:
@@ -323,17 +376,13 @@ class E09SharedServiceSupervisor:
             raise DeploymentSupervisorError(
                 f"{spec.service_id} did not drain before its deadline; process remains alive"
             ) from exc
-        if return_code != 0:
-            output = ""
-            if process.stdout is not None and process.stdout.readable():
-                try:
-                    output = process.stdout.read(4096)
-                except OSError:
-                    pass
-            raise DeploymentSupervisorError(
-                f"{spec.service_id} exited non-zero during shutdown ({return_code}): {output.strip()}"
-            )
         self._running.remove(running)
+        if running.output_thread is not None:
+            running.output_thread.join(timeout=1.0)
+        if return_code != 0:
+            raise DeploymentSupervisorError(
+                f"{spec.service_id} exited non-zero during shutdown ({return_code})"
+            )
 
     def _rollback_started(self) -> list[str]:
         errors = []
