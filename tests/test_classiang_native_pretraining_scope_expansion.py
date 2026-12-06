@@ -148,7 +148,7 @@ class ExpandedScopeTests(unittest.TestCase):
     def test_decision_rejects_external_rights_claim(self):
         decision = valid_decision()
         decision["training_boundary"]["external_rights_granted_by_ai"] = True
-        with self.assertRaisesRegex(ValueError, "external-rights boundary"):
+        with self.assertRaisesRegex(ValueError, "external rights boundary"):
             decision_ok(decision)
 
     def test_decision_accepts_exact_pinned_internal_scope(self):
