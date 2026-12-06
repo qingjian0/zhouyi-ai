@@ -485,7 +485,7 @@ print(json.dumps({
     "replayed": receipt.replayed,
 }, separators=(",", ":")))
 '''
-        database_probe = "open(sys.argv[1], 'rb').read(1)"
+        database_probe = "import sys; open(sys.argv[1], 'rb').read(1)"
         def start_service():
             process = subprocess.Popen(
                 [
