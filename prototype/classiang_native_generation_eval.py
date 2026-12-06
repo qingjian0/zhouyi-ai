@@ -25,6 +25,38 @@ def _repeat_rate(text: str, n: int) -> float:
     return 1.0 - len(set(grams)) / len(grams)
 
 
+def _longest_common_span_length(left: str, right: str) -> int:
+    """Return the longest exact contiguous span shared by two generated strings."""
+    if len(left) > len(right):
+        left, right = right, left
+    previous = [0] * (len(left) + 1)
+    longest = 0
+    for right_char in right:
+        current = [0] * (len(left) + 1)
+        for index, left_char in enumerate(left, 1):
+            if left_char == right_char:
+                current[index] = previous[index - 1] + 1
+                longest = max(longest, current[index])
+        previous = current
+    return longest
+
+
+def _pairwise_common_span_metrics(outputs: list[str]) -> dict[str, float]:
+    """Measure cross-prompt output overlap; this is a collapse diagnostic, not quality."""
+    ratios = []
+    for left_index, left in enumerate(outputs):
+        for right in outputs[left_index + 1:]:
+            denominator = min(len(left), len(right))
+            ratios.append(
+                _longest_common_span_length(left, right) / denominator
+                if denominator else 0.0
+            )
+    return {
+        "mean_pairwise_common_span_ratio": sum(ratios) / len(ratios) if ratios else 0.0,
+        "max_pairwise_common_span_ratio": max(ratios, default=0.0),
+    }
+
+
 def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) -> dict:
     if max_new_tokens < 1:
         raise ValueError("max_new_tokens must be positive")
@@ -64,12 +96,13 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
                 ),
                 "bigram_repeat_rate": _repeat_rate(text, 2),
                 "trigram_repeat_rate": _repeat_rate(text, 3),
-                "contains_replacement_character": "\ufffd" in text,
+                "contains_replacement_character": "\\ufffd" in text,
             })
     outputs = [row["generated"] for row in rows]
+    overlap = _pairwise_common_span_metrics(outputs)
     return {
         "format": "zhouyi-ai.native-classiang-generation-evaluation",
-        "schema_version": 1,
+        "schema_version": 2,
         "checkpoint": str(checkpoint),
         "parameter_count": model.parameter_count(),
         "architecture": model.architecture,
@@ -84,11 +117,13 @@ def evaluate_checkpoint(checkpoint: str | Path, *, max_new_tokens: int = 160) ->
         "mean_unique_character_ratio": sum(r["unique_character_ratio"] for r in rows) / len(rows),
         "mean_bigram_repeat_rate": sum(r["bigram_repeat_rate"] for r in rows) / len(rows),
         "mean_trigram_repeat_rate": sum(r["trigram_repeat_rate"] for r in rows) / len(rows),
+        **overlap,
         "rows": rows,
         "claim_boundary": (
             "Deterministic generation diagnostic through the canonical checkpoint "
-            "loader and streaming API; not a semantic Gold evaluation or proof of "
-            "general language/reasoning capability."
+            "loader and streaming API; cross-prompt common-span ratios measure output "
+            "overlap only, not semantic quality. This is not a semantic Gold evaluation "
+            "or proof of general language/reasoning capability."
         ),
     }
 
@@ -102,7 +137,7 @@ def main(argv=None) -> int:
     report = evaluate_checkpoint(args.checkpoint, max_new_tokens=args.max_new_tokens)
     target = Path(args.report)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
 
