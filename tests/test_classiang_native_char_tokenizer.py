@@ -34,7 +34,7 @@ if torch is not None:
     )
 
 
-def make_tokenizer(texts=("甲乙甲", "甲丙"), *, max_characters=2):
+def make_tokenizer(texts=("甲甲甲乙", "乙丙"), *, max_characters=2):
     return CharacterByteFallbackTokenizer.build_from_texts(
         texts,
         max_characters=max_characters,
@@ -47,7 +47,7 @@ def make_tokenizer(texts=("甲乙甲", "甲丙"), *, max_characters=2):
 class CharacterByteFallbackTokenizerTests(unittest.TestCase):
     def test_vocab_is_deterministic_frequency_sorted_and_train_input_only(self):
         first = make_tokenizer()
-        second = make_tokenizer(tuple(reversed(("甲乙甲", "甲丙"))))
+        second = make_tokenizer(tuple(reversed(("甲甲甲乙", "乙丙"))))
         self.assertEqual(first.characters, second.characters)
         self.assertEqual(first.characters, ("甲", "乙"))
         self.assertNotIn("丙", first.char_to_id)
