@@ -34,9 +34,9 @@ jobs:
         with:
           name: classiang-source-text-pretraining-results-admitted-v1
           path: .cache/native-pretrained
-          repository: \${{ github.repository }}
+          repository: ${{ github.repository }}
           run-id: 47708914494
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify checkpoint hashes and admitted provenance
         run: |
           python - <<'PY'
