@@ -91,9 +91,15 @@ def _load_factory(spec: str):
     return factory
 
 
-def run_service(config_path: str | Path) -> int:
+def run_service(config_path: str | Path, *, expected_parent_pid: int | None = None) -> int:
     config = _read_service_config(config_path)
+    if expected_parent_pid is not None:
+        if type(expected_parent_pid) is not int or expected_parent_pid <= 1:
+            raise ServiceDaemonError("expected parent PID is invalid")
+        if os.getppid() != expected_parent_pid:
+            raise ServiceDaemonError("service parent process changed before startup")
     runtime = None
+    parent_pid = os.getppid()
     stop_requested = threading.Event()
 
     def request_stop(signum, frame):
@@ -116,13 +122,14 @@ def run_service(config_path: str | Path) -> int:
             "uid": os.geteuid(),
         }, separators=(",", ":")), flush=True)
         while not stop_requested.wait(0.25):
-            pass
+            if expected_parent_pid is not None and os.getppid() != parent_pid:
+                stop_requested.set()
+                break
     except BaseException as exc:
         print(json.dumps({
             "event": "START_FAILED",
             "service_id": config.get("service_id"),
             "error_type": type(exc).__name__,
-            "error": str(exc)[:512],
         }, ensure_ascii=False), file=sys.stderr, flush=True)
         if runtime is not None:
             try:
@@ -149,7 +156,6 @@ def run_service(config_path: str | Path) -> int:
                 "event": "DRAIN_RETRY",
                 "service_id": config["service_id"],
                 "error_type": type(exc).__name__,
-                "error": str(exc)[:512],
             }, ensure_ascii=False), file=sys.stderr, flush=True)
             stop_requested.wait(1.0)
 
@@ -157,9 +163,10 @@ def run_service(config_path: str | Path) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--parent-pid", type=int)
     args = parser.parse_args(argv)
     try:
-        return run_service(args.config)
+        return run_service(args.config, expected_parent_pid=args.parent_pid)
     except ServiceDaemonError as exc:
         print(f"service daemon configuration rejected: {exc}", file=sys.stderr, flush=True)
         return 2
