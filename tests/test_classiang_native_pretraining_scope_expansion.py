@@ -19,19 +19,19 @@ def valid_decision():
         "authorization_mode": "ai_delegated_internal_project_use",
         "reviewer_id": "ai:openai:gpt-6:source-rights-reviewer",
         "review_tier": "G1",
-        "required_use": ["native_language_model_training"],
+        "required_use": ["native_language_model_training", "unsupervised_byte_lm_pretraining"],
         "training_boundary": {"external_rights_granted_by_ai": False},
         "decisions": [
             {"source_id": "gujilab-pinned-cc0-train-dev-record-spans-v1",
              "snapshot": "09a6873e46760f20027e20bf48814f5c5cc05d66",
              "license_id": "CC0-1.0", "authorized_train_dev_records": 9799,
-             "authorized_source_families": 25},
+             "authorized_source_families": 25, "allowed_uses": ["native_language_model_training", "unsupervised_byte_lm_pretraining"]},
             {"source_id": "ect-krp-pinned-cc-by-sa-train-dev-record-spans-v1",
              "snapshot": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
              "license_id": "CC BY-SA 4.0", "authorized_train_dev_records": 640,
              "authorized_source_families": 45,
              "license_evidence": ["https://creativecommons.org/licenses/by-sa/4.0/"],
-             "conditions": ["attribution", "share-alike"]},
+             "conditions": ["attribution", "share-alike"], "allowed_uses": ["native_language_model_training", "unsupervised_byte_lm_pretraining"]},
             {"receipt_id": "ai-rights-g1-gujilab-zhouyi-jing-spans-20261204"},
             {"receipt_id": "ai-rights-g1-gujilab-ten-wings-shuogua-20261203"},
             {"receipt_id": "ai-rights-g1-gujilab-ten-wings-xici-lower-20261203"},
@@ -124,7 +124,7 @@ class ExpandedScopeTests(unittest.TestCase):
             "upstream_commit": "pinned", "text": text, "text_sha256": sha(text.encode()),
             "training_eligible": False, "semantic_gold_admitted": False,
         }
-        result = admit(row, "decision-1", "receipt-1")
+        result = admit(row, "decision-1", "receipt-1", allowed_uses=["unsupervised_byte_lm_pretraining"])
         self.assertTrue(result["unsupervised_pretraining_permitted"])
         self.assertEqual(result["unsupervised_pretraining_review_source_text_sha256"], row["text_sha256"])
         self.assertEqual(result["unsupervised_pretraining_review_source_uri"], row["source_uri"])
@@ -144,6 +144,26 @@ class ExpandedScopeTests(unittest.TestCase):
         self.assertEqual(result["sha256"], sha(raw))
         self.assertEqual(result["record_count"], 2)
         self.assertEqual(result["utf8_bytes"], len(raw))
+
+    def test_admit_rejects_generic_language_training_permission(self):
+        row = {"license_id": "CC0-1.0", "work_id": "lunyu", "text_sha256": "a" * 64,
+               "source_uri": "https://example.test/lunyu", "upstream_commit": "pinned"}
+        with self.assertRaisesRegex(ValueError, "explicit unsupervised byte-LM pretraining authorization"):
+            admit(row, "decision-1", allowed_uses=["native_language_model_training"])
+
+    def test_decision_requires_explicit_byte_lm_use_for_each_cohort(self):
+        decision = valid_decision()
+        decision["required_use"].remove("unsupervised_byte_lm_pretraining")
+        with self.assertRaisesRegex(ValueError, "explicit unsupervised byte-LM pretraining authorization"):
+            decision_ok(decision)
+        decision = valid_decision()
+        decision["decisions"][0]["allowed_uses"].remove("unsupervised_byte_lm_pretraining")
+        with self.assertRaisesRegex(ValueError, "Gujilab decision scope mismatch or byte-LM use not authorized"):
+            decision_ok(decision)
+        decision = valid_decision()
+        decision["decisions"][1]["allowed_uses"].remove("unsupervised_byte_lm_pretraining")
+        with self.assertRaisesRegex(ValueError, "ECT-KRP decision scope mismatch or byte-LM use not authorized"):
+            decision_ok(decision)
 
     def test_decision_rejects_external_rights_claim(self):
         decision = valid_decision()
