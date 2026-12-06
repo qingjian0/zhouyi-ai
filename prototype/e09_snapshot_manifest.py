@@ -11,6 +11,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import tempfile
 import uuid
 from dataclasses import dataclass
@@ -243,6 +244,218 @@ def _validate_monotonic_high_water_marks(
             )
 
 
+class SQLiteSnapshotCheckpointStore:
+    """Durable SQLite CAS adapter for a separately provisioned checkpoint volume.
+
+    The database file is deliberately separate from the immutable snapshot
+    publication directory. Deployments must place it on storage with an
+    independent rollback/restore policy; a local SQLite file cannot protect
+    itself if its own storage volume is rolled back.
+    """
+
+    _TABLE = "e09_snapshot_checkpoint"
+
+    def __init__(
+        self,
+        database_path: str | Path,
+        *,
+        read_only: bool = False,
+        timeout: float = 10.0,
+        database_mode: int = 0o600,
+    ) -> None:
+        path = Path(database_path)
+        if not path.is_absolute():
+            raise SnapshotManifestError("checkpoint database path must be absolute")
+        if type(read_only) is not bool:
+            raise SnapshotManifestError("checkpoint read_only flag must be bool")
+        if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+                or timeout <= 0 or timeout > 120):
+            raise SnapshotManifestError("checkpoint SQLite timeout must be in (0, 120]")
+        if database_mode not in (0o600, 0o640):
+            raise SnapshotManifestError("checkpoint database mode must be 0600 or 0640")
+        try:
+            parent_info = path.parent.lstat()
+        except OSError as exc:
+            raise SnapshotManifestError("checkpoint database parent is unavailable") from exc
+        if stat.S_ISLNK(parent_info.st_mode) or not stat.S_ISDIR(parent_info.st_mode):
+            raise SnapshotManifestError("checkpoint database parent must be a real directory")
+        if path.is_symlink():
+            raise SnapshotManifestError("checkpoint database must not be a symlink")
+        self._path = path
+        self._read_only = read_only
+        self._timeout = float(timeout)
+        self._database_mode = database_mode
+        if read_only:
+            self._validate_existing_database(require_owner_write=False)
+        else:
+            self._initialize()
+
+    @property
+    def database_path(self) -> Path:
+        """Absolute path used by publication/verifier boundary checks."""
+        return self._path
+
+    def _validate_existing_database(self, *, require_owner_write: bool) -> None:
+        try:
+            info = self._path.lstat()
+        except OSError as exc:
+            raise SnapshotManifestError("checkpoint database file is unavailable") from exc
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+            raise SnapshotManifestError("checkpoint database must be a regular non-symlink file")
+        mode = stat.S_IMODE(info.st_mode)
+        if mode & 0o007:
+            raise SnapshotManifestError("checkpoint database must not be accessible by other users")
+        if require_owner_write and not (mode & 0o200):
+            raise SnapshotManifestError("checkpoint database owner must have write permission")
+
+    def _connect(self) -> sqlite3.Connection:
+        if self._path.is_symlink():
+            raise SnapshotManifestError("checkpoint database must not be a symlink")
+        if self._read_only:
+            uri = self._path.as_uri() + "?mode=ro"
+            connection = sqlite3.connect(
+                uri, uri=True, timeout=self._timeout, isolation_level=None,
+            )
+            connection.execute("PRAGMA query_only=ON")
+        else:
+            connection = sqlite3.connect(
+                self._path, timeout=self._timeout, isolation_level=None,
+            )
+            connection.execute("PRAGMA synchronous=FULL")
+        connection.execute(f"PRAGMA busy_timeout={int(self._timeout * 1000)}")
+        connection.execute("PRAGMA trusted_schema=OFF")
+        return connection
+
+    def _initialize(self) -> None:
+        existed = self._path.exists()
+        if existed:
+            self._validate_existing_database(require_owner_write=True)
+        connection = None
+        try:
+            connection = self._connect()
+            journal = connection.execute("PRAGMA journal_mode=DELETE").fetchone()
+            if journal is None or str(journal[0]).lower() != "delete":
+                raise SnapshotManifestError("checkpoint database must use DELETE journal mode")
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS e09_snapshot_checkpoint ("
+                "singleton INTEGER PRIMARY KEY CHECK(singleton = 1), "
+                "checkpoint_json TEXT NOT NULL)"
+            )
+        except SnapshotManifestError:
+            raise
+        except sqlite3.Error as exc:
+            raise SnapshotManifestError("unable to initialize external checkpoint database") from exc
+        finally:
+            if connection is not None:
+                connection.close()
+        if not existed:
+            try:
+                os.chmod(self._path, self._database_mode, follow_symlinks=False)
+                directory_fd = os.open(
+                    self._path.parent,
+                    os.O_RDONLY | getattr(os, "O_DIRECTORY", 0),
+                )
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            except OSError as exc:
+                raise SnapshotManifestError("unable to durably provision checkpoint database") from exc
+        self._validate_existing_database(require_owner_write=True)
+
+    def read_committed(self) -> SnapshotCheckpoint | None:
+        connection = None
+        try:
+            connection = self._connect()
+            row = connection.execute(
+                f"SELECT checkpoint_json FROM {self._TABLE} WHERE singleton = 1"
+            ).fetchone()
+            if row is None:
+                return None
+            value = json.loads(row[0])
+            checkpoint = SnapshotCheckpoint.from_dict(value)
+            _validate_checkpoint(checkpoint)
+            return checkpoint
+        except SnapshotManifestError:
+            raise
+        except (sqlite3.Error, TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise SnapshotManifestError("unable to read committed external checkpoint") from exc
+        finally:
+            if connection is not None:
+                connection.close()
+
+    def compare_and_swap(
+        self,
+        expected_generation: int,
+        new_checkpoint: SnapshotCheckpoint,
+    ) -> bool:
+        if self._read_only:
+            raise SnapshotManifestError("read-only checkpoint store cannot advance generations")
+        if type(expected_generation) is not int or expected_generation < 0:
+            raise SnapshotManifestError("expected checkpoint generation must be non-negative")
+        _validate_checkpoint(new_checkpoint)
+        if new_checkpoint.generation != expected_generation + 1:
+            raise SnapshotManifestError("checkpoint generation must advance by exactly one")
+        connection = None
+        try:
+            connection = self._connect()
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                f"SELECT checkpoint_json FROM {self._TABLE} WHERE singleton = 1"
+            ).fetchone()
+            current = None
+            if row is not None:
+                current = SnapshotCheckpoint.from_dict(json.loads(row[0]))
+                _validate_checkpoint(current)
+            current_generation = 0 if current is None else current.generation
+            if current_generation != expected_generation:
+                connection.execute("ROLLBACK")
+                return False
+            if current is not None:
+                _validate_monotonic_high_water_marks(
+                    current.event_high_water_marks,
+                    dict(new_checkpoint.event_high_water_marks),
+                )
+            encoded = canonical_json(new_checkpoint.as_dict())
+            connection.execute(
+                f"INSERT INTO {self._TABLE}(singleton, checkpoint_json) VALUES(1, ?) "
+                "ON CONFLICT(singleton) DO UPDATE SET checkpoint_json = excluded.checkpoint_json",
+                (encoded,),
+            )
+            connection.execute("COMMIT")
+            return True
+        except SnapshotManifestError:
+            if connection is not None and connection.in_transaction:
+                connection.execute("ROLLBACK")
+            raise
+        except (sqlite3.Error, TypeError, ValueError, json.JSONDecodeError) as exc:
+            if connection is not None and connection.in_transaction:
+                connection.execute("ROLLBACK")
+            raise SnapshotManifestError("durable checkpoint compare-and-swap failed") from exc
+        finally:
+            if connection is not None:
+                connection.close()
+
+
+def _ensure_checkpoint_store_outside_publication_directory(
+    checkpoint_store: SnapshotCheckpointStore,
+    publication_directory: Path,
+) -> None:
+    """Keep the durable checkpoint file outside snapshot/manifest rollback files."""
+    database_path = getattr(checkpoint_store, "database_path", None)
+    if database_path is None:
+        return
+    try:
+        checkpoint_path = Path(database_path).resolve(strict=False)
+        publication_root = publication_directory.resolve(strict=True)
+    except OSError as exc:
+        raise SnapshotManifestError("checkpoint or publication directory is unavailable") from exc
+    if checkpoint_path == publication_root or publication_root in checkpoint_path.parents:
+        raise SnapshotManifestError(
+            "checkpoint database must be outside the snapshot publication directory"
+        )
+
+
 def publish_snapshot_manifest(
     *,
     snapshot_path: str | Path,
@@ -270,6 +483,9 @@ def publish_snapshot_manifest(
     if (not manifest_directory.is_absolute() or not snapshot_path.is_absolute()
             or manifest_directory.resolve(strict=True) != snapshot_path.parent.resolve(strict=True)):
         raise SnapshotManifestError("snapshot and manifest must share an existing publication directory")
+    _ensure_checkpoint_store_outside_publication_directory(
+        checkpoint_store, manifest_directory,
+    )
     if type(reader_gid) is not int or reader_gid < 0:
         raise SnapshotManifestError("reader_gid must be a non-negative integer")
     if (not isinstance(signer_issuer_id, str) or not signer_issuer_id.strip()
@@ -402,6 +618,9 @@ class SignedSnapshotManifestVerifier:
                 raise SnapshotManifestError(
                     "snapshot and manifest must be in the same publication directory"
                 )
+            _ensure_checkpoint_store_outside_publication_directory(
+                checkpoint_store, snapshot_path.parent,
+            )
         except OSError as exc:
             raise SnapshotManifestError("snapshot publication directory is unavailable") from exc
         try:
@@ -534,6 +753,9 @@ def publish_signed_authority_snapshot(
     directory = Path(publication_directory)
     if not directory.is_absolute() or directory.is_symlink() or not directory.is_dir():
         raise SnapshotManifestError("snapshot publication directory must be an existing absolute directory")
+    _ensure_checkpoint_store_outside_publication_directory(
+        checkpoint_store, directory,
+    )
     try:
         current = checkpoint_store.read_committed()
     except Exception as exc:
