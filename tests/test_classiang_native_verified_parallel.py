@@ -1,4 +1,7 @@
+import hashlib
+import tempfile
 import unittest
+from pathlib import Path
 
 try:
     import torch
@@ -13,7 +16,9 @@ if torch is not None:
         NativeLanguageConfig,
         NativeLanguageStreamState,
         encode_utf8_bytes,
+        save_native_language_checkpoint,
     )
+    from prototype.classiang_native_verified_parallel_benchmark import run_benchmark
     from prototype.classiang_native_verified_parallel import (
         generate_verified_parallel_stream,
     )
@@ -176,6 +181,27 @@ class NativeVerifiedParallelTests(unittest.TestCase):
         self.assertGreaterEqual(metrics.draft_acceptance_rate, 0.0)
         self.assertLessEqual(metrics.draft_acceptance_rate, 1.0)
         self.assertGreaterEqual(metrics.proposed_tokens, metrics.verified_tokens)
+
+    def test_benchmark_loads_and_identifies_a_trained_checkpoint(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "trained-native-model.pt"
+            save_native_language_checkpoint(self.model, checkpoint)
+            report = run_benchmark(
+                checkpoint=checkpoint,
+                seeds=(17,),
+                repeats=1,
+                warmup=0,
+                max_new_tokens=2,
+                block_sizes=(1,),
+                threads=1,
+            )
+        self.assertEqual(report["model"]["weight_source"], "trained_checkpoint")
+        self.assertEqual(
+            report["model"]["checkpoint_sha256"],
+            hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+        )
+        self.assertEqual(report["model"]["parameter_count"], self.model.parameter_count())
+        self.assertTrue(report["protocol"]["greedy_output_equivalence_required"])
 
 
 if __name__ == "__main__":
