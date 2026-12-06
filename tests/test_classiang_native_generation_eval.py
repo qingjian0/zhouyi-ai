@@ -6,6 +6,7 @@ import unittest
 
 from prototype.classiang_native_generation_eval import (
     DEFAULT_PROMPTS,
+    _common_prefix_ratio,
     _pairwise_common_span_metrics,
     _repeat_rate,
     evaluate_checkpoint,
@@ -17,6 +18,13 @@ class NativeGenerationEvaluationTests(unittest.TestCase):
         self.assertEqual(_repeat_rate("", 2), 0.0)
         self.assertEqual(_repeat_rate("a", 2), 0.0)
         self.assertEqual(_repeat_rate("aaaaa", 2), 0.75)
+
+    def test_common_prefix_ratio_measures_serial_parallel_agreement(self):
+        self.assertEqual(_common_prefix_ratio("", ""), 1.0)
+        self.assertEqual(_common_prefix_ratio("abc", "abc"), 1.0)
+        self.assertEqual(_common_prefix_ratio("abcdef", "abcxyz"), 0.5)
+        self.assertEqual(_common_prefix_ratio("abc", "xyz"), 0.0)
+        self.assertEqual(_common_prefix_ratio("abc", "abcd"), 0.75)
 
     def test_pairwise_common_span_metrics_detect_shared_generation_collapse(self):
         metrics = _pairwise_common_span_metrics([
@@ -60,7 +68,7 @@ class NativeGenerationEvaluationTests(unittest.TestCase):
         self.assertEqual(report["decode"], "greedy")
         self.assertEqual(report["parallel_decode"], "parallel_greedy")
         self.assertEqual(report["parallel_block_size"], 2)
-        self.assertEqual(report["schema_version"], 3)
+        self.assertEqual(report["schema_version"], 4)
         self.assertIn("not a", report["claim_boundary"])
         self.assertGreaterEqual(report["mean_pairwise_common_span_ratio"], 0.0)
         self.assertLessEqual(report["mean_pairwise_common_span_ratio"], 1.0)
