@@ -5,16 +5,46 @@ on:
     branches: [dev]
     paths:
       - 'prototype/classiang_native_text_pretrain.py'
+      - 'prototype/classiang_native_generation_eval.py'
+      - 'prototype/classiang_native_pretraining_admission.py'
+      - 'prototype/classiang_native_pretraining_scope_expansion.py'
+      - 'prototype/classiang_native_seed_artifact_extract.py'
       - 'tests/test_classiang_native_text_pretrain.py'
+      - 'tests/test_classiang_native_pretraining_scope_expansion.py'
+      - 'tests/test_classiang_native_seed_artifact_extract.py'
+      - 'data/classiang_native_pretraining_source_scope_expansion_decision_v1.json'
+      - 'tests/test_classiang_native_pretraining_admission.py'
+      - 'data/classical_source_rights_ai_decisions_v2.json'
+      - 'tests/test_classiang_native_generation_eval.py'
       - '.github/workflows/native-classiang-source-text-pretrain.yml'
+  push:
+    branches: [feat/native-stream-state-resume-20261205]
+    paths:
+      - 'prototype/classiang_native_text_pretrain.py'
+      - 'prototype/classiang_native_generation_eval.py'
+      - 'prototype/classiang_native_pretraining_admission.py'
+      - 'prototype/classiang_native_pretraining_scope_expansion.py'
+      - 'prototype/classiang_native_seed_artifact_extract.py'
+      - 'tests/test_classiang_native_text_pretrain.py'
+      - 'tests/test_classiang_native_pretraining_scope_expansion.py'
+      - 'tests/test_classiang_native_seed_artifact_extract.py'
+      - 'data/classiang_native_pretraining_source_scope_expansion_decision_v1.json'
+      - 'tests/test_classiang_native_pretraining_admission.py'
+      - 'data/classical_source_rights_ai_decisions_v2.json'
+      - 'tests/test_classiang_native_generation_eval.py'
   workflow_run:
     workflows: ["upstream-classical-candidate-acquisition"]
     types: [completed]
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: "Successful upstream-classical-candidate-acquisition run ID"
+        description: "Successful upstream-classical-candidate-acquisition run ID containing the pinned source-text seed artifact"
         required: true
+        type: string
+      checkpoint_source_run_id:
+        description: "Successful native-classiang-source-text-pretrain run ID containing reusable model checkpoints and reports"
+        required: false
+        default: "47652437043"
         type: string
 
 permissions:
@@ -22,58 +52,243 @@ permissions:
   actions: read
 
 concurrency:
-  group: native-classiang-source-text-pretrain-${{ github.event.pull_request.number || github.ref }}
+  group: native-classiang-source-text-pretrain-${{ github.head_ref || github.ref_name }}
+  # Stop obsolete pre-admission runs when a newer gate revision supersedes them.
   cancel-in-progress: true
 
 jobs:
-  pretrain:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+  # pull_request.paths evaluates the whole PR diff, not only the newest commit.
+  # Keep the lightweight gate on every sync, but run the expensive pretraining
+  # only when the latest commit changes the trainer, generation evaluator, or tests.
+  detect:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    outputs:
+      should_run: ${{ steps.gate.outputs.should_run }}
+      has_checkpoints: ${{ steps.artifact_gate.outputs.has_checkpoints }}
+      should_run_expanded: ${{ steps.gate.outputs.should_run_expanded }}
+    steps:
+      - name: Checkout the latest PR or push commit for one-commit change detection
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+      - name: Decide whether source-text pretraining should run
+        id: gate
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT_NAME" != "pull_request" && "$EVENT_NAME" != "push" ]]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "should_run_expanded=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          changed_files="$(git diff --name-only HEAD^ HEAD)"
+          echo "$changed_files"
+          if grep -Fqx -e 'prototype/classiang_native_text_pretrain.py' -e 'tests/test_classiang_native_text_pretrain.py' -e 'prototype/classiang_native_pretraining_admission.py' -e 'tests/test_classiang_native_pretraining_admission.py' -e 'data/classical_source_rights_ai_decisions_v2.json' <<< "$changed_files"; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if grep -Fqx -e 'prototype/classiang_native_pretraining_scope_expansion.py' -e 'prototype/classiang_native_seed_artifact_extract.py' -e 'tests/test_classiang_native_pretraining_scope_expansion.py' -e 'tests/test_classiang_native_seed_artifact_extract.py' -e 'data/classiang_native_pretraining_source_scope_expansion_decision_v1.json' -e '.github/workflows/native-classiang-source-text-pretrain.yml' <<< "$changed_files"; then
+            echo "should_run_expanded=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run_expanded=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check whether reusable full checkpoints are available
+        id: artifact_gate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47652437043' }}
+        run: |
+          if [[ ! "$CHECKPOINT_SOURCE_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "has_checkpoints=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          run_payload="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$CHECKPOINT_SOURCE_RUN_ID" || printf '{}')"
+          if ! python -c 'import json,sys; run=json.load(sys.stdin); raise SystemExit(0 if run.get("status") == "completed" and run.get("conclusion") == "success" else 1)' <<< "$run_payload"; then
+            echo "has_checkpoints=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          payload="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$CHECKPOINT_SOURCE_RUN_ID/artifacts?per_page=100" || printf '{"artifacts":[]}')"
+          if python -c 'import json,sys; data=json.load(sys.stdin); raise SystemExit(0 if any(a.get("name") == "classiang-source-text-pretraining-results-admitted-v1" and not a.get("expired", True) and int(a.get("size_in_bytes", 0)) > 0 for a in data.get("artifacts", [])) else 1)' <<< "$payload"; then
+            echo "has_checkpoints=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_checkpoints=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  pretrain-admission:
+    needs: detect
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') || needs.detect.outputs.should_run == 'true' || needs.detect.outputs.should_run_expanded == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      admitted: ${{ steps.gate.outputs.admitted }}
+      expanded_admitted: ${{ steps.expanded_gate.outputs.admitted }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test exact source-rights admission builder
+        run: python -m unittest tests.test_classiang_native_pretraining_admission -v
+      - name: Download source-seed ZIP without automatic split extraction
+        id: seed_archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.source_run_id || 47652437016 }}
+        run: |
+          set -euo pipefail
+          run_payload="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          python -c 'import json,sys; r=json.load(sys.stdin); assert r.get("status")=="completed" and r.get("conclusion")=="success", r' <<< "$run_payload"
+          artifact_payload="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100")"
+          artifact_id="$(python -c 'import json,sys; d=json.load(sys.stdin); a=[x for x in d.get("artifacts",[]) if x.get("name")=="classical-source-text-seed-candidates-m1" and not x.get("expired",True) and int(x.get("size_in_bytes",0))>0]; assert len(a)==1, a; print(a[0]["id"])' <<< "$artifact_payload")"
+          curl -fL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" \
+            -o "$RUNNER_TEMP/classical-source-seed.zip"
+          test -s "$RUNNER_TEMP/classical-source-seed.zip"
+          echo "artifact_id=$artifact_id" >> "$GITHUB_OUTPUT"
+      - name: Materialize only train/dev and M1 evidence ZIP members
+        run: |
+          python -m prototype.classiang_native_seed_artifact_extract \
+            --archive "$RUNNER_TEMP/classical-source-seed.zip" \
+            --destination .cache/upstream-classical-gold \
+            --report artifacts/source-seed-allowlist-extraction-report.json
+          rm -f "$RUNNER_TEMP/classical-source-seed.zip"
+          test ! -e .cache/upstream-classical-gold/source_text_seed/locked_test.jsonl
+          test ! -e .cache/upstream-classical-gold/source_text_seed/cc_by_sa_4.0/locked_test.jsonl
+      - name: Download matching immutable M19 review queue
+        uses: actions/download-artifact@v4
+        with:
+          name: classical-16-m19-review-queue
+          path: .cache/upstream-classical-gold/m19_review_queue
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id || inputs.source_run_id || 47652437016 }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Derive exact train/dev source-rights-admitted subset
+        id: gate
+        run: |
+          python -m prototype.classiang_native_pretraining_admission \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --queue-dir .cache/upstream-classical-gold/m19_review_queue \
+            --candidate-manifest .cache/upstream-classical-gold/candidate_manifest.json \
+            --rights-decisions data/classical_source_rights_ai_decisions_v2.json \
+            --output-dir admitted_seed \
+            --report artifacts/source-text-pretraining-admission.json \
+            --ledger artifacts/source-text-pretraining-admissions.jsonl
+      - name: Test M1-verified expanded source-scope builder
+        run: python -m unittest tests.test_classiang_native_pretraining_scope_expansion -v
+      - name: Test allowlist-only source-seed ZIP extraction
+        run: python -m unittest tests.test_classiang_native_seed_artifact_extract -v
+      - name: Build expanded CC0 and isolated ECT-KRP train/dev package
+        id: expanded_gate
+        run: |
+          python -m prototype.classiang_native_pretraining_scope_expansion \
+            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --candidate-manifest .cache/upstream-classical-gold/candidate_manifest.json \
+            --m1-evidence-db .cache/upstream-classical-gold/m1-evidence.sqlite3 \
+            --rights-decision data/classiang_native_pretraining_source_scope_expansion_decision_v1.json \
+            --g1-receipts data/classical_m1_ai_rights_receipts_g1_2026-12-03.jsonl \
+            --output-dir expanded_admitted_seed \
+            --report artifacts/expanded-source-admission.json \
+            --ledger artifacts/expanded-source-admission-ledger.jsonl
+          echo "admitted=true" >> "$GITHUB_OUTPUT"
+      - name: Verify expanded cohort counts and locked-test isolation
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path("expanded_admitted_seed")
+          m=json.loads((root/"manifest.json").read_text(encoding="utf-8"))
+          a=json.loads(Path("artifacts/expanded-source-admission.json").read_text(encoding="utf-8"))
+          assert m["dataset_id"]=="zhouyi-ai.authorized-classiang-native-pretraining-expanded-v2"
+          assert m["splits"]["train"]["record_count"]==9666 and m["splits"]["dev"]["record_count"]==147
+          sa=m["licensed_sets"]["CC-BY-SA-4.0"]
+          assert sa["splits"]["train"]["record_count"]==561 and sa["splits"]["dev"]["record_count"]==79
+          assert a["authorized_total_rows"]==10453 and a["excluded_counts"]=={"ctext":4,"nopuzzle":296}
+          assert a["locked_test_opened"] is False and a["locked_test_copied"] is False
+          assert a["semantic_gold_admitted"] is False and a["training_eligible"] is False
+          assert not (root/"locked_test.jsonl").exists() and not (root/"cc_by_sa_4.0/locked_test.jsonl").exists()
+          print(json.dumps({"authorized_rows":a["authorized_total_rows"],"counts":a["authorized_counts"],
+                            "excluded":a["excluded_counts"],"locked_test_opened":False},ensure_ascii=False,indent=2))
+          PY
+      - name: Upload expanded source package and complete provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-expanded-seed-v2
+          path: |
+            expanded_admitted_seed/**
+            artifacts/expanded-source-admission.json
+            artifacts/expanded-source-admission-ledger.jsonl
+            artifacts/source-seed-allowlist-extraction-report.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload exact admitted seed and complete provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          path: |
+            admitted_seed/**
+            artifacts/source-text-pretraining-admission.json
+            artifacts/source-text-pretraining-admissions.jsonl
+          if-no-files-found: error
+          retention-days: 30
+
+  pretrain:
+    needs: [detect, pretrain-admission]
+    if: needs.pretrain-admission.outputs.admitted == 'true' && (needs.detect.outputs.should_run == 'true' || (needs.detect.outputs.should_run == 'false' && needs.detect.outputs.has_checkpoints == 'false' && github.event_name == 'pull_request')) && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Install CPU model runtime
-        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
-      - name: Download the already-built pinned source-text seed artifact
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3" numpy
+      - name: Download the exact admitted train/dev-only source package
         uses: actions/download-artifact@v4
         with:
-          name: classical-source-text-seed-candidates-m1
-          path: .cache/upstream-classical-gold
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          path: .cache/pretraining-admitted
           repository: ${{ github.repository }}
-          run-id: ${{ github.event.workflow_run.id || inputs.source_run_id || 47439581125 }}
+          run-id: ${{ github.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Verify the reused seed manifest and both license cohorts
+      - name: Verify exact admitted package and license isolation
         run: |
           python - <<'PY'
-          import json
+          import hashlib,json
           from pathlib import Path
-          root = Path(".cache/upstream-classical-gold/source_text_seed")
-          m = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-          assert m["release_tier"] == "provisional_source_text_seed"
-          assert m["record_count"] == 9983 and m["work_count"] == 28
-          assert m["licensed_sets"]["CC-BY-SA-4.0"]["record_count"] == 1001
-          assert m["licensed_sets"]["CC-BY-SA-4.0"]["work_count"] == 51
-          assert "laozi" in m["licensed_sets"]["CC-BY-SA-4.0"]["source_family_assignments"]
-          assert "nopuzzle_zhiyi_wikisource" in m["licensed_sets"]["CC-BY-SA-4.0"]["source_family_assignments"]
-          assert m["licensed_sets"]["CC-BY-SA-4.0"]["source_family_assignments"]["nopuzzle_zhiyi_wikisource"] == "train"
-          assert "zhouyi" in m["licensed_sets"]["CC-BY-SA-4.0"]["included_works"]
-          assert m["licensed_sets"]["CC-BY-SA-4.0"]["attribution_required"] is True
-          assert m["licensed_sets"]["CC-BY-SA-4.0"]["share_alike_required"] is True
-          print(json.dumps({"cc0_records": m["record_count"],
-                            "cc0_works": m["work_count"],
-                            "cc_by_sa_records": m["licensed_sets"]["CC-BY-SA-4.0"]["record_count"],
-                            "cc_by_sa_works": m["licensed_sets"]["CC-BY-SA-4.0"]["work_count"],
-                            "laozi_included": True}, ensure_ascii=False))
+          root=Path(".cache/pretraining-admitted/admitted_seed")
+          m=json.loads((root/"manifest.json").read_text(encoding="utf-8"))
+          assert m["dataset_id"]=="zhouyi-ai.authorized-classiang-native-pretraining-subset-v1"
+          assert m["record_count"]==398 and set(m["splits"])=={"train","dev"}
+          assert m["splits"]["train"]["record_count"]==386 and m["splits"]["dev"]["record_count"]==12
+          sa=m["licensed_sets"]["CC-BY-SA-4.0"]
+          assert sa["record_count"]==221 and sa["splits"]["train"]["record_count"]==201 and sa["splits"]["dev"]["record_count"]==20
+          assert sa["attribution_required"] is True and sa["share_alike_required"] is True
+          assert not (root/"locked_test.jsonl").exists() and not (root/"cc_by_sa_4.0"/"locked_test.jsonl").exists()
+          report=json.loads(Path(".cache/pretraining-admitted/artifacts/source-text-pretraining-admission.json").read_text(encoding="utf-8"))
+          ledger=Path(".cache/pretraining-admitted/artifacts/source-text-pretraining-admissions.jsonl").read_bytes()
+          assert report["authorized_rows"]==619 and report["locked_test_opened"] is False
+          assert report["semantic_gold_admitted"] is False and report["training_eligible"] is False
+          assert hashlib.sha256(ledger).hexdigest()==report["admission_ledger_sha256"]
+          print(json.dumps({"authorized_rows":619,"cc0_train":386,"cc0_dev":12,"cc_by_sa_train":201,"cc_by_sa_dev":20,"locked_test_opened":False}))
           PY
       - name: Test direct source-text pretraining without Gold review
         run: python -m unittest tests.test_classiang_native_text_pretrain -v
       - name: Smoke-pretrain native byte LM on existing CC0 text
         run: |
           python -m prototype.classiang_native_text_pretrain \
-            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
             --license-cohort CC0-1.0 \
             --checkpoint artifacts/classiang-source-text-pretrain-cc0-smoke.pt \
             --report artifacts/classiang-source-text-pretrain-cc0-smoke-report.json \
@@ -82,43 +297,687 @@ jobs:
       - name: Smoke-pretrain native byte LM on separate CC BY-SA text including Laozi
         run: |
           python -m prototype.classiang_native_text_pretrain \
-            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
             --license-cohort CC-BY-SA-4.0 --train-work laozi \
             --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-smoke.pt \
             --report artifacts/classiang-source-text-pretrain-cc-by-sa-smoke-report.json \
             --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
             --batch-size 4 --epochs 1 --max-dev-records 8
-      - name: Smoke-pretrain native byte LM on the pinned Zhouyi witness
+      - name: Smoke-pretrain native byte LM on admitted ECT-KRP Mozi
         run: |
           python -m prototype.classiang_native_text_pretrain \
-            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
-            --license-cohort CC-BY-SA-4.0 --train-work zhouyi \
-            --checkpoint artifacts/classiang-source-text-pretrain-zhouyi-smoke.pt \
-            --report artifacts/classiang-source-text-pretrain-zhouyi-smoke-report.json \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
+            --license-cohort CC-BY-SA-4.0 --train-work mozi \
+            --checkpoint artifacts/classiang-source-text-pretrain-mozi-smoke.pt \
+            --report artifacts/classiang-source-text-pretrain-mozi-smoke-report.json \
             --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
             --batch-size 4 --epochs 1 --max-dev-records 8
-      - name: Full one-epoch native pretraining on all existing CC0 source text
+      - name: Full two-epoch native pretraining on exact admitted CC0 source subset
         run: |
           python -m prototype.classiang_native_text_pretrain \
-            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
             --license-cohort CC0-1.0 \
             --checkpoint artifacts/classiang-source-text-pretrain-cc0-full.pt \
             --report artifacts/classiang-source-text-pretrain-cc0-full-report.json \
             --dimension 32 --layers 1 --slots 8 --max-seq-len 128 \
-            --batch-size 64 --epochs 1
-      - name: Full one-epoch native pretraining on all existing CC BY-SA text including Laozi
+            --batch-size 64 --epochs 2
+      - name: Evaluate CC0 checkpoint through canonical streaming generation
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-full.pt \
+            --report artifacts/classiang-source-text-generation-cc0-report.json
+      - name: Full two-epoch native pretraining on exact admitted CC BY-SA source subset including Laozi
         run: |
           python -m prototype.classiang_native_text_pretrain \
-            --corpus-dir .cache/upstream-classical-gold/source_text_seed \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
             --license-cohort CC-BY-SA-4.0 \
             --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt \
             --report artifacts/classiang-source-text-pretrain-cc-by-sa-full-report.json \
             --dimension 32 --layers 1 --slots 8 --max-seq-len 128 \
-            --batch-size 32 --epochs 1
-      - name: Upload both isolated checkpoints and reports
+            --batch-size 32 --epochs 2
+      - name: Evaluate CC BY-SA checkpoint through canonical streaming generation
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt \
+            --report artifacts/classiang-source-text-generation-cc-by-sa-report.json
+      - name: Train a larger CC0 native capacity candidate
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-scaled-candidate.pt \
+            --report artifacts/classiang-source-text-pretrain-cc0-scaled-candidate-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 32 --epochs 2
+      - name: Evaluate the larger CC0 native capacity candidate
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-scaled-candidate.pt \
+            --report artifacts/classiang-source-text-generation-cc0-scaled-candidate-report.json
+      - name: Train a larger isolated CC BY-SA native candidate including Laozi and Zhouyi
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
+            --license-cohort CC-BY-SA-4.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-scaled-candidate.pt \
+            --report artifacts/classiang-source-text-pretrain-cc-by-sa-scaled-candidate-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 16 --epochs 2
+      - name: Evaluate the larger isolated CC BY-SA native candidate
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-scaled-candidate.pt \
+            --report artifacts/classiang-source-text-generation-cc-by-sa-scaled-candidate-report.json
+      - name: Train a four-epoch CC0 capacity candidate on the same admitted split
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-duration-4.pt \
+            --report artifacts/classiang-source-text-pretrain-cc0-duration-4-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 32 --epochs 4
+      - name: Evaluate the four-epoch CC0 capacity candidate
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-duration-4.pt \
+            --report artifacts/classiang-source-text-generation-cc0-duration-4-report.json
+      - name: Train a four-epoch isolated CC BY-SA capacity candidate on the same admitted split
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
+            --license-cohort CC-BY-SA-4.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-duration-4.pt \
+            --report artifacts/classiang-source-text-pretrain-cc-by-sa-duration-4-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 16 --epochs 4
+      - name: Evaluate the four-epoch isolated CC BY-SA capacity candidate
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-duration-4.pt \
+            --report artifacts/classiang-source-text-generation-cc-by-sa-duration-4-report.json
+      - name: Train a CC0 parallel-loss-weight candidate
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-parallel-weight-1.pt \
+            --report artifacts/classiang-source-text-pretrain-cc0-parallel-weight-1-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 32 --epochs 2 --parallel-span-weight 1.0
+      - name: Evaluate CC0 parallel-loss-weight candidate
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-parallel-weight-1.pt \
+            --report artifacts/classiang-source-text-generation-cc0-parallel-weight-1-report.json
+      - name: Train an isolated CC BY-SA parallel-loss-weight candidate
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-admitted/admitted_seed \
+            --license-cohort CC-BY-SA-4.0 \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-parallel-weight-1.pt \
+            --report artifacts/classiang-source-text-pretrain-cc-by-sa-parallel-weight-1-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 16 --epochs 2 --parallel-span-weight 1.0
+      - name: Evaluate CC BY-SA parallel-loss-weight candidate
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-parallel-weight-1.pt \
+            --report artifacts/classiang-source-text-generation-cc-by-sa-parallel-weight-1-report.json
+      - name: Compare parallel-loss weighting against the 0.25 baseline
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("artifacts")
+          comparison = {"format": "zhouyi-ai.native-classiang-parallel-loss-weight-sweep",
+                        "schema_version": 1, "baseline_weight": 0.25,
+                        "candidate_weight": 1.0, "cohorts": {}}
+          for name, base in (("CC0-1.0", "cc0"), ("CC-BY-SA-4.0", "cc-by-sa")):
+              baseline = json.loads((root / f"classiang-source-text-pretrain-{base}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              candidate = json.loads((root / f"classiang-source-text-pretrain-{base}-parallel-weight-1-report.json").read_text(encoding="utf-8"))
+              generation = json.loads((root / f"classiang-source-text-generation-{base}-parallel-weight-1-report.json").read_text(encoding="utf-8"))
+              assert candidate["config"]["parallel_span_loss_weight"] == 1.0
+              assert candidate["config"]["dimension"] == baseline["config"]["dimension"] == 64
+              assert candidate["config"]["layers"] == baseline["config"]["layers"] == 2
+              assert candidate["config"]["slots"] == baseline["config"]["slots"] == 16
+              assert candidate["corpus_manifest_sha256"] == baseline["corpus_manifest_sha256"]
+              assert candidate["locked_test_loaded"] is False and candidate["semantic_gold_used"] is False
+              comparison["cohorts"][name] = {
+                  "baseline_validation_perplexity": baseline["validation_metrics"]["perplexity"],
+                  "candidate_validation_perplexity": candidate["validation_metrics"]["perplexity"],
+                  "baseline_parallel_span_top1_accuracy": baseline["validation_metrics"]["parallel_span_top1_accuracy"],
+                  "candidate_parallel_span_top1_accuracy": candidate["validation_metrics"]["parallel_span_top1_accuracy"],
+                  "baseline_parallel_span_cross_entropy": baseline["validation_metrics"]["mean_parallel_span_cross_entropy"],
+                  "candidate_parallel_span_cross_entropy": candidate["validation_metrics"]["mean_parallel_span_cross_entropy"],
+                  "candidate_generation_trigram_repeat_rate": generation["mean_trigram_repeat_rate"],
+                  "candidate_generation_unique_character_ratio": generation["mean_unique_character_ratio"],
+                  "claim_boundary": "Controlled validation-only objective-weight experiment; no semantic capability claim.",
+              }
+          (root / "classiang-native-parallel-loss-weight-sweep.json").write_text(
+              json.dumps(comparison, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(comparison, ensure_ascii=False, indent=2))
+          PY
+      - name: Verify and compare scaled candidates without promoting them
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("artifacts")
+          comparisons = {}
+          for cohort, base in (
+              ("CC0-1.0", "cc0"),
+              ("CC-BY-SA-4.0", "cc-by-sa"),
+          ):
+              baseline = json.loads((root / f"classiang-source-text-pretrain-{base}-full-report.json").read_text(encoding="utf-8"))
+              candidate = json.loads((root / f"classiang-source-text-pretrain-{base}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              generation = json.loads((root / f"classiang-source-text-generation-{base}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              assert candidate["license_cohort"] == cohort
+              assert candidate["config"]["dimension"] == 64
+              assert candidate["config"]["layers"] == 2
+              assert candidate["config"]["slots"] == 16
+              assert candidate["locked_test_loaded"] is False
+              assert candidate["semantic_gold_used"] is False
+              assert candidate["corpus_manifest_sha256"] == baseline["corpus_manifest_sha256"]
+              assert generation["parameter_count"] == candidate["parameter_count"]
+              assert generation["utf8_valid_output_count"] == generation["prompt_count"]
+              assert generation["outputs_with_replacement_character"] == 0
+              comparisons[cohort] = {
+                  "baseline_parameters": baseline["parameter_count"],
+                  "candidate_parameters": candidate["parameter_count"],
+                  "baseline_validation_perplexity": baseline["validation_metrics"]["perplexity"],
+                  "candidate_validation_perplexity": candidate["validation_metrics"]["perplexity"],
+                  "candidate_generation_unique_character_ratio": generation["mean_unique_character_ratio"],
+                  "candidate_generation_trigram_repeat_rate": generation["mean_trigram_repeat_rate"],
+                  "candidate_distinct_outputs": generation["distinct_output_count"],
+                  "candidate_utf8_valid_outputs": generation["utf8_valid_output_count"],
+                  "claim_boundary": "Exploratory scale comparison only; no semantic Gold or general reasoning claim.",
+              }
+          (root / "classiang-native-scale-sweep-comparison.json").write_text(
+              json.dumps(comparisons, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(comparisons, ensure_ascii=False, indent=2))
+          PY
+      - name: Compare two-epoch and four-epoch candidates on the exact admitted validation splits
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("artifacts")
+          comparison = {
+              "format": "zhouyi-ai.native-classiang-training-duration-sweep",
+              "schema_version": 1,
+              "baseline_epochs": 2,
+              "candidate_epochs": 4,
+              "fixed_architecture": {"dimension": 64, "layers": 2, "slots": 16,
+                                     "max_seq_len_bytes": 128, "parallel_span_loss_weight": 0.25},
+              "cohorts": {},
+          }
+          for cohort, stem in (("CC0-1.0", "cc0"), ("CC-BY-SA-4.0", "cc-by-sa")):
+              baseline = json.loads((root / f"classiang-source-text-pretrain-{stem}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              candidate = json.loads((root / f"classiang-source-text-pretrain-{stem}-duration-4-report.json").read_text(encoding="utf-8"))
+              baseline_generation = json.loads((root / f"classiang-source-text-generation-{stem}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              candidate_generation = json.loads((root / f"classiang-source-text-generation-{stem}-duration-4-report.json").read_text(encoding="utf-8"))
+              for report, epochs in ((baseline, 2), (candidate, 4)):
+                  assert report["license_cohort"] == cohort
+                  assert report["config"]["epochs"] == epochs
+                  assert report["config"]["dimension"] == 64
+                  assert report["config"]["layers"] == 2
+                  assert report["config"]["slots"] == 16
+                  assert report["config"]["max_seq_len_bytes"] == 128
+                  assert report["config"]["parallel_span_loss_weight"] == 0.25
+                  assert report["corpus_manifest_sha256"] == baseline["corpus_manifest_sha256"]
+                  assert report["source_seed_manifest_sha256"] == baseline["source_seed_manifest_sha256"]
+                  assert report["pretraining_admission_ledger_sha256"] == baseline["pretraining_admission_ledger_sha256"]
+                  assert report["locked_test_loaded"] is False
+                  assert report["semantic_gold_used"] is False
+              assert candidate["train_records"] == baseline["train_records"]
+              assert candidate["dev_records"] == baseline["dev_records"]
+              assert candidate_generation["utf8_valid_output_count"] == candidate_generation["prompt_count"]
+              assert candidate_generation["outputs_with_replacement_character"] == 0
+              before = baseline["validation_metrics"]
+              after = candidate["validation_metrics"]
+              comparison["cohorts"][cohort] = {
+                  "train_records": candidate["train_records"],
+                  "dev_records": candidate["dev_records"],
+                  "baseline_2_epoch_validation_perplexity": before["perplexity"],
+                  "candidate_4_epoch_validation_perplexity": after["perplexity"],
+                  "validation_perplexity_ratio_4_over_2": after["perplexity"] / before["perplexity"],
+                  "baseline_parallel_span_top1_accuracy": before["parallel_span_top1_accuracy"],
+                  "candidate_parallel_span_top1_accuracy": after["parallel_span_top1_accuracy"],
+                  "baseline_parallel_span_cross_entropy": before["mean_parallel_span_cross_entropy"],
+                  "candidate_parallel_span_cross_entropy": after["mean_parallel_span_cross_entropy"],
+                  "baseline_generation_unique_character_ratio": baseline_generation["mean_unique_character_ratio"],
+                  "candidate_generation_unique_character_ratio": candidate_generation["mean_unique_character_ratio"],
+                  "baseline_generation_trigram_repeat_rate": baseline_generation["mean_trigram_repeat_rate"],
+                  "candidate_generation_trigram_repeat_rate": candidate_generation["mean_trigram_repeat_rate"],
+                  "baseline_generation_pairwise_common_span_ratio": baseline_generation["mean_pairwise_common_span_ratio"],
+                  "candidate_generation_pairwise_common_span_ratio": candidate_generation["mean_pairwise_common_span_ratio"],
+                  "candidate_utf8_valid_outputs": candidate_generation["utf8_valid_output_count"],
+                  "candidate_claim_boundary": candidate_generation["claim_boundary"],
+              }
+          comparison["claim_boundary"] = (
+              "Controlled validation-only training-duration experiment over identical admitted train/dev rows. "
+              "Greedy repetition/overlap metrics are diagnostics, not semantic quality or capability scores. "
+              "Four-epoch candidates are exploratory and are not promoted automatically."
+          )
+          (root / "classiang-native-training-duration-sweep.json").write_text(
+              json.dumps(comparison, ensure_ascii=False, indent=2), encoding="utf-8"
+          )
+          print(json.dumps(comparison, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Bind checkpoints to exact admitted rows and provenance
+        run: |
+          python - <<'PY'
+          import hashlib,json,shutil
+          from pathlib import Path
+          root=Path(".cache/pretraining-admitted/admitted_seed")
+          derived=(root/"manifest.json").read_bytes()
+          source=(root/"provenance-source-seed-manifest.json").read_bytes()
+          report=json.loads(Path(".cache/pretraining-admitted/artifacts/source-text-pretraining-admission.json").read_text(encoding="utf-8"))
+          ledger=Path(".cache/pretraining-admitted/artifacts/source-text-pretraining-admissions.jsonl").read_bytes()
+          dh,sh,lh=hashlib.sha256(derived).hexdigest(),hashlib.sha256(source).hexdigest(),hashlib.sha256(ledger).hexdigest()
+          assert dh==report["derived_manifest_sha256"] and sh==report["source_seed_manifest_sha256"] and lh==report["admission_ledger_sha256"]
+          expected={"classiang-source-text-pretrain-cc0-full-report.json":"CC0-1.0","classiang-source-text-pretrain-cc-by-sa-full-report.json":"CC-BY-SA-4.0"}
+          for name,lid in expected.items():
+              r=json.loads((Path("artifacts")/name).read_text(encoding="utf-8"))
+              assert r["corpus_manifest_sha256"]==dh and r["source_seed_manifest_sha256"]==sh
+              assert r["pretraining_admission_policy_id"]==report["policy_id"] and r["pretraining_admission_ledger_sha256"]==lh
+              assert r["license_cohort"]==lid and r["locked_test_loaded"] is False and r["semantic_gold_used"] is False
+          p=Path("artifacts/provenance"); p.mkdir(parents=True,exist_ok=True)
+          shutil.copyfile(root/"manifest.json",p/"admitted_source_text_seed_manifest.json")
+          shutil.copyfile(root/"provenance-source-seed-manifest.json",p/"source_text_seed_manifest.json")
+          shutil.copyfile(root/"provenance-rights-decisions.json",p/"source_rights_decisions.json")
+          shutil.copyfile(root/"provenance-m19-queue-manifest.json",p/"m19_queue_manifest.json")
+          shutil.copyfile(".cache/pretraining-admitted/artifacts/source-text-pretraining-admission.json",p/"source_text_pretraining_admission.json")
+          shutil.copyfile(".cache/pretraining-admitted/artifacts/source-text-pretraining-admissions.jsonl",p/"source_text_pretraining_admissions.jsonl")
+          shutil.copyfile(root/"cc_by_sa_4.0/ATTRIBUTION.json",p/"CC-BY-SA-4.0_ATTRIBUTION.json")
+          print(json.dumps({"authorized_rows":report["authorized_rows"],"source_manifest_sha256":sh,"ledger_sha256":lh}))
+          PY
+      - name: Upload both isolated checkpoints, reports, and provenance
         uses: actions/upload-artifact@v4
         with:
-          name: classiang-source-text-pretraining-smoke
-          path: artifacts/classiang-source-text-pretrain-*
+          name: classiang-source-text-pretraining-results-admitted-v1
+          path: |
+            artifacts/classiang-source-text-pretrain-*
+            artifacts/classiang-source-text-generation-*.json
+            artifacts/provenance/**
+          if-no-files-found: error
+          retention-days: 30
+
+
+  pretrain-expanded:
+    needs: [detect, pretrain-admission]
+    if: needs.pretrain-admission.outputs.expanded_admitted == 'true' && needs.detect.outputs.should_run_expanded == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47652437043' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3" numpy
+      - name: Download exact expanded train/dev package
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-expanded-seed-v2
+          path: .cache/pretraining-expanded
+          repository: ${{ github.repository }}
+          run-id: ${{ github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download reusable 619-row baseline checkpoints
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-results-admitted-v1
+          path: .cache/pretraining-baseline
+          repository: ${{ github.repository }}
+          run-id: ${{ env.CHECKPOINT_SOURCE_RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify expanded and baseline provenance before training
+        run: |
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          root=Path(".cache/pretraining-expanded")
+          corpus=root/"expanded_admitted_seed"
+          m=json.loads((corpus/"manifest.json").read_text(encoding="utf-8"))
+          a=json.loads((root/"artifacts/expanded-source-admission.json").read_text(encoding="utf-8"))
+          ledger=(root/"artifacts/expanded-source-admission-ledger.jsonl").read_bytes()
+          assert hashlib.sha256(ledger).hexdigest()==a["admission_ledger_sha256"]
+          assert hashlib.sha256((corpus/"manifest.json").read_bytes()).hexdigest()==a["derived_manifest_sha256"]
+          assert a["authorized_total_rows"]==10453 and a["locked_test_opened"] is False and a["locked_test_copied"] is False
+          assert a["semantic_gold_admitted"] is False and a["training_eligible"] is False
+          assert m["total_record_count_across_license_sets"]==10453
+          assert not (corpus/"locked_test.jsonl").exists() and not (corpus/"cc_by_sa_4.0/locked_test.jsonl").exists()
+          baseline=Path(".cache/pretraining-baseline")
+          for stem in ("cc0","cc-by-sa"):
+              report=json.loads((baseline/f"classiang-source-text-pretrain-{stem}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              c=report["config"]
+              assert (c["dimension"],c["layers"],c["slots"],c["epochs"],c["max_seq_len_bytes"],c["parallel_span_loss_weight"])==(64,2,16,2,128,0.25)
+              assert report["locked_test_loaded"] is False and report["semantic_gold_used"] is False
+          print(json.dumps({"expanded_rows":10453,"baseline_run_id":os.environ["CHECKPOINT_SOURCE_RUN_ID"],"locked_test_opened":False}))
+          PY
+      - name: Test direct source-text pretraining on expanded cohorts
+        run: python -m unittest tests.test_classiang_native_text_pretrain -v
+      - name: Smoke-pretrain expanded CC0 cohort
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-expanded/expanded_admitted_seed \
+            --license-cohort CC0-1.0 --checkpoint artifacts/classiang-expanded-cc0-smoke.pt \
+            --report artifacts/classiang-expanded-cc0-smoke-report.json \
+            --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
+            --batch-size 4 --epochs 1 --max-train-records 4 --max-dev-records 4
+      - name: Smoke-pretrain expanded CC BY-SA cohort
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-expanded/expanded_admitted_seed \
+            --license-cohort CC-BY-SA-4.0 --checkpoint artifacts/classiang-expanded-cc-by-sa-smoke.pt \
+            --report artifacts/classiang-expanded-cc-by-sa-smoke-report.json \
+            --dimension 16 --layers 1 --slots 4 --max-seq-len 128 \
+            --batch-size 4 --epochs 1 --max-train-records 4 --max-dev-records 4
+      - name: Train expanded CC0 64x2 candidate on exact admitted records
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-expanded/expanded_admitted_seed \
+            --license-cohort CC0-1.0 --checkpoint artifacts/classiang-expanded-cc0-64x2.pt \
+            --report artifacts/classiang-expanded-cc0-64x2-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 32 --epochs 2
+      - name: Evaluate expanded CC0 model with canonical streaming decoder
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-expanded-cc0-64x2.pt \
+            --report artifacts/classiang-expanded-cc0-generation-report.json
+            --sampling-temperatures 0.7 1.0 1.3 --sampling-seeds 17 29
+      - name: Train expanded CC BY-SA 64x2 candidate in an isolated cohort
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-expanded/expanded_admitted_seed \
+            --license-cohort CC-BY-SA-4.0 --checkpoint artifacts/classiang-expanded-cc-by-sa-64x2.pt \
+            --report artifacts/classiang-expanded-cc-by-sa-64x2-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 16 --epochs 2
+      - name: Evaluate expanded CC BY-SA model with canonical streaming decoder
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-expanded-cc-by-sa-64x2.pt \
+            --report artifacts/classiang-expanded-cc-by-sa-generation-report.json
+            --sampling-temperatures 0.7 1.0 1.3 --sampling-seeds 17 29
+      - name: Train CC BY-SA causal-only objective ablation on identical admitted records
+        run: |
+          python -m prototype.classiang_native_text_pretrain \
+            --corpus-dir .cache/pretraining-expanded/expanded_admitted_seed \
+            --license-cohort CC-BY-SA-4.0 --checkpoint artifacts/classiang-expanded-cc-by-sa-causal-only-64x2.pt \
+            --report artifacts/classiang-expanded-cc-by-sa-causal-only-64x2-report.json \
+            --dimension 64 --layers 2 --slots 16 --max-seq-len 128 \
+            --batch-size 16 --epochs 2 --parallel-span-weight 0.0
+      - name: Evaluate causal-only CC BY-SA candidate with canonical streaming decoder
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-expanded-cc-by-sa-causal-only-64x2.pt \
+            --report artifacts/classiang-expanded-cc-by-sa-causal-only-generation-report.json
+            --sampling-temperatures 0.7 1.0 1.3 --sampling-seeds 17 29
+      - name: Compare joint and causal-only CC BY-SA objectives
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root=Path("artifacts")
+          joint=json.loads((root/"classiang-expanded-cc-by-sa-64x2-report.json").read_text(encoding="utf-8"))
+          causal=json.loads((root/"classiang-expanded-cc-by-sa-causal-only-64x2-report.json").read_text(encoding="utf-8"))
+          joint_gen=json.loads((root/"classiang-expanded-cc-by-sa-generation-report.json").read_text(encoding="utf-8"))
+          causal_gen=json.loads((root/"classiang-expanded-cc-by-sa-causal-only-generation-report.json").read_text(encoding="utf-8"))
+          for report in (joint, causal):
+              assert report["license_cohort"]=="CC-BY-SA-4.0"
+              assert report["locked_test_loaded"] is False and report["semantic_gold_used"] is False
+          assert joint["corpus_manifest_sha256"]==causal["corpus_manifest_sha256"]
+          assert joint["source_seed_manifest_sha256"]==causal["source_seed_manifest_sha256"]
+          assert joint["pretraining_admission_ledger_sha256"]==causal["pretraining_admission_ledger_sha256"]
+          assert (joint["train_records"],joint["dev_records"],joint["parameter_count"],joint["seed"]) == (causal["train_records"],causal["dev_records"],causal["parameter_count"],causal["seed"])
+          assert joint["config"]["parallel_span_loss_weight"]==0.25
+          assert causal["config"]["parallel_span_loss_weight"]==0.0
+          assert causal["config"]["epochs"]==joint["config"]["epochs"]==2
+          assert causal["config"]["dimension"]==joint["config"]["dimension"]==64
+          metrics=("mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate","mean_pairwise_common_span_ratio","max_pairwise_common_span_ratio")
+          comparison={
+              "format":"zhouyi-ai.native-classiang-parallel-objective-ablation",
+              "schema_version":1,
+              "cohort":"CC-BY-SA-4.0",
+              "controls":{"same_source_manifest":True,"same_admission_ledger":True,"same_train_dev_records":True,"same_model_size":True,"same_seed":True,"same_epochs":True,"same_optimizer":True,"same_decode":"greedy"},
+              "joint_objective":{"parallel_span_loss_weight":0.25,"validation_perplexity":joint["validation_metrics"]["perplexity"],"mean_next_byte_cross_entropy":joint["validation_metrics"]["mean_next_byte_cross_entropy"],"generation":{k:joint_gen[k] for k in metrics},"distinct_output_count":joint_gen["distinct_output_count"]},
+              "causal_only_objective":{"parallel_span_loss_weight":0.0,"validation_perplexity":causal["validation_metrics"]["perplexity"],"mean_next_byte_cross_entropy":causal["validation_metrics"]["mean_next_byte_cross_entropy"],"generation":{k:causal_gen[k] for k in metrics},"distinct_output_count":causal_gen["distinct_output_count"]},
+              "claim_boundary":"One controlled objective ablation on the same admitted CC BY-SA train/dev package. It can identify a generation/diversity trade-off for this checkpoint and prompt set only; it is not a semantic or CPG-EI capability evaluation."
+          }
+          (root/"classiang-expanded-cc-by-sa-objective-ablation.json").write_text(json.dumps(comparison,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+          print(json.dumps(comparison,ensure_ascii=False,indent=2))
+          PY
+      - name: Compare expanded data against reusable 619-row baseline
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          baseline=Path(".cache/pretraining-baseline")
+          root=Path("artifacts")
+          out={"format":"zhouyi-ai.native-classiang-expanded-data-comparison","schema_version":1,
+               "baseline_run_id":int(os.environ["CHECKPOINT_SOURCE_RUN_ID"]),
+               "fixed_model_config":{"dimension":64,"layers":2,"slots":16,"epochs":2,"max_seq_len_bytes":128,"parallel_span_loss_weight":0.25},
+               "cohorts":{}}
+          for lid,stem in (("CC0-1.0","cc0"),("CC-BY-SA-4.0","cc-by-sa")):
+              old=json.loads((baseline/f"classiang-source-text-pretrain-{stem}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              new=json.loads((root/f"classiang-expanded-{stem}-64x2-report.json").read_text(encoding="utf-8"))
+              oldgen=json.loads((baseline/f"classiang-source-text-generation-{stem}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              newgen=json.loads((root/f"classiang-expanded-{stem}-generation-report.json").read_text(encoding="utf-8"))
+              for report in (old,new):
+                  c=report["config"]
+                  assert report["license_cohort"]==lid
+                  assert (c["dimension"],c["layers"],c["slots"],c["epochs"],c["max_seq_len_bytes"],c["parallel_span_loss_weight"])==(64,2,16,2,128,0.25)
+                  assert report["locked_test_loaded"] is False and report["semantic_gold_used"] is False
+              assert new["train_records"]>old["train_records"] and new["dev_records"]>=old["dev_records"]
+              assert newgen["utf8_valid_output_count"]==newgen["prompt_count"] and newgen["outputs_with_replacement_character"]==0
+              before,after=old["validation_metrics"],new["validation_metrics"]
+              out["cohorts"][lid]={
+                  "baseline_train_records":old["train_records"],"expanded_train_records":new["train_records"],
+                  "baseline_dev_records":old["dev_records"],"expanded_dev_records":new["dev_records"],
+                  "baseline_validation_perplexity":before["perplexity"],"expanded_validation_perplexity":after["perplexity"],
+                  "expanded_over_baseline_ppl_ratio":after["perplexity"]/before["perplexity"],
+                  "baseline_next_byte_cross_entropy":before["mean_next_byte_cross_entropy"],
+                  "expanded_next_byte_cross_entropy":after["mean_next_byte_cross_entropy"],
+                  "baseline_parallel_span_top1":before["parallel_span_top1_accuracy"],
+                  "expanded_parallel_span_top1":after["parallel_span_top1_accuracy"],
+                  "baseline_parallel_span_cross_entropy":before["mean_parallel_span_cross_entropy"],
+                  "expanded_parallel_span_cross_entropy":after["mean_parallel_span_cross_entropy"],
+                  "baseline_generation_unique_character_ratio":oldgen["mean_unique_character_ratio"],
+                  "expanded_generation_unique_character_ratio":newgen["mean_unique_character_ratio"],
+                  "baseline_generation_trigram_repeat_rate":oldgen["mean_trigram_repeat_rate"],
+                  "expanded_generation_trigram_repeat_rate":newgen["mean_trigram_repeat_rate"],
+                  "expanded_utf8_valid_outputs":newgen["utf8_valid_output_count"],
+                  "generation_claim_boundary":newgen["claim_boundary"]}
+          out["claim_boundary"]=("Same 64x2 architecture, two epochs, EOS-masked parallel objective and separated license cohorts. "
+              "Validation loss and five-prompt greedy diagnostics do not establish semantic quality or foundation-model competence.")
+          (root/"classiang-expanded-data-comparison.json").write_text(json.dumps(out,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          print(json.dumps(out,ensure_ascii=False,indent=2))
+          PY
+      - name: Bind expanded checkpoints to exact source admission
+        run: |
+          python - <<'PY'
+          import hashlib,json,shutil
+          from pathlib import Path
+          root=Path(".cache/pretraining-expanded")
+          corpus=root/"expanded_admitted_seed"
+          admission=json.loads((root/"artifacts/expanded-source-admission.json").read_text(encoding="utf-8"))
+          ledger=(root/"artifacts/expanded-source-admission-ledger.jsonl").read_bytes()
+          derived=(corpus/"manifest.json").read_bytes()
+          assert hashlib.sha256(ledger).hexdigest()==admission["admission_ledger_sha256"]
+          assert hashlib.sha256(derived).hexdigest()==admission["derived_manifest_sha256"]
+          expected=(("CC0-1.0","classiang-expanded-cc0-64x2.pt","classiang-expanded-cc0-64x2-report.json"),
+                    ("CC-BY-SA-4.0","classiang-expanded-cc-by-sa-64x2.pt","classiang-expanded-cc-by-sa-64x2-report.json"),
+                    ("CC-BY-SA-4.0","classiang-expanded-cc-by-sa-causal-only-64x2.pt","classiang-expanded-cc-by-sa-causal-only-64x2-report.json"))
+          for lid,ck,rp in expected:
+              report=json.loads((Path("artifacts")/rp).read_text(encoding="utf-8"))
+              assert report["license_cohort"]==lid
+              assert report["checkpoint_sha256"]==hashlib.sha256((Path("artifacts")/ck).read_bytes()).hexdigest()
+              assert report["corpus_manifest_sha256"]==hashlib.sha256(derived).hexdigest()
+              assert report["pretraining_admission_policy_id"]==admission["policy_id"]
+              assert report["pretraining_admission_ledger_sha256"]==admission["admission_ledger_sha256"]
+              assert report["locked_test_loaded"] is False and report["semantic_gold_used"] is False
+          p=Path("artifacts/expanded-provenance"); p.mkdir(parents=True,exist_ok=True)
+          files=((corpus/"manifest.json","expanded_source_manifest.json"),
+                 (corpus/"provenance-source-seed-manifest.json","source_seed_manifest.json"),
+                 (corpus/"provenance-source-scope-expansion-decision.json","source_scope_expansion_decision.json"),
+                 (corpus/"provenance-existing-g1-receipts.jsonl","existing_g1_receipts.jsonl"),
+                 (corpus/"provenance-input-digests.json","expanded_input_digests.json"),
+                 (root/"artifacts/expanded-source-admission.json","expanded_source_admission.json"),
+                 (root/"artifacts/expanded-source-admission-ledger.jsonl","expanded_source_admission_ledger.jsonl"),
+                 (root/"artifacts/source-seed-allowlist-extraction-report.json","seed_allowlist_extraction_report.json"))
+          for source,target in files: shutil.copyfile(source,p/target)
+          print(json.dumps({"authorized_rows":admission["authorized_total_rows"],"ledger_sha256":admission["admission_ledger_sha256"],
+                            "locked_test_opened":False,"semantic_gold_admitted":False}))
+          PY
+      - name: Upload expanded checkpoints, comparisons and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: classiang-expanded-source-text-model-results-v2
+          path: |
+            artifacts/classiang-expanded-*
+            artifacts/classiang-expanded-data-comparison.json
+            artifacts/classiang-expanded-cc-by-sa-objective-ablation.json
+            artifacts/expanded-provenance/**
+          if-no-files-found: error
+          retention-days: 30
+
+  # Decoder-only/model-inference changes should reuse the already-built dual-license
+  # checkpoints. They must not launch the expensive full-corpus pretraining job.
+  evaluate-existing-checkpoints:
+    needs: [detect, pretrain-admission]
+    # Old checkpoints are not re-evaluated until their source rows pass the
+    # same use-specific admission policy as a fresh pretraining run.
+    if: needs.pretrain-admission.outputs.admitted == 'true' && needs.detect.outputs.should_run == 'false' && needs.detect.outputs.has_checkpoints == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CHECKPOINT_SOURCE_RUN_ID: ${{ inputs.checkpoint_source_run_id || '47652437043' }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47652437016' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3" numpy
+      - name: Download existing dual-license checkpoints without retraining
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-results-admitted-v1
+          path: artifacts
+          repository: ${{ github.repository }}
+          run-id: ${{ env.CHECKPOINT_SOURCE_RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify admitted provenance sidecars from the checkpoint artifact
+        run: |
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          p=Path("artifacts/provenance")
+          a=json.loads((p/"source_text_pretraining_admission.json").read_text(encoding="utf-8"))
+          assert hashlib.sha256((p/"source_text_seed_manifest.json").read_bytes()).hexdigest()==a["source_seed_manifest_sha256"]
+          assert hashlib.sha256((p/"admitted_source_text_seed_manifest.json").read_bytes()).hexdigest()==a["derived_manifest_sha256"]
+          assert hashlib.sha256((p/"source_text_pretraining_admissions.jsonl").read_bytes()).hexdigest()==a["admission_ledger_sha256"]
+          assert a["authorized_rows"]==619 and a["locked_test_opened"] is False
+          PY
+
+      - name: Verify both existing full checkpoints are present
+        run: |
+          test -s artifacts/classiang-source-text-pretrain-cc0-full.pt
+          test -s artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt
+          test -s artifacts/classiang-source-text-generation-cc0-report.json
+          test -s artifacts/classiang-source-text-generation-cc-by-sa-report.json
+      - name: Verify checkpoint hashes and exact admitted provenance
+        run: |
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          p=Path("artifacts"); q=p/"provenance"
+          a=json.loads((q/"source_text_pretraining_admission.json").read_text(encoding="utf-8"))
+          ledger=(q/"source_text_pretraining_admissions.jsonl").read_bytes()
+          assert hashlib.sha256(ledger).hexdigest()==a["admission_ledger_sha256"]
+          for lid,ck,rp in (("CC0-1.0","classiang-source-text-pretrain-cc0-full.pt","classiang-source-text-pretrain-cc0-full-report.json"),
+                            ("CC-BY-SA-4.0","classiang-source-text-pretrain-cc-by-sa-full.pt","classiang-source-text-pretrain-cc-by-sa-full-report.json")):
+              report=json.loads((p/rp).read_text(encoding="utf-8"))
+              assert report["license_cohort"]==lid
+              assert report["checkpoint_sha256"]==hashlib.sha256((p/ck).read_bytes()).hexdigest()
+              assert report["source_seed_manifest_sha256"]==a["source_seed_manifest_sha256"]
+              assert report["pretraining_admission_ledger_sha256"]==a["admission_ledger_sha256"]
+              assert report["locked_test_loaded"] is False and report["semantic_gold_used"] is False
+          assert a["authorized_rows"]==619 and a["locked_test_opened"] is False
+          PY
+
+      - name: Re-evaluate CC0 checkpoint with current canonical UTF-8 constrained decoder
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc0-full.pt \
+            --report artifacts/classiang-source-text-generation-cc0-current-report.json
+      - name: Re-evaluate CC BY-SA checkpoint with current canonical UTF-8 constrained decoder
+        run: |
+          python -m prototype.classiang_native_generation_eval \
+            --checkpoint artifacts/classiang-source-text-pretrain-cc-by-sa-full.pt \
+            --report artifacts/classiang-source-text-generation-cc-by-sa-current-report.json
+      - name: Compare current decoding against the two-epoch baseline
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path("artifacts")
+          cohorts = {
+              "CC0-1.0": ("classiang-source-text-generation-cc0-report.json",
+                          "classiang-source-text-generation-cc0-current-report.json"),
+              "CC-BY-SA-4.0": ("classiang-source-text-generation-cc-by-sa-report.json",
+                              "classiang-source-text-generation-cc-by-sa-current-report.json"),
+          }
+          comparison = {"format": "zhouyi-ai.native-classiang-decoder-regression-comparison",
+                        "schema_version": 1, "source_run_id": int(os.environ["SOURCE_RUN_ID"]),
+                        "cohorts": {}}
+          for name, (baseline_name, current_name) in cohorts.items():
+              baseline = json.loads((root / baseline_name).read_text(encoding="utf-8"))
+              current = json.loads((root / current_name).read_text(encoding="utf-8"))
+              assert current["utf8_valid_output_count"] == current["prompt_count"], (
+                  name, current["utf8_valid_output_count"], current["prompt_count"]
+              )
+              assert current["outputs_with_replacement_character"] == 0
+              comparison["cohorts"][name] = {
+                  "prompt_count": current["prompt_count"],
+                  "utf8_valid_output_count": current["utf8_valid_output_count"],
+                  "outputs_with_replacement_character": current["outputs_with_replacement_character"],
+                  "baseline_mean_unique_character_ratio": baseline["mean_unique_character_ratio"],
+                  "current_mean_unique_character_ratio": current["mean_unique_character_ratio"],
+                  "baseline_mean_trigram_repeat_rate": baseline["mean_trigram_repeat_rate"],
+                  "current_mean_trigram_repeat_rate": current["mean_trigram_repeat_rate"],
+                  "distinct_output_count": current["distinct_output_count"],
+              }
+          (root / "classiang-decoder-regression-comparison.json").write_text(
+              json.dumps(comparison, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(comparison, ensure_ascii=False, indent=2))
+          PY
+      - name: Upload independent checkpoint re-evaluation reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: classiang-current-decoder-checkpoint-evaluation
+          path: |
+            artifacts/classiang-source-text-generation-cc0-current-report.json
+            artifacts/classiang-source-text-generation-cc-by-sa-current-report.json
+            artifacts/classiang-decoder-regression-comparison.json
           if-no-files-found: error
           retention-days: 30

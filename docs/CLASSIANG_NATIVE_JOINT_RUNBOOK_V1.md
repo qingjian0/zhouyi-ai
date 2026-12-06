@@ -85,3 +85,79 @@ python -m prototype.classiang_native_joint train \
 ## 科学验收
 
 一次训练成功只证明工程路径可执行。真实类象能力仍需多随机种子、source-family/object-family/context-family holdout、组合 OOD、跨域迁移、反例修正、校准、拒绝质量、消融和预算匹配强基线。合成训练结果不能表述为已经理解《周易》或《道德经》。
+
+
+## Unsupervised source-text pretraining admission
+
+The provisional byte-LM pretraining lane is separate from semantic Gold admission, but it is not an unrestricted use of every text row in an open-license cohort. The consumer requires each train **and** dev record to carry **unsupervised_pretraining_permitted: true**, a non-empty **unsupervised_pretraining_review_id**, and four matching review bindings: **unsupervised_pretraining_review_source_text_sha256**, **unsupervised_pretraining_review_license_id**, **unsupervised_pretraining_review_source_uri**, and **unsupervised_pretraining_review_upstream_commit**. Those fields must exactly match the current row's text digest, license cohort, source URI, and pinned upstream revision. The trainer records admitted row counts and review references in its JSON training report.
+
+These fields are intentionally distinct from **semantic_gold_admitted** and the general **training_eligible** field. A false Gold/general-training flag is not silently reinterpreted as permission for byte-LM training, and an open license declaration alone does not satisfy this project-specific use gate. No field is inferred or auto-filled by the trainer.
+
+The source-text pretraining workflow first emits a pinned-manifest admission report. If any train/dev row lacks the explicit use-specific permission or review reference, or if its review metadata is not bound to the current text digest and source lineage, the report is **blocked_missing_use_specific_admission** and both fresh pretraining and legacy checkpoint re-evaluation are skipped. This is a project data-use control, not a legal opinion or a Gold review. Existing checkpoints produced before this gate remain historical artifacts; re-evaluation does not retroactively establish their admission status.
+## CC0 source-text warm-start (native language pretraining → joint CPG-EI Gold)
+
+The source-text pretraining checkpoint can initialize the language branch of the joint model. This is a parameter warm-start, not a promotion of source text into semantic Gold. The joint run must still pass its independent M19/M1/M2 and dual-purpose language/structure rights preflight.
+
+For the current full source-text pretraining workflow, the CC0 checkpoint configuration is:
+
+- `d_model=32`
+- `layers=1`
+- `slots=8`
+- `max_seq_len=128`
+- canonical vocabulary size 259
+- parallel prediction horizon 4
+
+The joint trainer requires an exact configuration match. Its defaults (128/2/16/512) therefore **must not** be used with this checkpoint. Supply the matching dimensions and both the checkpoint and its exact report sidecar:
+
+```bash
+python -m prototype.classiang_native_joint train \
+  --graph artifacts/train-validation.graph.json \
+  --test-graph artifacts/locked-test.graph.json \
+  --train-labels artifacts/train-labels.jsonl \
+  --validation-labels artifacts/validation-labels.jsonl \
+  --test-labels artifacts/locked-test-labels.jsonl \
+  --train-admission artifacts/train-admission.jsonl \
+  --validation-admission artifacts/validation-admission.jsonl \
+  --test-admission artifacts/locked-test-admission.jsonl \
+  --m1-database artifacts/m1-evidence.sqlite3 \
+  --train-rights-receipts artifacts/train-rights.jsonl \
+  --validation-rights-receipts artifacts/validation-rights.jsonl \
+  --test-rights-receipts artifacts/locked-test-rights.jsonl \
+  --initial-language-checkpoint artifacts/classiang-source-text-pretrain-cc0-full.pt \
+  --initial-language-report artifacts/classiang-source-text-pretrain-cc0-full-report.json \
+  --d-model 32 --layers 1 --slots 8 --max-seq-len 128 \
+  --checkpoint artifacts/classiang-native-joint.pt \
+  --report artifacts/classiang-native-joint-report.json \
+  --device auto
+```
+
+The filenames above refer to the isolated CC0 artifact produced by the pinned source-text workflow; verify the actual downloaded artifact names and report/checkpoint SHA-256 pairing before use. The CC-BY-SA checkpoint is deliberately rejected by this CC0 warm-start path. Keep it in its own licensed cohort and do not combine it into a CC0 joint checkpoint without a separately reviewed licensing and distribution design.
+
+The joint trainer then updates the initialized language model together with the differentiable native structure encoder under the existing language, structure, and alignment losses. This is the intended route for testing whether unsupervised byte-language representations become useful to the CPG-EI structural branch. It is not evidence of semantic reasoning until the Gold admission and held-out capability evaluations are complete.
+
+
+## 2026-12-06 exact-scope native byte-LM admission
+
+The native source-text fast lane now consumes a derived train/dev-only package joined against the pinned M19 queue and the existing source-seed artifact. It does not infer permission from an open-license label alone. Current delegated project-use decisions authorize 409 exact Gujilab CC0 M19 records across 16 clean M1 documents, while 126 mixed Zhouyi/Shangshu records and ctext-derived records remain excluded. A separate ECT-KRP CC BY-SA 4.0 decision covers 221 exact M19 records across seven works, with attribution, license-link, modification notice and share-alike obligations preserved.
+
+Exact comparison of text SHA-256, UTF-8 byte length, upstream URI/commit, M1 document ID and byte-span digest produces a **619-row train/dev-only subset**: 398 CC0 (386 train, 12 dev) and 221 CC BY-SA (201 train, 20 dev). One approved CC0 queue record assigned to locked-test is omitted using the manifest family assignment; the locked-test file is never opened or copied. Ten other approved queue records are absent from the pinned seed and are not synthesized. Every admitted row is bound to the exact source text and a per-work G1 internal source-use review record. The subset remains `semantic_gold_admitted=false` and `training_eligible=false`; this decision does not authenticate a witness or establish semantic Gold.
+
+
+## 2026-12-06 controlled training-duration comparison
+
+Both license cohorts were trained from the same exact 619-row admitted subset with the same 64-dimension, two-layer, 16-slot model, 128-byte stream chunks, EOS-boundary-masked parallel spans and parallel loss weight 0.25. Four epochs reduced dev next-byte perplexity but degraded five-prompt greedy diversity/repetition diagnostics:
+
+| Cohort | 2-epoch PPL | 4-epoch PPL | 2-epoch unique-char ratio | 4-epoch unique-char ratio | 4-epoch trigram repeat |
+|---|---:|---:|---:|---:|---:|
+| CC0 | 41.87 | 14.79 | 67.99% | 36.26% | 46.51% |
+| CC BY-SA 4.0 | 13.85 | 11.07 | 38.89% | 23.33% | 16.54% |
+
+The CC0 pairwise common-span ratio rose from 0.617 to 0.879; the CC BY-SA ratio rose from 0.843 to 0.872, and distinct outputs fell from five to four. These are only five greedy prompts, not semantic benchmarks. Four epochs are **not promoted**: lower teacher-forced loss alone is insufficient evidence of better free-running language generation. Keep two epochs as the conservative baseline until larger-data experiments and semantic Gold evaluation are complete.
+
+The parallel-span weight comparison also retains 0.25 as the current default. Weight 1.0 slightly improved parallel-span Top-1 (CC0 10.79% to 11.81%; CC BY-SA 15.36% to 16.36%) but worsened the primary next-byte PPL (CC0 41.87 to 42.66; CC BY-SA 13.85 to 14.24).
+
+## 2026-12-06 expanded source-text train/dev scope
+
+A second exact-scope package is being added alongside the original 619-row pilot. It preserves 25 Gujilab CC0 source families (9,666 train / 147 dev after excluding four ctext-derived rows and adding 12 already receipt-authorized Zhouyi spans plus the separate Shuogua and Xici-Lower G1 objects) and 45 ECT-KRP CC BY-SA 4.0 source families (561 train / 79 dev after excluding 296 NoPuzzle/Wikisource transcription rows). Total: 10,453 separately licensed train/dev rows. Every source-seed row is rechecked against the pinned candidate-manifest identity, upstream commit, URI, text digest and exact M1 byte span. The M1 SQLite evidence is opened immutable/read-only. Existing G1 receipt scopes are reused for the twelve Zhouyi spans and two Ten-Wings objects; all unlisted bytes remain excluded.
+
+The source-seed ZIP is extracted through a fixed seven-member allowlist: candidate metadata, M1 evidence, seed manifest and train/dev files only. Locked-test members are never opened or extracted. The upstream acquisition workflow now publishes only those train/dev files, not locked-test files. CC0 and CC BY-SA remain isolated; ECT-KRP attribution, license link, modification notice and share-alike conditions are preserved. This is internal project-use admission only: semantic Gold and general training eligibility remain false, and public distribution is a separate review.

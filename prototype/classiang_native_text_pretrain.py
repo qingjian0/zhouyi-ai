@@ -5,6 +5,7 @@ the existing source-family train/dev split and never opens locked_test.
 """
 from __future__ import annotations
 import argparse, hashlib, json, math, random
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Sequence
 try:
@@ -12,9 +13,12 @@ try:
 except ImportError as exc:
     raise ImportError("Install the optional model extra: pip install -e '.[model]'") from exc
 from prototype.classiang_native_language import (
-    PAD_ID, NativeClassiangLanguageModel, NativeLanguageConfig,
-    causal_language_loss, encode_utf8_bytes, save_native_language_checkpoint,
+    PAD_ID, NativeClassiangLanguageModel, NativeLanguageConfig, NativeLanguageStreamState,
+    causal_language_loss, parallel_span_boundary_mask, parallel_span_loss, encode_utf8_bytes, save_native_language_checkpoint,
+    native_language_model_sha256, native_language_model_parameter_versions,
 )
+
+UNSUPERVISED_USE = "unsupervised_byte_lm_pretraining"
 
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -69,6 +73,31 @@ def _load_split(root: Path, split_specs: dict, split: str, license_id: str) -> l
             raise ValueError(f"{split} row {n} is outside the requested license cohort")
         if not row.get("source_family_id"):
             raise ValueError(f"{split} row {n} lacks source-family identity")
+        # This byte-LM fast lane has a separate use-specific admission gate.
+        # Neither an open-source license nor semantic_gold_admitted=False
+        # implies permission to use a source row for unsupervised pretraining.
+        if row.get("unsupervised_pretraining_permitted") is not True:
+            raise ValueError(
+                f"{split} row {n} lacks explicit unsupervised_pretraining_permitted=true"
+            )
+        review_id = row.get("unsupervised_pretraining_review_id")
+        if not isinstance(review_id, str) or not review_id.strip():
+            raise ValueError(
+                f"{split} row {n} lacks an unsupervised pretraining review reference"
+            )
+        review_bindings = {
+            "unsupervised_pretraining_review_source_text_sha256": row["text_sha256"],
+            "unsupervised_pretraining_review_license_id": license_id,
+            "unsupervised_pretraining_review_source_uri": row.get("source_uri"),
+            "unsupervised_pretraining_review_upstream_commit": row.get("upstream_commit"),
+            "unsupervised_pretraining_review_allowed_use": UNSUPERVISED_USE,
+        }
+        for field, expected in review_bindings.items():
+            if (not isinstance(expected, str) or not expected.strip()
+                    or row.get(field) != expected):
+                raise ValueError(
+                    f"{split} row {n} has an unsupervised pretraining review binding mismatch: {field}"
+                )
         rows.append(row)
     if len(rows) != spec["record_count"]:
         raise ValueError(f"{split} record count mismatch")
@@ -128,38 +157,219 @@ def _batches(rows, *, max_seq_len, batch_size, seed, epoch, shuffle):
     if pending:
         yield collate(pending)
 
-def _evaluate(model, rows, *, max_seq_len, batch_size):
-    was_training = model.training
-    model.eval()
-    loss_sum = targets = windows = 0
-    try:
-        with torch.no_grad():
-            for batch in _batches(rows, max_seq_len=max_seq_len, batch_size=batch_size,
-                                  seed=0, epoch=0, shuffle=False):
-                loss = causal_language_loss(model(batch)["logits"], batch)
-                count = int((batch[:, 1:] != PAD_ID).sum().item())
-                loss_sum += float(loss.item()) * count
-                targets += count
-                windows += int(batch.shape[0])
-    finally:
-        model.train(was_training)
+def _detach_stream_state(
+    state: NativeLanguageStreamState, *, model: NativeClassiangLanguageModel,
+) -> NativeLanguageStreamState:
+    """Truncate BPTT and deliberately bind carried state to post-step weights.
+
+    Stateful pretraining updates weights between chunks while retaining the
+    detached recurrent summary. This explicit rebind records that documented
+    truncated-BPTT transition; ordinary callers cannot silently relabel a stale
+    state as belonging to new weights.
+    """
+    return NativeLanguageStreamState(
+        recurrent_states=tuple(value.detach() for value in state.recurrent_states),
+        position_offset=state.position_offset,
+        batch_size=state.batch_size,
+        next_token_logits=state.next_token_logits.detach(),
+        next_parallel_logits=(None if state.next_parallel_logits is None
+                              else state.next_parallel_logits.detach()),
+        utf8_states=state.utf8_states,
+        eos_finished=state.eos_finished,
+        eos_finished_rows=state.eos_finished_rows,
+        model_sha256=native_language_model_sha256(model),
+        model_identity=id(model),
+        model_parameter_versions=native_language_model_parameter_versions(model),
+    )
+
+
+def _run_stateful_stream_epoch(model, rows, *, max_seq_len, batch_size, seed=0,
+                               epoch=0, shuffle=False, optimizer=None,
+                               mask_cross_document_parallel_spans=True,
+                               parallel_span_weight=0.25):
+    """Pack admitted records into continuous lanes and carry GRU state across chunks.
+
+    BOS/EOS delimit documents. Each lane is contiguous within the packed train
+    split; hidden state is detached at chunk boundaries to bound BPTT memory.
+    The same chunks train both next-byte and parallel-span prediction heads.
+    """
+    if type(mask_cross_document_parallel_spans) is not bool:
+        raise ValueError("mask_cross_document_parallel_spans must be a boolean")
+    if isinstance(parallel_span_weight, bool) or not isinstance(parallel_span_weight, (int, float)) or not math.isfinite(parallel_span_weight) or parallel_span_weight < 0:
+        raise ValueError("parallel_span_weight must be finite and non-negative")
+
+    ordered = list(rows)
+    if shuffle:
+        random.Random(seed + epoch).shuffle(ordered)
+    tokens = []
+    for row in ordered:
+        tokens.extend(encode_utf8_bytes(row["text"]))
+    if len(tokens) <= batch_size:
+        raise ValueError("packed stream is too short for the requested batch size")
+    lane_length = (len(tokens) - 1) // batch_size
+    if lane_length < 1:
+        raise ValueError("packed stream lanes must contain at least one prediction target")
+    lane_starts = [index * lane_length for index in range(batch_size)]
+    state = None
+    offset = targets = steps = loss_sum = 0
+    parallel_loss_sum = parallel_targets = parallel_correct = 0
+    horizon = model.config.parallel_prediction_horizon
+    while offset < lane_length:
+        width = min(max_seq_len, lane_length - offset)
+        input_ids = torch.tensor(
+            [tokens[start + offset:start + offset + width] for start in lane_starts],
+            dtype=torch.long,
+        )
+        target_ids = torch.tensor(
+            [tokens[start + offset + 1:start + offset + width + 1] for start in lane_starts],
+            dtype=torch.long,
+        )
+        if optimizer is not None:
+            optimizer.zero_grad(set_to_none=True)
+        output, next_state = model.forward_stream(
+            input_ids, state, include_parallel_logits=True,
+        )
+        next_byte_loss = torch.nn.functional.cross_entropy(
+            output["logits"].reshape(-1, model.config.vocab_size), target_ids.reshape(-1),
+        )
+        parallel_target_mask = (
+            parallel_span_boundary_mask(input_ids, horizon)
+            if mask_cross_document_parallel_spans else None
+        )
+        span_loss = parallel_span_loss(
+            output["parallel_logits"], input_ids, target_mask=parallel_target_mask,
+        )
+        objective = next_byte_loss + parallel_span_weight * span_loss
+        if not torch.isfinite(objective):
+            raise FloatingPointError("non-finite stateful stream language loss")
+        count = int(target_ids.numel())
+        span_count = 0
+        loss_sum += float(next_byte_loss.detach().item()) * count
+        targets += count
+        for offset_h in range(1, horizon + 1):
+            usable = width - offset_h
+            if usable <= 0:
+                continue
+            predictions = output["parallel_logits"][:, :usable, offset_h - 1, :].argmax(dim=-1)
+            expected = input_ids[:, offset_h:]
+            valid_targets = expected.ne(PAD_ID)
+            if parallel_target_mask is not None:
+                valid_targets &= parallel_target_mask[:, :usable, offset_h - 1]
+            span_count += int(valid_targets.sum().item())
+            parallel_correct += int((predictions.eq(expected) & valid_targets).sum().item())
+        parallel_loss_sum += float(span_loss.detach().item()) * span_count
+        parallel_targets += span_count
+        steps += 1
+        if optimizer is not None:
+            objective.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            optimizer.step()
+        state = _detach_stream_state(next_state, model=model)
+        offset += width
     if not targets:
-        raise ValueError("validation produced no next-byte targets")
+        raise ValueError("stateful stream produced no next-byte targets")
     mean = loss_sum / targets
     return {"mean_next_byte_cross_entropy": mean,
             "perplexity": math.exp(min(mean, 30.0)),
-            "target_byte_count": targets, "window_count": windows,
-            "record_count": len(rows)}
+            "target_byte_count": targets,
+            "window_count": steps * batch_size,
+            "stream_chunk_count": steps,
+            "stream_lane_tokens": lane_length,
+            "stream_final_position_offset": state.position_offset,
+            "mean_parallel_span_cross_entropy": parallel_loss_sum / max(1, parallel_targets),
+            "parallel_span_top1_accuracy": parallel_correct / max(1, parallel_targets),
+            "parallel_target_count": parallel_targets}
+
+
+def _evaluate(
+    model, rows, *, max_seq_len, batch_size,
+    mask_cross_document_parallel_spans=True, parallel_span_weight=0.25,
+):
+    was_training = model.training
+    model.eval()
+    try:
+        with torch.no_grad():
+            metrics = _run_stateful_stream_epoch(
+                model, rows, max_seq_len=max_seq_len, batch_size=batch_size,
+                seed=0, epoch=0, shuffle=False,
+                mask_cross_document_parallel_spans=mask_cross_document_parallel_spans,
+                parallel_span_weight=parallel_span_weight,
+            )
+    finally:
+        model.train(was_training)
+    return metrics
+
+def _source_distribution(rows):
+    """Summarize byte/document/character balance without copying source text."""
+    family_bytes = defaultdict(int)
+    family_records = Counter()
+    character_counts = Counter()
+    document_lengths = []
+    for row in rows:
+        text = row["text"]
+        family = row.get("source_family_id")
+        if not isinstance(family, str) or not family:
+            raise ValueError("source distribution requires source_family_id")
+        byte_count = len(text.encode("utf-8"))
+        family_bytes[family] += byte_count
+        family_records[family] += 1
+        document_lengths.append(byte_count)
+        character_counts.update(text)
+    total_bytes = sum(family_bytes.values())
+    total_characters = sum(character_counts.values())
+    entropy = (
+        -sum((count / total_characters) * math.log2(count / total_characters)
+             for count in character_counts.values())
+        if total_characters else 0.0
+    )
+    ordered_lengths = sorted(document_lengths)
+    p95_index = max(0, math.ceil(0.95 * len(ordered_lengths)) - 1)
+    return {
+        "record_count": len(rows),
+        "utf8_byte_count": total_bytes,
+        "source_family_count": len(family_bytes),
+        "document_length_bytes": {
+            "mean": total_bytes / len(rows) if rows else 0.0,
+            "median": (
+                (ordered_lengths[(len(ordered_lengths) - 1) // 2]
+                 + ordered_lengths[len(ordered_lengths) // 2]) / 2
+                if ordered_lengths else 0.0
+            ),
+            "p95": ordered_lengths[p95_index] if ordered_lengths else 0,
+            "max": max(ordered_lengths, default=0),
+        },
+        "character_count": total_characters,
+        "unique_character_count": len(character_counts),
+        "character_entropy_bits": entropy,
+        "top_characters": [
+            {"character": character, "count": count,
+             "share": count / total_characters}
+            for character, count in character_counts.most_common(20)
+        ],
+        "source_families_by_bytes": [
+            {"source_family_id": family, "record_count": family_records[family],
+             "utf8_byte_count": count, "byte_share": count / total_bytes}
+            for family, count in sorted(
+                family_bytes.items(), key=lambda item: (-item[1], item[0])
+            )
+        ],
+    }
+
 
 def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
         license_cohort="CC0-1.0", train_work=None,
         dimension=64, layers=1, slots=8, max_seq_len=256, batch_size=8,
         epochs=1, learning_rate=2e-4, weight_decay=0.01, seed=17,
-        max_train_records=0, max_dev_records=0):
+        max_train_records=0, max_dev_records=0,
+        mask_cross_document_parallel_spans=True, parallel_span_weight=0.25):
     if min(dimension, layers, slots, batch_size, epochs) < 1 or max_seq_len < 2:
         raise ValueError("invalid model dimensions or training settings")
     if learning_rate <= 0 or weight_decay < 0:
         raise ValueError("invalid optimizer settings")
+    if type(mask_cross_document_parallel_spans) is not bool:
+        raise ValueError("mask_cross_document_parallel_spans must be a boolean")
+    if isinstance(parallel_span_weight, bool) or not isinstance(parallel_span_weight, (int, float)) or not math.isfinite(parallel_span_weight) or parallel_span_weight < 0:
+        raise ValueError("parallel_span_weight must be finite and non-negative")
     if Path(checkpoint_path).resolve() == Path(report_path).resolve():
         raise ValueError("checkpoint and report paths must differ")
     snapshot, train, dev = load_source_text_seed(corpus_dir, license_cohort=license_cohort)
@@ -181,41 +391,77 @@ def train_from_source_text_seed(*, corpus_dir, checkpoint_path, report_path,
     epoch_metrics = []
     for epoch in range(epochs):
         model.train()
-        loss_sum = targets = windows = 0
-        for batch in _batches(train, max_seq_len=max_seq_len, batch_size=batch_size,
-                              seed=seed, epoch=epoch, shuffle=True):
-            optimizer.zero_grad(set_to_none=True)
-            loss = causal_language_loss(model(batch)["logits"], batch)
-            if not torch.isfinite(loss):
-                raise FloatingPointError("non-finite source-text language loss")
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            optimizer.step()
-            count = int((batch[:, 1:] != PAD_ID).sum().item())
-            loss_sum += float(loss.detach().item()) * count
-            targets += count
-            windows += int(batch.shape[0])
-        if not targets:
-            raise ValueError("training produced no next-byte targets")
-        epoch_metrics.append({"epoch": epoch + 1, "train_cross_entropy": loss_sum / targets,
-                              "train_target_bytes": targets, "train_windows": windows})
-    validation = _evaluate(model, dev, max_seq_len=max_seq_len, batch_size=batch_size)
+        metrics = _run_stateful_stream_epoch(
+            model, train, max_seq_len=max_seq_len, batch_size=batch_size,
+            seed=seed, epoch=epoch, shuffle=True, optimizer=optimizer,
+            mask_cross_document_parallel_spans=mask_cross_document_parallel_spans,
+            parallel_span_weight=parallel_span_weight,
+        )
+        epoch_metrics.append({
+            "epoch": epoch + 1,
+            "train_cross_entropy": metrics["mean_next_byte_cross_entropy"],
+            "train_target_bytes": metrics["target_byte_count"],
+            "train_windows": metrics["window_count"],
+            "stream_chunk_count": metrics["stream_chunk_count"],
+            "stream_lane_tokens": metrics["stream_lane_tokens"],
+            "stream_final_position_offset": metrics["stream_final_position_offset"],
+            "train_objective": (
+                f"next_byte_ce+{parallel_span_weight:g}*parallel_span_ce"
+                + ("+within_document_eos_mask" if mask_cross_document_parallel_spans else "")
+            ),
+            "train_parallel_span_cross_entropy": metrics["mean_parallel_span_cross_entropy"],
+            "train_parallel_span_top1_accuracy": metrics["parallel_span_top1_accuracy"],
+            "parallel_target_count": metrics["parallel_target_count"],
+        })
+    validation = _evaluate(
+        model, dev, max_seq_len=max_seq_len, batch_size=batch_size,
+        mask_cross_document_parallel_spans=mask_cross_document_parallel_spans,
+    )
     save_native_language_checkpoint(model, checkpoint_path)
+    admission_metadata = snapshot["manifest"].get("unsupervised_pretraining_admission", {})
     report = {
         "format": "zhouyi-ai.native-classiang-source-text-pretraining-report",
         "schema_version": 1, "model_type": model.model_type,
         "architecture": model.architecture, "parameter_count": model.parameter_count(),
         "seed": seed, "config": {"dimension": dimension, "layers": layers, "slots": slots,
         "max_seq_len_bytes": max_seq_len, "batch_size": batch_size, "epochs": epochs,
-        "learning_rate": learning_rate, "weight_decay": weight_decay},
+        "parallel_prediction_horizon": model.config.parallel_prediction_horizon,
+        "parallel_span_cross_document_masking": mask_cross_document_parallel_spans,
+        "parallel_span_boundary_policy": (
+            "within_document_only" if mask_cross_document_parallel_spans
+            else "packed_stream_baseline"
+        ),
+        "learning_rate": learning_rate, "weight_decay": weight_decay,
+        "parallel_span_loss_weight": parallel_span_weight,
+        "stateful_stream_training": True, "truncated_bptt_chunk_bytes": max_seq_len,
+        "training_objective": (
+            f"next_byte_ce+{parallel_span_weight:g}*parallel_span_ce"
+            + ("+within_document_eos_mask" if mask_cross_document_parallel_spans else "")
+        )},
         "corpus_manifest_sha256": snapshot["manifest_sha256"],
+        "source_seed_manifest_sha256": admission_metadata.get("source_seed_manifest_sha256", snapshot["manifest_sha256"]),
+        "pretraining_admission_policy_id": admission_metadata.get("policy_id"),
+        "pretraining_admission_ledger_sha256": admission_metadata.get("admission_ledger_sha256"),
         "seed_manifest_upstream_commit": snapshot["manifest"].get("upstream_commit"),
         "license_cohort": snapshot["license"],
         "source_repository": snapshot.get("source_repository"),
         "source_commit": snapshot.get("source_commit"),
         "attribution_required": snapshot["attribution_required"],
         "share_alike_required": snapshot["share_alike_required"],
+        "unsupervised_pretraining_admission": {
+            "policy": admission_metadata.get("policy", "explicit_per_record_permission_and_review_reference"),
+            "policy_id": admission_metadata.get("policy_id"),
+            "source_seed_manifest_sha256": admission_metadata.get("source_seed_manifest_sha256", snapshot["manifest_sha256"]),
+            "admission_ledger_sha256": admission_metadata.get("admission_ledger_sha256"),
+            "locked_test_opened": False,
+            "train_rows_admitted": len(train),
+            "dev_rows_admitted": len(dev),
+            "review_references": sorted({
+                row["unsupervised_pretraining_review_id"] for row in train + dev
+            }),
+        },
         "train_records": len(train), "dev_records": len(dev), "train_work_filter": train_work,
+        "source_distribution": {"train": _source_distribution(train), "dev": _source_distribution(dev)},
         "train_source_families": sorted({r["source_family_id"] for r in train}),
         "dev_source_families": sorted({r["source_family_id"] for r in dev}),
         "epoch_metrics": epoch_metrics, "validation_metrics": validation,
@@ -245,16 +491,24 @@ def main(argv=None):
     p.add_argument("--epochs", type=int, default=1)
     p.add_argument("--learning-rate", type=float, default=2e-4)
     p.add_argument("--weight-decay", type=float, default=0.01)
+    p.add_argument("--parallel-span-weight", type=float, default=0.25)
     p.add_argument("--seed", type=int, default=17)
     p.add_argument("--max-train-records", type=int, default=0)
     p.add_argument("--max-dev-records", type=int, default=0)
+    p.add_argument(
+        "--mask-cross-document-parallel-spans",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="exclude parallel-span targets that cross an EOS document boundary (default: enabled)",
+    )
     a = p.parse_args(argv)
     report = train_from_source_text_seed(corpus_dir=a.corpus_dir, license_cohort=a.license_cohort, train_work=a.train_work,
         checkpoint_path=a.checkpoint, report_path=a.report, dimension=a.dimension,
         layers=a.layers, slots=a.slots, max_seq_len=a.max_seq_len,
         batch_size=a.batch_size, epochs=a.epochs, learning_rate=a.learning_rate,
-        weight_decay=a.weight_decay, seed=a.seed,
-        max_train_records=a.max_train_records, max_dev_records=a.max_dev_records)
+        weight_decay=a.weight_decay, parallel_span_weight=a.parallel_span_weight, seed=a.seed,
+        max_train_records=a.max_train_records, max_dev_records=a.max_dev_records,
+        mask_cross_document_parallel_spans=a.mask_cross_document_parallel_spans)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
 

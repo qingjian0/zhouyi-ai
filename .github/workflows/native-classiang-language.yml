@@ -5,6 +5,7 @@ on:
     branches: [dev]
     paths:
       - 'prototype/classiang_native_language.py'
+      - 'prototype/classiang_native_generation_eval.py'
       - 'prototype/classiang_native_joint.py'
       - 'prototype/classiang_native_text_pretrain.py'
       - 'prototype/classiang_native_context.py'
@@ -26,6 +27,7 @@ on:
       - 'prototype/classiang_native_gold_eval.py'
       - 'prototype/training_rights_receipts.py'
       - 'tests/test_classiang_native_language.py'
+      - 'tests/test_classiang_native_generation_eval.py'
       - 'tests/test_classiang_native_language_train.py'
       - 'tests/test_classiang_native_operator_model.py'
       - 'tests/test_classiang_native_train.py'
@@ -37,6 +39,7 @@ on:
     branches: [dev]
     paths:
       - 'prototype/classiang_native_language.py'
+      - 'prototype/classiang_native_generation_eval.py'
       - 'prototype/classiang_native_joint.py'
       - 'prototype/classiang_native_text_pretrain.py'
       - 'prototype/classiang_native_context.py'
@@ -57,6 +60,7 @@ on:
       - 'prototype/classiang_native_gold_eval.py'
       - 'prototype/training_rights_receipts.py'
       - 'tests/test_classiang_native_language.py'
+      - 'tests/test_classiang_native_generation_eval.py'
       - 'tests/test_classiang_native_language_train.py'
       - 'tests/test_classiang_native_operator_model.py'
       - 'tests/test_classiang_native_gold_eval.py'
@@ -84,4 +88,4 @@ jobs:
       - name: Install native evidence dependencies
         run: python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
       - name: Run native language model tests
-        run: python -m unittest tests.test_classiang_native_language tests.test_classiang_native_language_train tests.test_classiang_native_operator_model tests.test_classiang_native_gold_eval tests.test_classiang_native_train tests.test_training_rights_receipts tests.test_classiang_native_joint tests.test_classiang_native_text_pretrain tests.test_classiang_native_source_text_warmstart tests.test_classiang_native_context tests.test_classiang_native_intervention_eval -v
+        run: python -m unittest tests.test_classiang_native_language tests.test_classiang_native_generation_eval tests.test_classiang_native_language_train tests.test_classiang_native_operator_model tests.test_classiang_native_gold_eval tests.test_classiang_native_train tests.test_training_rights_receipts tests.test_classiang_native_joint tests.test_classiang_native_text_pretrain tests.test_classiang_native_source_text_warmstart tests.test_classiang_native_context tests.test_classiang_native_intervention_eval -v

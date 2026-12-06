@@ -303,6 +303,14 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path, *,
                 "annotation_status": "source_text_only_not_semantically_annotated",
                 "semantic_gold_admitted": False,
                 "training_eligible": False,
+                # Byte-LM pretraining is a distinct use and is denied by default.
+                # A later review must bind its decision to these exact source fields.
+                "unsupervised_pretraining_permitted": False,
+                "unsupervised_pretraining_review_id": None,
+                "unsupervised_pretraining_review_source_text_sha256": None,
+                "unsupervised_pretraining_review_license_id": None,
+                "unsupervised_pretraining_review_source_uri": None,
+                "unsupervised_pretraining_review_upstream_commit": None,
             }
             cohort["records"].append(item)
             cohort["works"].add(work_id)
@@ -382,6 +390,19 @@ def build_source_text_seed(candidate_dir: Path, output_dir: Path, *,
         "exclusions": exclusions,
         "formal_semantic_gold_admitted": False,
         "training_eligible": False,
+        "unsupervised_pretraining_admission": {
+            "policy": "deny_by_default",
+            "permitted_by_default": False,
+            "required_row_fields": [
+                "unsupervised_pretraining_permitted",
+                "unsupervised_pretraining_review_id",
+                "unsupervised_pretraining_review_source_text_sha256",
+                "unsupervised_pretraining_review_license_id",
+                "unsupervised_pretraining_review_source_uri",
+                "unsupervised_pretraining_review_upstream_commit",
+            ],
+            "review_bindings_must_match_current_source_snapshot": True,
+        },
         "next_admission_requirements": [
             "retain exact source text and M1 byte anchors",
             "preserve CC BY-SA attribution and share-alike notices in its isolated license cohort",

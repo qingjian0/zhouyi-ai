@@ -640,9 +640,12 @@ def joint_train_step(
         [row.label.label for row in examples], dtype=torch.long,
         device=structure_output["logits"].device,
     )
-    structure_loss = F.cross_entropy(structure_output["logits"], structure_labels)
+    shared_structure_output = language_model.encode_structure_vectors(
+        structure_output["structure_vectors"],
+    )
+    structure_loss = F.cross_entropy(shared_structure_output["logits"], structure_labels)
     alignment_loss = language_model.structure_alignment_loss(
-        language_output["pooled_text"], structure_output["structure_vectors"],
+        language_output["pooled_text"], shared_structure_output["shared_vectors"],
     )
     total_loss = (
         weights.language * language_loss
@@ -777,16 +780,19 @@ def evaluate_joint_model(
                 dtype=torch.long,
                 device=structure_output["logits"].device,
             )
-            structure_loss = F.cross_entropy(structure_output["logits"], labels)
+            shared_structure_output = language_model.encode_structure_vectors(
+                structure_output["structure_vectors"],
+            )
+            structure_loss = F.cross_entropy(shared_structure_output["logits"], labels)
             alignment_loss = language_model.structure_alignment_loss(
-                language_output["pooled_text"], structure_output["structure_vectors"],
+                language_output["pooled_text"], shared_structure_output["shared_vectors"],
             )
             total_loss = (
                 weights.language * language_loss
                 + weights.structure * structure_loss
                 + weights.alignment * alignment_loss
             )
-            predictions = structure_output["logits"].argmax(dim=-1)
+            predictions = shared_structure_output["logits"].argmax(dim=-1)
             accuracy = float((predictions == labels).float().mean().cpu())
             macro_f1_values = []
             for class_id in range(3):
@@ -809,6 +815,7 @@ def evaluate_joint_model(
                 "alignment_loss": float(alignment_loss.cpu()),
                 "total_loss": float(total_loss.cpu()),
                 "structure_accuracy": accuracy,
+                "shared_core_used_for_structure_prediction": True,
                 "structure_macro_f1": sum(macro_f1_values) / 3.0,
                 "predictions": predictions.cpu().tolist(),
                 "labels": labels.cpu().tolist(),
@@ -1094,7 +1101,16 @@ def load_joint_checkpoint(
         raise ValueError("unsupported joint Classiang checkpoint")
     language_config = NativeLanguageConfig(**payload["language_config"])
     language_model = NativeClassiangLanguageModel(language_config).to(device)
-    language_model.load_state_dict(payload["language_state_dict"])
+    missing, unexpected = language_model.load_state_dict(payload["language_state_dict"], strict=False)
+    legacy_shared_parameters = {
+        "shared_structure_classifier.weight", "shared_structure_classifier.bias",
+        *(f"blocks.{index}.workspace.hyperedge_projection.weight" for index in range(len(language_model.blocks))),
+        *(f"parallel_token_heads.{index}.{suffix}" for index in range(language_model.config.parallel_prediction_horizon) for suffix in ("weight", "bias")),
+    }
+    if unexpected or not set(missing).issubset(legacy_shared_parameters):
+        raise ValueError("joint checkpoint language parameters do not match the native architecture")
+    if missing:
+        payload.setdefault("checkpoint_migrations", []).append("initialized_shared_structure_classifier")
 
     from prototype.classiang_native_foundation import NativeStructureEncoder
 
@@ -1139,8 +1155,10 @@ def load_joint_checkpoint(
         lr=learning_rate,
         weight_decay=weight_decay,
     )
-    if payload.get("optimizer_state_dict") is not None:
+    if payload.get("optimizer_state_dict") is not None and not missing:
         optimizer.load_state_dict(payload["optimizer_state_dict"])
+    elif payload.get("optimizer_state_dict") is not None and missing:
+        payload.setdefault("checkpoint_migrations", []).append("reset_optimizer_for_new_shared_structure_head")
     return language_model, structure_model, optimizer, payload
 
 
@@ -1399,6 +1417,20 @@ def _load_cc0_source_text_initialization(
         raise ValueError("joint warm-start accepts only an isolated CC0-1.0 source-text checkpoint")
     if source_report.get("semantic_gold_used") is not False or source_report.get("locked_test_loaded") is not False:
         raise ValueError("source-text warm-start report violates non-Gold or locked-test boundaries")
+    if (
+        not _is_sha256(source_report.get("corpus_manifest_sha256"))
+        or not isinstance(source_report.get("source_repository"), str)
+        or not source_report.get("source_repository", "").strip()
+        or not isinstance(source_report.get("source_commit"), str)
+        or not source_report.get("source_commit", "").strip()
+    ):
+        raise ValueError("source-text warm-start report lacks pinned corpus provenance")
+    if (
+        source_report.get("attribution_required") is not False
+        or source_report.get("share_alike_required") is not False
+        or source_report.get("cc_by_sa_cohort_loaded") is not False
+    ):
+        raise ValueError("CC0 source-text warm-start report contains conflicting license obligations")
     checkpoint_sha = _sha256_file(checkpoint)
     if source_report.get("checkpoint_sha256") != checkpoint_sha:
         raise ValueError("source-text checkpoint SHA-256 does not match its report")
@@ -1413,6 +1445,12 @@ def _load_cc0_source_text_initialization(
         source_config.get(key) != value for key, value in expected_config.items()
     ):
         raise ValueError("source-text checkpoint dimensions must exactly match joint training configuration")
+    if (
+        source_config.get("parallel_prediction_horizon") != config.parallel_prediction_horizon
+        or source_config.get("stateful_stream_training") is not True
+        or source_config.get("training_objective") != "next_byte_ce+0.25*parallel_span_ce"
+    ):
+        raise ValueError("source-text checkpoint was not trained with the expected stateful parallel objective")
     model = load_native_language_checkpoint(checkpoint, map_location=device)
     if model.config != config:
         raise ValueError("source-text checkpoint model config differs from joint training configuration")

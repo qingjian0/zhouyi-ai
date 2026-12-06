@@ -11,16 +11,29 @@ except ImportError:
 
 if torch is not None:
     from prototype.classiang_native_text_pretrain import (
-        load_source_text_seed, train_from_source_text_seed,
+        load_source_text_seed, train_from_source_text_seed, _batches,
+        _run_stateful_stream_epoch,
     )
+    from prototype.classiang_native_language import NativeClassiangLanguageModel, NativeLanguageConfig
 
 def row(work, text, license_id="CC0-1.0"):
     raw = text.encode("utf-8")
-    return {"source_text_id": f"CC0-1.0:{work}:1", "work_id": work,
+    digest = hashlib.sha256(raw).hexdigest()
+    source_uri = f"https://example.invalid/{work}"
+    upstream_commit = "test-pinned-commit"
+    return {"source_text_id": f"{license_id}:{work}:1", "work_id": work,
             "work_title": work, "source_family_id": work, "text": text,
-            "text_sha256": hashlib.sha256(raw).hexdigest(), "utf8_bytes": len(raw),
+            "text_sha256": digest, "utf8_bytes": len(raw),
             "license_id": license_id, "semantic_gold_admitted": False,
-            "training_eligible": False}
+            "training_eligible": False, "source_uri": source_uri,
+            "upstream_commit": upstream_commit,
+            "unsupervised_pretraining_permitted": True,
+            "unsupervised_pretraining_review_id": f"test-fixture-review:{work}",
+            "unsupervised_pretraining_review_source_text_sha256": digest,
+            "unsupervised_pretraining_review_license_id": license_id,
+            "unsupervised_pretraining_review_source_uri": source_uri,
+            "unsupervised_pretraining_review_upstream_commit": upstream_commit,
+            "unsupervised_pretraining_review_allowed_use": "unsupervised_byte_lm_pretraining"}
 
 @unittest.skipIf(torch is None, "install the optional model extra")
 class SourceTextPretrainingTests(unittest.TestCase):
@@ -68,7 +81,16 @@ class SourceTextPretrainingTests(unittest.TestCase):
                 "splits": cc_splits}}}
         (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
-    def test_accepts_unreviewed_source_text_without_gold_promotion(self):
+    def test_scaled_native_model_configuration_has_greater_capacity(self):
+        baseline = NativeClassiangLanguageModel(
+            NativeLanguageConfig(d_model=32, n_layers=1, num_classiang_slots=8, max_seq_len=128)
+        )
+        candidate = NativeClassiangLanguageModel(
+            NativeLanguageConfig(d_model=64, n_layers=2, num_classiang_slots=16, max_seq_len=128)
+        )
+        self.assertGreater(candidate.parameter_count(), baseline.parameter_count())
+
+    def test_accepts_explicit_byte_pretraining_admission_without_gold_promotion(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.fixture(root)
@@ -77,6 +99,50 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertFalse(train[0]["semantic_gold_admitted"])
             self.assertFalse(train[0]["training_eligible"])
             self.assertTrue(snapshot["manifest_sha256"])
+
+    def test_rejects_source_rows_without_use_specific_pretraining_admission(self):
+        for field, message in (
+            ("unsupervised_pretraining_permitted", "explicit unsupervised_pretraining_permitted=true"),
+            ("permission_false", "explicit unsupervised_pretraining_permitted=true"),
+            ("unsupervised_pretraining_review_id", "unsupervised pretraining review reference"),
+        ):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.fixture(root)
+                rows = [json.loads(x) for x in (root / "train.jsonl").read_text(encoding="utf-8").splitlines()]
+                if field == "permission_false":
+                    rows[0]["unsupervised_pretraining_permitted"] = False
+                else:
+                    rows[0].pop(field)
+                payload = "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows).encode()
+                (root / "train.jsonl").write_bytes(payload)
+                manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+                manifest["splits"]["train"]["sha256"] = hashlib.sha256(payload).hexdigest()
+                (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, message):
+                    load_source_text_seed(root)
+
+    def test_rejects_pretraining_review_bound_to_different_source_snapshot(self):
+        fields = (
+            "unsupervised_pretraining_review_source_text_sha256",
+            "unsupervised_pretraining_review_license_id",
+            "unsupervised_pretraining_review_source_uri",
+            "unsupervised_pretraining_review_upstream_commit",
+            "unsupervised_pretraining_review_allowed_use",
+        )
+        for field in fields:
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.fixture(root)
+                rows = [json.loads(x) for x in (root / "train.jsonl").read_text(encoding="utf-8").splitlines()]
+                rows[0][field] = "stale-or-mismatched-review-binding"
+                payload = "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows).encode()
+                (root / "train.jsonl").write_bytes(payload)
+                manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+                manifest["splits"]["train"]["sha256"] = hashlib.sha256(payload).hexdigest()
+                (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, f"review binding mismatch: {field}"):
+                    load_source_text_seed(root)
 
     def test_loads_laozi_from_isolated_cc_by_sa_cohort_with_attribution(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -101,8 +167,36 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertTrue((root / "model.pt").is_file())
             self.assertFalse(report["locked_test_loaded"])
             self.assertFalse(report["semantic_gold_used"])
+            self.assertEqual(
+                report["unsupervised_pretraining_admission"]["policy"],
+                "explicit_per_record_permission_and_review_reference",
+            )
+            self.assertEqual(report["unsupervised_pretraining_admission"]["train_rows_admitted"], 2)
+            self.assertEqual(report["unsupervised_pretraining_admission"]["dev_rows_admitted"], 1)
+            self.assertEqual(report["unsupervised_pretraining_admission"]["review_references"], [
+                "test-fixture-review:dev-a", "test-fixture-review:train-a", "test-fixture-review:train-b"
+            ])
             self.assertEqual(report["train_records"], 2)
             self.assertEqual(report["dev_records"], 1)
+            self.assertTrue(report["config"]["stateful_stream_training"])
+            self.assertGreaterEqual(report["epoch_metrics"][0]["stream_chunk_count"], 2)
+            self.assertGreater(report["epoch_metrics"][0]["stream_final_position_offset"], 16)
+            self.assertGreater(report["epoch_metrics"][0]["parallel_target_count"], 0)
+            self.assertIn("parallel_span_ce", report["epoch_metrics"][0]["train_objective"])
+            self.assertEqual(report["config"]["parallel_span_loss_weight"], 0.25)
+            self.assertGreater(report["validation_metrics"]["target_byte_count"], 0)
+            self.assertTrue(report["config"]["parallel_span_cross_document_masking"])
+            self.assertEqual(report["config"]["parallel_span_boundary_policy"], "within_document_only")
+            distribution = report["source_distribution"]
+            self.assertEqual(distribution["train"]["record_count"], 2)
+            self.assertEqual(distribution["train"]["source_family_count"], 2)
+            self.assertEqual(distribution["train"]["utf8_byte_count"],
+                             len("先天为本，后天为用。".encode("utf-8"))
+                             + len("类象关系与状态变化。".encode("utf-8")))
+            self.assertEqual(distribution["dev"]["source_families_by_bytes"][0]["source_family_id"],
+                             "dev-a")
+            self.assertEqual(distribution["train"]["top_characters"][0]["character"], "天")
+            self.assertEqual(distribution["train"]["top_characters"][0]["count"], 2)
 
     def test_trains_laozi_from_isolated_cc_by_sa_cohort(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -118,6 +212,56 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertTrue(report["attribution_required"])
             self.assertTrue(report["share_alike_required"])
             self.assertTrue(report["cc_by_sa_cohort_loaded"])
+
+    def test_parallel_span_loss_weight_is_configurable_and_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            report = train_from_source_text_seed(
+                corpus_dir=root, checkpoint_path=root / "weighted.pt",
+                report_path=root / "weighted.json", dimension=8, layers=1,
+                slots=2, max_seq_len=16, batch_size=2, epochs=1,
+                parallel_span_weight=0.75)
+            self.assertEqual(report["config"]["parallel_span_loss_weight"], 0.75)
+            self.assertEqual(report["config"]["training_objective"],
+                             "next_byte_ce+0.75*parallel_span_ce+within_document_eos_mask")
+            self.assertEqual(report["epoch_metrics"][0]["train_objective"],
+                             "next_byte_ce+0.75*parallel_span_ce+within_document_eos_mask")
+
+    def test_legacy_window_batcher_remains_independent_of_stream_mask_option(self):
+        rows = (
+            {"text": "甲乙", "source_family_id": "family-a"},
+            {"text": "丙丁", "source_family_id": "family-b"},
+        )
+        batches = list(_batches(
+            rows, max_seq_len=16, batch_size=2, seed=1, epoch=0, shuffle=False,
+        ))
+        self.assertGreaterEqual(len(batches), 1)
+        self.assertTrue(all(batch.ndim == 2 for batch in batches))
+
+    def test_stateful_stream_mask_opt_in_excludes_cross_document_span_targets(self):
+        model = NativeClassiangLanguageModel(
+            NativeLanguageConfig(
+                d_model=8, n_layers=1, num_classiang_slots=2,
+                max_seq_len=16, parallel_prediction_horizon=4,
+            )
+        )
+        rows = (
+            {"text": "甲", "source_family_id": "family-a"},
+            {"text": "乙", "source_family_id": "family-b"},
+        )
+        with torch.no_grad():
+            baseline = _run_stateful_stream_epoch(
+                model, rows, max_seq_len=16, batch_size=1,
+                mask_cross_document_parallel_spans=False,
+            )
+            masked = _run_stateful_stream_epoch(
+                model, rows, max_seq_len=16, batch_size=1,
+                mask_cross_document_parallel_spans=True,
+            )
+        self.assertEqual(baseline["target_byte_count"], masked["target_byte_count"])
+        self.assertGreater(baseline["parallel_target_count"], masked["parallel_target_count"])
+        self.assertEqual(masked["stream_final_position_offset"], baseline["stream_final_position_offset"])
 
     def test_rejects_license_cohort_mixing(self):
         with tempfile.TemporaryDirectory() as tmp:
