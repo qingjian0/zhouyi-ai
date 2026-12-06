@@ -107,6 +107,19 @@ class SnapshotManifestTests(unittest.TestCase):
             event_high_water_marks=tuple(sorted(marks.items())),
         )
 
+    def test_writable_checkpoint_store_requires_service_owned_parent(self):
+        directory = self.root / "foreign-owner-parent"
+        directory.mkdir(mode=0o700)
+        with patch(
+            "prototype.e09_snapshot_manifest.os.geteuid",
+            return_value=os.geteuid() + 100000,
+        ):
+            with self.assertRaisesRegex(
+                SnapshotManifestError, "parent must be owned by its service process"
+            ):
+                SQLiteSnapshotCheckpointStore(directory / "checkpoint.sqlite3")
+        self.assertFalse((directory / "checkpoint.sqlite3").exists())
+
     def test_sqlite_checkpoint_store_rejects_group_writable_or_world_accessible_paths(self):
         writable_parent = self.root / "unsafe-checkpoint-parent"
         writable_parent.mkdir(mode=0o700)
