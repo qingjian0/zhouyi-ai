@@ -42,6 +42,7 @@ class E09AuthorityRuntime:
         native_ipc: bool = False,
         native_receipt_verifier: Any | None = None,
         native_receipt_uids: set[int] | frozenset[int] = frozenset(),
+        health_probe_uids: set[int] | frozenset[int] = frozenset(),
     ) -> None:
         self.database_path = Path(database_path)
         self.socket_path = Path(socket_path)
@@ -84,9 +85,20 @@ class E09AuthorityRuntime:
             raise ValueError("native receipt UIDs require native_ipc=True")
         if native_receipt_verifier is not None and not native_ipc:
             raise ValueError("native receipt verifier requires native_ipc=True")
+        if not isinstance(health_probe_uids, (set, frozenset)):
+            raise TypeError("health_probe_uids must be a set or frozenset")
+        if any(type(uid) is not int or uid < 0 for uid in health_probe_uids):
+            raise ValueError("health probe UIDs must be non-negative integers")
+        if set(health_probe_uids) & (set(self._uid_to_credential) | set(native_receipt_uids)):
+            raise ValueError("health probe UIDs must be separate from business client UIDs")
+        if os.geteuid() in health_probe_uids:
+            raise E09AuthorityRuntimeError("health probe UIDs must be distinct from the Authority service UID")
+        if health_probe_uids and not native_ipc:
+            raise ValueError("health probe UIDs require native_ipc=True")
         self._native_ipc = native_ipc
         self._native_receipt_verifier = native_receipt_verifier
         self._native_receipt_uids = frozenset(native_receipt_uids)
+        self._health_probe_uids = frozenset(health_probe_uids)
         self._store: SQLiteEvidenceStore | None = None
         self._authority: E09AuthorityService | None = None
         self._reader: E09EvidenceReadService | None = None
@@ -241,13 +253,14 @@ class E09AuthorityRuntime:
                     self._authority,
                     self._reader,
                     self.socket_path,
-                    allowed_uids=frozenset(self._uid_to_credential),
+                    allowed_uids=frozenset(set(self._uid_to_credential) | set(self._health_probe_uids)),
                     credential_by_uid=self._uid_to_credential,
                     parent_mode=self._socket_parent_mode,
                     socket_mode=0o660,
                     socket_gid=self._socket_gid,
                     native_receipt_verifier=self._native_receipt_verifier,
                     native_receipt_uids=self._native_receipt_uids,
+                    health_probe_uids=self._health_probe_uids,
                 ).start()
             else:
                 # Retain the legacy protocol for existing shared-runtime clients.
