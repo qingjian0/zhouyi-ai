@@ -44,6 +44,22 @@ Socket permissions are an outer gate, not the complete authorization decision. T
 
 `tests.test_e09_authority_runtime.E09AuthorityRuntimeTests.test_native_authority_runtime_is_owned_by_a_distinct_os_service_process` exercises an actual Authority process under a distinct UID and an Observer process under another UID, including private-database denial, kernel-authenticated IPC, socket ownership/mode, shutdown cleanup, and same-event replay after service restart. CI uses test-only authenticator/signer implementations; it is process/OS-boundary evidence, not production key-management or deployment certification.
 
+### Authenticated local readiness probes (2026-12-06)
+
+The existing Authority, Verifier and E12-A6 Writer UDS endpoints now expose a narrow health-only operation. No extra socket, HTTP listener or database owner is introduced.
+
+| Service | Request | Success result | Client |
+|---|---|---|---|
+| E09 Authority | `protocol_version=e09-authority-ipc@1`, `operation=health` | `service=e09-authority`, `status=ready` | `E09AuthorityIPCClient.health()` |
+| E09 Verifier | `operation=health@1` | `service=e09-verifier`, `status=ready`, `protocol_version=e09-verifier-ipc@1` | `E09VerifierIPCClient.health()` |
+| E12-A6 Writer | `version=1`, `operation=health` | `service=e12a6-writer`, `status=ready`, `version=1` | `E12A6UDSWriterClient.health()` |
+
+Each service receives a deployment-supplied `health_probe_uids` set. Those UIDs are added to the socket transport allowlist but are rejected from all business operations: they do not map to an Authority workload credential, Verifier scope grant or Writer submitter binding. Configuration rejects any overlap with business UIDs and the service's own UID. A successful probe performs only a read-only `SELECT 1` against the service's already-open database handle and returns the fixed schema above; it never returns database paths, event counts, workload identities or credentials.
+
+All three client probes use bounded socket deadlines (at most one second for Authority and Writer; Verifier defaults to one second and caps configuration at five seconds). A timeout, malformed frame, unauthorized peer, closed database or missing runtime is **not ready**. The existing UDS dispatchers are serial; a long-running request can delay a health probe, in which case the short deadline intentionally fails rather than declaring readiness based on socket existence.
+
+Readiness establishes only that the local service process, authenticated IPC handler and its owned SQLite connection can answer a read-only query. It does not prove that another service is ready, that checkpoint storage is outside the rollback domain, or that production KMS/HSM keys and external credentials are provisioned. Deployment composition must probe each service independently and apply its own startup dependency order and restart policy.
+
 ### Later remote transport
 
 Use mutually authenticated TLS with pinned workload trust roots, certificate rotation/revocation, SAN-to-workload mapping and the same authorization policy. Do not expose unauthenticated TCP or bearer-token-only endpoints.
