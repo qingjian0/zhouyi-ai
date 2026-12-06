@@ -143,11 +143,9 @@ class E09VerifierRuntime:
             if self._store is None:
                 raise E09VerifierRuntimeError("E09 verifier is not started")
             try:
-                row = self._store.db.execute("SELECT 1").fetchone()
+                self._store.health_check()
             except Exception as exc:
                 raise E09VerifierRuntimeError("E09 verifier snapshot is not ready") from exc
-            if row is None or row[0] != 1:
-                raise E09VerifierRuntimeError("E09 verifier snapshot is not ready")
             return {"service": "e09-verifier", "status": "ready", "protocol_version": "e09-verifier-ipc@1"}
         if peer.uid in self._health_probe_uids:
             raise E09VerifierRuntimeError("health-only peer UID cannot issue verifier receipts")
