@@ -44,6 +44,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       should_run: ${{ steps.gate.outputs.should_run }}
+      has_checkpoints: ${{ steps.artifact_gate.outputs.has_checkpoints }}
     steps:
       - name: Checkout the latest PR or push commit for one-commit change detection
         if: github.event_name == 'pull_request' || github.event_name == 'push'
@@ -69,12 +70,26 @@ jobs:
           else
             echo "should_run=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Check whether reusable full checkpoints are available
+        id: artifact_gate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id || '47522917846' }}
+        run: |
+          payload="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \\
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100")"
+          if python -c 'import json,sys; data=json.load(sys.stdin); raise SystemExit(0 if any(a.get("name") == "classiang-source-text-pretraining-results" and not a.get("expired", True) for a in data.get("artifacts", [])) else 1)' <<< "$payload"; then
+            echo "has_checkpoints=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_checkpoints=false" >> "$GITHUB_OUTPUT"
+          fi
 
   pretrain:
     needs: detect
     if: needs.detect.outputs.should_run == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -261,7 +276,15 @@ jobs:
               assert report["locked_test_loaded"] is False
               assert report["semantic_gold_used"] is False
           manifest = json.loads(raw.decode("utf-8"))
-          manifest_digests = {json.loads((root / report_name).read_text(encoding="utf-8"))["corpus_manifest_sha256"] for _, report_name in cohorts.values()}
+          cc_by_sa = manifest["licensed_sets"]["CC-BY-SA-4.0"]
+          cohorts = {
+              "CC0-1.0": "classiang-source-text-pretrain-cc0-full-report.json",
+              "CC-BY-SA-4.0": "classiang-source-text-pretrain-cc-by-sa-full-report.json",
+          }
+          manifest_digests = {
+              json.loads((Path("artifacts") / report_name).read_text(encoding="utf-8"))["corpus_manifest_sha256"]
+              for report_name in cohorts.values()
+          }
           assert len(manifest_digests) == 1, "license cohorts must share the exact pinned source manifest"
           assert "laozi" in cc_by_sa["included_works"]
           destination = Path("artifacts/provenance/source_text_seed_manifest.json")
@@ -287,11 +310,11 @@ jobs:
   # checkpoints. They must not launch the expensive full-corpus pretraining job.
   evaluate-existing-checkpoints:
     needs: detect
-    if: needs.detect.outputs.should_run == 'false' && (github.event_name == 'pull_request' || github.event_name == 'push')
+    if: needs.detect.outputs.should_run == 'false' && needs.detect.outputs.has_checkpoints == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47513963738' }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47522917846' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -304,7 +327,7 @@ jobs:
       - name: Download existing dual-license checkpoints without retraining
         uses: actions/download-artifact@v4
         with:
-          name: classiang-source-text-pretraining-smoke
+          name: classiang-source-text-pretraining-results
           path: artifacts
           repository: ${{ github.repository }}
           run-id: ${{ env.SOURCE_RUN_ID }}
@@ -338,10 +361,11 @@ jobs:
               assert report["semantic_gold_used"] is False
               assert report["train_records"] > 0 and report["dev_records"] > 0
               assert len(report["corpus_manifest_sha256"]) == 64
-          assert report["config"]["dimension"] == 32
-          assert report["config"]["layers"] == 1
-          assert report["config"]["slots"] == 8
-          assert report["config"]["max_seq_len_bytes"] == 128
+              assert report["config"]["dimension"] == 32
+              assert report["config"]["layers"] == 1
+              assert report["config"]["slots"] == 8
+              assert report["config"]["max_seq_len_bytes"] == 128
+          manifest = json.loads((root / "provenance/source_text_seed_manifest.json").read_text(encoding="utf-8"))
           cc_by_sa = manifest["licensed_sets"]["CC-BY-SA-4.0"]
           assert cc_by_sa["attribution_required"] is True
           assert cc_by_sa["share_alike_required"] is True
