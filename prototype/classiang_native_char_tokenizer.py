@@ -18,14 +18,8 @@ import json
 from pathlib import Path
 from typing import Iterable, Sequence
 
-from prototype.classiang_native_language import (
-    BOS_ID,
-    BYTE_OFFSET,
-    EOS_ID,
-    PAD_ID,
-    VOCAB_SIZE,
-    decode_utf8_bytes,
-    encode_utf8_bytes,
+from prototype.classiang_native_token_ids import (
+    BOS_ID, BYTE_OFFSET, EOS_ID, PAD_ID, VOCAB_SIZE,
 )
 
 

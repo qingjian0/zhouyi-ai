@@ -20,9 +20,9 @@ try:
 except ImportError as exc:  # pragma: no cover
     raise ImportError("Install the optional model extra: pip install -e '.[model]'") from exc
 
-PAD_ID, BOS_ID, EOS_ID = 0, 1, 2
-BYTE_OFFSET = 3
-VOCAB_SIZE = 259
+from prototype.classiang_native_token_ids import (
+    PAD_ID, BOS_ID, EOS_ID, BYTE_OFFSET, BYTE_COUNT, VOCAB_SIZE,
+)
 
 
 def encode_utf8_bytes(text: str, *, add_special_tokens: bool = True) -> list[int]:
