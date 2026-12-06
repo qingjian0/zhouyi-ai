@@ -22,7 +22,9 @@ def row(work, text, license_id="CC0-1.0"):
             "work_title": work, "source_family_id": work, "text": text,
             "text_sha256": hashlib.sha256(raw).hexdigest(), "utf8_bytes": len(raw),
             "license_id": license_id, "semantic_gold_admitted": False,
-            "training_eligible": False}
+            "training_eligible": False,
+            "unsupervised_pretraining_permitted": True,
+            "unsupervised_pretraining_review_id": f"test-fixture-review:{work}"}
 
 @unittest.skipIf(torch is None, "install the optional model extra")
 class SourceTextPretrainingTests(unittest.TestCase):
@@ -79,7 +81,7 @@ class SourceTextPretrainingTests(unittest.TestCase):
         )
         self.assertGreater(candidate.parameter_count(), baseline.parameter_count())
 
-    def test_accepts_unreviewed_source_text_without_gold_promotion(self):
+    def test_accepts_explicit_byte_pretraining_admission_without_gold_promotion(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.fixture(root)
@@ -88,6 +90,24 @@ class SourceTextPretrainingTests(unittest.TestCase):
             self.assertFalse(train[0]["semantic_gold_admitted"])
             self.assertFalse(train[0]["training_eligible"])
             self.assertTrue(snapshot["manifest_sha256"])
+
+    def test_rejects_source_rows_without_use_specific_pretraining_admission(self):
+        for field, message in (
+            ("unsupervised_pretraining_permitted", "explicit unsupervised_pretraining_permitted=true"),
+            ("unsupervised_pretraining_review_id", "unsupervised pretraining review reference"),
+        ):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.fixture(root)
+                rows = [json.loads(x) for x in (root / "train.jsonl").read_text(encoding="utf-8").splitlines()]
+                rows[0].pop(field)
+                payload = "".join(json.dumps(x, ensure_ascii=False) + "\\n" for x in rows).encode()
+                (root / "train.jsonl").write_bytes(payload)
+                manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+                manifest["splits"]["train"]["sha256"] = hashlib.sha256(payload).hexdigest()
+                (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, message):
+                    load_source_text_seed(root)
 
     def test_loads_laozi_from_isolated_cc_by_sa_cohort_with_attribution(self):
         with tempfile.TemporaryDirectory() as tmp:
