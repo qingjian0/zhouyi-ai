@@ -42,7 +42,7 @@ class AdmissionTests(unittest.TestCase):
    {"source_id":"gujilab-pinned-cc0-classical-output","ai_decision":"approved_with_exact_scope","license_id":"CC0-1.0","snapshot":"gpin",
     "authorized_scope":{"queue_records":1,"clean_m1_documents":16,"allowed_uses":["native_language_model_training"]},"held_scope":{"mixed_document_records":1}},
    {"source_id":"ect-krp-pinned-cc-by-sa-classical-texts","ai_decision":"approved_with_sharealike_conditions","license_id":"CC BY-SA 4.0","snapshot":"spin",
-    "authorized_scope":{"queue_records":2,"allowed_uses":["native_language_model_training","unsupervised_byte_lm_pretraining"]},"conditions":["attribution","share-alike"]}]}
+    "authorized_scope":{"queue_records":2,"allowed_uses":["native_language_model_training"]},"conditions":["attribution","share-alike"]}]}
   rp=r/"rights.json"; rp.write_bytes(j(rights))
   exp={"cc0_total":2,"cc0_allowed":1,"cc0_held":1,"cc0_train":1,"cc0_dev":0,"cc0_locked":0,"cc0_missing":0,
        "sa_total":2,"sa_allowed":2,"sa_train":1,"sa_dev":1}
