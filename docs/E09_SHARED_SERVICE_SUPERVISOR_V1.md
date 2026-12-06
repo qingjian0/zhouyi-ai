@@ -66,6 +66,16 @@ Do not reuse the supervisor UID as a service UID or business client. Do not add 
 - Each child records the supervisor PID and monitors for parent loss, so a SIGKILL/crash of the supervisor still triggers service-owned graceful shutdown. This is a fallback, not a replacement for systemd/container process-group supervision.
 - Stale socket paths are not deleted automatically. Startup fails closed; an operator must verify ownership/inode and clean a stale path.
 
+## systemd host service
+
+The repository includes `deploy/systemd/zhouyi-ai-e09-stack.service` as a deployment template. Install it at `/etc/systemd/system/zhouyi-ai-e09-stack.service`, install the application read-only at `/opt/zhouyi-ai`, and provision the root-owned deployment manifest at `/etc/zhouyi-ai/deployment.json` plus each service config.
+
+The unit uses `Type=notify`: the supervisor sends `READY=1` only after all three child processes have reported their expected PID/UID and passed their authenticated health RPC. It sends `STOPPING=1` before reverse-order drain. `KillMode=mixed`, `TimeoutStopSec=infinity`, and `SendSIGKILL=no` prevent systemd from force-killing a dispatcher after a stop deadline. If the supervisor itself disappears, children detect parent loss and close through their runtime owner.
+
+The template enables `ProtectSystem=strict` and makes only `/var/lib/zhouyi-ai` and `/run/zhouyi-ai` writable. Provision the service-owned database/snapshot/socket directories beneath those roots, or adjust `ReadWritePaths` to match the absolute paths in the deployment manifest. `CapabilityBoundingSet` retains only the UID/GID switching and filesystem override capabilities needed by the root supervisor; it does not supply runtime credentials. Network access remains available for deployment KMS/secret providers.
+
+After reviewing paths and identities: `systemctl daemon-reload`, `systemctl enable --now zhouyi-ai-e09-stack.service`, then inspect `systemctl status` and `journalctl -u zhouyi-ai-e09-stack.service`. This is a unit template and contract, not a claim that a host or production secret configuration has been provisioned in CI.
+
 ## Acceptance evidence and limitations
 
 `tests.test_e09_service_supervisor` starts the real supervisor as root, launches three fake protocol-compatible runtimes under three distinct service UIDs, verifies all three existing authenticated health clients, performs reverse-order graceful shutdown and confirms socket cleanup. It then makes Verifier startup fail and verifies Authority rollback and that Writer was never started. This proves supervisor/daemon process and readiness orchestration mechanics; it does not certify the production runtime factories, real cryptographic identities, KMS/HSM integration, production filesystem provisioning or host init-system policy.
