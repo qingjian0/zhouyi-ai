@@ -2,7 +2,7 @@ name: native-classiang-source-text-pretrain
 
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, feat/native-stream-state-resume-20261205]
     paths:
       - 'prototype/classiang_native_text_pretrain.py'
       - 'prototype/classiang_native_generation_eval.py'
