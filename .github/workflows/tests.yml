@@ -14,7 +14,7 @@ on:
       - 'README.md'
       - '.github/workflows/**'
   pull_request:
-    branches: [main, dev, feat/native-stream-state-resume-20261205, feat/native-classiang-generation-acceptance-20261206, integration/m23-m70-on-main-2026-11-17, integration/m1-m2-e09-runtime-on-main-2026-11-17-batch1, research/e02e-autonomous-discovery, research/e02f-falsification, research/e02g-multienvironment-stability, research/e02h-boolean-rule-discovery, research/e02i-streaming-drift-lifecycle]
+    branches: [main, dev, feat/native-stream-state-resume-20261205, feat/native-classiang-generation-acceptance-20261206, feat/native-joint-inference-adapter-20261206, feat/native-classiang-weak-bridge-20261206, integration/m23-m70-on-main-2026-11-17, integration/m1-m2-e09-runtime-on-main-2026-11-17-batch1, research/e02e-autonomous-discovery, research/e02f-falsification, research/e02g-multienvironment-stability, research/e02h-boolean-rule-discovery, research/e02i-streaming-drift-lifecycle]
     paths:
       - 'prototype/**'
       - 'tests/**'
@@ -156,9 +156,26 @@ jobs:
       - name: Run the documented clean-checkout native cycle suite
         run: python -m unittest tests.test_cpg_ei_native_cycle tests.test_cpg_ei_native_lifecycle tests.test_classiang_native_interop tests.test_e09_authority_services -v
 
+  native-weak-structure-smoke:
+    name: Native weak Classiang structural training and checkpoint smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU PyTorch runtime
+        run: python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+      - name: Install native model verification dependencies
+        run: python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+      - name: Run real weak structural training, rights gates and checkpoint round-trip
+        timeout-minutes: 10
+        run: python -m unittest tests.test_classiang_native_weak_structure -v
+
   unit-tests:
     name: unit-tests
-    needs: [unit-test-shards, security-integration, model-smoke, orchestrator-smoke, detect-research, cpg-ei-diagnostics, native-cycle-smoke]
+    needs: [unit-test-shards, security-integration, model-smoke, orchestrator-smoke, detect-research, cpg-ei-diagnostics, native-cycle-smoke, native-weak-structure-smoke]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -170,11 +187,12 @@ jobs:
           ORCHESTRATOR_RESULT: ${{ needs.orchestrator-smoke.result }}
           DETECT_RESULT: ${{ needs.detect-research.result }}
           NATIVE_CYCLE_RESULT: ${{ needs.native-cycle-smoke.result }}
+          WEAK_STRUCTURE_RESULT: ${{ needs.native-weak-structure-smoke.result }}
           CPG_EI_REQUIRED: ${{ needs.detect-research.outputs.cpg_ei }}
           CPG_EI_RESULT: ${{ needs.cpg-ei-diagnostics.result }}
         run: |
           set -euo pipefail
-          for result in "$UNIT_SHARDS_RESULT" "$SECURITY_RESULT" "$MODEL_RESULT" "$ORCHESTRATOR_RESULT" "$DETECT_RESULT" "$NATIVE_CYCLE_RESULT"; do
+          for result in "$UNIT_SHARDS_RESULT" "$SECURITY_RESULT" "$MODEL_RESULT" "$ORCHESTRATOR_RESULT" "$DETECT_RESULT" "$NATIVE_CYCLE_RESULT" "$WEAK_STRUCTURE_RESULT"; do
             if [[ "$result" != "success" ]]; then
               echo "Required validation lane did not succeed: $result" >&2
               exit 1
@@ -189,7 +207,7 @@ jobs:
             echo "Unexpected CPG-EI diagnostics result: $CPG_EI_RESULT" >&2
             exit 1
           fi
-          echo "All required unit, security, model, orchestration, native-cycle, and conditional research checks passed."
+          echo "All required unit, security, model, orchestration, native-cycle, weak-native-structure, and conditional research checks passed."
   e12a6-rss-benchmark:
     name: E12-A6 OS RSS scaling benchmark
     needs: [detect-research]
