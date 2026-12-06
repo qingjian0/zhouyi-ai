@@ -93,16 +93,12 @@ def _read_protected_json(path: Path, *, label: str) -> dict[str, Any]:
         raise DeploymentSupervisorError(f"{label} path must be absolute")
     try:
         resolved = path.resolve(strict=True)
-        parent_info = path.parent.lstat()
         info = path.lstat()
     except OSError as exc:
         raise DeploymentSupervisorError(f"{label} is unavailable") from exc
     if resolved != path:
         raise DeploymentSupervisorError(f"{label} path must not traverse a symlink or dot segment")
-    if (stat.S_ISLNK(parent_info.st_mode) or not stat.S_ISDIR(parent_info.st_mode)
-            or parent_info.st_uid not in (0, os.geteuid())
-            or parent_info.st_mode & 0o022):
-        raise DeploymentSupervisorError(f"{label} parent must be a protected root/supervisor-owned directory")
+    _check_trusted_directory_chain(path.parent, label=f"{label} parent")
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
         raise DeploymentSupervisorError(f"{label} must be a regular non-symlink file")
     if info.st_uid not in (0, os.geteuid()) or info.st_mode & 0o022:
@@ -122,15 +118,42 @@ def _read_protected_json(path: Path, *, label: str) -> dict[str, Any]:
     return value
 
 
+def _check_trusted_directory_chain(
+    path: Path, *, label: str, include_leaf: bool = True,
+) -> None:
+    """Reject replaceable ancestors of privileged config and code paths.
+
+    Root-owned sticky directories such as /tmp are safe traversal anchors:
+    their sticky bit prevents an untrusted user from renaming another owner's
+    protected child. Other ancestors must be root/supervisor-owned and not
+    group/world writable.
+    """
+    directories = (path, *path.parents) if include_leaf else tuple(path.parents)
+    for directory in directories:
+        try:
+            info = directory.lstat()
+        except OSError as exc:
+            raise DeploymentSupervisorError(f"{label} ancestor is unavailable") from exc
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+            raise DeploymentSupervisorError(f"{label} ancestors must be real directories")
+        if info.st_uid not in (0, os.geteuid()):
+            raise DeploymentSupervisorError(f"{label} ancestor is not root/supervisor-owned")
+        writable_by_others = bool(info.st_mode & 0o022)
+        safe_sticky_root = info.st_uid == 0 and bool(info.st_mode & stat.S_ISVTX)
+        if writable_by_others and not safe_sticky_root:
+            raise DeploymentSupervisorError(
+                f"{label} ancestor must not be group/world writable unless root-sticky"
+            )
+
+
 def _check_protected_directory(path: Path, *, label: str) -> None:
     try:
         resolved = path.resolve(strict=True)
-        info = path.lstat()
     except OSError as exc:
         raise DeploymentSupervisorError(f"{label} is unavailable") from exc
-    if (resolved != path or stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
-            or info.st_mode & 0o022 or info.st_uid not in (0, os.geteuid())):
-        raise DeploymentSupervisorError(f"{label} must be a protected real directory")
+    if resolved != path:
+        raise DeploymentSupervisorError(f"{label} must not traverse symlinks or dot segments")
+    _check_trusted_directory_chain(path, label=label)
 
 
 def _check_socket_parent(path: Path, *, uid: int, gid: int, mode: int, label: str) -> None:
@@ -139,7 +162,10 @@ def _check_socket_parent(path: Path, *, uid: int, gid: int, mode: int, label: st
         info = path.lstat()
     except OSError as exc:
         raise DeploymentSupervisorError(f"{label} is unavailable") from exc
-    if (resolved != path or stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
+    if resolved != path:
+        raise DeploymentSupervisorError(f"{label} must not traverse symlinks or dot segments")
+    _check_trusted_directory_chain(path, label=label, include_leaf=False)
+    if (stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
             or info.st_uid != uid or info.st_gid != gid
             or stat.S_IMODE(info.st_mode) != mode):
         raise DeploymentSupervisorError(
