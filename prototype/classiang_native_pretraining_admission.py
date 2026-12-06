@@ -7,6 +7,7 @@ REVIEWER="ai:openai:gpt-6:source-rights-reviewer"
 REVIEWED_AT="2026-12-06T12:08:06Z"
 CC0="gujilab-pinned-cc0-classical-output"
 SA="ect-krp-pinned-cc-by-sa-classical-texts"
+UNSUPERVISED_USE="unsupervised_byte_lm_pretraining"
 HELD={"zhouyi_jing","shangshu"}
 PROD={"cc0_total":535,"cc0_allowed":409,"cc0_held":126,"cc0_train":386,"cc0_dev":12,"cc0_locked":1,"cc0_missing":10,
       "sa_total":221,"sa_allowed":221,"sa_train":201,"sa_dev":20}
@@ -26,16 +27,18 @@ def lwrite(p,x):
 def lic(x): return {"CC0-1.0":"CC0-1.0","CC BY-SA 4.0":"CC-BY-SA-4.0","CC-BY-SA-4.0":"CC-BY-SA-4.0"}.get(x,"")
 def key(x): return (lic(str(x.get("license_id",""))),str(x.get("work_id","")),str(x.get("upstream_record_id","")))
 def check_policy(d,seed,e):
- if d.get("authorization_mode")!="ai_delegated_internal_project_use" or "native_language_model_training" not in d.get("required_use",[]): raise ValueError("delegated source-use decision missing")
+ if (d.get("authorization_mode")!="ai_delegated_internal_project_use"
+     or UNSUPERVISED_USE not in d.get("required_use",[])):
+  raise ValueError("explicit unsupervised byte-LM pretraining authorization missing")
  b=d.get("receipt_boundary",{})
  if b.get("ai_may_issue_internal_project_use_receipt") is not True or b.get("external_rights_granted_by_ai") is not False: raise ValueError("internal/external rights boundary missing")
  decisions={x.get("source_id"):x for x in d.get("decisions",[])}; c,s=decisions.get(CC0),decisions.get(SA); commits=seed.get("license_cohort_sources",{})
  if not c or not s: raise ValueError("approved source decisions absent")
  a=c.get("authorized_scope",{})
- if c.get("ai_decision")!="approved_with_exact_scope" or c.get("license_id")!="CC0-1.0" or a.get("queue_records")!=e["cc0_allowed"] or a.get("clean_m1_documents")!=16 or "native_language_model_training" not in a.get("allowed_uses",[]) or c.get("snapshot")!=commits.get("CC0-1.0",{}).get("commit"): raise ValueError("Gujilab decision/pinned scope mismatch")
+ if c.get("ai_decision")!="approved_with_exact_scope" or c.get("license_id")!="CC0-1.0" or a.get("queue_records")!=e["cc0_allowed"] or a.get("clean_m1_documents")!=16 or UNSUPERVISED_USE not in a.get("allowed_uses",[]) or c.get("snapshot")!=commits.get("CC0-1.0",{}).get("commit"): raise ValueError("Gujilab decision/pinned scope mismatch")
  if c.get("held_scope",{}).get("mixed_document_records")!=e["cc0_held"]: raise ValueError("mixed-source hold scope changed")
  a=s.get("authorized_scope",{})
- if s.get("ai_decision")!="approved_with_sharealike_conditions" or s.get("license_id")!="CC BY-SA 4.0" or a.get("queue_records")!=e["sa_allowed"] or "native_language_model_training" not in a.get("allowed_uses",[]) or s.get("snapshot")!=commits.get("CC-BY-SA-4.0",{}).get("commit") or not s.get("conditions"): raise ValueError("ECT-KRP decision/pinned scope mismatch")
+ if s.get("ai_decision")!="approved_with_sharealike_conditions" or s.get("license_id")!="CC BY-SA 4.0" or a.get("queue_records")!=e["sa_allowed"] or UNSUPERVISED_USE not in a.get("allowed_uses",[]) or s.get("snapshot")!=commits.get("CC-BY-SA-4.0",{}).get("commit") or not s.get("conditions"): raise ValueError("ECT-KRP decision/pinned scope mismatch")
  meta=seed.get("licensed_sets",{}).get("CC-BY-SA-4.0",{})
  if meta.get("attribution_required") is not True or meta.get("share_alike_required") is not True: raise ValueError("CC BY-SA obligations missing")
 def check_queue(r,lid):
@@ -106,14 +109,14 @@ def build_admitted_pretraining_seed(corpus_dir,queue_dir,candidate_manifest,righ
    row=dict(r); row.update({"unsupervised_pretraining_permitted":True,"unsupervised_pretraining_review_id":rid,
     "unsupervised_pretraining_review_source_text_sha256":r["text_sha256"],"unsupervised_pretraining_review_license_id":lid,
     "unsupervised_pretraining_review_source_uri":r["source_uri"],"unsupervised_pretraining_review_upstream_commit":r["upstream_commit"],
-    "unsupervised_pretraining_review_source_decision_id":source_id,"unsupervised_pretraining_review_reviewer_id":REVIEWER,
+    "unsupervised_pretraining_review_source_decision_id":source_id,"unsupervised_pretraining_review_allowed_use":UNSUPERVISED_USE,"unsupervised_pretraining_review_reviewer_id":REVIEWER,
     "unsupervised_pretraining_reviewed_at":REVIEWED_AT,"unsupervised_pretraining_review_tier":"G1"})
    groups[lid][split].append(row); ledger.append({"source_text_id":r.get("source_text_id"),"license_id":lid,"work_id":q["work_id"],
     "upstream_record_id":q["upstream_record_id"],"text_sha256":r["text_sha256"],"source_uri":r["source_uri"],
     "upstream_commit":r["upstream_commit"],"source_family_id":r["source_family_id"],"m19_source_family_id":q.get("source_family_id"),"m1_document_id":span["document_id"],
     "m1_byte_start":span["byte_start"],"m1_byte_end":span["byte_end"],"m1_span_sha256":span["span_sha256"],
-    "split":split,"rights_source_decision_id":source_id,"review_id":rid,"reviewer_id":REVIEWER,"reviewed_at":REVIEWED_AT,
-    "allowed_use":"native_language_model_training","gold_admitted":False,"training_eligible":False,"semantic_gold_used":False})
+    "split":split,"rights_source_decision_id":source_id,"review_id":rid,"reviewer_id":REVIEWER,"reviewed_at":REVIEWED_AT,"authorized_use":UNSUPERVISED_USE,
+    "allowed_use":UNSUPERVISED_USE,"gold_admitted":False,"training_eligible":False,"semantic_gold_used":False})
  consume(c0,cidx,cas,CC0); consume(sa,sidx,sas,SA)
  cnt={k:{s:len(v[s]) for s in ("train","dev")} for k,v in groups.items()}
  if cnt["CC0-1.0"]!={"train":e["cc0_train"],"dev":e["cc0_dev"]} or cnt["CC-BY-SA-4.0"]!={"train":e["sa_train"],"dev":e["sa_dev"]}: raise ValueError("admitted train/dev count mismatch")
