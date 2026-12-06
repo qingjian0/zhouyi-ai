@@ -194,6 +194,19 @@ class ExtendedVocabularyLanguageModelTests(unittest.TestCase):
         states = _utf8_states_from_prompt(prompt, chunk_size=2)
         self.assertEqual(states, (_UTF8_BOUNDARY_STATE,))
 
+    def test_generation_evaluator_loads_adjacent_tokenizer_and_decodes_outputs(self):
+        from prototype.classiang_native_generation_eval import evaluate_checkpoint
+
+        model = NativeClassiangLanguageModel(self.config)
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "extended-model.pt"
+            save_native_language_checkpoint(model, checkpoint)
+            self.tokenizer.save(checkpoint.with_suffix(".tokenizer.json"))
+            report = evaluate_checkpoint(checkpoint, max_new_tokens=6)
+        self.assertEqual(report["tokenizer"]["type"], "character_byte_fallback")
+        self.assertEqual(report["tokenizer"]["sha256"], self.tokenizer.sha256)
+        self.assertEqual(report["utf8_valid_output_count"], report["prompt_count"])
+
     def test_extended_model_forward_and_checkpoint_round_trip(self):
         model = NativeClassiangLanguageModel(self.config)
         ids = torch.tensor(
