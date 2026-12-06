@@ -54,17 +54,17 @@ class FakeReadinessRuntime:
                         response = {"ok": False, "error": "unauthorized test probe"}
                     else:
                         raw = bytearray()
-                        while b"\\n" not in raw and len(raw) <= 4096:
+                        while b"\n" not in raw and len(raw) <= 4096:
                             chunk = connection.recv(4096 - len(raw))
                             if not chunk:
                                 break
                             raw.extend(chunk)
-                        request = json.loads(bytes(raw).split(b"\\n", 1)[0])
+                        request = json.loads(bytes(raw).split(b"\n", 1)[0])
                         response = {"ok": True, "result": self._health_result(request)}
-                    connection.sendall(json.dumps(response, separators=(",", ":")).encode() + b"\\n")
+                    connection.sendall(json.dumps(response, separators=(",", ":")).encode() + b"\n")
                 except Exception:
                     try:
-                        connection.sendall(b'{"ok":false,"error":"invalid"}\\n')
+                        connection.sendall(b'{"ok":false,"error":"invalid"}\n')
                     except OSError:
                         pass
 
