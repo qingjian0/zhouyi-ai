@@ -284,8 +284,11 @@ class NativeJointGradientTests(unittest.TestCase):
                     "dimension": 8, "layers": 1, "slots": 2,
                     "max_seq_len_bytes": 24,
                     "parallel_prediction_horizon": 4,
+                    "parallel_span_loss_weight": 0.25,
+                    "parallel_span_boundary_policy": "within_document_only",
+                    "parallel_span_cross_document_masking": True,
                     "stateful_stream_training": True,
-                    "training_objective": "next_byte_ce+0.25*parallel_span_ce",
+                    "training_objective": "next_byte_ce+0.25*parallel_span_ce+within_document_eos_mask",
                 },
                 "checkpoint_sha256": hashlib.sha256(
                     source_checkpoint.read_bytes()
@@ -389,8 +392,11 @@ class NativeJointGradientTests(unittest.TestCase):
                     "dimension": 8, "layers": 1, "slots": 2,
                     "max_seq_len_bytes": 24,
                     "parallel_prediction_horizon": 4,
+                    "parallel_span_loss_weight": 0.25,
+                    "parallel_span_boundary_policy": "within_document_only",
+                    "parallel_span_cross_document_masking": True,
                     "stateful_stream_training": True,
-                    "training_objective": "next_byte_ce+0.25*parallel_span_ce",
+                    "training_objective": "next_byte_ce+0.25*parallel_span_ce+within_document_eos_mask",
                 },
                 "checkpoint_sha256": hashlib.sha256(source_checkpoint.read_bytes()).hexdigest(),
                 "corpus_manifest_sha256": "a" * 64,
@@ -408,6 +414,10 @@ class NativeJointGradientTests(unittest.TestCase):
                 ({**valid, "attribution_required": True},
                  "conflicting license obligations"),
                 ({**valid, "config": {**valid["config"], "stateful_stream_training": False}},
+                 "expected stateful parallel objective"),
+                ({**valid, "config": {**valid["config"], "parallel_span_cross_document_masking": False}},
+                 "expected stateful parallel objective"),
+                ({**valid, "config": {**valid["config"], "parallel_span_loss_weight": 1.0}},
                  "expected stateful parallel objective"),
             )
             for payload, message in invalid_reports:
