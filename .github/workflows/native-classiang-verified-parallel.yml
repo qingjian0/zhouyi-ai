@@ -29,6 +29,89 @@ jobs:
         run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3" numpy
       - name: Verify serial-equivalent causal decoding
         run: python -m unittest tests.test_classiang_native_verified_parallel -v
+      - name: Download exact license-separated pretrained checkpoints from PR #719
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-results-admitted-v1
+          path: .cache/native-pretrained
+          repository: \${{ github.repository }}
+          run-id: 47708914494
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+      - name: Verify checkpoint hashes and admitted provenance
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root=Path(".cache/native-pretrained")
+          provenance=root/"provenance"
+          admission=json.loads((provenance/"source_text_pretraining_admission.json").read_text(encoding="utf-8"))
+          assert admission["authorized_rows"]==619
+          assert admission["locked_test_opened"] is False
+          ledger=hashlib.sha256((provenance/"source_text_pretraining_admissions.jsonl").read_bytes()).hexdigest()
+          seed=hashlib.sha256((provenance/"source_text_seed_manifest.json").read_bytes()).hexdigest()
+          assert ledger==admission["admission_ledger_sha256"]
+          assert seed==admission["source_seed_manifest_sha256"]
+          for license_id,stem in (("CC0-1.0","cc0"),("CC-BY-SA-4.0","cc-by-sa")):
+              checkpoint=root/f"classiang-source-text-pretrain-{stem}-scaled-candidate.pt"
+              report=json.loads((root/f"classiang-source-text-pretrain-{stem}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              assert checkpoint.is_file()
+              assert report["license_cohort"]==license_id
+              assert report["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+              assert report["source_seed_manifest_sha256"]==seed
+              assert report["pretraining_admission_ledger_sha256"]==ledger
+              assert report["locked_test_loaded"] is False and report["semantic_gold_used"] is False
+              assert report["config"]["dimension"]==64 and report["config"]["layers"]==2
+          PY
+      - name: Benchmark verified-parallel decoding on trained CC0 checkpoint
+        run: |
+          python -m prototype.classiang_native_verified_parallel_benchmark \
+            --checkpoint .cache/native-pretrained/classiang-source-text-pretrain-cc0-scaled-candidate.pt \
+            --output artifacts/native-classiang-verified-parallel-cc0-trained.json \
+            --seeds 17 29 --repeats 3 --warmup 1 --max-new-tokens 32 \
+            --block-sizes 2 4 --threads 1
+      - name: Benchmark verified-parallel decoding on isolated trained CC BY-SA checkpoint
+        run: |
+          python -m prototype.classiang_native_verified_parallel_benchmark \
+            --checkpoint .cache/native-pretrained/classiang-source-text-pretrain-cc-by-sa-scaled-candidate.pt \
+            --output artifacts/native-classiang-verified-parallel-cc-by-sa-trained.json \
+            --seeds 17 29 --repeats 3 --warmup 1 --max-new-tokens 32 \
+            --block-sizes 2 4 --threads 1
+      - name: Verify trained-checkpoint benchmark provenance and summarize
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root=Path("artifacts")
+          pretrained=Path(".cache/native-pretrained")
+          out={"format":"zhouyi-ai.native-classiang-trained-checkpoint-parallel-comparison","schema_version":1,"cohorts":{}}
+          for license_id,stem in (("CC0-1.0","cc0"),("CC-BY-SA-4.0","cc-by-sa")):
+              checkpoint=pretrained/f"classiang-source-text-pretrain-{stem}-scaled-candidate.pt"
+              report=json.loads((pretrained/f"classiang-source-text-pretrain-{stem}-scaled-candidate-report.json").read_text(encoding="utf-8"))
+              bench=json.loads((root/f"native-classiang-verified-parallel-{stem}-trained.json").read_text(encoding="utf-8"))
+              assert bench["model"]["weight_source"]=="trained_checkpoint"
+              assert bench["model"]["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+              assert bench["model"]["parameter_count"]==report["parameter_count"]
+              assert bench["protocol"]["greedy_output_equivalence_required"] is True
+              out["cohorts"][license_id]={
+                  "checkpoint_sha256":bench["model"]["checkpoint_sha256"],
+                  "parameter_count":bench["model"]["parameter_count"],
+                  "serial_tokens_per_second":bench["serial"]["tokens_per_second"],
+                  "blocks":{
+                      block:{
+                          "tokens_per_second":value["tokens_per_second"],
+                          "speedup_vs_serial":value["speedup_vs_serial_median"],
+                          "draft_acceptance_rate":value["mean_draft_acceptance_rate"],
+                          "verification_passes":value["mean_verification_passes"],
+                          "correction_tokens":value["mean_correction_tokens"]
+                      } for block,value in bench["verified_parallel"].items()
+                  },
+                  "claim_boundary":bench["claim_boundary"]
+              }
+          out["claim_boundary"]=("These measurements use exact admitted 64x2 trained checkpoints and require exact greedy output equality. "
+              "They remain CPU/runtime-specific diagnostics, not a general performance claim.")
+          (root/"native-classiang-trained-checkpoint-parallel-comparison.json").write_text(json.dumps(out,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          print(json.dumps(out,ensure_ascii=False,indent=2))
+          PY
       - name: Run matched serial versus verified-parallel benchmark
         run: |
           python -m prototype.classiang_native_verified_parallel_benchmark \
@@ -40,6 +123,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: native-classiang-verified-parallel-benchmark
-          path: artifacts/native-classiang-verified-parallel-benchmark.json
+          path: |
+            artifacts/native-classiang-verified-parallel-benchmark.json
+            artifacts/native-classiang-verified-parallel-cc0-trained.json
+            artifacts/native-classiang-verified-parallel-cc-by-sa-trained.json
+            artifacts/native-classiang-trained-checkpoint-parallel-comparison.json
           if-no-files-found: error
           retention-days: 30
