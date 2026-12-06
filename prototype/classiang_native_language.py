@@ -176,6 +176,47 @@ def _select_generation_tokens(
     return sampled.reshape(probabilities.shape[:-1])
 
 
+def _effective_eos_finished_rows(
+    state: "NativeLanguageStreamState | None", batch_size: int,
+) -> tuple[bool, ...]:
+    if state is None:
+        return (False,) * batch_size
+    if state.eos_finished_rows is not None:
+        return state.eos_finished_rows
+    return (state.eos_finished,) * batch_size
+
+
+def _force_eos_for_finished_rows(
+    tokens: Tensor, finished_rows: tuple[bool, ...], eos_token_id: int,
+) -> Tensor:
+    if not any(finished_rows):
+        return tokens
+    result = tokens.clone()
+    for row, finished in enumerate(finished_rows):
+        if finished:
+            result[row] = eos_token_id
+    return result
+
+
+def _truncate_rows_after_eos(tokens: Tensor, eos_token_id: int) -> Tensor:
+    """Replace each row's tokens after its first EOS with EOS padding."""
+    result = tokens.clone()
+    for row in range(result.shape[0]):
+        positions = torch.nonzero(result[row].eq(eos_token_id), as_tuple=False)
+        if positions.numel():
+            result[row, int(positions[0, 0].item()):] = eos_token_id
+    return result
+
+
+def _update_eos_finished_rows(
+    finished_rows: tuple[bool, ...], tokens: Tensor, eos_token_id: int,
+) -> tuple[bool, ...]:
+    return tuple(
+        was_finished or bool(torch.any(tokens[row].eq(eos_token_id)))
+        for row, was_finished in enumerate(finished_rows)
+    )
+
+
 @dataclass(frozen=True)
 class NativeLanguageConfig:
     vocab_size: int = VOCAB_SIZE
@@ -213,6 +254,7 @@ class NativeLanguageStreamState:
     model_sha256: str = ""
     model_identity: int | None = field(default=None, repr=False, compare=False)
     model_parameter_versions: tuple[tuple[str, int], ...] = field(default=(), repr=False, compare=False)
+    eos_finished_rows: tuple[bool, ...] | None = None
 
     def to_payload(self, model: "NativeClassiangLanguageModel") -> dict:
         if not isinstance(model, NativeClassiangLanguageModel):
@@ -222,7 +264,7 @@ class NativeLanguageStreamState:
         if self.model_sha256 != current_model_sha256:
             raise ValueError("stream-state model weights fingerprint mismatch")
         return {
-            "format": "zhouyi-classiang-native-stream-state-v4",
+            "format": "zhouyi-classiang-native-stream-state-v5",
             "model_type": model.model_type,
             "model_config": asdict(model.config),
             "model_sha256": self.model_sha256,
@@ -239,6 +281,9 @@ class NativeLanguageStreamState:
                 else [None if item is None else list(item) for item in self.utf8_states]
             ),
             "eos_finished": self.eos_finished,
+            "eos_finished_rows": list(
+                _effective_eos_finished_rows(self, self.batch_size)
+            ),
         }
 
     def validate_for(self, model: "NativeClassiangLanguageModel") -> None:
@@ -260,6 +305,15 @@ class NativeLanguageStreamState:
             raise ValueError("stream-state recurrent layer count mismatch")
         if not isinstance(self.eos_finished, bool):
             raise ValueError("stream-state eos_finished must be a boolean")
+        if self.eos_finished_rows is not None:
+            if (
+                not isinstance(self.eos_finished_rows, tuple)
+                or len(self.eos_finished_rows) != self.batch_size
+                or any(type(value) is not bool for value in self.eos_finished_rows)
+            ):
+                raise ValueError("stream-state EOS completion rows must match the batch size")
+            if self.eos_finished != all(self.eos_finished_rows):
+                raise ValueError("stream-state global EOS flag must match row-wise completion")
         if self.utf8_states is not None:
             if not isinstance(self.utf8_states, tuple) or len(self.utf8_states) != self.batch_size:
                 raise ValueError("stream-state UTF-8 DFA rows do not match the batch size")
@@ -306,6 +360,7 @@ class NativeLanguageStreamState:
             "zhouyi-classiang-native-stream-state-v2",
             "zhouyi-classiang-native-stream-state-v3",
             "zhouyi-classiang-native-stream-state-v4",
+            "zhouyi-classiang-native-stream-state-v5",
         }:
             raise ValueError("unsupported native language stream-state payload")
         if not isinstance(model, NativeClassiangLanguageModel):
@@ -317,14 +372,35 @@ class NativeLanguageStreamState:
         offset, batch_size = payload.get("position_offset"), payload.get("batch_size")
         states, logits = payload.get("recurrent_states"), payload.get("next_token_logits")
         parallel_logits = payload.get("next_parallel_logits")
-        raw_utf8_states = payload.get("utf8_states") if payload.get("format") in {"zhouyi-classiang-native-stream-state-v3", "zhouyi-classiang-native-stream-state-v4"} else None
-        eos_finished = payload.get("eos_finished", False) if payload.get("format") == "zhouyi-classiang-native-stream-state-v4" else False
+        raw_utf8_states = payload.get("utf8_states") if payload.get("format") in {
+            "zhouyi-classiang-native-stream-state-v3",
+            "zhouyi-classiang-native-stream-state-v4",
+            "zhouyi-classiang-native-stream-state-v5",
+        } else None
+        state_format = payload.get("format")
+        eos_finished = payload.get("eos_finished", False) if state_format in {
+            "zhouyi-classiang-native-stream-state-v4",
+            "zhouyi-classiang-native-stream-state-v5",
+        } else False
         if not isinstance(eos_finished, bool):
             raise ValueError("stream-state eos_finished must be a boolean")
         if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
             raise ValueError("stream-state position_offset must be a non-negative integer")
         if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
             raise ValueError("stream-state batch_size must be a positive integer")
+        raw_eos_rows = payload.get("eos_finished_rows") if state_format == "zhouyi-classiang-native-stream-state-v5" else None
+        if raw_eos_rows is None:
+            restored_eos_rows = tuple(eos_finished for _ in range(batch_size))
+        else:
+            if (
+                not isinstance(raw_eos_rows, list)
+                or len(raw_eos_rows) != batch_size
+                or any(type(value) is not bool for value in raw_eos_rows)
+            ):
+                raise ValueError("stream-state EOS completion rows are malformed")
+            restored_eos_rows = tuple(raw_eos_rows)
+            if eos_finished != all(restored_eos_rows):
+                raise ValueError("stream-state global EOS flag does not match row-wise completion")
         if not isinstance(states, list) or not states or not all(torch.is_tensor(value) for value in states):
             raise ValueError("stream-state recurrent_states must be a non-empty tensor list")
         if not torch.is_tensor(logits):
@@ -361,6 +437,7 @@ class NativeLanguageStreamState:
             model_sha256=payload["model_sha256"],
             model_identity=id(model),
             model_parameter_versions=native_language_model_parameter_versions(model),
+            eos_finished_rows=restored_eos_rows,
         )
         result.validate_for(model)
         return result
@@ -559,6 +636,7 @@ class NativeClassiangLanguageModel(nn.Module):
             ),
             model_identity=id(self),
             model_parameter_versions=model_parameter_versions,
+            eos_finished_rows=None if state is None else state.eos_finished_rows,
         )
         return output, next_state
 
@@ -582,8 +660,8 @@ class NativeClassiangLanguageModel(nn.Module):
             raise ValueError("prefill input must not contain padding")
         if state is not None:
             state.validate_for(self)
-            if state.eos_finished:
-                raise ValueError("cannot append prefill input after EOS completion")
+            if any(_effective_eos_finished_rows(state, state.batch_size)):
+                raise ValueError("cannot append prefill input after any batch row reached EOS")
             if state.batch_size != input_ids.shape[0]:
                 raise ValueError("stream-state batch size mismatch")
             if state.next_token_logits.device != input_ids.device:
@@ -622,6 +700,7 @@ class NativeClassiangLanguageModel(nn.Module):
                     model_sha256=model_sha256,
                     model_identity=id(self),
                     model_parameter_versions=model_parameter_versions,
+                    eos_finished_rows=None if state is None else state.eos_finished_rows,
                 )
             if next_state is None or output is None:
                 raise RuntimeError("non-empty prefill did not produce a stream state")
@@ -636,6 +715,7 @@ class NativeClassiangLanguageModel(nn.Module):
                 model_sha256=model_sha256,
                 model_identity=id(self),
                 model_parameter_versions=model_parameter_versions,
+                eos_finished_rows=None if state is None else state.eos_finished_rows,
             )
         finally:
             self.train(was_training)
@@ -696,6 +776,7 @@ class NativeClassiangLanguageModel(nn.Module):
             model_sha256=state.model_sha256,
             model_identity=state.model_identity,
             model_parameter_versions=state.model_parameter_versions,
+            eos_finished_rows=state.eos_finished_rows,
         )
 
     def parameter_count(self) -> int:
@@ -708,7 +789,7 @@ class NativeClassiangLanguageModel(nn.Module):
         do_sample: bool = False,
         eos_token_id: int = EOS_ID,
     ) -> tuple[Tensor, NativeLanguageStreamState]:
-        """Generate from one persistent stream; pass an empty chunk to resume."""
+        """Generate from one persistent batch stream with independent row EOS state."""
         if input_ids.ndim != 2:
             raise ValueError("generation input must have shape [batch, time]")
         if (
@@ -748,6 +829,7 @@ class NativeClassiangLanguageModel(nn.Module):
             )
             if next_state.utf8_states is not None and eos_token_id != EOS_ID:
                 raise ValueError("UTF-8 constrained generation requires the canonical EOS_ID")
+            finished_rows = _effective_eos_finished_rows(next_state, next_state.batch_size)
             logits = next_state.next_token_logits
             generated = []
             for step_index in range(max_new_tokens):
@@ -756,11 +838,16 @@ class NativeClassiangLanguageModel(nn.Module):
                     utf8_states=next_state.utf8_states,
                     remaining_steps_after=max_new_tokens - step_index - 1,
                 ).unsqueeze(-1)
+                token = _force_eos_for_finished_rows(token, finished_rows, eos_token_id)
                 generated.append(token)
-                output, next_state = self.forward_stream(token, next_state)
-                if bool(torch.all(token == eos_token_id)):
-                    next_state = replace(next_state, eos_finished=True)
-                logits = output["logits"][:, -1, :]
+                _, next_state = self.forward_stream(token, next_state)
+                finished_rows = _update_eos_finished_rows(finished_rows, token, eos_token_id)
+                next_state = replace(
+                    next_state,
+                    eos_finished=all(finished_rows),
+                    eos_finished_rows=finished_rows,
+                )
+                logits = next_state.next_token_logits
                 if next_state.eos_finished:
                     break
             if generated:
@@ -776,12 +863,10 @@ class NativeClassiangLanguageModel(nn.Module):
         do_sample: bool = False,
         block_size: int | None = None, eos_token_id: int = EOS_ID,
     ) -> tuple[Tensor, NativeLanguageStreamState]:
-        """Propose several future bytes in parallel, then commit them recurrently.
+        """Propose parallel blocks with independent, resumable EOS state per batch row.
 
-        Every token in a block is predicted from the same pre-block Classiang
-        state. The selected block is then consumed in order to advance the
-        recurrent state. This is parallel-within-block proposal decoding, not
-        a fully non-autoregressive model: later blocks condition on prior blocks.
+        Tokens after a row's first EOS are represented as EOS padding in the
+        rectangular output, while unfinished rows continue to generate.
         """
         if input_ids.ndim != 2:
             raise ValueError("generation input must have shape [batch, time]")
@@ -827,14 +912,15 @@ class NativeClassiangLanguageModel(nn.Module):
                 raise ValueError("UTF-8 constrained generation requires the canonical EOS_ID")
             if current.next_parallel_logits is None:
                 raise ValueError("stream state lacks parallel proposals; prefill with this model version first")
+            finished_rows = _effective_eos_finished_rows(current, current.batch_size)
             blocks = []
             remaining = max_new_tokens
             while remaining > 0:
                 width = min(block_size, remaining)
                 proposal_logits = current.next_parallel_logits[:, :width, :]
                 proposal_states = current.utf8_states
+                proposal_finished_rows = finished_rows
                 if proposal_states is None and not do_sample:
-                    # Exact vectorized equivalent of per-offset greedy selection.
                     proposed = torch.argmax(proposal_logits, dim=-1)
                 else:
                     proposed_rows = []
@@ -846,25 +932,29 @@ class NativeClassiangLanguageModel(nn.Module):
                             utf8_states=proposal_states,
                             remaining_steps_after=remaining - offset - 1,
                         )
+                        token = _force_eos_for_finished_rows(
+                            token.unsqueeze(-1), proposal_finished_rows, eos_token_id,
+                        ).squeeze(-1)
                         proposed_rows.append(token)
+                        proposal_finished_rows = _update_eos_finished_rows(
+                            proposal_finished_rows, token.unsqueeze(-1), eos_token_id,
+                        )
                         if proposal_states is not None:
                             proposal_states = _advance_utf8_states(
                                 proposal_states, token.unsqueeze(1),
                             )
                     proposed = torch.stack(proposed_rows, dim=1)
-                eos_positions = proposed.eq(eos_token_id)
-                # Stop a batch-wide stream at the first all-batch EOS offset.
-                commit_width = width
-                for offset in range(width):
-                    if bool(torch.all(eos_positions[:, offset])):
-                        commit_width = offset + 1
-                        break
-                block = proposed[:, :commit_width]
+                proposed = _force_eos_for_finished_rows(proposed, finished_rows, eos_token_id)
+                block = _truncate_rows_after_eos(proposed, eos_token_id)
                 _, current = self.forward_stream(block, current)
-                if bool(torch.all(block[:, -1] == eos_token_id)):
-                    current = replace(current, eos_finished=True)
+                finished_rows = _update_eos_finished_rows(finished_rows, block, eos_token_id)
+                current = replace(
+                    current,
+                    eos_finished=all(finished_rows),
+                    eos_finished_rows=finished_rows,
+                )
                 blocks.append(block)
-                remaining -= commit_width
+                remaining -= width
                 if current.eos_finished:
                     break
             generated = torch.cat(blocks, dim=1) if blocks else input_ids.new_empty((input_ids.shape[0], 0))
@@ -878,12 +968,7 @@ class NativeClassiangLanguageModel(nn.Module):
         do_sample: bool = False,
         block_size: int | None = None, eos_token_id: int = EOS_ID,
     ) -> Iterator[tuple[Tensor, NativeLanguageStreamState]]:
-        """Yield committed blocks without leaking inference mode to the caller.
-
-        Model evaluation mode and no-grad are scoped to one block transition.
-        Both are restored before yielding, so a suspended iterator cannot alter
-        the caller's thread-local gradient mode or model training mode.
-        """
+        """Yield committed blocks with row-wise EOS state and caller-mode isolation."""
         if input_ids.ndim != 2:
             raise ValueError("generation input must have shape [batch, time]")
         if isinstance(max_new_tokens, bool) or not isinstance(max_new_tokens, int) or max_new_tokens < 1:
@@ -922,6 +1007,7 @@ class NativeClassiangLanguageModel(nn.Module):
         if current.utf8_states is not None and eos_token_id != EOS_ID:
             raise ValueError("UTF-8 constrained generation requires the canonical EOS_ID")
 
+        finished_rows = _effective_eos_finished_rows(current, current.batch_size)
         remaining = max_new_tokens
         while remaining > 0:
             was_training = self.training
@@ -931,8 +1017,8 @@ class NativeClassiangLanguageModel(nn.Module):
                     width = min(block_size, remaining)
                     proposal_logits = current.next_parallel_logits[:, :width, :]
                     proposal_states = current.utf8_states
+                    proposal_finished_rows = finished_rows
                     if proposal_states is None and not do_sample:
-                        # Exact vectorized equivalent of per-offset greedy selection.
                         proposed = torch.argmax(proposal_logits, dim=-1)
                     else:
                         proposed_rows = []
@@ -944,26 +1030,31 @@ class NativeClassiangLanguageModel(nn.Module):
                                 utf8_states=proposal_states,
                                 remaining_steps_after=remaining - offset - 1,
                             )
+                            token = _force_eos_for_finished_rows(
+                                token.unsqueeze(-1), proposal_finished_rows, eos_token_id,
+                            ).squeeze(-1)
                             proposed_rows.append(token)
+                            proposal_finished_rows = _update_eos_finished_rows(
+                                proposal_finished_rows, token.unsqueeze(-1), eos_token_id,
+                            )
                             if proposal_states is not None:
                                 proposal_states = _advance_utf8_states(
                                     proposal_states, token.unsqueeze(1),
                                 )
                         proposed = torch.stack(proposed_rows, dim=1)
-                    commit_width = width
-                    for offset in range(width):
-                        if bool(torch.all(proposed[:, offset] == eos_token_id)):
-                            commit_width = offset + 1
-                            break
-                    block = proposed[:, :commit_width]
+                    proposed = _force_eos_for_finished_rows(proposed, finished_rows, eos_token_id)
+                    block = _truncate_rows_after_eos(proposed, eos_token_id)
                     _, current = self.forward_stream(block, current)
-                    if bool(torch.all(block[:, -1] == eos_token_id)):
-                        current = replace(current, eos_finished=True)
+                    finished_rows = _update_eos_finished_rows(finished_rows, block, eos_token_id)
+                    current = replace(
+                        current,
+                        eos_finished=all(finished_rows),
+                        eos_finished_rows=finished_rows,
+                    )
             finally:
                 self.train(was_training)
-            # Do not yield while torch.no_grad() or temporary eval mode is active.
             yield block, current
-            remaining -= commit_width
+            remaining -= width
             if current.eos_finished:
                 break
 
@@ -974,12 +1065,7 @@ class NativeClassiangLanguageModel(nn.Module):
         do_sample: bool = False,
         eos_token_id: int = EOS_ID,
     ) -> Iterator[tuple[Tensor, NativeLanguageStreamState]]:
-        """Yield one token and resumable state without changing caller execution mode.
-
-        Model evaluation mode and no-grad are scoped to each token transition and
-        restored before yielding. A consumer can safely pause this iterator and
-        run unrelated gradient-enabled work on the same thread.
-        """
+        """Yield one token with independently resumable EOS state for each row."""
         if input_ids.ndim != 2:
             raise ValueError("generation input must have shape [batch, time]")
         if (
@@ -989,6 +1075,8 @@ class NativeClassiangLanguageModel(nn.Module):
             or not math.isfinite(temperature) or temperature <= 0
         ):
             raise ValueError("max_new_tokens must be a positive integer and temperature positive")
+        if not isinstance(do_sample, bool):
+            raise ValueError("do_sample must be a boolean")
         if isinstance(eos_token_id, bool) or not isinstance(eos_token_id, int) or not 0 <= eos_token_id < self.config.vocab_size:
             raise ValueError("eos_token_id is outside the configured vocabulary")
         if torch.any(input_ids == PAD_ID):
@@ -1018,6 +1106,7 @@ class NativeClassiangLanguageModel(nn.Module):
         if next_state.utf8_states is not None and eos_token_id != EOS_ID:
             raise ValueError("UTF-8 constrained generation requires the canonical EOS_ID")
 
+        finished_rows = _effective_eos_finished_rows(next_state, next_state.batch_size)
         logits = next_state.next_token_logits
         for step_index in range(max_new_tokens):
             was_training = self.training
@@ -1029,13 +1118,17 @@ class NativeClassiangLanguageModel(nn.Module):
                         utf8_states=next_state.utf8_states,
                         remaining_steps_after=max_new_tokens - step_index - 1,
                     ).unsqueeze(-1)
+                    token = _force_eos_for_finished_rows(token, finished_rows, eos_token_id)
                     _, next_state = self.forward_stream(token, next_state)
-                    if bool(torch.all(token == eos_token_id)):
-                        next_state = replace(next_state, eos_finished=True)
+                    finished_rows = _update_eos_finished_rows(finished_rows, token, eos_token_id)
+                    next_state = replace(
+                        next_state,
+                        eos_finished=all(finished_rows),
+                        eos_finished_rows=finished_rows,
+                    )
                     logits = next_state.next_token_logits
             finally:
                 self.train(was_training)
-            # The iterator may now be suspended; the caller's grad/model mode is restored.
             yield token, next_state
             if next_state.eos_finished:
                 break

@@ -531,6 +531,103 @@ class NativeClassiangLanguageTests(unittest.TestCase):
         )
         self.assertTrue(torch.equal(uninterrupted, torch.cat((first, second), dim=1)))
 
+    def test_batched_generation_tracks_eos_per_row_and_resumes(self):
+        prompt = torch.tensor([[1, 20], [1, 21]], dtype=torch.long)
+        empty = prompt.new_empty((2, 0))
+
+        with torch.no_grad():
+            initial = self.model.prefill_stream(prompt)
+        logits = torch.zeros((2, self.model.config.vocab_size), dtype=self.model.token_embedding.weight.dtype)
+        logits[0, 2] = 10.0
+        logits[1, 20] = 10.0
+        state = replace(initial, next_token_logits=logits)
+
+        generated, partial = self.model.generate_stream(
+            empty, state=state, max_new_tokens=1,
+        )
+        self.assertEqual(generated.tolist(), [[2], [20]])
+        self.assertEqual(partial.eos_finished_rows, (True, False))
+        self.assertFalse(partial.eos_finished)
+
+        restored = NativeLanguageStreamState.from_payload(
+            partial.to_payload(self.model), model=self.model,
+        )
+        self.assertEqual(restored.eos_finished_rows, (True, False))
+        resumed_logits = torch.zeros((2, self.model.config.vocab_size), dtype=self.model.token_embedding.weight.dtype)
+        resumed_logits[0, 33] = 10.0  # Must be overridden to EOS for the finished row.
+        resumed_logits[1, 2] = 10.0
+        restored = replace(restored, next_token_logits=resumed_logits)
+        final_tokens, finished = self.model.generate_stream(
+            empty, state=restored, max_new_tokens=1,
+        )
+        self.assertEqual(final_tokens.tolist(), [[2], [2]])
+        self.assertEqual(finished.eos_finished_rows, (True, True))
+        self.assertTrue(finished.eos_finished)
+
+    def test_parallel_batched_generation_tracks_eos_per_row_and_resumes(self):
+        prompt = torch.tensor([[1, 20], [1, 21]], dtype=torch.long)
+        empty = prompt.new_empty((2, 0))
+        horizon = self.model.config.parallel_prediction_horizon
+        proposals = torch.full(
+            (2, horizon, self.model.config.vocab_size), -100.0,
+            dtype=self.model.token_embedding.weight.dtype,
+        )
+        proposals[0, :, 30] = 10.0
+        proposals[0, 0, 2] = 20.0
+        proposals[1, :, 20] = 10.0
+        with torch.no_grad():
+            initial = self.model.prefill_stream(prompt)
+        state = replace(initial, next_parallel_logits=proposals)
+        generated, partial = self.model.generate_parallel_stream(
+            empty, state=state, max_new_tokens=2, block_size=2,
+        )
+        self.assertEqual(generated.tolist(), [[2, 2], [20, 20]])
+        self.assertEqual(partial.eos_finished_rows, (True, False))
+        self.assertFalse(partial.eos_finished)
+
+        restored = NativeLanguageStreamState.from_payload(
+            partial.to_payload(self.model), model=self.model,
+        )
+        resumed_proposals = torch.full_like(proposals, -100.0)
+        resumed_proposals[0, 0, 31] = 10.0
+        resumed_proposals[1, 0, 2] = 20.0
+        restored = replace(restored, next_parallel_logits=resumed_proposals)
+        next_block, finished = self.model.generate_parallel_stream(
+            empty, state=restored, max_new_tokens=1, block_size=1,
+        )
+        self.assertEqual(next_block.tolist(), [[2], [2]])
+        self.assertEqual(finished.eos_finished_rows, (True, True))
+        self.assertTrue(finished.eos_finished)
+
+    def test_token_and_parallel_iterators_keep_eos_completion_per_row(self):
+        prompt = torch.tensor([[1, 20], [1, 21]], dtype=torch.long)
+        empty = prompt.new_empty((2, 0))
+        with torch.no_grad():
+            initial = self.model.prefill_stream(prompt)
+        logits = torch.zeros((2, self.model.config.vocab_size), dtype=self.model.token_embedding.weight.dtype)
+        logits[0, 2] = 10.0
+        logits[1, 20] = 10.0
+        state = replace(initial, next_token_logits=logits)
+        first_token, partial = next(self.model.iter_generate_stream(
+            empty, state=state, max_new_tokens=2,
+        ))
+        self.assertEqual(first_token.tolist(), [[2], [20]])
+        self.assertEqual(partial.eos_finished_rows, (True, False))
+
+        proposals = torch.full(
+            (2, self.model.config.parallel_prediction_horizon, self.model.config.vocab_size),
+            -100.0, dtype=self.model.token_embedding.weight.dtype,
+        )
+        proposals[0, :, 30] = 10.0
+        proposals[0, 0, 2] = 20.0
+        proposals[1, :, 20] = 10.0
+        parallel_state = replace(initial, next_parallel_logits=proposals)
+        first_block, parallel_partial = next(self.model.iter_generate_parallel_stream(
+            empty, state=parallel_state, max_new_tokens=2, block_size=2,
+        ))
+        self.assertEqual(first_block.tolist(), [[2, 2], [20, 20]])
+        self.assertEqual(parallel_partial.eos_finished_rows, (True, False))
+
     def test_stream_iterators_restore_caller_modes_before_each_yield(self):
         prompt = torch.tensor([encode_utf8_bytes("迭代器执行环境")], dtype=torch.long)
 

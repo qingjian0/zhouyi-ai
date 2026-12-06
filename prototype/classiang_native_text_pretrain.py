@@ -148,6 +148,7 @@ def _detach_stream_state(
                               else state.next_parallel_logits.detach()),
         utf8_states=state.utf8_states,
         eos_finished=state.eos_finished,
+        eos_finished_rows=state.eos_finished_rows,
         model_sha256=native_language_model_sha256(model),
         model_identity=id(model),
         model_parameter_versions=native_language_model_parameter_versions(model),
