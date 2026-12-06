@@ -70,6 +70,7 @@ class E09AuthorityAccessServer:
     """
 
     _FIELDS = {
+        "health": frozenset({"protocol_version", "operation"}),
         "put_observation_input": frozenset({
             "protocol_version", "operation", "episode_id", "scope",
             "learner_track", "feature_schema_version", "payload",
@@ -114,6 +115,7 @@ class E09AuthorityAccessServer:
         socket_gid: int | None = None,
         native_receipt_verifier: Any | None = None,
         native_receipt_uids: set[int] | frozenset[int] = frozenset(),
+        health_probe_uids: set[int] | frozenset[int] = frozenset(),
     ) -> None:
         if not isinstance(authority, E09AuthorityService):
             raise TypeError("authority must be E09AuthorityService")
@@ -137,6 +139,15 @@ class E09AuthorityAccessServer:
             raise TypeError("native receipt verifier must implement issue_native_prediction_receipt")
         if not native_receipt_uids and native_receipt_verifier is not None:
             raise ValueError("native receipt verifier requires an explicit writer UID allowlist")
+        if not isinstance(health_probe_uids, (set, frozenset)):
+            raise TypeError("health_probe_uids must be a set or frozenset")
+        if any(type(uid) is not int or uid < 0 for uid in health_probe_uids):
+            raise ValueError("health probe UIDs must be non-negative integers")
+        if set(health_probe_uids) - set(allowed_uids):
+            raise ValueError("health probe UIDs must be included in the socket allowlist")
+        if set(health_probe_uids) & (set(credential_by_uid) | set(native_receipt_uids)):
+            raise ValueError("health probe UIDs must not have business workload credentials")
+        self._health_probe_uids = frozenset(health_probe_uids)
         self._authority = authority
         self._reader = reader
         self._credential_by_uid = dict(credential_by_uid)
@@ -163,6 +174,18 @@ class E09AuthorityAccessServer:
             raise E09AuthorityIPCError("request does not match a supported exact schema")
         if request.get("protocol_version") != PROTOCOL_VERSION:
             raise E09AuthorityIPCError("unsupported E09 Authority IPC protocol version")
+        if operation == "health":
+            if peer.uid not in self._health_probe_uids:
+                raise E09AuthorityIPCError("kernel peer UID is not authorized for readiness probes")
+            try:
+                self._authority.health_check()
+            except Exception as exc:
+                raise E09AuthorityIPCError("E09 Authority readiness probe failed") from exc
+            return {
+                "service": "e09-authority",
+                "status": "ready",
+                "protocol_version": PROTOCOL_VERSION,
+            }
         if operation == "read_committed_execution_plan":
             credential = self._credential_by_uid.get(peer.uid)
             if credential is None:
@@ -319,6 +342,17 @@ class E09AuthorityIPCClient:
         if not isinstance(result, dict):
             raise E09AuthorityIPCError("E09 Authority response result is malformed")
         return result
+
+    def health(self) -> bool:
+        """Probe authenticated Authority readiness using this client's short timeout."""
+        result = self._request("health")
+        if result != {
+            "service": "e09-authority",
+            "status": "ready",
+            "protocol_version": PROTOCOL_VERSION,
+        }:
+            raise E09AuthorityIPCError("E09 Authority readiness response is invalid")
+        return True
 
     @staticmethod
     def _receipt(result: dict[str, Any]) -> E09RemoteEventReceipt:
