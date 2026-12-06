@@ -443,6 +443,9 @@ class E09SharedServiceSupervisor:
                 self._stop_one(running)
             except Exception as exc:
                 errors.append(str(exc))
+                # Preserve dependencies while a downstream service is still
+                # alive and draining. A later retry resumes at this service.
+                break
         return errors
 
     def start_all(self) -> tuple[RunningService, ...]:
@@ -465,6 +468,9 @@ class E09SharedServiceSupervisor:
                 self._stop_one(running)
             except Exception as exc:
                 errors.append(str(exc))
+                # Do not stop an upstream dependency while this downstream
+                # process may still be serving requests or draining work.
+                break
         if errors:
             raise DeploymentSupervisorError("; ".join(errors))
 
