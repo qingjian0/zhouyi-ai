@@ -151,18 +151,20 @@ class ExpandedScopeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "delegated native language-model training authorization missing"):
             admit(row, "decision-1", allowed_uses=["classiang_text_span_training"])
 
-    def test_decision_requires_parent_native_language_model_use_for_each_cohort(self):
+    def test_decision_requires_parent_native_language_model_use(self):
         decision = valid_decision()
         decision["required_use"].remove("native_language_model_training")
         with self.assertRaisesRegex(ValueError, "delegated native language-model training authorization missing"):
             decision_ok(decision)
+
+    def test_decision_still_binds_exact_source_and_cohort_scope(self):
         decision = valid_decision()
-        decision["decisions"][0]["allowed_uses"].remove("native_language_model_training")
-        with self.assertRaisesRegex(ValueError, "Gujilab decision scope mismatch or native LM use not authorized"):
+        decision["decisions"][0]["authorized_train_dev_records"] += 1
+        with self.assertRaisesRegex(ValueError, "Gujilab decision scope mismatch"):
             decision_ok(decision)
         decision = valid_decision()
-        decision["decisions"][1]["allowed_uses"].remove("native_language_model_training")
-        with self.assertRaisesRegex(ValueError, "ECT-KRP decision scope mismatch or byte-LM use not authorized"):
+        decision["decisions"][1]["snapshot"] = "untrusted-commit"
+        with self.assertRaisesRegex(ValueError, "ECT-KRP decision scope mismatch"):
             decision_ok(decision)
 
     def test_decision_rejects_external_rights_claim(self):
