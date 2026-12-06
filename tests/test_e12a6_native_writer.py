@@ -204,13 +204,14 @@ class E12A6NativePredictionWriterTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _service(self, ledger, authenticator=None):
+    def _service(self, ledger, authenticator=None, native_receipt_issuer=None):
         return E12A6WriterService(
             ledger,
             authenticator=authenticator or self.authenticator,
             receipt_signature_verifier=self.keyring.verify,
             trusted_verifier_id=self.verifier_id,
             clock=self.clock,
+            native_receipt_issuer=native_receipt_issuer,
         )
 
     def test_native_bundle_is_atomic_domain_separated_and_idempotent(self):
@@ -257,6 +258,62 @@ class E12A6NativePredictionWriterTests(unittest.TestCase):
         self.assertEqual(len(reopened.replay_lifecycle_events(scope=self.scope)), 3)
         reopened_ledger.close()
         reopened.close()
+
+    def test_auto_issued_receipt_retry_after_lost_ack_replays_same_bundle(self):
+        memory = ZPCMMemory(Path(self.tmp.name) / "native-retry.db")
+        ledger = PersistentLifecycleLedger(memory, scope=self.scope)
+
+        class ReissuingReceiptIssuer:
+            def __init__(inner_self):
+                inner_self.calls = []
+
+            def issue_native_prediction_receipt(inner_self, **request):
+                inner_self.calls.append(request)
+                receipt = dict(self.receipt)
+                if len(inner_self.calls) > 1:
+                    receipt["issued_at"] = "2026-12-04T16:00:30+00:00"
+                    receipt["expires_at"] = "2026-12-04T16:01:30+00:00"
+                    receipt["signature"] = base64.b64encode(
+                        self.private_key.sign(native_prediction_receipt_signing_bytes(receipt))
+                    ).decode("ascii")
+                return receipt
+
+        issuer = ReissuingReceiptIssuer()
+        service = self._service(ledger, native_receipt_issuer=issuer)
+        request = {
+            "candidate": self.candidate,
+            "evidence": (self.evidence,),
+            "scope": self.scope,
+            "prediction_event_id": self.receipt["prediction_event_id"],
+            "learner_track": self.learner_track,
+        }
+        first = service.submit_native_prediction_bundle(
+            "native-writer-cert", **request,
+        )
+        # Model a lost response/ACK: the caller resubmits the same logical
+        # request and E09 signs a fresh time window for the same stable binding.
+        self.clock.value = datetime(2026, 12, 4, 16, 0, 30, tzinfo=timezone.utc)
+        second = service.submit_native_prediction_bundle(
+            "native-writer-cert", **request,
+        )
+
+        self.assertEqual(len(issuer.calls), 2)
+        self.assertEqual(issuer.calls[0], issuer.calls[1])
+        self.assertEqual(first.native_prediction_receipt_id, second.native_prediction_receipt_id)
+        self.assertTrue(second.lifecycle_receipt.replayed)
+        events = memory.replay_lifecycle_events(scope=self.scope)
+        self.assertEqual(
+            [event["payload"]["kind"] for event in events],
+            ["evidence_registered", "candidate_registered", "native_prediction_receipt_consumed"],
+        )
+        self.assertEqual(
+            memory.db.execute(
+                "SELECT COUNT(*) FROM e12a6_native_prediction_receipt_consumptions"
+            ).fetchone()[0],
+            1,
+        )
+        ledger.close()
+        memory.close()
 
     def test_writer_rejects_role_evidence_or_candidate_tampering_before_write(self):
         memory = ZPCMMemory(Path(self.tmp.name) / "native-reject.db")

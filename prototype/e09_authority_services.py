@@ -1428,10 +1428,41 @@ class E09VerifierService:
         current = current.astimezone(timezone.utc)
         expires_at = current + self._receipt_ttl
         candidate_digest = hashlib.sha256(candidate_canonical_expression.encode("utf-8")).hexdigest()
+        # A receipt is an authorization for one immutable prediction bundle.
+        # Reissuing the exact same binding must reuse its consumption identity:
+        # the Writer may have committed successfully while the response/ACK was
+        # lost. Different event, reveal, candidate, scope, or model bindings
+        # produce a different ID and nonce.
+        receipt_binding = {
+            "schema_version": "e09_native_prediction_receipt@1",
+            "verifier_id": self.verifier_id,
+            "audience": "e12a6-native-prediction-writer",
+            "episode_id": episode_id,
+            "scope": scope,
+            "learner_track": learner_track,
+            "split": prediction_payload["split"],
+            "prediction_event_id": prediction_event_id,
+            "prediction_event_digest": prediction["payload_digest"],
+            "reveal_event_id": reveal_event_id,
+            "reveal_event_digest": reveal["payload_digest"],
+            "interop_commit_digest": interop_digest,
+            "source_evidence_refs": sorted(source_refs),
+            "candidate_id": candidate_id,
+            "candidate_version": candidate_version,
+            "candidate_digest": candidate_digest,
+            "input_digest": input_digest,
+            "model_version": prediction_payload["model_version"],
+            "issuer_id": issuer_id,
+        }
+        receipt_binding_digest = hashlib.sha256(
+            canonical_json(receipt_binding).encode("utf-8")
+        ).hexdigest()
+        receipt_id = "e09-native-" + receipt_binding_digest[:32]
+        nonce = "e09-native-nonce-" + receipt_binding_digest
         receipt = {
             "schema_version": "e09_native_prediction_receipt@1",
-            "receipt_id": secrets.token_hex(16),
-            "nonce": secrets.token_urlsafe(32),
+            "receipt_id": receipt_id,
+            "nonce": nonce,
             "audience": "e12a6-native-prediction-writer",
             "verifier_id": self.verifier_id,
             "episode_id": episode_id,

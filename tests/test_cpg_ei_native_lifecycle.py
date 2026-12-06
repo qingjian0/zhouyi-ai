@@ -686,6 +686,17 @@ class NativeCpgLifecycleIntegrationTests(unittest.TestCase):
             scope=self.scope,
             learner_track=self.track,
         )
+        retry_receipt = verifier.issue_native_prediction_receipt(
+            episode_id=self.episode,
+            prediction_event_id=result.prediction_event_id,
+            candidate_id=result.candidate_id,
+            candidate_version=result.candidate_version,
+            candidate_canonical_expression=candidate.canonical_expression,
+            scope=self.scope,
+            learner_track=self.track,
+        )
+        self.assertEqual(retry_receipt["receipt_id"], receipt["receipt_id"])
+        self.assertEqual(retry_receipt["nonce"], receipt["nonce"])
         self.assertEqual(receipt["evidence"][0]["measurement_cost"], 0.75)
         verified = verify_native_prediction_receipt(
             receipt,
