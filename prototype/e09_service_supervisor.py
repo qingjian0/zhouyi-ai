@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+import grp
 import json
 import os
 from pathlib import Path
@@ -73,9 +74,17 @@ def _read_protected_json(path: Path, *, label: str) -> dict[str, Any]:
     if not path.is_absolute():
         raise DeploymentSupervisorError(f"{label} path must be absolute")
     try:
+        resolved = path.resolve(strict=True)
+        parent_info = path.parent.lstat()
         info = path.lstat()
     except OSError as exc:
         raise DeploymentSupervisorError(f"{label} is unavailable") from exc
+    if resolved != path:
+        raise DeploymentSupervisorError(f"{label} path must not traverse a symlink or dot segment")
+    if (stat.S_ISLNK(parent_info.st_mode) or not stat.S_ISDIR(parent_info.st_mode)
+            or parent_info.st_uid not in (0, os.geteuid())
+            or parent_info.st_mode & 0o022):
+        raise DeploymentSupervisorError(f"{label} parent must be a protected root/supervisor-owned directory")
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
         raise DeploymentSupervisorError(f"{label} must be a regular non-symlink file")
     if info.st_uid not in (0, os.geteuid()) or info.st_mode & 0o022:
@@ -97,20 +106,22 @@ def _read_protected_json(path: Path, *, label: str) -> dict[str, Any]:
 
 def _check_protected_directory(path: Path, *, label: str) -> None:
     try:
+        resolved = path.resolve(strict=True)
         info = path.lstat()
     except OSError as exc:
         raise DeploymentSupervisorError(f"{label} is unavailable") from exc
-    if (stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
+    if (resolved != path or stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
             or info.st_mode & 0o022 or info.st_uid not in (0, os.geteuid())):
         raise DeploymentSupervisorError(f"{label} must be a protected real directory")
 
 
 def _check_socket_parent(path: Path, *, uid: int, gid: int, mode: int, label: str) -> None:
     try:
+        resolved = path.resolve(strict=True)
         info = path.lstat()
     except OSError as exc:
         raise DeploymentSupervisorError(f"{label} is unavailable") from exc
-    if (stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
+    if (resolved != path or stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode)
             or info.st_uid != uid or info.st_gid != gid
             or stat.S_IMODE(info.st_mode) != mode):
         raise DeploymentSupervisorError(
@@ -170,8 +181,11 @@ def load_service_specs(manifest_path: str | Path) -> tuple[ServiceSpec, ...]:
             raise DeploymentSupervisorError("supplementary GIDs must be unique non-negative integers")
         try:
             pwd.getpwuid(uid)
+            grp.getgrgid(gid)
+            for supplementary_gid in extra:
+                grp.getgrgid(supplementary_gid)
         except KeyError as exc:
-            raise DeploymentSupervisorError(f"service UID {uid} is not provisioned on this host") from exc
+            raise DeploymentSupervisorError("service UID or GID is not provisioned on this host") from exc
 
         cwd = Path(raw["working_directory"])
         config_path = Path(raw["config_path"])
@@ -180,6 +194,13 @@ def load_service_specs(manifest_path: str | Path) -> tuple[ServiceSpec, ...]:
             raise DeploymentSupervisorError("working directory, config and socket paths must be absolute")
         _check_protected_directory(cwd, label=f"{expected_service} working directory")
         config = _read_protected_json(config_path, label=f"{expected_service} service config")
+        config_info = config_path.lstat()
+        if (config_info.st_uid != 0 or config_info.st_gid != gid
+                or not config_info.st_mode & stat.S_IRGRP
+                or config_info.st_mode & 0o007):
+            raise DeploymentSupervisorError(
+                f"{expected_service} service config must be root-owned, service-group-readable and not world-accessible"
+            )
         if set(config) != {"schema_version", "service_id", "expected_uid", "expected_gid", "factory", "factory_config"}:
             raise DeploymentSupervisorError(f"{expected_service} service config must use the exact v1 schema")
         if (config.get("schema_version") != 1 or config.get("service_id") != expected_service
@@ -239,6 +260,14 @@ def load_service_specs(manifest_path: str | Path) -> tuple[ServiceSpec, ...]:
             startup_timeout=float(startup),
             shutdown_timeout=float(shutdown),
         ))
+    primary_gids = {item.gid for item in specs}
+    if len(primary_gids) != len(specs):
+        raise DeploymentSupervisorError("Authority, Verifier and Writer must use distinct primary GIDs")
+    for item in specs:
+        if set(item.supplementary_gids) & (primary_gids - {item.gid}):
+            raise DeploymentSupervisorError(
+                f"{item.service_id} supplementary groups must not include another service's primary GID"
+            )
     return tuple(specs)
 
 
