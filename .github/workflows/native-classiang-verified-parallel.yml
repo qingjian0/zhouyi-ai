@@ -119,9 +119,9 @@ jobs:
         with:
           name: classiang-source-text-pretraining-admitted-seed-v1
           path: .cache/native-distill-corpus
-          repository: \${{ github.repository }}
+          repository: ${{ github.repository }}
           run-id: 47710920998
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Distill only native parallel proposal heads for CC0
         run: |
           python -m prototype.classiang_native_parallel_distill \
