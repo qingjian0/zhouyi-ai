@@ -2,7 +2,7 @@ name: native-classiang-source-text-pretrain
 
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, feat/native-stream-state-resume-20261205]
     paths:
       - 'prototype/classiang_native_text_pretrain.py'
       - 'prototype/classiang_native_generation_eval.py'
@@ -72,20 +72,32 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Decide whether source-text pretraining should run
         id: gate
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_HEAD_SHA: ${{ github.sha }}
         run: |
-          if [[ "$EVENT_NAME" != "pull_request" && "$EVENT_NAME" != "push" ]]; then
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            # Use the complete PR diff. HEAD^..HEAD misses earlier commits when
+            # the newest commit only adjusts CI configuration or documentation.
+            changed_files="$(git diff --name-only "$PR_BASE_SHA...$PR_HEAD_SHA")"
+          elif [[ "$EVENT_NAME" == "push" ]]; then
+            if [[ -z "$PUSH_BEFORE_SHA" || "$PUSH_BEFORE_SHA" =~ ^0+$ ]]; then
+              changed_files="$(git diff-tree --no-commit-id --name-only -r "$PUSH_HEAD_SHA")"
+            else
+              changed_files="$(git diff --name-only "$PUSH_BEFORE_SHA...$PUSH_HEAD_SHA")"
+            fi
+          else
             echo "should_run=false" >> "$GITHUB_OUTPUT"
             echo "should_run_expanded=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-
-          changed_files="$(git diff --name-only HEAD^ HEAD)"
           echo "$changed_files"
           if grep -Fqx -e 'prototype/classiang_native_text_pretrain.py' -e 'tests/test_classiang_native_text_pretrain.py' -e 'prototype/classiang_native_pretraining_admission.py' -e 'tests/test_classiang_native_pretraining_admission.py' -e 'data/classical_source_rights_ai_decisions_v2.json' <<< "$changed_files"; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
@@ -93,7 +105,7 @@ jobs:
             echo "should_run=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if grep -Fqx -e 'prototype/classiang_native_pretraining_scope_expansion.py' -e 'prototype/classiang_native_seed_artifact_extract.py' -e 'tests/test_classiang_native_pretraining_scope_expansion.py' -e 'tests/test_classiang_native_seed_artifact_extract.py' -e 'data/classiang_native_pretraining_source_scope_expansion_decision_v1.json' -e '.github/workflows/native-classiang-source-text-pretrain.yml' <<< "$changed_files"; then
+          if grep -Fqx -e 'prototype/classiang_native_text_pretrain.py' -e 'tests/test_classiang_native_text_pretrain.py' -e 'prototype/classiang_native_generation_eval.py' -e 'tests/test_classiang_native_generation_eval.py' -e 'prototype/classiang_native_pretraining_scope_expansion.py' -e 'prototype/classiang_native_seed_artifact_extract.py' -e 'tests/test_classiang_native_pretraining_scope_expansion.py' -e 'tests/test_classiang_native_seed_artifact_extract.py' -e 'data/classiang_native_pretraining_source_scope_expansion_decision_v1.json' -e '.github/workflows/native-classiang-source-text-pretrain.yml' <<< "$changed_files"; then
             echo "should_run_expanded=true" >> "$GITHUB_OUTPUT"
           else
             echo "should_run_expanded=false" >> "$GITHUB_OUTPUT"
@@ -612,7 +624,7 @@ jobs:
 
   pretrain-expanded:
     needs: [detect, pretrain-admission]
-    if: needs.pretrain-admission.outputs.expanded_admitted == 'true' && needs.detect.outputs.should_run_expanded == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: needs.pretrain-admission.outputs.expanded_admitted == 'true' && needs.detect.outputs.should_run_expanded == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.base.ref == 'dev') && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
@@ -799,6 +811,7 @@ jobs:
                   "expanded_generation_unique_character_ratio":newgen["mean_unique_character_ratio"],
                   "baseline_generation_trigram_repeat_rate":oldgen["mean_trigram_repeat_rate"],
                   "expanded_generation_trigram_repeat_rate":newgen["mean_trigram_repeat_rate"],
+                  "expanded_anti_collapse_gate":newgen["anti_collapse_gate"],
                   "expanded_utf8_valid_outputs":newgen["utf8_valid_output_count"],
                   "generation_claim_boundary":newgen["claim_boundary"]}
           out["claim_boundary"]=("Same 64x2 architecture, two epochs, EOS-masked parallel objective and separated license cohorts. "
@@ -853,6 +866,34 @@ jobs:
             artifacts/expanded-provenance/**
           if-no-files-found: error
           retention-days: 30
+      - name: Enforce both expanded generation anti-collapse gates after artifact upload
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          reports = {
+              "CC0-1.0": Path("artifacts/classiang-expanded-cc0-generation-report.json"),
+              "CC-BY-SA-4.0": Path("artifacts/classiang-expanded-cc-by-sa-generation-report.json"),
+          }
+          failures = []
+          for cohort, path in reports.items():
+              report = json.loads(path.read_text(encoding="utf-8"))
+              gate = report.get("anti_collapse_gate")
+              if not isinstance(gate, dict) or not isinstance(gate.get("passed"), bool):
+                  failures.append(f"{cohort}: missing or malformed anti-collapse gate")
+                  continue
+              print(json.dumps({
+                  "cohort": cohort,
+                  "checkpoint": report.get("checkpoint"),
+                  "anti_collapse_gate_passed": gate["passed"],
+                  "metrics": gate.get("metrics"),
+                  "violations": gate.get("violations", []),
+              }, ensure_ascii=False))
+              if not gate["passed"]:
+                  failures.append(f"{cohort}: {', '.join(gate.get('violations', []))}")
+          if failures:
+              raise SystemExit("expanded generation anti-collapse gate failed: " + "; ".join(failures))
+          PY
 
   # Decoder-only/model-inference changes should reuse the already-built dual-license
   # checkpoints. They must not launch the expensive full-corpus pretraining job.
@@ -860,7 +901,7 @@ jobs:
     needs: [detect, pretrain-admission]
     # Old checkpoints are not re-evaluated until their source rows pass the
     # same use-specific admission policy as a fresh pretraining run.
-    if: needs.pretrain-admission.outputs.admitted == 'true' && needs.detect.outputs.should_run == 'false' && needs.detect.outputs.has_checkpoints == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
+    if: needs.pretrain-admission.outputs.admitted == 'true' && needs.detect.outputs.should_run == 'false' && needs.detect.outputs.should_run_expanded != 'true' && needs.detect.outputs.has_checkpoints == 'true' && (github.event_name == 'pull_request' || github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
