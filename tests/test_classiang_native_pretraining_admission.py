@@ -37,10 +37,10 @@ class AdmissionTests(unittest.TestCase):
   for name,rows in (("cc0.jsonl",[a,held]),("cc_by_sa_4.0.jsonl",[s1,s2])):
    b=l(rows); (q/name).write_bytes(b); files[name]={"sha256":h(b),"utf8_bytes":len(b),"record_count":len(rows)}
   (q/"manifest.json").write_bytes(j({"candidate_manifest_sha256":h(cm.read_bytes()),"record_count":4,"files":files}))
-  rights={"authorization_mode":"ai_delegated_internal_project_use","required_use":["native_language_model_training","unsupervised_byte_lm_pretraining"],
+  rights={"authorization_mode":"ai_delegated_internal_project_use","required_use":["native_language_model_training"],
    "receipt_boundary":{"ai_may_issue_internal_project_use_receipt":True,"external_rights_granted_by_ai":False},"decisions":[
    {"source_id":"gujilab-pinned-cc0-classical-output","ai_decision":"approved_with_exact_scope","license_id":"CC0-1.0","snapshot":"gpin",
-    "authorized_scope":{"queue_records":1,"clean_m1_documents":16,"allowed_uses":["native_language_model_training","unsupervised_byte_lm_pretraining"]},"held_scope":{"mixed_document_records":1}},
+    "authorized_scope":{"queue_records":1,"clean_m1_documents":16,"allowed_uses":["native_language_model_training"]},"held_scope":{"mixed_document_records":1}},
    {"source_id":"ect-krp-pinned-cc-by-sa-classical-texts","ai_decision":"approved_with_sharealike_conditions","license_id":"CC BY-SA 4.0","snapshot":"spin",
     "authorized_scope":{"queue_records":2,"allowed_uses":["native_language_model_training","unsupervised_byte_lm_pretraining"]},"conditions":["attribution","share-alike"]}]}
   rp=r/"rights.json"; rp.write_bytes(j(rights))
@@ -56,15 +56,15 @@ class AdmissionTests(unittest.TestCase):
    self.assertTrue(row["unsupervised_pretraining_permitted"]); self.assertEqual(row["unsupervised_pretraining_review_source_text_sha256"],row["text_sha256"])
    self.assertTrue((out/"cc_by_sa_4.0/ATTRIBUTION.json").exists()); self.assertFalse((out/"locked_test.jsonl").exists())
    self.assertFalse(result["locked_test_opened"]); self.assertFalse(result["semantic_gold_admitted"])
- def test_rejects_missing_use_specific_byte_lm_authorization(self):
+ def test_rejects_when_parent_native_language_model_use_is_missing(self):
   with tempfile.TemporaryDirectory() as t:
    c,q,cm,rp,e=self.fixture(t)
-   rights=json.loads(rp.read_text()); rights["required_use"].remove("unsupervised_byte_lm_pretraining"); rp.write_bytes(j(rights))
-   with self.assertRaisesRegex(ValueError,"explicit unsupervised byte-LM pretraining authorization"):
+   rights=json.loads(rp.read_text()); rights["required_use"].remove("native_language_model_training"); rp.write_bytes(j(rights))
+   with self.assertRaisesRegex(ValueError,"delegated native language-model training authorization missing"):
     build_admitted_pretraining_seed(c,q,cm,rp,Path(t)/"out",Path(t)/"report.json",Path(t)/"ledger.jsonl",e)
   with tempfile.TemporaryDirectory() as t:
    c,q,cm,rp,e=self.fixture(t)
-   rights=json.loads(rp.read_text()); rights["decisions"][1]["authorized_scope"]["allowed_uses"].remove("unsupervised_byte_lm_pretraining"); rp.write_bytes(j(rights))
+   rights=json.loads(rp.read_text()); rights["decisions"][1]["authorized_scope"]["allowed_uses"].remove("native_language_model_training"); rp.write_bytes(j(rights))
    with self.assertRaisesRegex(ValueError,"ECT-KRP decision/pinned scope mismatch"):
     build_admitted_pretraining_seed(c,q,cm,rp,Path(t)/"out",Path(t)/"report.json",Path(t)/"ledger.jsonl",e)
  def test_bad_m1_span_fails_closed(self):
