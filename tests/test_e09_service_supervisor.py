@@ -315,3 +315,30 @@ class DependencyOrderedDrainFailureTests(unittest.TestCase):
         self.assertEqual(processes["e12a6-writer"].signals, [signal.SIGTERM])
         self.assertEqual(processes["e09-verifier"].signals, [])
         self.assertEqual(processes["e09-authority"].signals, [])
+
+
+class ProtectedDirectoryAncestorTests(unittest.TestCase):
+    def test_group_writable_ancestor_is_rejected(self):
+        from prototype.e09_service_supervisor import (
+            DeploymentSupervisorError, _check_trusted_directory_chain,
+        )
+
+        with tempfile.TemporaryDirectory(prefix="e09-unsafe-parent-") as temporary:
+            ancestor = Path(temporary) / "replaceable"
+            leaf = ancestor / "service"
+            ancestor.mkdir()
+            leaf.mkdir()
+            ancestor.chmod(0o777)
+            try:
+                with self.assertRaisesRegex(
+                    DeploymentSupervisorError, "group/world writable"
+                ):
+                    _check_trusted_directory_chain(leaf, label="test path")
+            finally:
+                ancestor.chmod(0o700)
+
+    def test_root_sticky_temp_ancestor_is_allowed(self):
+        from prototype.e09_service_supervisor import _check_trusted_directory_chain
+
+        with tempfile.TemporaryDirectory(prefix="e09-safe-sticky-parent-") as temporary:
+            _check_trusted_directory_chain(Path(temporary), label="test path")
