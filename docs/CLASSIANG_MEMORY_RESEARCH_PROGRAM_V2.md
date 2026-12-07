@@ -303,3 +303,30 @@ The upstream paper's large-model results are external evidence for a promising a
 - P0 full research-branch validation: still pending at time of this addendum; inspect the exact-head run before promotion.
 - P1: add Integral DeltaNet as a distinct baseline; reproduce chunkwise Gated DeltaNet/GDN-2 reference; add collision/distractor/no-answer/deletion/temporal task families; compare with state/compute budgets.
 - Keep PR #748 Draft and stacked. No merge, default model change, locked-test access or dev/main modification is authorized by these experiments.
+
+
+## 13. 2026-12-07 implementation addendum: Integral Delta reference
+
+### Research basis
+
+Integral DeltaNet (Oh et al., arXiv:2611.32063, 2026-11-24) maintains a fast delta state and a slower channel-wise integral of the *updated fast state*. Its readout allocates query channels between the fast and integral states. This differs from the current Dual-timescale prototype, whose slow path independently accumulates incoming key/value writes.
+
+- Paper: https://arxiv.org/abs/2611.32063
+- Official implementation: https://github.com/junsoo424/Integral-DeltaNet
+- Official Gated DeltaNet-2 implementation: https://github.com/NVlabs/GatedDeltaNet-2 (NVIDIA Source Code License-NC; do not copy into this repository without an explicit license decision).
+
+### Repository implementation
+
+Added `prototype/classiang_integral_delta_memory.py` as a small PyTorch recurrent reference, not a port of the upstream Triton/chunkwise kernels. It reuses the repository's normalized-key delta update, integrates the updated fast matrix with per-key-channel gates, and uses per-channel read gates to split the query between fast and integral states.
+
+Added focused tests for:
+- the integral state tracking the updated fast state;
+- read-only mask positions preserving both states;
+- chunked continuation matching one-shot execution;
+- finite gradients through all trainable projections.
+
+The associative-recall benchmark now includes `integral_delta` as a seventh candidate. It uses the same write/query marker contract as the other memory candidates. The exact-head CI must pass before treating this reference as validated; benchmark results must be reported with the same caveats as the existing synthetic task (16 keys, 8 values, three seeds, and no FLOP/state-matched claim).
+
+### Important implementation boundary
+
+This reference intentionally does not claim the upstream chunkwise parallel algorithm, GDN-2's decoupled erase/write update, or the upstream language-model results. The next comparison should first validate recurrence equivalence and state semantics, then add collision/distractor/no-answer tasks, then investigate chunkwise execution. Do not promote this prototype to the default model based on the small synthetic recall benchmark.
