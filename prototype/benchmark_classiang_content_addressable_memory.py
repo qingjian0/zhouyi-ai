@@ -33,6 +33,13 @@ EVAL_WRITE_COUNTS = (2, 4, 6, 8, 10, 12)
 SCENARIOS = ("unique_keys", "repeated_keys")
 
 
+def recall_write_mask(inputs: Tensor) -> Tensor:
+    """Return True only for memory-write tokens; query tokens remain read-only."""
+    if not torch.is_tensor(inputs) or inputs.ndim != 3 or inputs.shape[-1] != INPUT_WIDTH:
+        raise ValueError("inputs must have [batch,time,INPUT_WIDTH] shape")
+    return inputs[..., 0].to(dtype=torch.bool)
+
+
 def make_recall_batch(
     batch_size: int,
     write_count: int,
@@ -79,7 +86,7 @@ class ContentAddressedRecallModel(nn.Module):
         self.classifier = nn.Linear(INPUT_WIDTH, VALUES)
 
     def forward(self, inputs: Tensor) -> Tensor:
-        outputs, _state = self.memory(inputs)
+        outputs, _state = self.memory(inputs, write_mask=recall_write_mask(inputs))
         return self.classifier(outputs[:, -1])
 
 
@@ -92,7 +99,7 @@ class DeltaRuleRecallModel(nn.Module):
         self.classifier = nn.Linear(INPUT_WIDTH, VALUES)
 
     def forward(self, inputs: Tensor) -> Tensor:
-        outputs, _state = self.memory(inputs)
+        outputs, _state = self.memory(inputs, write_mask=recall_write_mask(inputs))
         return self.classifier(outputs[:, -1])
 
 
@@ -105,7 +112,7 @@ class DualTimescaleRecallModel(nn.Module):
         self.classifier = nn.Linear(INPUT_WIDTH, VALUES)
 
     def forward(self, inputs: Tensor) -> Tensor:
-        outputs, _state = self.memory(inputs)
+        outputs, _state = self.memory(inputs, write_mask=recall_write_mask(inputs))
         return self.classifier(outputs[:, -1])
 
 
