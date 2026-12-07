@@ -22,6 +22,7 @@ from prototype.classiang_unicode_wavefront import (
     NativeUnicodeMaskedSuffixDenoiser,
     UnicodeCharacterVocabulary,
     generate_unicode_wavefront,
+    generate_unicode_left_to_right_reference,
 )
 
 
@@ -90,7 +91,7 @@ def _evaluate(model, windows, *, batch_size: int, seed: int) -> dict:
                 mask_token_id=model.mask_token_id,
                 generator=torch.Generator().manual_seed(seed + batch_index + 7919),
             )
-            output = model(corrupted, mask_ratio=0.6)
+            output = model(corrupted, mask_ratio=mask.to(dtype=torch.float32) * 0.6)
             valid = mask & targets.ne(PAD_ID)
             count = int(valid.sum().item())
             counts += count
@@ -129,6 +130,8 @@ def _generation(model, vocabulary, dev_rows, *, generation_tokens: int, wavefron
     for depth in range(1, model.max_depth + 1):
         rows = []
         outputs = []
+        ar_rows = []
+        ar_outputs = []
         for prompt, prompt_ids, prompt_unknown, count in prompts:
             generated, trace = generate_unicode_wavefront(
                 model, prompt_ids,
@@ -157,6 +160,30 @@ def _generation(model, vocabulary, dev_rows, *, generation_tokens: int, wavefron
                 ),
                 "wavefront_trace": trace,
             })
+
+            ar_generated = generate_unicode_left_to_right_reference(
+                model, prompt_ids, max_new_tokens=count, depth=depth,
+            )
+            ar_suffix = ar_generated[0, prompt_ids.shape[1]:].tolist()
+            ar_text, ar_unknown = vocabulary.decode(ar_suffix)
+            ar_text.encode("utf-8", errors="strict")
+            ar_outputs.append(ar_text)
+            ar_rows.append({
+                "prompt": prompt,
+                "generated": ar_text,
+                "prompt_unknown_codepoints": prompt_unknown,
+                "output_unknown_codepoints": ar_unknown,
+                "utf8_valid": True,
+                "unique_character_ratio": len(set(ar_text)) / len(ar_text) if ar_text else 0.0,
+                "bigram_repeat_rate": (
+                    sum(ar_text[i:i+2] in ar_text[:i] for i in range(len(ar_text)-1))
+                    / max(1, len(ar_text)-1)
+                ),
+                "trigram_repeat_rate": (
+                    sum(ar_text[i:i+3] in ar_text[:i] for i in range(len(ar_text)-2))
+                    / max(1, len(ar_text)-2)
+                ),
+            })
         results[str(depth)] = {
             "prompt_count": len(rows),
             "distinct_output_count": len(set(outputs)),
@@ -166,8 +193,20 @@ def _generation(model, vocabulary, dev_rows, *, generation_tokens: int, wavefron
             "mean_bigram_repeat_rate": sum(row["bigram_repeat_rate"] for row in rows) / len(rows),
             "mean_trigram_repeat_rate": sum(row["trigram_repeat_rate"] for row in rows) / len(rows),
             "rows": rows,
+            "left_to_right_reference": {
+                "prompt_count": len(ar_rows),
+                "distinct_output_count": len(set(ar_outputs)),
+                "utf8_valid_output_count": sum(row["utf8_valid"] for row in ar_rows),
+                "mean_unknown_codepoints": sum(row["output_unknown_codepoints"] for row in ar_rows) / len(ar_rows),
+                "mean_unique_character_ratio": sum(row["unique_character_ratio"] for row in ar_rows) / len(ar_rows),
+                "mean_bigram_repeat_rate": sum(row["bigram_repeat_rate"] for row in ar_rows) / len(ar_rows),
+                "mean_trigram_repeat_rate": sum(row["trigram_repeat_rate"] for row in ar_rows) / len(ar_rows),
+                "rows": ar_rows,
+            },
         }
     return results
+
+
 
 
 def train_unicode_wavefront(
@@ -249,7 +288,7 @@ def train_unicode_wavefront(
                 generator=torch.Generator().manual_seed(seed+epoch*1009+batch_index),
             )
             optimizer.zero_grad(set_to_none=True)
-            output=model(corrupted,mask_ratio=ratio)
+            output=model(corrupted,mask_ratio=mask.to(dtype=torch.float32)*ratio)
             loss,metrics=masked_suffix_denoising_loss(output["logits_by_depth"],targets,mask)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(),1.0)
