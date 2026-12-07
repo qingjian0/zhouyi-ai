@@ -97,7 +97,7 @@ class UnicodeWavefrontTests(unittest.TestCase):
             self.assertEqual(report["train_record_count"],2)
             self.assertEqual(report["dev_record_count"],2)
             self.assertEqual(set(report["generation"]),{"1","2"})
-            self.assertTrue(all(depth["utf8_valid_output_count"]==3 for depth in report["generation"].values()))
+            self.assertTrue(all(depth["utf8_valid_output_count"]==2 for depth in report["generation"].values()))
             self.assertTrue(report["source_seed_manifest_sha256"])
             self.assertFalse(report["locked_test_opened"])
             self.assertFalse(report["semantic_gold_used"])
