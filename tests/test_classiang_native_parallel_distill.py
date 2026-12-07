@@ -84,6 +84,29 @@ class NativeParallelDistillationTests(unittest.TestCase):
         self.assertLess(float(torch.abs(after - target).sum()),
                         float(torch.abs(before - target).sum()))
 
+    def test_forward_kl_and_teacher_top1_ce_move_proposals_toward_teacher(self):
+        teacher = torch.tensor([[-1.0, 5.0, 0.0]])
+        for objective in ("forward_kl", "teacher_top1_ce"):
+            with self.subTest(objective=objective):
+                student = torch.tensor([[5.0, -1.0, 0.0]], requires_grad=True)
+                before = torch.softmax(student.detach(), dim=-1)
+                loss, metrics = parallel_distribution_distillation_loss(
+                    student, teacher, objective=objective,
+                )
+                self.assertEqual(metrics["teacher_top1_match_rate"].item(), 0.0)
+                loss.backward()
+                self.assertLess(float(student.grad[0, 1]), 0.0)
+                self.assertGreater(float(student.grad[0, 0]), 0.0)
+                with torch.no_grad():
+                    after = torch.softmax(student - 0.1 * student.grad, dim=-1)
+                self.assertGreater(float(after[0, 1]), float(before[0, 1]))
+
+    def test_distillation_rejects_unknown_objective(self):
+        with self.assertRaisesRegex(ValueError, "objective"):
+            parallel_distribution_distillation_loss(
+                torch.randn(2, 5), torch.randn(2, 5), objective="unknown",
+            )
+
     def test_offset_pairs_align_parallel_heads_with_later_causal_positions(self):
         input_ids = torch.tensor([[3, 4, 5, 6, 7, 8]], dtype=torch.long)
         causal = torch.arange(1 * 6 * 11, dtype=torch.float32).reshape(1, 6, 11)
@@ -122,6 +145,8 @@ class NativeParallelDistillationTests(unittest.TestCase):
         self.assertGreater(metrics["future_offset_targets"], 0)
         self.assertGreaterEqual(metrics["mean_reverse_kl"], 0.0)
         self.assertGreaterEqual(metrics["mean_total_variation"], 0.0)
+        self.assertGreaterEqual(metrics["teacher_top1_match_rate"], 0.0)
+        self.assertLessEqual(metrics["teacher_top1_match_rate"], 1.0)
         for name, parameter in model.named_parameters():
             if name.startswith("parallel_token_heads."):
                 self.assertFalse(torch.equal(parameter.detach(), head_before[name]))
@@ -153,10 +178,11 @@ class NativeParallelDistillationTests(unittest.TestCase):
                 report = distill_parallel_heads(
                     source, root, target, report_path,
                     max_seq_len=8, batch_size=2, epochs=1,
-                    learning_rate=2e-3, seed=23,
+                    learning_rate=2e-3, objective="teacher_top1_ce", seed=23,
                 )
             self.assertTrue(target.is_file())
             self.assertTrue(report_path.is_file())
+            self.assertEqual(report["config"]["objective"], "teacher_top1_ce")
             restored = load_native_language_checkpoint(target)
             self.assertEqual(restored.parameter_count(), report["parameter_count"])
             self.assertEqual(
