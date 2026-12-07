@@ -64,6 +64,16 @@
 - Mamba-2 / state-space duality：作为吞吐和固定状态序列模型基线；重点测实际 kernel、吞吐和长度外推，不只比参数数。
 - Titans 与 Gated DeltaNet 应分开对照：前者包含测试时学习的非线性神经记忆与 chunkwise 优化，后者是结构化 gated delta 递归；不可把二者笼统称为同一种 Delta Rule。
 
+### 概率记忆与持续学习
+- *Memory by Design: Probabilistic Sequence Layers* (2026)：以 Bayesian filtering 联合维护关联均值与协方差；协方差可表达记忆方向上的不确定性，并调节后续写入增益。应作为 collision、uncertainty 和 OOD 校准基线，而不是只比较 top-1 recall。https://arxiv.org/abs/2605.31163
+- MESU, *Bayesian continual learning and forgetting in neural networks* (Nature Communications 2025)：以参数不确定性调节可塑性，并研究 catastrophic forgetting、catastrophic remembering 与不确定性退化。可迁移的是“重要性/不确定性控制更新”的实验假设，不应直接照搬其视觉任务结论。https://www.nature.com/articles/s41467-025-64601-w
+- MIRAS（MONETA、YAAD、MEMORA 等）：把记忆更新看作不同优化目标/规则的设计空间；应挑选可复现目标与相同数据预算做消融，不应把 Titans、DeltaNet 和 MIRAS 混为同一种算法。https://research.google/blog/titans-miras-helping-ai-have-long-term-memory/
+
+### 主动记忆管理与失效记忆
+- UMA, *Learning to Remember: End-to-End Training of Memory Agents for Long-Context Reasoning* (EMNLP 2026)：联合学习结构化记忆 CRUD 与问答，适合研究下游任务驱动的写入/维护策略；必须防止奖励投机，并保留原始上下文检索。https://aclanthology.org/2026.emnlp-main.1299/
+- Memora, *From Recall to Forgetting* (Findings of ACL 2026)：强调长期记忆中的过期/失效信息复用，并提出 forgetting-aware 评测。应增加 stale-memory misuse、事实更新/撤销和历史时点查询，而非只奖励记得更多。https://aclanthology.org/2026.findings-acl.1337/
+- 外部记忆并不会消除持续学习难题：表示方式和检索组织本身也会造成负迁移与遗忘。https://arxiv.org/abs/2604.27003
+
 ### 外部/结构/智能体记忆
 - A-Mem, NeurIPS 2025：动态索引、链接和历史记忆演化；可借鉴关系更新候选，但必须保留原始证据和可撤销变更。https://papers.nips.cc/paper_files/paper/2025/hash/19909c36f51abc4856b4560aff3d36d6-Abstract-Conference.html
 - ZPCM/M2：ZhouyiAI 已有来源可追溯、证据持久化与检索支撑，应复用并强化其与神经记忆的接口，而不是另造重复持久库。
