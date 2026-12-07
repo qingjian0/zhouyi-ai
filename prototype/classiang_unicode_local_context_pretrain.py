@@ -28,6 +28,7 @@ def _train_candidate(
     *,
     train_windows: list[list[int]],
     dev_windows: list[list[int]],
+    train_rows: list[dict],
     dev_rows: list[dict],
     vocabulary: UnicodeCharacterVocabulary,
     checkpoint_path: Path,
@@ -285,6 +286,7 @@ def train_local_context_comparison(
         report = _train_candidate(
             train_windows=train_windows,
             dev_windows=dev_windows,
+            train_rows=train_rows,
             dev_rows=dev_rows,
             vocabulary=vocabulary,
             checkpoint_path=output / f"unicode-local-context-{name}.pt",
