@@ -1,9 +1,48 @@
+import json
+import subprocess
+import sys
 import unittest
 
 from prototype.cpg_ei_native_demo import build_demo_result
 
 
 class CpgEiNativeDemoTests(unittest.TestCase):
+    def test_module_cli_emits_stable_json_without_stderr(self):
+        first = subprocess.run(
+            [sys.executable, "-m", "prototype.cpg_ei_native_demo"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        second = subprocess.run(
+            [sys.executable, "-m", "prototype.cpg_ei_native_demo"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(first.stderr, "")
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(second.stderr, "")
+        self.assertEqual(first.stdout, second.stdout)
+        payload = json.loads(first.stdout)
+        self.assertEqual(payload["demo"], "cpg-ei-native-cycle")
+        self.assertEqual(payload["fixture"], "synthetic-only")
+        self.assertEqual(payload["semantic_status"], "HYPOTHESIS_ONLY")
+        self.assertEqual(payload["lifecycle_status"], "NOT_PERSISTED")
+        self.assertGreaterEqual(payload["candidate_count"], 1)
+        self.assertEqual(len(payload["candidates"]), payload["candidate_count"])
+        for candidate in payload["candidates"]:
+            self.assertEqual(candidate["semantic_status"], "HYPOTHESIS_ONLY")
+            self.assertEqual(candidate["inference_status"], "abstained")
+            self.assertTrue(candidate["abstention_reason"])
+            self.assertTrue(candidate["evidence_refs"])
+            self.assertTrue(candidate["commit_digest"])
+            self.assertIn("yixiang:v1:transition", candidate["context"])
+            self.assertEqual(candidate["prediction"]["gold_status"], "not_gold")
+
     def test_clean_demo_runs_full_native_cycle_and_is_reproducible(self):
         first = build_demo_result()
         second = build_demo_result()
