@@ -364,6 +364,17 @@ def _depth_representation_audit(model, examples, *, batch_size: int, noise_level
     }
 
 
+def _checkpoint_max_vocab_chars(checkpoint: dict[str, Any]) -> int:
+    """Return the exact vocabulary budget recorded by the training checkpoint."""
+    training_config = checkpoint.get("training_config")
+    if not isinstance(training_config, dict):
+        raise ValueError("checkpoint is missing its training_config")
+    max_chars = training_config.get("max_vocab_chars")
+    if isinstance(max_chars, bool) or not isinstance(max_chars, int) or max_chars < 1:
+        raise ValueError("checkpoint max_vocab_chars must be a positive integer")
+    return max_chars
+
+
 def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Path,
                                *, max_dev_examples: int = 4096, seed: int = 17,
                                batch_size: int = 64, generation_tokens: int = 16) -> dict[str, Any]:
@@ -376,7 +387,10 @@ def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Pa
     random.Random(seed + 1).shuffle(dev_rows)
 
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
-    vocabulary = UnicodeCharacterVocabulary.fit([row["text"] for row in train_rows], max_chars=1024)
+    max_vocab_chars = _checkpoint_max_vocab_chars(checkpoint)
+    vocabulary = UnicodeCharacterVocabulary.fit(
+        [row["text"] for row in train_rows], max_chars=max_vocab_chars,
+    )
     if tuple(checkpoint["vocabulary"]) != vocabulary.characters:
         raise ValueError("checkpoint vocabulary differs from exact admitted train-only vocabulary")
     config = checkpoint["model_config"]
@@ -435,6 +449,8 @@ def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Pa
         "checkpoint_parameter_count": model.parameter_count(),
         "protocol": {
             "seed": seed, "train_records": len(train_rows), "dev_records": len(dev_rows),
+            "max_vocab_chars": max_vocab_chars,
+            "vocabulary_character_count": len(vocabulary.characters),
             "train_windows": len(train_windows), "dev_windows": len(dev_windows),
             "train_examples_available": len(train_available), "train_examples_selected": len(train_selected),
             "train_selected_unknown_target_rate": target_unk_rate(train_selected),
