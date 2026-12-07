@@ -364,6 +364,94 @@ def _depth_representation_audit(model, examples, *, batch_size: int, noise_level
     }
 
 
+
+@torch.no_grad()
+def _activation_flow_audit(model, examples, *, batch_size: int, noise_level: float) -> dict[str, Any]:
+    """Measure where prefix-context variation is retained or lost across the update path."""
+    modules = {
+        "forward_scan_output": model.shared_update.forward_scan.output_projection,
+        "reverse_scan_output": model.shared_update.reverse_scan.output_projection,
+        "bidirectional_fusion": model.shared_update.context_fusion,
+        "slot_workspace": model.shared_update.workspace,
+        "relation_fusion": model.shared_update.relation_fusion,
+        "depth_gate": model.shared_update.depth_gate,
+        "updated_latent": model.shared_update.norm,
+    }
+    if model.shared_update.local_projection is not None:
+        modules["local_projection"] = model.shared_update.local_projection
+
+    captured: dict[str, list[torch.Tensor]] = {}
+    handles = []
+    activation_batches: dict[str, list[list[torch.Tensor]]] = {
+        name: [[] for _ in range(model.max_depth)] for name in modules
+    }
+    logits_batches: list[list[torch.Tensor]] = [[] for _ in range(model.max_depth)]
+    position_batches: list[torch.Tensor] = []
+
+    def make_hook(name: str):
+        def hook(_module, _inputs, output):
+            value = output[0] if isinstance(output, (tuple, list)) else output
+            if torch.is_tensor(value):
+                captured.setdefault(name, []).append(value.detach())
+        return hook
+
+    was_training = model.training
+    model.eval()
+    try:
+        for name, module in modules.items():
+            handles.append(module.register_forward_hook(make_hook(name)))
+        for start in range(0, len(examples), batch_size):
+            captured = {}
+            inputs, noise, _, positions = _make_batch(
+                examples, start=start, batch_size=batch_size,
+                max_seq_len=model.config.max_seq_len,
+                mask_token_id=model.mask_token_id, noise_level=noise_level,
+            )
+            output = model(
+                inputs, mask_ratio=noise,
+                depths=tuple(range(1, model.max_depth + 1)),
+            )
+            rows = torch.arange(len(positions), device=positions.device)
+            position_batches.append(positions)
+            for name in modules:
+                values = captured.get(name, [])
+                if len(values) != model.max_depth:
+                    raise RuntimeError(
+                        f"{name} hook captured {len(values)} activations; expected {model.max_depth}"
+                    )
+                for depth, activation in enumerate(values):
+                    if activation.ndim != 3 or activation.shape[:2] != inputs.shape:
+                        raise RuntimeError(f"{name} activation must have [batch,time,width] shape")
+                    activation_batches[name][depth].append(
+                        activation[rows, positions].float()
+                    )
+            for depth, logits in enumerate(output["logits_by_depth"]):
+                logits_batches[depth].append(logits[rows, positions].float())
+    finally:
+        for handle in handles:
+            handle.remove()
+        model.train(was_training)
+
+    positions_all = torch.cat(position_batches)
+    result: dict[str, Any] = {}
+    for name in modules:
+        by_depth = {}
+        for depth in range(model.max_depth):
+            hidden = torch.cat(activation_batches[name][depth])
+            logits = torch.cat(logits_batches[depth])
+            by_depth[str(depth + 1)] = _representation_summary(
+                hidden, logits, positions_all,
+            )
+        result[name] = by_depth
+    return {
+        "noise_level": float(noise_level),
+        "components": result,
+        "interpretation_boundary": (
+            "Activation variation localizes representation collapse within this model path; "
+            "it does not establish semantic understanding or causal attribution by itself."
+        ),
+    }
+
 def _checkpoint_max_vocab_chars(checkpoint: dict[str, Any]) -> int:
     """Return the exact vocabulary budget recorded by the training checkpoint."""
     training_config = checkpoint.get("training_config")
@@ -478,6 +566,7 @@ def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Pa
         },
         "dev_target_group_evaluation": _target_group_eval(model, dev_selected, batch_size=batch_size, noise_level=1.0),
         "depth_representation_audit": _depth_representation_audit(model, dev_selected, batch_size=batch_size, noise_level=1.0),
+        "activation_flow_audit": _activation_flow_audit(model, dev_selected, batch_size=batch_size, noise_level=1.0),
         "prompt_conditioning": _prompt_eval(model, vocabulary, prompts, depth=model.max_depth, generation_tokens=generation_tokens),
         "claim_boundary": (
             "Development-only diagnostic of a fixed prefix checkpoint. It separates "
@@ -509,6 +598,7 @@ def main() -> None:
         "protocol": report["protocol"],
         "dev_target_group_evaluation": report["dev_target_group_evaluation"],
         "depth_representation_audit": report["depth_representation_audit"],
+        "activation_flow_audit": report["activation_flow_audit"],
         "prompt_conditioning_summary": {
             k: v for k, v in report["prompt_conditioning"].items() if k not in ("rows", "generation")
         },

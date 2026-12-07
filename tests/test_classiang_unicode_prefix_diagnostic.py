@@ -9,9 +9,11 @@ except ModuleNotFoundError as exc:
 
 if torch is not None:
     from prototype.classiang_unicode_prefix_diagnostic import (
-        _checkpoint_max_vocab_chars, _representation_summary,
+        _activation_flow_audit, _checkpoint_max_vocab_chars, _representation_summary,
         longest_known_span, sample_known_prompts,
     )
+    from prototype.classiang_native_language import BOS_ID
+    from prototype.classiang_unicode_local_context import NativeUnicodeLocalContextDenoiser
     from prototype.classiang_unicode_wavefront import UnicodeCharacterVocabulary
 
 
@@ -105,6 +107,32 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
         summary = _representation_summary(hidden, logits, torch.tensor([3, 3]), previous)
         self.assertAlmostEqual(summary["mean_cosine_to_previous_depth"], 0.5, places=6)
         self.assertGreater(summary["relative_update_rms"], 0.0)
+
+    def test_activation_flow_audit_captures_each_context_stage_and_depth(self):
+        model = NativeUnicodeLocalContextDenoiser(
+            self.vocabulary, dimension=8, slots=2,
+            max_seq_len=8, max_depth=2, local_kernel_size=3,
+        )
+        examples = [
+            ([BOS_ID, 4], 5),
+            ([BOS_ID, 5, 4], 6),
+            ([BOS_ID, 4, 5], 6),
+            ([BOS_ID, 5], 4),
+        ]
+        audit = _activation_flow_audit(
+            model, examples, batch_size=4, noise_level=1.0,
+        )
+        components = audit["components"]
+        for name in (
+            "forward_scan_output", "reverse_scan_output",
+            "local_projection", "bidirectional_fusion",
+            "slot_workspace", "relation_fusion", "depth_gate",
+            "updated_latent",
+        ):
+            self.assertIn(name, components)
+            self.assertEqual(set(components[name]), {"1", "2"})
+            self.assertEqual(components[name]["1"]["examples"], 4)
+        self.assertEqual(model.training, False)
 
     def test_short_or_missing_known_runs_are_rejected(self):
         self.assertIsNone(
