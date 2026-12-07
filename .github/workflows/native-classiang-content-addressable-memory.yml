@@ -1,8 +1,8 @@
 name: Native Classiang content-addressable memory
 
 on:
-  pull_request:
-    branches: [research/native-parallel-scan-state-20261207]
+  push:
+    branches: [research/classiang-content-addressable-memory-20261207]
     paths:
       - 'prototype/classiang_content_addressable_memory.py'
       - 'tests/test_classiang_content_addressable_memory.py'
@@ -10,10 +10,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: native-classiang-content-addressable-memory-pr
-  cancel-in-progress: true
 
 jobs:
   memory-contract:
