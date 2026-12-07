@@ -1,0 +1,56 @@
+name: CPG-EI active ANF identification
+
+on:
+  pull_request:
+    branches:
+      - research/cpg-ei-degree-bounded-anf-identifiability-v1-2026-11-13
+    paths:
+      - 'prototype/cpg_ei_active_anf.py'
+      - 'tests/test_cpg_ei_active_anf.py'
+      - '.github/workflows/cpg-ei-active-anf.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpg-ei-active-anf
+  cancel-in-progress: true
+
+jobs:
+  active-anf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run active identification and leakage tests
+        run: python -m unittest discover -s tests -p 'test_cpg_ei_active_anf.py' -v
+      - name: Run 64-family active ANF experiment
+        run: |
+          python -m prototype.cpg_ei_active_anf \
+            --families 64 --input-dim 8 --output-dim 8 --seed 20261114 \
+            --degrees 3 4 5 --json artifacts/active-anf-identification.json
+      - name: Verify report boundaries and upload evidence
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path("artifacts/active-anf-identification.json").read_text(encoding="utf-8"))
+          assert report["protocol"]["locked_labels_read"] is False
+          assert report["protocol"]["active_development_pool_per_family"] == 64
+          assert report["protocol"]["degrees"] == [3,4,5]
+          assert len(report["degree_summaries"]) == 3
+          assert len(report["results"]) == 64*8*3
+          for row in report["results"]:
+              assert row["queries"] <= 64
+              assert row["final_rank"] <= row["basis_size"]
+          print(json.dumps(report["degree_summaries"],ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zhouyi-cpg-ei-active-anf-identification-v1
+          path: artifacts/active-anf-identification.json
+          if-no-files-found: error
+          retention-days: 30
