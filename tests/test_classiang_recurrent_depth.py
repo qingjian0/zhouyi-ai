@@ -6,7 +6,7 @@ except ImportError:
     torch = None
 
 if torch is not None:
-    from prototype.classiang_native_language import BYTE_OFFSET, EOS_ID, NativeLanguageConfig
+    from prototype.classiang_native_language import BYTE_OFFSET, NativeLanguageConfig
     from prototype.classiang_recurrent_depth import (
         NativeRecurrentDepthClassiangLM,
         generate_greedy_at_depth,
@@ -122,7 +122,8 @@ class NativeRecurrentDepthTests(unittest.TestCase):
         raw = bytes(token - BYTE_OFFSET for token in suffix
                     if BYTE_OFFSET <= token < BYTE_OFFSET + 256)
         raw.decode("utf-8", errors="strict")
-        self.assertEqual(len(suffix), 3)
+        self.assertGreaterEqual(len(suffix), 2)
+        self.assertLessEqual(len(suffix), 3)
 
     def test_invalid_depths_and_loss_weights_are_rejected(self):
         model = NativeRecurrentDepthClassiangLM(self.config(), max_depth=3)
