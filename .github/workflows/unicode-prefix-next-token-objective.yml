@@ -5,6 +5,7 @@ on:
     branches: [research/unicode-prefix-next-token-objective-20261207]
     paths:
       - 'prototype/classiang_unicode_prefix_next_token.py'
+      - 'tests/test_classiang_unicode_prefix_next_token.py'
   pull_request:
     branches: [research/unicode-generation-noise-calibration-20261207]
     paths:
@@ -48,7 +49,7 @@ jobs:
             --output-dir artifacts/unicode-prefix-next-token \
             --epochs 10 --batch-size 32 --dimension 32 --slots 8 \
             --max-seq-len 128 --max-depth 3 --local-kernel-size 5 \
-            --learning-rate 0.0002 --seed 17 --generation-tokens 16 --max-train-examples 4096 --max-dev-examples 4096 --unk-target-weight 1.0
+            --learning-rate 0.0002 --seed 17 --generation-tokens 16 --max-train-examples 4096 --max-dev-examples 4096 --unk-target-weight 1.0 --max-vocab-chars 1024
       - name: Verify provenance, boundaries and report completeness
         run: |
           python - <<'PY'
@@ -69,6 +70,8 @@ jobs:
           assert protocol["max_train_examples_per_epoch"] == 4096
           assert protocol["max_dev_next_token_examples"] == 4096
           assert protocol["unk_target_weight"] == 1.0
+          assert protocol["max_vocab_chars"] == 1024
+          assert protocol["vocabulary_size"] == 1027
           assert len(report["final_dev_by_noise"]) == 6
           assert len(report["epochs"]) == 10
           assert all(epoch["train_examples"] == 4096 for epoch in report["epochs"])
