@@ -17,6 +17,9 @@ class CpgEiNativeDemoTests(unittest.TestCase):
         for candidate in first["candidates"]:
             self.assertEqual(candidate["semantic_status"], "HYPOTHESIS_ONLY")
             self.assertEqual(candidate["inference_status"], "abstained")
+            self.assertTrue(candidate["abstention_reason"])
+            self.assertEqual(candidate["budget_used"]["native_relation_count"], 2)
+            self.assertGreaterEqual(candidate["budget_used"]["csg_gcr_expanded_states"], 1)
             self.assertTrue(candidate["evidence_refs"])
             self.assertTrue(candidate["commit_digest"])
             self.assertEqual(
