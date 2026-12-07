@@ -58,6 +58,17 @@ class IntegralDeltaMemoryTests(unittest.TestCase):
         torch.testing.assert_close(chunk_state.fast, whole_state.fast, atol=3e-6, rtol=3e-6)
         torch.testing.assert_close(chunk_state.integral, whole_state.integral, atol=3e-6, rtol=3e-6)
 
+    def test_gate_initialization_favors_fast_state_and_long_integration(self):
+        model = CausalIntegralDeltaMemory(10, heads=2, key_dim=3, value_dim=4)
+        inputs = torch.randn(2, 4, 10)
+        integration_logits = model.integration_projection(inputs)
+        read_logits = model.read_projection(inputs)
+        integration = 1.0 - torch.exp(-torch.nn.functional.softplus(integration_logits))
+        read = torch.exp(-torch.nn.functional.softplus(read_logits))
+        self.assertLess(float(integration.mean()), 0.06)
+        self.assertGreater(float(read.mean()), 0.94)
+
+
     def test_trainable_projection_has_finite_gradients(self):
         torch.manual_seed(101)
         model = CausalIntegralDeltaMemory(10, heads=2, key_dim=3, value_dim=4)
