@@ -81,6 +81,19 @@ class ContentAddressedRecallModel(nn.Module):
         return self.classifier(outputs[:, -1])
 
 
+class DeltaRuleRecallModel(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.memory = CausalDeltaRuleMemory(
+            INPUT_WIDTH, heads=1, key_dim=KEYS, value_dim=VALUES,
+        )
+        self.classifier = nn.Linear(INPUT_WIDTH, VALUES)
+
+    def forward(self, inputs: Tensor) -> Tensor:
+        outputs, _state = self.memory(inputs)
+        return self.classifier(outputs[:, -1])
+
+
 class DiagonalScanRecallModel(nn.Module):
     def __init__(self) -> None:
         super().__init__()
