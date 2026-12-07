@@ -107,7 +107,7 @@ def causal_integral_delta_scan(
     for position in range(time):
         current_active = active[:, position].view(batch, 1, 1, 1)
         current_decay = torch.where(
-            current_active.squeeze(-1), decay[:, position],
+            active[:, position].unsqueeze(-1), decay[:, position],
             torch.ones_like(decay[:, position]),
         ).unsqueeze(-1).unsqueeze(-1)
         fast = fast * current_decay
