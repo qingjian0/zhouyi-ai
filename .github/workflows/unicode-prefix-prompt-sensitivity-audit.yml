@@ -1,0 +1,40 @@
+name: Unicode prefix prompt-sensitivity audit
+
+on:
+  push:
+    branches: [research/unicode-prefix-sensitivity-audit-20261207]
+    paths:
+      - 'prototype/classiang_unicode_prompt_sensitivity_audit.py'
+      - 'tests/test_classiang_unicode_prompt_sensitivity_audit.py'
+      - '.github/workflows/unicode-prefix-prompt-sensitivity-audit.yml'
+  pull_request:
+    branches: [research/unicode-prefix-next-token-objective-20261207]
+    paths:
+      - 'prototype/classiang_unicode_prompt_sensitivity_audit.py'
+      - 'tests/test_classiang_unicode_prompt_sensitivity_audit.py'
+      - '.github/workflows/unicode-prefix-prompt-sensitivity-audit.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unicode-prefix-prompt-sensitivity-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+      - name: Compile audit module
+        run: python -m py_compile prototype/classiang_unicode_prompt_sensitivity_audit.py
+      - name: Test prompt sensitivity metrics
+        run: python -m unittest discover -s tests -p 'test_classiang_unicode_prompt_sensitivity_audit.py' -v
