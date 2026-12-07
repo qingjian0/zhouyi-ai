@@ -1,0 +1,127 @@
+name: Unicode prefix vocabulary and data-budget ablation
+
+on:
+  push:
+    branches: [research/unicode-prefix-next-token-objective-20261207]
+    paths:
+      - 'prototype/classiang_unicode_prefix_next_token.py'
+      - 'prototype/classiang_unicode_prefix_diagnostic.py'
+      - 'tests/test_classiang_unicode_prefix_next_token.py'
+      - '.github/workflows/unicode-prefix-vocabulary-budget-ablation.yml'
+  pull_request:
+    branches: [research/unicode-generation-noise-calibration-20261207]
+    paths:
+      - 'prototype/classiang_unicode_prefix_next_token.py'
+      - 'prototype/classiang_unicode_prefix_diagnostic.py'
+      - 'tests/test_classiang_unicode_prefix_next_token.py'
+      - '.github/workflows/unicode-prefix-vocabulary-budget-ablation.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: unicode-prefix-vocabulary-budget-ablation
+  cancel-in-progress: false
+
+jobs:
+  ablation:
+    name: vocab ${{ matrix.vocab_chars }} / train ${{ matrix.max_train_examples }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        vocab_chars: [1024, 2048, 4096]
+        max_train_examples: [4096, 8062]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU runtime and admission dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+      - name: Test vocabulary and prefix objective contracts
+        run: python -m unittest discover -s tests -p 'test_classiang_unicode_prefix_next_token.py' -v
+      - name: Download exact admitted train/dev source cohort
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          path: .cache/prefix-ablation
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Train matched prefix candidate
+        run: |
+          python -m prototype.classiang_unicode_prefix_next_token \\
+            --corpus-dir .cache/prefix-ablation/admitted_seed \\
+            --output-dir artifacts/prefix-ablation/${{ matrix.vocab_chars }}-${{ matrix.max_train_examples }} \\
+            --epochs 10 --batch-size 32 --dimension 32 --slots 8 \\
+            --max-seq-len 128 --max-depth 3 --local-kernel-size 5 \\
+            --learning-rate 0.0002 --seed 17 --generation-tokens 16 \\
+            --max-train-examples ${{ matrix.max_train_examples }} --max-dev-examples 4096 \\
+            --unk-target-weight 1.0 --max-vocab-chars ${{ matrix.vocab_chars }}
+      - name: Diagnose vocabulary coverage and prompt conditioning
+        run: |
+          python -m prototype.classiang_unicode_prefix_diagnostic \\
+            --corpus-dir .cache/prefix-ablation/admitted_seed \\
+            --checkpoint artifacts/prefix-ablation/${{ matrix.vocab_chars }}-${{ matrix.max_train_examples }}/unicode-prefix-next-token.pt \\
+            --output artifacts/prefix-ablation/${{ matrix.vocab_chars }}-${{ matrix.max_train_examples }}/diagnostic.json \\
+            --max-dev-examples 4096 --seed 17 --batch-size 64 --generation-tokens 16
+      - name: Verify matched protocol and report summary
+        env:
+          VOCAB_CHARS: ${{ matrix.vocab_chars }}
+          TRAIN_BUDGET: ${{ matrix.max_train_examples }}
+        run: |
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          root=Path("artifacts/prefix-ablation") / f"{os.environ['VOCAB_CHARS']}-{os.environ['TRAIN_BUDGET']}"
+          training=json.loads((root/"unicode-prefix-next-token-report.json").read_text(encoding="utf-8"))
+          diagnostic=json.loads((root/"diagnostic.json").read_text(encoding="utf-8"))
+          checkpoint=root/"unicode-prefix-next-token.pt"
+          protocol=training["protocol"]
+          budget=int(os.environ["TRAIN_BUDGET"])
+          vocab=int(os.environ["VOCAB_CHARS"])
+          assert protocol["max_vocab_chars"] == vocab
+          assert protocol["vocabulary_size"] == vocab + 3
+          assert protocol["train_examples_per_epoch"] == budget
+          assert protocol["train_examples_available_per_epoch"] >= budget
+          assert protocol["dev_next_token_examples"] == 4096
+          assert len(training["epochs"]) == 10
+          assert all(row["train_examples"] == budget for row in training["epochs"])
+          assert protocol["locked_test_opened"] is False
+          assert diagnostic["protocol"]["locked_test_opened"] is False
+          digest=hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+          assert digest == training["checkpoint_sha256"] == diagnostic["checkpoint_sha256"]
+          assert diagnostic["protocol"]["dev_examples_selected"] == 4096
+          assert diagnostic["prompt_conditioning"]["known_only_prompt_count"] == 24
+          summary={
+            "benchmark_id":"zhouyi-ai.unicode-prefix-vocabulary-budget-ablation-v1",
+            "max_vocab_chars":vocab,
+            "vocabulary_size":protocol["vocabulary_size"],
+            "train_examples_per_epoch":budget,
+            "checkpoint_sha256":digest,
+            "baseline":training["baseline"],
+            "final_dev_by_noise":training["final_dev_by_noise"],
+            "generation":{k:v for k,v in training["generation"].items() if k!="rows"},
+            "diagnostic":{
+              "full_dev_unknown_rate":diagnostic["protocol"]["full_dev_codepoint_coverage"]["unknown_rate"],
+              "known_only_prompt_count":diagnostic["prompt_conditioning"]["known_only_prompt_count"],
+              "known_only_distinct_top1_count":diagnostic["prompt_conditioning"]["known_only_distinct_top1_count"],
+              "known_only_mean_pairwise_jsd_nats":diagnostic["prompt_conditioning"]["known_only_mean_pairwise_jsd_nats"],
+              "generation":{mode:{k:v for k,v in row.items() if k!="rows"} for mode,row in diagnostic["prompt_conditioning"]["generation"].items()},
+            },
+          }
+          (root/"ablation-summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+          print(json.dumps(summary,ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unicode-prefix-ablation-vocab-${{ matrix.vocab_chars }}-train-${{ matrix.max_train_examples }}
+          path: artifacts/prefix-ablation/${{ matrix.vocab_chars }}-${{ matrix.max_train_examples }}/*
+          if-no-files-found: error
+          retention-days: 30
