@@ -1,4 +1,7 @@
-"""Evaluation-only audit of prefix-model training exposure versus n-gram baselines."""
+"""Evaluation-only audit of prefix-model training exposure versus n-gram baselines.
+
+The full-corpus reference and exact exposure-matched reference are reported separately.
+"""
 from __future__ import annotations
 
 import argparse
