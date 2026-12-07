@@ -188,7 +188,7 @@ def _weighted_target_cross_entropy(
     )
     denominator = weights.sum()
     if float(denominator.detach().item()) == 0.0:
-        return logits.sum() * 0.0
+        return losses.sum() * 0.0
     return (losses * weights).sum() / denominator
 
 

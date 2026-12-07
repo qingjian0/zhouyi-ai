@@ -76,7 +76,7 @@ class UnicodePrefixNextTokenTests(unittest.TestCase):
         actual = _weighted_target_cross_entropy(
             logits, targets, unk_target_weight=1.0,
         )
-        expected = F.cross_entropy(logits, targets)
+        expected = F.cross_entropy(_mask_non_target_logits(logits), targets)
         self.assertTrue(torch.allclose(actual, expected, atol=1e-7, rtol=1e-7))
 
     def test_zero_unk_target_weight_suppresses_only_unk_example_gradient(self):
