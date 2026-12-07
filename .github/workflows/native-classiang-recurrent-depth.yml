@@ -16,7 +16,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: native-classiang-recurrent-depth-\${{ github.event.pull_request.number || github.ref }}
+  group: native-classiang-recurrent-depth-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -45,7 +45,7 @@ jobs:
           path: .cache/native-depth-corpus
           repository: qingjian0/zhouyi-ai
           run-id: 47710920998
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run real admitted-data recurrent-depth training pilot
         if: github.event.pull_request.number == 738
         run: |
