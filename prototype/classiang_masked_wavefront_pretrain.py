@@ -295,7 +295,7 @@ def train_masked_wavefront(
             train_windows, batch_size=batch_size, max_seq_len=max_seq_len,
             seed=seed, epoch=epoch, shuffle=True,
         )):
-            prefix = _sample_prefix_lengths(targets, seed + epoch * 100003 + batch_index)
+            prefix = _sample_prefix_lengths(targets, seed=seed + epoch * 100003 + batch_index)
             ratio = 0.25 + 0.65 * ((batch_index % 5) / 4.0)
             corrupted, mask = mask_suffix_after_prefix(
                 targets, prefix_lengths=prefix, mask_ratio=ratio,
