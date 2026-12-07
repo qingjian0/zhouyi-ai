@@ -1,0 +1,58 @@
+name: CPG-EI held-out-family compositional grammar baseline
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'prototype/cpg_ei_compositional_grammar.py'
+      - 'tests/test_cpg_ei_compositional_grammar.py'
+      - '.github/workflows/cpg-ei-heldout-compositional-grammar.yml'
+      - 'prototype/cpg_ei_compositional_ood.py'
+      - 'prototype/cpg_ei_heldout_family_protocol.py'
+
+permissions:
+  contents: read
+
+jobs:
+  heldout-compositional-grammar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test grammar coverage, split isolation and nested supports
+        run: python -m unittest discover -s tests -p 'test_cpg_ei_compositional_grammar.py' -v
+      - name: Run three-seed 1,600-family compositional few-shot benchmark
+        run: |
+          python -m prototype.cpg_ei_compositional_grammar \
+            --families 1600 --input-dim 6 --output-dim 4 \
+            --seeds 20261114 20261115 20261116 \
+            --support-sizes 8 16 32 \
+            --json artifacts/heldout-compositional-grammar.json
+      - name: Verify benchmark boundaries and reports
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path("artifacts/heldout-compositional-grammar.json").read_text(encoding="utf-8"))
+          assert report["dataset"]["family_count_per_seed"] == 1600
+          assert report["dataset"]["total_teacher_families_across_seeds"] == 4800
+          assert report["dataset"]["candidate_count"] == 45
+          assert report["protocol"].startswith("Disjoint train/validation/test")
+          assert report["claim_boundary"].startswith("Finite compositional Boolean grammar")
+          assert len(report["results"]) == 9
+          assert len(report["aggregate_results"]) == 6
+          for row in report["results"]:
+              assert row["family_split_counts"]["locked"] == 320
+              assert row["test"]["summary"]["families"] == 320
+              assert row["evaluation_wall_seconds"] >= 0
+          print(json.dumps(report["aggregate_results"], ensure_ascii=False, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zhouyi-cpg-ei-heldout-compositional-grammar-v1
+          path: artifacts/heldout-compositional-grammar.json
+          if-no-files-found: error
+          retention-days: 30
