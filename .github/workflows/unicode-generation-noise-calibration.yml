@@ -1,0 +1,93 @@
+name: Unicode generation noise calibration
+
+on:
+  push:
+    branches: [research/unicode-generation-noise-calibration-20261207]
+    paths:
+      - 'prototype/classiang_unicode_wavefront.py'
+      - 'prototype/classiang_unicode_generation_calibration.py'
+      - 'tests/test_classiang_unicode_generation_calibration.py'
+      - '.github/workflows/unicode-generation-noise-calibration.yml'
+  pull_request:
+    branches: [research/native-unicode-local-context-20261207]
+    paths:
+      - 'prototype/classiang_unicode_wavefront.py'
+      - 'prototype/classiang_unicode_generation_calibration.py'
+      - 'tests/test_classiang_unicode_generation_calibration.py'
+      - '.github/workflows/unicode-generation-noise-calibration.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: unicode-generation-noise-calibration
+  cancel-in-progress: true
+
+jobs:
+  calibrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU runtime and admission dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+      - name: Test generation noise controls
+        run: python -m unittest discover -s tests -p 'test_classiang_unicode_generation_calibration.py' -v
+      - name: Download exact admitted source cohort
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          path: .cache/unicode-calibration
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download exact 20-epoch local5 checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: native-unicode-local-context-ablation-20-epochs
+          path: .cache/unicode-checkpoint
+          repository: qingjian0/zhouyi-ai
+          run-id: 47742266828
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Sweep training-matched inference noise levels
+        run: |
+          python -m prototype.classiang_unicode_generation_calibration \
+            --corpus-dir .cache/unicode-calibration/admitted_seed \
+            --checkpoint .cache/unicode-checkpoint/unicode-local-context-local5.pt \
+            --output artifacts/unicode-generation-noise-calibration.json
+      - name: Verify calibration report
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path("artifacts/unicode-generation-noise-calibration.json").read_text(encoding="utf-8"))
+          assert report["protocol"]["locked_test_opened"] is False
+          assert report["protocol"]["noise_levels"] == [0.25,0.4125,0.575,0.7375,0.9,1.0]
+          assert len(report["results"]) == 6*3*2
+          assert len(report["prompt_logit_sensitivity"]) == 6*3
+          assert all(row["distinct_top1_count"] <= 3 for row in report["prompt_logit_sensitivity"])
+          assert all(row["prompt_count"] >= 2 for row in report["results"])
+          assert all(row["distinct_output_count"] <= row["prompt_count"] for row in report["results"])
+          print(json.dumps({
+            "generation": [
+              {k:r[k] for k in ("noise_level","depth","sampler","distinct_output_count","mean_unique_character_ratio")}
+              for r in report["results"]
+            ],
+            "prompt_logits": [
+              {k:r[k] for k in ("noise_level","depth","distinct_top1_count","mean_pairwise_jsd_nats","mean_next_token_nll_nats","next_token_top1_accuracy")}
+              for r in report["prompt_logit_sensitivity"]
+            ]
+          },ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unicode-generation-noise-calibration-v1
+          path: artifacts/unicode-generation-noise-calibration.json
+          if-no-files-found: error
+          retention-days: 30

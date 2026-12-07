@@ -245,6 +245,7 @@ def generate_unicode_left_to_right_reference(
     *,
     max_new_tokens: int,
     depth: int,
+    noise_level: float = 1.0,
 ) -> Tensor:
     """Greedy left-to-right reference using one masked final codepoint at a time.
 
@@ -260,6 +261,8 @@ def generate_unicode_left_to_right_reference(
         raise ValueError("max_new_tokens must be positive")
     if isinstance(depth, bool) or not isinstance(depth, int) or not 1 <= depth <= model.max_depth:
         raise ValueError("depth must be inside configured recurrent depth")
+    if isinstance(noise_level, bool) or not isinstance(noise_level, (int, float)) or not math.isfinite(noise_level) or not 0.0 <= noise_level <= 1.0:
+        raise ValueError("noise_level must be finite and in [0, 1]")
     if prefix_ids.shape[1] + max_new_tokens > model.config.max_seq_len:
         raise ValueError("prefix plus generation exceeds max_seq_len")
     if bool(torch.any(prefix_ids < 0)) or bool(torch.any(prefix_ids >= model.vocab_size)):
@@ -280,7 +283,7 @@ def generate_unicode_left_to_right_reference(
                 dtype=torch.float32,
                 device=input_ids.device,
             )
-            noise_levels[:, -1] = 1.0
+            noise_levels[:, -1] = float(noise_level)
             output = model(input_ids, mask_ratio=noise_levels, depths=(depth,))
             logits = output["logits_by_depth"][0][:, -1, :].float()
             logits[:, PAD_ID] = -torch.inf
@@ -302,6 +305,7 @@ def generate_unicode_wavefront(
     denoising_steps: int,
     depth: int,
     confidence_power: float = 1.0,
+    noise_level: float = 1.0,
 ) -> tuple[Tensor, list[dict]]:
     """Fill Unicode codepoint slots by confidence while freezing the prefix.
 
@@ -320,6 +324,8 @@ def generate_unicode_wavefront(
         raise ValueError("depth must be inside configured recurrent depth")
     if isinstance(confidence_power, bool) or not isinstance(confidence_power, (int, float)) or not math.isfinite(confidence_power) or confidence_power <= 0:
         raise ValueError("confidence_power must be finite and positive")
+    if isinstance(noise_level, bool) or not isinstance(noise_level, (int, float)) or not math.isfinite(noise_level) or not 0.0 <= noise_level <= 1.0:
+        raise ValueError("noise_level must be finite and in [0, 1]")
     if prefix_ids.shape[1] + max_new_tokens > model.config.max_seq_len:
         raise ValueError("prefix plus suffix exceeds max_seq_len")
     if bool(torch.any(prefix_ids < 0)) or bool(torch.any(prefix_ids >= model.vocab_size)):
@@ -339,7 +345,7 @@ def generate_unicode_wavefront(
             unresolved = ~committed
             noise_levels = torch.cat((
                 torch.zeros((1, prefix_ids.shape[1]), dtype=torch.float32, device=prefix_ids.device),
-                unresolved.to(dtype=torch.float32).unsqueeze(0),
+                (unresolved.to(dtype=torch.float32) * float(noise_level)).unsqueeze(0),
             ), dim=1)
             output = model(
                 sequence,
