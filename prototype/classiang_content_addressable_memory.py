@@ -100,10 +100,14 @@ def causal_content_addressed_scan(
             or state.normalizer.dtype != query.dtype
         ):
             raise ValueError("memory state must share input device and dtype")
+        if not torch.is_tensor(state.memory) or not torch.is_tensor(state.normalizer):
+            raise TypeError("memory state fields must be tensors")
         if not bool(torch.isfinite(state.memory).all()) or not bool(
             torch.isfinite(state.normalizer).all()
         ):
             raise ValueError("memory state must contain only finite values")
+        if bool(torch.any(state.normalizer < 0)):
+            raise ValueError("memory normalizer state must be non-negative")
         initial_memory = state.memory
         initial_normalizer = state.normalizer
 
