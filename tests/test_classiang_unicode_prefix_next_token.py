@@ -1,0 +1,65 @@
+import unittest
+
+import torch
+import torch.nn.functional as F
+
+from prototype.classiang_native_language import BOS_ID, EOS_ID, PAD_ID
+from prototype.classiang_unicode_local_context import NativeUnicodeLocalContextDenoiser
+from prototype.classiang_unicode_wavefront import UnicodeCharacterVocabulary
+from prototype.classiang_unicode_prefix_next_token import _examples, _make_batch
+
+
+class UnicodePrefixNextTokenTests(unittest.TestCase):
+    def setUp(self):
+        self.vocabulary = UnicodeCharacterVocabulary(("甲", "乙"))
+        self.windows = [
+            [BOS_ID, 4, 5, 4, EOS_ID],
+            [BOS_ID, 5, 4, 5, EOS_ID],
+        ]
+
+    def test_examples_predict_only_real_codepoints_not_eos(self):
+        examples = _examples(self.windows, seed=7, all_positions=True)
+        self.assertEqual(len(examples), 6)
+        self.assertTrue(all(target != EOS_ID for _, target in examples))
+        self.assertTrue(all(prefix[0] == BOS_ID for prefix, _ in examples))
+
+    def test_batch_has_exactly_one_terminal_mask_and_no_future_tokens(self):
+        examples = [([BOS_ID, 4], 5), ([BOS_ID, 5, 4], 5)]
+        inputs, noise, targets, positions = _make_batch(
+            examples, start=0, batch_size=2, max_seq_len=8,
+            mask_token_id=self.vocabulary.mask_token_id, noise_level=0.575,
+        )
+        for row, position in enumerate(positions.tolist()):
+            self.assertEqual(int(inputs[row, position]), self.vocabulary.mask_token_id)
+            self.assertTrue(torch.all(inputs[row, position + 1:] == PAD_ID))
+            self.assertEqual(int(noise[row, position]), 0.575)
+            self.assertTrue(torch.all(noise[row, :position] == 0))
+        self.assertEqual(targets.tolist(), [5, 5])
+
+    def test_prefix_objective_backpropagates_at_final_mask(self):
+        model = NativeUnicodeLocalContextDenoiser(
+            self.vocabulary, dimension=8, slots=2,
+            max_seq_len=8, max_depth=2, local_kernel_size=3,
+        )
+        examples = _examples(self.windows, seed=11, all_positions=True)
+        inputs, noise, targets, positions = _make_batch(
+            examples, start=0, batch_size=len(examples), max_seq_len=8,
+            mask_token_id=model.mask_token_id, noise_level=0.575,
+        )
+        output = model(inputs, mask_ratio=noise, depths=(1, 2))
+        rows = torch.arange(len(targets))
+        losses = [
+            F.cross_entropy(logits[rows, positions].float(), targets)
+            for logits in output["logits_by_depth"]
+        ]
+        loss = torch.stack(losses).mean()
+        loss.backward()
+        self.assertTrue(torch.isfinite(loss))
+        self.assertTrue(any(
+            parameter.grad is not None and torch.isfinite(parameter.grad).all()
+            for parameter in model.parameters()
+        ))
+
+
+if __name__ == "__main__":
+    unittest.main()
