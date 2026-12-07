@@ -249,6 +249,9 @@ def train_masked_wavefront(
         raise ValueError("learning_rate must be finite and positive")
     if isinstance(weight_decay, bool) or not isinstance(weight_decay, (int, float)) or not math.isfinite(weight_decay) or weight_decay < 0:
         raise ValueError("weight_decay must be finite and non-negative")
+    for value, name in ((max_train_records, "max_train_records"), (max_dev_records, "max_dev_records")):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("seed must be an integer")
     if Path(checkpoint_path).resolve() == Path(report_path).resolve():
@@ -260,6 +263,8 @@ def train_masked_wavefront(
     )
     train_rows = list(train_rows_all)
     dev_rows = list(dev_rows_all)
+    random.Random(seed).shuffle(train_rows)
+    random.Random(seed + 1).shuffle(dev_rows)
     if max_train_records:
         train_rows = train_rows[:max_train_records]
     if max_dev_records:
