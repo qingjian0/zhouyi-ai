@@ -65,8 +65,8 @@ class IntegralDeltaMemoryTests(unittest.TestCase):
         read_logits = model.read_projection(inputs)
         integration = 1.0 - torch.exp(-torch.nn.functional.softplus(integration_logits))
         read = torch.exp(-torch.nn.functional.softplus(read_logits))
-        self.assertLess(float(integration.mean()), 0.06)
-        self.assertGreater(float(read.mean()), 0.94)
+        self.assertAlmostEqual(float(integration.mean()), 1.0 / 1024.0, delta=1e-6)
+        self.assertAlmostEqual(float(read.mean()), 1.0 - 1.0 / 1024.0, delta=1e-6)
 
 
     def test_trainable_projection_has_finite_gradients(self):

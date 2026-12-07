@@ -189,9 +189,12 @@ class CausalIntegralDeltaMemory(nn.Module):
         nn.init.zeros_(self.decay_projection.weight)
         nn.init.constant_(self.decay_projection.bias, math.log(ratio / (1.0 - ratio)))
         nn.init.zeros_(self.integration_projection.weight)
-        nn.init.constant_(self.integration_projection.bias, -3.0)
+        # The paper initializes both slow-path contributions near 1/1024:
+        # lambda = 1 - exp(-softplus(b)), 1 - gamma = 1 - exp(-softplus(b)).
+        paper_gate_bias = math.log(math.expm1(-math.log1p(-1.0 / 1024.0)))
+        nn.init.constant_(self.integration_projection.bias, paper_gate_bias)
         nn.init.zeros_(self.read_projection.weight)
-        nn.init.constant_(self.read_projection.bias, -3.0)
+        nn.init.constant_(self.read_projection.bias, paper_gate_bias)
 
     def forward(
         self,

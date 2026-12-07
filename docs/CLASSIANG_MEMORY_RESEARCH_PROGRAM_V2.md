@@ -330,3 +330,8 @@ The associative-recall benchmark now includes `integral_delta` as a seventh cand
 ### Important implementation boundary
 
 This reference intentionally does not claim the upstream chunkwise parallel algorithm, GDN-2's decoupled erase/write update, or the upstream language-model results. The next comparison should first validate recurrence equivalence and state semantics, then add collision/distractor/no-answer tasks, then investigate chunkwise execution. Do not promote this prototype to the default model based on the small synthetic recall benchmark.
+
+
+## 14. 2026-12-07 gate-initialization correction
+
+A code audit found that the initial Integral reference used bias `-3.0`. Under the paper's parameterization this yields approximately `lambda=0.0474` and `gamma=0.9526`, not the paper's near-`1/1024` slow-path initialization. The reference now uses the analytically inverted bias `log(expm1(-log1p(-1/1024)))`, giving `lambda=1/1024` and `gamma=1-1/1024` at initialization. The focused test now checks those values directly. The fixed-gate collision diagnostic also uses the paper-like initialization by default. All Integral recall results from earlier commits must be treated as pre-correction and rerun before comparing architectures.
