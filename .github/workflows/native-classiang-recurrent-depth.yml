@@ -62,11 +62,13 @@ jobs:
           assert report["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
           assert set(report["validation"]["per_depth"])=={"1","2","3"}
           assert set(report["generation"])=={"1","2","3"}
+          assert all(report["generation"][depth]["utf8_constrained"]["utf8_valid_output_count"]==3
+                     for depth in ("1","2","3"))
           assert report["parameter_count"]>0
           print(json.dumps({"checkpoint_sha256":hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
                             "parameters":report["parameter_count"],
                             "validation":report["validation"],
-                            "generation":{k:{x:v[x] for x in ("distinct_output_count","utf8_valid_output_count","mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate")} for k,v in report["generation"].items()},
+                            "generation":{depth:{mode:{x:values[x] for x in ("distinct_output_count","utf8_valid_output_count","mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate")} for mode,values in modes.items()} for depth,modes in report["generation"].items()},
                             "locked_test_opened":False},ensure_ascii=False,indent=2))
           PY
       - name: Upload recurrent-depth pilot checkpoint and report
