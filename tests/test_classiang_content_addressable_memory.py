@@ -94,6 +94,23 @@ class CausalContentAddressableMemoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "memory state shape"):
             model(inputs, invalid_state)
 
+    def test_repeated_key_writes_accumulate_instead_of_overwriting(self):
+        query = torch.tensor([[[[1.0, 0.0]], [[1.0, 0.0]], [[1.0, 0.0]]]])
+        key = torch.tensor([[[[1.0, 0.0]], [[1.0, 0.0]], [[1.0, 0.0]]]])
+        value = torch.tensor([[[[1.0, 0.0]], [[0.0, 1.0]], [[0.0, 0.0]]]])
+        decay = torch.ones(1, 3, 1)
+        write_gate = torch.tensor([[[1.0], [1.0], [0.0]]])
+
+        retrieved, _ = causal_content_addressed_scan(
+            query, key, value, decay, write_gate,
+        )
+
+        # The current additive fast-weight rule averages two equal-key writes;
+        # it does not implement a key-selective overwrite/erase operation.
+        torch.testing.assert_close(
+            retrieved[0, 2, 0], torch.tensor([0.5, 0.5]), atol=1e-6, rtol=1e-6,
+        )
+
     def test_negative_normalizer_state_is_rejected(self):
         query = torch.ones(1, 1, 1, 2)
         key = torch.ones_like(query)
