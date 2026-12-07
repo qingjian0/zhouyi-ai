@@ -1,6 +1,12 @@
 name: CPG-EI held-out compositional grammar noisy-support benchmark
 
 on:
+  push:
+    branches: [research/native-zero-shot-composition-v3-20261206]
+    paths:
+      - 'prototype/cpg_ei_compositional_grammar_noisy_support.py'
+      - 'tests/test_cpg_ei_compositional_grammar_noisy_support.py'
+      - '.github/workflows/cpg-ei-heldout-compositional-grammar-noisy-support.yml'
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
