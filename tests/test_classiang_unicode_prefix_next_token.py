@@ -1,14 +1,22 @@
 import unittest
 
-import torch
-import torch.nn.functional as F
+try:
+    import torch
+    import torch.nn.functional as F
+except ModuleNotFoundError as exc:
+    if exc.name != "torch":
+        raise
+    torch = None
+    F = None
 
-from prototype.classiang_native_language import BOS_ID, EOS_ID, PAD_ID
-from prototype.classiang_unicode_local_context import NativeUnicodeLocalContextDenoiser
-from prototype.classiang_unicode_wavefront import UnicodeCharacterVocabulary
-from prototype.classiang_unicode_prefix_next_token import _examples, _make_batch
+if torch is not None:
+    from prototype.classiang_native_language import BOS_ID, EOS_ID, PAD_ID
+    from prototype.classiang_unicode_local_context import NativeUnicodeLocalContextDenoiser
+    from prototype.classiang_unicode_wavefront import UnicodeCharacterVocabulary
+    from prototype.classiang_unicode_prefix_next_token import _examples, _make_batch
 
 
+@unittest.skipIf(torch is None, "PyTorch is installed by the focused Unicode model workflow")
 class UnicodePrefixNextTokenTests(unittest.TestCase):
     def setUp(self):
         self.vocabulary = UnicodeCharacterVocabulary(("甲", "乙"))
