@@ -14,6 +14,7 @@ if torch is not None:
         NativeUnicodeMaskedSuffixDenoiser,
         UnicodeCharacterVocabulary,
         generate_unicode_wavefront,
+        generate_unicode_left_to_right_reference,
     )
     from prototype.classiang_unicode_wavefront_pretrain import train_unicode_wavefront
 
@@ -57,6 +58,23 @@ class UnicodeWavefrontTests(unittest.TestCase):
         self.assertTrue(model.training)
         self.assertEqual(sum(x["committed_count"] for x in trace),8)
         self.assertEqual(trace[-1]["remaining_count"],0)
+
+    def test_left_to_right_reference_predicts_only_the_final_mask_and_preserves_prompt(self):
+        torch.manual_seed(23)
+        vocab=UnicodeCharacterVocabulary.fit(["天地玄黄宇宙洪荒日月盈昃"],max_chars=32)
+        model=NativeUnicodeMaskedSuffixDenoiser(
+            vocab,dimension=16,slots=4,max_seq_len=32,max_depth=2,
+        ).train()
+        prompt_ids,_=vocab.encode("天地")
+        prompt=torch.tensor([prompt_ids],dtype=torch.long)
+        generated=generate_unicode_left_to_right_reference(
+            model,prompt,max_new_tokens=4,depth=2,
+        )
+        self.assertTrue(torch.equal(generated[:,:prompt.shape[1]],prompt))
+        self.assertEqual(generated.shape[1],prompt.shape[1]+4)
+        text,_=vocab.decode(generated[0,prompt.shape[1]:].tolist())
+        text.encode("utf-8",errors="strict")
+        self.assertTrue(model.training)
 
     def test_model_and_masked_loss_train_across_shared_depth(self):
         torch.manual_seed(17)
