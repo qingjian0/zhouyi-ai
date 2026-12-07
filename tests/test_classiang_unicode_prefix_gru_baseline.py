@@ -25,7 +25,7 @@ class ParameterMatchedGRUPrefixTests(unittest.TestCase):
         )
         model = ParameterMatchedGRUPrefixModel(
             vocabulary, dimension=32, hidden_size=36,
-            max_seq_len=32, max_depth=3,
+            max_seq_len=128, max_depth=3,
         )
         count = model.parameter_count()
         self.assertLess(
