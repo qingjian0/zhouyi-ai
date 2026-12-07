@@ -94,6 +94,31 @@ class CausalContentAddressableMemoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "memory state shape"):
             model(inputs, invalid_state)
 
+    def test_read_only_position_does_not_decay_or_write_memory(self):
+        query = torch.tensor([[[[1.0, 0.0]], [[1.0, 0.0]]]])
+        key = torch.tensor([[[[1.0, 0.0]], [[0.0, 1.0]]]])
+        value = torch.tensor([[[[0.25, 0.75]], [[0.9, 0.1]]]])
+        decay = torch.full((1, 2, 1), 0.5)
+        write_gate = torch.ones(1, 2, 1)
+
+        retrieved, state = causal_content_addressed_scan(
+            query, key, value, decay, write_gate,
+            write_mask=torch.tensor([[True, False]]),
+        )
+
+        torch.testing.assert_close(retrieved[0, 1, 0], value[0, 0, 0], atol=1e-6, rtol=1e-6)
+        torch.testing.assert_close(state.memory[0, 0, 0], key[0, 0, 0] * value[0, 0, 0])
+        torch.testing.assert_close(state.normalizer[0, 0], key[0, 0, 0])
+
+    def test_write_mask_requires_boolean_batch_time_tensor(self):
+        query = torch.ones(1, 2, 1, 3)
+        value = torch.ones(1, 2, 1, 2)
+        gate = torch.ones(1, 2, 1)
+        with self.assertRaisesRegex(TypeError, "boolean tensor"):
+            causal_content_addressed_scan(query, query, value, gate, gate, write_mask=torch.ones(1, 2))
+        with self.assertRaisesRegex(ValueError, "batch,time"):
+            causal_content_addressed_scan(query, query, value, gate, gate, write_mask=torch.ones(1, 3, dtype=torch.bool))
+
     def test_repeated_key_writes_accumulate_instead_of_overwriting(self):
         query = torch.tensor([[[[1.0, 0.0]], [[1.0, 0.0]], [[1.0, 0.0]]]])
         key = torch.tensor([[[[1.0, 0.0]], [[1.0, 0.0]], [[1.0, 0.0]]]])
