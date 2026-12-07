@@ -39,7 +39,7 @@ class NativeRecurrentDepthPretrainingTests(unittest.TestCase):
             ):
                 report=train_recurrent_depth(
                     root,checkpoint,report_path,dimension=8,slots=2,
-                    max_seq_len=8,max_depth=2,batch_size=2,epochs=1,
+                    max_seq_len=64,max_depth=2,batch_size=2,epochs=1,
                     max_train_records=0,max_dev_records=0,generation_tokens=2,seed=29,
                 )
             self.assertTrue(checkpoint.is_file())
