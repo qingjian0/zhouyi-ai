@@ -188,6 +188,10 @@ class CausalIntegralDeltaMemory(nn.Module):
         ratio = (initial_decay - decay_min) / (decay_max - decay_min)
         nn.init.zeros_(self.decay_projection.weight)
         nn.init.constant_(self.decay_projection.bias, math.log(ratio / (1.0 - ratio)))
+        nn.init.zeros_(self.integration_projection.weight)
+        nn.init.constant_(self.integration_projection.bias, -3.0)
+        nn.init.zeros_(self.read_projection.weight)
+        nn.init.constant_(self.read_projection.bias, -3.0)
 
     def forward(
         self,
@@ -210,12 +214,17 @@ class CausalIntegralDeltaMemory(nn.Module):
             self.decay_projection(inputs)
         )
         write_gate = torch.sigmoid(self.write_projection(inputs))
-        integration_gate = torch.sigmoid(
-            self.integration_projection(inputs).view(batch, time, self.heads, self.key_dim)
+        integration_logits = self.integration_projection(inputs).view(
+            batch, time, self.heads, self.key_dim
         )
-        read_gate = torch.sigmoid(
-            self.read_projection(inputs).view(batch, time, self.heads, self.key_dim)
+        read_logits = self.read_projection(inputs).view(
+            batch, time, self.heads, self.key_dim
         )
+        # Match the paper's bounded parameterization: lambda starts small so
+        # the integral state accumulates a long history; gamma starts near one
+        # so the fast delta state initially dominates readout.
+        integration_gate = 1.0 - torch.exp(-F.softplus(integration_logits))
+        read_gate = torch.exp(-F.softplus(read_logits))
         retrieved, next_state = causal_integral_delta_scan(
             query, key, value, decay, write_gate, integration_gate, read_gate,
             state=state, write_mask=write_mask, epsilon=self.epsilon,
