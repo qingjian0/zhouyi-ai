@@ -9,7 +9,8 @@ except ModuleNotFoundError as exc:
 
 if torch is not None:
     from prototype.classiang_unicode_prefix_diagnostic import (
-        _activation_flow_audit, _checkpoint_max_vocab_chars, _representation_summary,
+        _activation_flow_audit, _checkpoint_max_vocab_chars,
+        _nonlinearity_diagnostics, _representation_summary,
         longest_known_span, sample_known_prompts,
     )
     from prototype.classiang_native_language import BOS_ID
@@ -107,6 +108,21 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
         summary = _representation_summary(hidden, logits, torch.tensor([3, 3]), previous)
         self.assertAlmostEqual(summary["mean_cosine_to_previous_depth"], 0.5, places=6)
         self.assertGreater(summary["relative_update_rms"], 0.0)
+
+    def test_candidate_saturation_diagnostics_detect_tanh_collapse(self):
+        values = torch.tensor([[-8.0, 0.0], [8.0, 2.0]])
+        result = _nonlinearity_diagnostics("relation_fusion", values)
+        self.assertGreater(result["fraction_abs_preactivation_gt_3"], 0.0)
+        self.assertLess(result["mean_tanh_derivative"], 1.0)
+        self.assertGreaterEqual(result["activated_mean_feature_std"], 0.0)
+
+    def test_gate_saturation_diagnostics_measure_open_and_closed_gates(self):
+        values = torch.tensor([[-8.0, 0.0], [8.0, 2.0]])
+        result = _nonlinearity_diagnostics("depth_gate", values)
+        self.assertGreater(result["fraction_gate_below_0_01"], 0.0)
+        self.assertGreater(result["fraction_gate_above_0_99"], 0.0)
+        self.assertGreater(result["mean_sigmoid_gate"], 0.0)
+        self.assertLess(result["mean_sigmoid_gate"], 1.0)
 
     def test_activation_flow_audit_captures_each_context_stage_and_depth(self):
         model = NativeUnicodeLocalContextDenoiser(
