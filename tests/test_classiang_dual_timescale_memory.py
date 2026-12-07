@@ -71,6 +71,25 @@ class CausalDualTimescaleMemoryTests(unittest.TestCase):
             chunked_state.slow.normalizer, whole_state.slow.normalizer, atol=3e-6, rtol=3e-6,
         )
 
+    def test_read_only_position_preserves_both_memory_states(self):
+        torch.manual_seed(73)
+        model = CausalDualTimescaleMemory(10)
+        model.eval()
+        inputs = torch.randn(2, 4, 10)
+        mask = torch.tensor([[True, True, True, False], [True, True, False, False]])
+
+        with torch.no_grad():
+            _output, state = model(inputs, write_mask=mask)
+            _prefix, prefix_state = model(inputs[:, :3])
+            _row2, row2_state = model(inputs[1:2, :2])
+
+        torch.testing.assert_close(state.fast.memory[0], prefix_state.fast.memory[0], atol=3e-6, rtol=3e-6)
+        torch.testing.assert_close(state.slow.memory[0], prefix_state.slow.memory[0], atol=3e-6, rtol=3e-6)
+        torch.testing.assert_close(state.slow.normalizer[0], prefix_state.slow.normalizer[0], atol=3e-6, rtol=3e-6)
+        torch.testing.assert_close(state.fast.memory[1], row2_state.fast.memory[0], atol=3e-6, rtol=3e-6)
+        torch.testing.assert_close(state.slow.memory[1], row2_state.slow.memory[0], atol=3e-6, rtol=3e-6)
+        torch.testing.assert_close(state.slow.normalizer[1], row2_state.slow.normalizer[0], atol=3e-6, rtol=3e-6)
+
     def test_both_memory_paths_and_read_gate_receive_finite_gradients(self):
         torch.manual_seed(71)
         model = CausalDualTimescaleMemory(8)
