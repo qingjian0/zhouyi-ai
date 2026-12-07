@@ -56,6 +56,21 @@ def _examples(windows, *, seed: int, all_positions: bool):
     return result
 
 
+def _bounded_examples(examples, *, max_examples: int, seed: int):
+    """Take a deterministic, without-replacement sample under an explicit budget.
+
+    A zero budget preserves the complete example set. Positive budgets make
+    train/dev evaluation cost predictable while retaining broad sample coverage.
+    """
+    if isinstance(max_examples, bool) or not isinstance(max_examples, int) or max_examples < 0:
+        raise ValueError("max_examples must be a non-negative integer")
+    rows = list(examples)
+    if max_examples == 0 or len(rows) <= max_examples:
+        return rows
+    selected = sorted(random.Random(seed).sample(range(len(rows)), max_examples))
+    return [rows[index] for index in selected]
+
+
 def _batches(examples, *, batch_size: int, max_seq_len: int, seed: int, shuffle: bool):
     indices = list(range(len(examples)))
     if shuffle:
@@ -179,7 +194,15 @@ def train_experiment(
     learning_rate: float = 2e-4,
     seed: int = 17,
     generation_tokens: int = 16,
+    max_train_examples: int = 0,
+    max_dev_examples: int = 0,
 ):
+    for value, name in (
+        (max_train_examples, "max_train_examples"),
+        (max_dev_examples, "max_dev_examples"),
+    ):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
     snapshot, train_rows, dev_rows = load_source_text_seed(
         corpus_dir, license_cohort="CC0-1.0",
     )
@@ -191,8 +214,22 @@ def train_experiment(
     )
     train_windows = _windows(train_rows, vocabulary, max_seq_len)
     dev_windows = _windows(dev_rows, vocabulary, max_seq_len)
-    train_eval = _examples(train_windows, seed=seed, all_positions=False)
-    dev_examples = _examples(dev_windows, seed=seed + 1, all_positions=True)
+    train_examples_available = _examples(
+        train_windows, seed=seed, all_positions=False,
+    )
+    train_eval = _bounded_examples(
+        train_examples_available,
+        max_examples=max_train_examples,
+        seed=seed + 17,
+    )
+    dev_examples_available = _examples(
+        dev_windows, seed=seed + 1, all_positions=True,
+    )
+    dev_examples = _bounded_examples(
+        dev_examples_available,
+        max_examples=max_dev_examples,
+        seed=seed + 29,
+    )
 
     torch.manual_seed(seed)
     model = NativeUnicodeLocalContextDenoiser(
@@ -206,7 +243,14 @@ def train_experiment(
     epoch_rows = []
     for epoch in range(epochs):
         model.train()
-        examples = _examples(train_windows, seed=seed + epoch * 1009, all_positions=False)
+        epoch_examples_available = _examples(
+            train_windows, seed=seed + epoch * 1009, all_positions=False,
+        )
+        examples = _bounded_examples(
+            epoch_examples_available,
+            max_examples=max_train_examples,
+            seed=seed + epoch * 1009 + 17,
+        )
         random.Random(seed + epoch).shuffle(examples)
         loss_sum = 0.0
         seen = 0
@@ -310,7 +354,11 @@ def train_experiment(
             "train_records": len(train_rows), "dev_records": len(dev_rows),
             "train_windows": len(train_windows), "dev_windows": len(dev_windows),
             "train_examples_per_epoch": len(train_eval),
+            "train_examples_available_per_epoch": len(train_examples_available),
+            "max_train_examples_per_epoch": max_train_examples or None,
             "dev_next_token_examples": len(dev_examples),
+            "dev_next_token_examples_available": len(dev_examples_available),
+            "max_dev_next_token_examples": max_dev_examples or None,
             "epochs": epochs, "seed": seed, "noise_levels": list(NOISE_LEVELS),
             "locked_test_opened": False,
             "future_context_visible": False,
@@ -355,6 +403,8 @@ def main():
     parser.add_argument("--learning-rate", type=float, default=2e-4)
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--generation-tokens", type=int, default=16)
+    parser.add_argument("--max-train-examples", type=int, default=0)
+    parser.add_argument("--max-dev-examples", type=int, default=0)
     args = parser.parse_args()
     train_experiment(
         args.corpus_dir, args.output_dir,
@@ -364,6 +414,8 @@ def main():
         local_kernel_size=args.local_kernel_size,
         learning_rate=args.learning_rate, seed=args.seed,
         generation_tokens=args.generation_tokens,
+        max_train_examples=args.max_train_examples,
+        max_dev_examples=args.max_dev_examples,
     )
 
 

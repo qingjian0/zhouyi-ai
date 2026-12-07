@@ -25,7 +25,7 @@ concurrency:
 jobs:
   prefix-next-token:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -50,9 +50,9 @@ jobs:
           python -m prototype.classiang_unicode_prefix_next_token \
             --corpus-dir .cache/unicode-prefix/admitted_seed \
             --output-dir artifacts/unicode-prefix-next-token \
-            --epochs 20 --batch-size 16 --dimension 32 --slots 8 \
+            --epochs 10 --batch-size 32 --dimension 32 --slots 8 \
             --max-seq-len 128 --max-depth 3 --local-kernel-size 5 \
-            --learning-rate 0.0002 --seed 17 --generation-tokens 16
+            --learning-rate 0.0002 --seed 17 --generation-tokens 16 --max-train-examples 4096 --max-dev-examples 4096
       - name: Verify provenance, boundaries and report completeness
         run: |
           python - <<'PY'
@@ -65,9 +65,16 @@ jobs:
           assert report["protocol"]["locked_test_opened"] is False
           assert report["protocol"]["future_context_visible"] is False
           assert report["protocol"]["target_policy"].startswith("one next Unicode codepoint")
-          assert report["protocol"]["dev_next_token_examples"] > 0
+          protocol=report["protocol"]
+          assert protocol["dev_next_token_examples"] == 4096
+          assert protocol["dev_next_token_examples_available"] >= protocol["dev_next_token_examples"]
+          assert protocol["train_examples_per_epoch"] == 4096
+          assert protocol["train_examples_available_per_epoch"] >= protocol["train_examples_per_epoch"]
+          assert protocol["max_train_examples_per_epoch"] == 4096
+          assert protocol["max_dev_next_token_examples"] == 4096
           assert len(report["final_dev_by_noise"]) == 6
-          assert len(report["epochs"]) == 20
+          assert len(report["epochs"]) == 10
+          assert all(epoch["train_examples"] == 4096 for epoch in report["epochs"])
           assert report["checkpoint_sha256"] == hashlib.sha256(checkpoint.read_bytes()).hexdigest()
           assert report["generation"]["prompt_count"] >= 2
           print(json.dumps({

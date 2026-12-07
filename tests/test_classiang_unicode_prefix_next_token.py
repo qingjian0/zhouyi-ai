@@ -13,7 +13,9 @@ if torch is not None:
     from prototype.classiang_native_language import BOS_ID, EOS_ID, PAD_ID
     from prototype.classiang_unicode_local_context import NativeUnicodeLocalContextDenoiser
     from prototype.classiang_unicode_wavefront import UnicodeCharacterVocabulary
-    from prototype.classiang_unicode_prefix_next_token import _examples, _make_batch
+    from prototype.classiang_unicode_prefix_next_token import (
+        _bounded_examples, _examples, _make_batch,
+    )
 
 
 @unittest.skipIf(torch is None, "PyTorch is installed by the focused Unicode model workflow")
@@ -30,6 +32,21 @@ class UnicodePrefixNextTokenTests(unittest.TestCase):
         self.assertEqual(len(examples), 6)
         self.assertTrue(all(target != EOS_ID for _, target in examples))
         self.assertTrue(all(prefix[0] == BOS_ID for prefix, _ in examples))
+
+    def test_bounded_sampling_is_deterministic_and_without_replacement(self):
+        source = [(list(range(i + 1)), i) for i in range(100)]
+        first = _bounded_examples(source, max_examples=17, seed=42)
+        second = _bounded_examples(source, max_examples=17, seed=42)
+        self.assertEqual(first, second)
+        self.assertEqual(len(first), 17)
+        self.assertEqual(len({target for _, target in first}), 17)
+        self.assertTrue(all(row in source for row in first))
+
+    def test_zero_budget_preserves_all_examples_and_negative_is_rejected(self):
+        source = [([1], 2), ([1, 2], 3)]
+        self.assertEqual(_bounded_examples(source, max_examples=0, seed=1), source)
+        with self.assertRaises(ValueError):
+            _bounded_examples(source, max_examples=-1, seed=1)
 
     def test_batch_has_exactly_one_terminal_mask_and_no_future_tokens(self):
         examples = [([BOS_ID, 4], 5), ([BOS_ID, 5, 4], 5)]
