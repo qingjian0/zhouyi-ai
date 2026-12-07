@@ -29,6 +29,11 @@ class UnicodePrefixNextTokenTests(unittest.TestCase):
             [BOS_ID, 5, 4, 5, EOS_ID],
         ]
 
+    def test_vocabulary_fit_respects_max_character_budget(self):
+        vocabulary = UnicodeCharacterVocabulary.fit(["甲甲乙丙丁"], max_chars=2)
+        self.assertEqual(len(vocabulary.characters), 2)
+        self.assertEqual(set(vocabulary.characters), {"甲", "乙"})
+
     def test_examples_predict_only_real_codepoints_not_eos(self):
         examples = _examples(self.windows, seed=7, all_positions=True)
         self.assertEqual(len(examples), 6)
