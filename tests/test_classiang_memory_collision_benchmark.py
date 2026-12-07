@@ -27,13 +27,26 @@ class MemoryCollisionBenchmarkTests(unittest.TestCase):
             torch.testing.assert_close(keys.norm(dim=-1), torch.ones(16, dtype=keys.dtype))
 
     def test_gate_sweep_records_both_integral_mechanisms(self):
-        result = run_gate_sweep((8,), (0.25,), (17,), (0.05, 0.1), (0.5, 0.8))
-        self.assertEqual(len(result["runs"]), 8)
+        result = run_gate_sweep((8,), (0.25,), (17,), (0.05, 0.1), (0.5, 0.8), (0.0, 1.0))
+        self.assertEqual(len(result["runs"]), 16)
         self.assertEqual({row["model"] for row in result["runs"]}, {"integral_delta", "integral_gdn2"})
         for row in result["runs"]:
             self.assertTrue(all(math.isfinite(row[key]) for key in (
                 "pre_overwrite_mse", "post_overwrite_target_mse", "collateral_drift_mse",
             )))
+
+    def test_gdn2_channel_profile_exercises_independent_gates(self):
+        uniform = run_episode(8, 0.25, 17, channel_gate_strength=0.0)
+        torch.testing.assert_close(
+            torch.tensor(uniform["gdn2"]["pre_overwrite_mse"]),
+            torch.tensor(uniform["delta"]["pre_overwrite_mse"]),
+            atol=1e-10, rtol=1e-10,
+        )
+        profiled = run_episode(8, 0.25, 17, channel_gate_strength=1.0)
+        self.assertGreater(
+            abs(profiled["gdn2"]["pre_overwrite_mse"] - profiled["delta"]["pre_overwrite_mse"]),
+            1e-6,
+        )
 
     def test_episode_compares_all_four_memory_mechanisms(self):
         result = run_episode(8, 0.25, 17)
