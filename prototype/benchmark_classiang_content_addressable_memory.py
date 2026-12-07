@@ -94,6 +94,16 @@ class GRURecallControl(nn.Module):
         return self.classifier(states[:, -1])
 
 
+class NoMemoryRecallBaseline(nn.Module):
+    """Query-only control; it cannot observe the earlier key/value writes."""
+    def __init__(self) -> None:
+        super().__init__()
+        self.classifier = nn.Linear(INPUT_WIDTH, VALUES)
+
+    def forward(self, inputs: Tensor) -> Tensor:
+        return self.classifier(inputs[:, -1])
+
+
 def _parameter_count(model: nn.Module) -> int:
     return sum(parameter.numel() for parameter in model.parameters())
 
@@ -101,6 +111,8 @@ def _parameter_count(model: nn.Module) -> int:
 def _state_elements(model_name: str) -> int:
     if model_name == "content_addressable":
         return KEYS * VALUES + KEYS
+    if model_name == "no_memory":
+        return 0
     return INPUT_WIDTH
 
 
@@ -159,9 +171,10 @@ def run_benchmark(config: RunConfig) -> dict:
 
     reports = []
     model_factories = {
-        "content_addressable": ContentAddressedRecallModel,
+        "no_memory": NoMemoryRecallBaseline,
         "diagonal_scan": DiagonalScanRecallModel,
         "gru_control": GRURecallControl,
+        "content_addressable": ContentAddressedRecallModel,
     }
     for seed in config.seeds:
         for model_name, factory in model_factories.items():
