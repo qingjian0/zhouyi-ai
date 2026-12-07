@@ -1,6 +1,6 @@
 import unittest
 
-from prototype.classiang_unicode_prefix_diagnostic import longest_known_span
+from prototype.classiang_unicode_prefix_diagnostic import longest_known_span, sample_known_prompts
 from prototype.classiang_unicode_wavefront import UnicodeCharacterVocabulary
 
 
@@ -22,6 +22,19 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
         result = longest_known_span("甲未知乙丙丁", self.vocabulary, max_chars=8)
         self.assertTrue(result)
         self.assertTrue(all(char in self.vocabulary.char_to_id for char in result))
+
+    def test_known_prompts_are_deterministic_distinct_and_sampled_across_full_records(self):
+        rows = [
+            {"text": "未知未知甲乙丙丁甲乙丙丁未知"},
+            {"text": "未知未知乙丙丁甲乙丙丁甲未知"},
+        ]
+        first = sample_known_prompts(rows, self.vocabulary, per_record=2, max_chars=4, seed=29)
+        second = sample_known_prompts(rows, self.vocabulary, per_record=2, max_chars=4, seed=29)
+        self.assertEqual(first, second)
+        self.assertEqual(len(first), 4)
+        self.assertEqual(len({item["text"] for item in first}), 4)
+        self.assertTrue(all(item["source_position"] >= 2 for item in first))
+        self.assertTrue(all(all(char in self.vocabulary.char_to_id for char in item["text"]) for item in first))
 
     def test_short_or_missing_known_runs_are_rejected(self):
         self.assertIsNone(

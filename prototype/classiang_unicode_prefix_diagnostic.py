@@ -54,6 +54,48 @@ def longest_known_span(text: str, vocabulary: UnicodeCharacterVocabulary,
     return best if len(best) >= min_chars else None
 
 
+def sample_known_prompts(
+    rows: list[dict],
+    vocabulary: UnicodeCharacterVocabulary,
+    *,
+    per_record: int = 2,
+    max_chars: int = 8,
+    seed: int = 17,
+) -> list[dict[str, Any]]:
+    """Sample distinct all-in-vocabulary spans across complete dev records."""
+    if isinstance(per_record, bool) or not isinstance(per_record, int) or per_record < 1:
+        raise ValueError("per_record must be a positive integer")
+    if isinstance(max_chars, bool) or not isinstance(max_chars, int) or max_chars < 2:
+        raise ValueError("max_chars must be an integer >= 2")
+    lookup = vocabulary.char_to_id
+    result = []
+    seen = set()
+    for row_index, row in enumerate(rows):
+        text = row["text"]
+        candidates = []
+        for start in range(max(0, len(text) - max_chars + 1)):
+            span = text[start:start + max_chars]
+            if len(span) == max_chars and all(char in lookup for char in span):
+                candidates.append((start, span))
+        rng = random.Random(seed + row_index)
+        rng.shuffle(candidates)
+        selected = 0
+        for start, span in candidates:
+            if span in seen:
+                continue
+            seen.add(span)
+            result.append({
+                "kind": "known_only",
+                "text": span,
+                "source_row_index": row_index,
+                "source_position": start,
+            })
+            selected += 1
+            if selected >= per_record:
+                break
+    return result
+
+
 def _label(token_id: int, vocabulary: UnicodeCharacterVocabulary) -> str:
     if token_id == PAD_ID:
         return "<PAD>"
@@ -171,6 +213,8 @@ def _prompt_eval(model, vocabulary, prompts, *, depth: int, generation_tokens: i
             records.append({
                 "kind": item["kind"],
                 "prompt": item["text"],
+                "source_row_index": item.get("source_row_index"),
+                "source_position": item.get("source_position"),
                 "prompt_unknown_codepoints": unknown,
                 "top1_allow_unk": _label(top_raw, vocabulary),
                 "top1_suppress_unk": _label(top_known, vocabulary),
@@ -274,9 +318,13 @@ def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Pa
         raw = row["text"][:min(8, max(1, len(row["text"]) // 4))]
         if raw:
             prompts.append({"kind": "raw", "text": raw})
-        known = longest_known_span(row["text"][:512], vocabulary, max_chars=min(8, generation_tokens), min_chars=2)
-        if known:
-            prompts.append({"kind": "known_only", "text": known})
+    prompts.extend(sample_known_prompts(
+        dev_rows,
+        vocabulary,
+        per_record=2,
+        max_chars=min(8, generation_tokens),
+        seed=seed + 101,
+    ))
 
     return {
         "benchmark_id": "zhouyi-ai.unicode-prefix-unk-conditioning-diagnostic-v1",
