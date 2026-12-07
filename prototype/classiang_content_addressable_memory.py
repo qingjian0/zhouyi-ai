@@ -32,6 +32,7 @@ def causal_content_addressed_scan(
     write_gate: Tensor,
     *,
     state: AssociativeMemoryState | None = None,
+    write_mask: Tensor | None = None,
     epsilon: float = 1e-6,
 ) -> tuple[Tensor, AssociativeMemoryState]:
     """Read a decayed content-addressable memory at every causal position.
@@ -82,6 +83,18 @@ def causal_content_addressed_scan(
     value_dim = value.shape[-1]
     if min(batch, time, heads, key_dim, value_dim) < 1:
         raise ValueError("all memory dimensions must be positive")
+    if write_mask is None:
+        active_writes = torch.ones((batch, time), dtype=torch.bool, device=query.device)
+    else:
+        if not torch.is_tensor(write_mask) or write_mask.dtype != torch.bool:
+            raise TypeError("write_mask must be a boolean tensor")
+        if write_mask.shape != (batch, time) or write_mask.device != query.device:
+            raise ValueError("write_mask must have [batch,time] shape on the input device")
+        active_writes = write_mask
+    effective_decay = torch.where(
+        active_writes.unsqueeze(-1), decay, torch.ones_like(decay),
+    )
+    effective_write_gate = write_gate * active_writes.unsqueeze(-1).to(write_gate.dtype)
 
     if state is None:
         initial_memory = query.new_zeros((batch, heads, key_dim, value_dim))
@@ -112,9 +125,9 @@ def causal_content_addressed_scan(
         initial_normalizer = state.normalizer
 
     # A rank-one key/value write; each head has one scalar retention factor.
-    write = write_gate.unsqueeze(-1).unsqueeze(-1)
+    write = effective_write_gate.unsqueeze(-1).unsqueeze(-1)
     memory_drive = key.unsqueeze(-1) * value.unsqueeze(-2) * write
-    memory_decay = decay.unsqueeze(-1).unsqueeze(-1).expand_as(memory_drive)
+    memory_decay = effective_decay.unsqueeze(-1).unsqueeze(-1).expand_as(memory_drive)
     memory_history, memory_final = causal_affine_parallel_scan(
         memory_decay.reshape(batch, time, heads * key_dim * value_dim),
         memory_drive.reshape(batch, time, heads * key_dim * value_dim),
@@ -123,8 +136,8 @@ def causal_content_addressed_scan(
     memory_history = memory_history.reshape(batch, time, heads, key_dim, value_dim)
     memory_final = memory_final.reshape(batch, heads, key_dim, value_dim)
 
-    normalizer_drive = key * write_gate.unsqueeze(-1)
-    normalizer_decay = decay.unsqueeze(-1).expand_as(normalizer_drive)
+    normalizer_drive = key * effective_write_gate.unsqueeze(-1)
+    normalizer_decay = effective_decay.unsqueeze(-1).expand_as(normalizer_drive)
     normalizer_history, normalizer_final = causal_affine_parallel_scan(
         normalizer_decay.reshape(batch, time, heads * key_dim),
         normalizer_drive.reshape(batch, time, heads * key_dim),
@@ -206,6 +219,7 @@ class CausalContentAddressableMemory(nn.Module):
         self,
         inputs: Tensor,
         state: AssociativeMemoryState | None = None,
+        write_mask: Tensor | None = None,
     ) -> tuple[Tensor, AssociativeMemoryState]:
         if not torch.is_tensor(inputs) or inputs.ndim != 3:
             raise ValueError("inputs must have [batch,time,d_model] shape")
@@ -242,6 +256,7 @@ class CausalContentAddressableMemory(nn.Module):
             decay,
             write_gate,
             state=state,
+            write_mask=write_mask,
             epsilon=self.epsilon,
         )
         flattened = retrieved.reshape(batch, time, self.heads * self.value_dim)
