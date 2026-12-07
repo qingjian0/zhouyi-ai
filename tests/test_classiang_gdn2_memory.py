@@ -8,6 +8,7 @@ except ModuleNotFoundError as exc:
     torch = None
 
 if torch is not None:
+    from prototype.classiang_delta_rule_memory import causal_delta_rule_scan
     from prototype.classiang_gdn2_memory import (
         CausalGDN2Memory,
         CausalIntegralGDN2Memory,
@@ -27,6 +28,25 @@ class GDN2MemoryTests(unittest.TestCase):
         erase = torch.ones_like(decay)
         write = torch.ones(1, 3, 1, 2)
         return query, key, value, decay, erase, write
+
+    def test_scalar_gdn2_gates_recover_normalized_delta_rule(self):
+        torch.manual_seed(229)
+        query = torch.rand(2, 7, 2, 5)
+        key = torch.nn.functional.normalize(torch.rand_like(query), dim=-1)
+        query = torch.nn.functional.normalize(query, dim=-1)
+        value = torch.randn(2, 7, 2, 3)
+        decay = torch.ones(2, 7, 2, 5)
+        beta = torch.rand(2, 7, 2)
+        delta, delta_state = causal_delta_rule_scan(
+            query, key, value, torch.ones_like(beta), beta,
+        )
+        gdn2, gdn2_state = causal_gdn2_scan(
+            query, key, value, decay,
+            beta.unsqueeze(-1).expand_as(key),
+            beta.unsqueeze(-1).expand(2, 7, 2, 3),
+        )
+        torch.testing.assert_close(gdn2, delta, atol=2e-6, rtol=2e-6)
+        torch.testing.assert_close(gdn2_state.memory, delta_state.memory, atol=2e-6, rtol=2e-6)
 
     def test_channelwise_gdn2_overwrite(self):
         q, k, v, decay, erase, write = self._inputs()
