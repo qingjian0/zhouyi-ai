@@ -71,10 +71,22 @@ jobs:
           run-id: 47710920998
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Verify admitted cohort extraction layout
+        run: |
+          test -s .cache/context-path-ablation/admitted_seed/manifest.json
+          test -s .cache/context-path-ablation/admitted_seed/train.jsonl
+          test -s .cache/context-path-ablation/admitted_seed/dev.jsonl
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path('.cache/context-path-ablation/admitted_seed/manifest.json').read_text(encoding='utf-8'))
+          print(json.dumps({"manifest_present": True, "top_level_entries": sorted(p.name for p in Path('.cache/context-path-ablation').iterdir()), "manifest_keys": sorted(manifest)}, ensure_ascii=False))
+          PY
+
       - name: Train matched context-path candidate
         run: |
           python -m prototype.classiang_unicode_prefix_next_token \
-            --corpus-dir .cache/context-path-ablation \
+            --corpus-dir .cache/context-path-ablation/admitted_seed \
             --output-dir artifacts/context-path-ablation \
             --epochs 10 \
             --batch-size 32 \
@@ -96,7 +108,7 @@ jobs:
       - name: Audit trained context path on fixed development cohort
         run: |
           python -m prototype.classiang_unicode_prefix_diagnostic \
-            --corpus-dir .cache/context-path-ablation \
+            --corpus-dir .cache/context-path-ablation/admitted_seed \
             --checkpoint artifacts/context-path-ablation/unicode-prefix-next-token.pt \
             --output artifacts/context-path-ablation/context-path-diagnostic.json \
             --max-dev-examples 4096 \
