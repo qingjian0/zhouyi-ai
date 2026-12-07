@@ -138,15 +138,15 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
         )
         self.assertEqual(scaled["input_preactivation_scale"], 0.25)
         self.assertEqual(
-            scaled["unscaled_mean_abs_preactivation"],
-            baseline["unscaled_mean_abs_preactivation"],
+            scaled["raw_relation_fusion_linear_mean_abs"],
+            baseline["raw_relation_fusion_linear_mean_abs"],
         )
         self.assertGreater(scaled["mean_tanh_derivative"], baseline["mean_tanh_derivative"])
         self.assertEqual(scaled["fraction_abs_preactivation_gt_3"], 0.0)
         self.assertGreater(baseline["fraction_abs_preactivation_gt_3"], 0.0)
         self.assertLessEqual(
             scaled["mean_abs_preactivation"],
-            scaled["unscaled_mean_abs_preactivation"],
+            scaled["raw_relation_fusion_linear_mean_abs"],
         )
 
     def test_activation_flow_tanh_audit_respects_configured_fusion_scale(self):
@@ -179,8 +179,8 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
         self.assertEqual(base_stats["input_preactivation_scale"], 1.0)
         self.assertEqual(scaled_stats["input_preactivation_scale"], 0.25)
         self.assertAlmostEqual(
-            scaled_stats["unscaled_mean_abs_preactivation"],
-            base_stats["unscaled_mean_abs_preactivation"], places=6,
+            scaled_stats["raw_relation_fusion_linear_mean_abs"],
+            base_stats["raw_relation_fusion_linear_mean_abs"], places=6,
         )
         self.assertGreater(scaled_stats["mean_tanh_derivative"], base_stats["mean_tanh_derivative"])
         self.assertTrue(baseline.training)

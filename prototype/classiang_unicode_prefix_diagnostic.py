@@ -336,7 +336,7 @@ def _nonlinearity_diagnostics(
     *,
     preactivation_scale: float = 1.0,
 ) -> dict[str, float]:
-    """Quantify saturation in the learned candidate and gate before their nonlinearities."""
+    """Measure saturation at the actual nonlinear input, including configured scale."""
     raw_values = preactivation.float()
     if not bool(torch.isfinite(raw_values).all()):
         raise ValueError(f"{name} preactivation must be finite")
@@ -354,8 +354,8 @@ def _nonlinearity_diagnostics(
         derivative = 1.0 - activated.square()
         return {
             "input_preactivation_scale": scale,
-            "unscaled_mean_abs_preactivation": float(raw_values.abs().mean().item()),
-            "unscaled_fraction_abs_preactivation_gt_3": float(raw_values.abs().gt(3.0).float().mean().item()),
+            "raw_relation_fusion_linear_mean_abs": float(raw_values.abs().mean().item()),
+            "raw_relation_fusion_linear_fraction_abs_gt_3": float(raw_values.abs().gt(3.0).float().mean().item()),
             "mean_abs_preactivation": float(values.abs().mean().item()),
             "mean_tanh_derivative": float(derivative.mean().item()),
             "fraction_abs_preactivation_gt_3": float(values.abs().gt(3.0).float().mean().item()),
