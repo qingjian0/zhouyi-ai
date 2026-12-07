@@ -60,6 +60,28 @@ class UnicodeLocalContextTests(unittest.TestCase):
             max_depth=2, local_kernel_size=5,
         )
         self.assertGreater(local.parameter_count(), scan_only.parameter_count())
+
+        # Same seed must produce bit-identical shared scan/workspace/fusion
+        # weights; only the local kernel/projection may differ or be absent.
+        torch.manual_seed(41)
+        seeded_scan = NativeUnicodeLocalContextDenoiser(
+            vocabulary, dimension=16, slots=4, max_seq_len=32,
+            max_depth=2, local_kernel_size=0,
+        )
+        torch.manual_seed(41)
+        seeded_local = NativeUnicodeLocalContextDenoiser(
+            vocabulary, dimension=16, slots=4, max_seq_len=32,
+            max_depth=2, local_kernel_size=5,
+        )
+        def shared_state(model):
+            return {
+                key: value for key, value in model.state_dict().items()
+                if ".local_convolution." not in key and ".local_projection." not in key
+            }
+        left, right = shared_state(seeded_scan), shared_state(seeded_local)
+        self.assertEqual(set(left), set(right))
+        self.assertTrue(all(torch.equal(left[key], right[key]) for key in left))
+
         shallow = NativeUnicodeLocalContextDenoiser(
             vocabulary, dimension=16, slots=4, max_seq_len=32,
             max_depth=2, local_kernel_size=5,
