@@ -105,17 +105,21 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "artifacts/pilot/$COHORT_ID"
-          for mode in byte char512; do
+          for mode in byte char512 char128_d12; do
             args=()
+            dimension=16
             if [[ "$mode" == "char512" ]]; then
               args+=(--char-vocab-size 512)
+            elif [[ "$mode" == "char128_d12" ]]; then
+              args+=(--char-vocab-size 128)
+              dimension=12
             fi
             python -m prototype.classiang_native_text_pretrain \
               --corpus-dir "$CORPUS_DIR" \
               --license-cohort "$LICENSE_COHORT" \
               --checkpoint "artifacts/pilot/$COHORT_ID/$mode.pt" \
               --report "artifacts/pilot/$COHORT_ID/$mode.json" \
-              --dimension 16 --layers 1 --slots 4 \
+              --dimension "$dimension" --layers 1 --slots 4 \
               --max-seq-len 128 --batch-size 4 --epochs 1 \
               --learning-rate 2e-4 --weight-decay 0.01 --seed 17 \
               --max-train-records "$MAX_TRAIN_RECORDS" --max-dev-records 64 \
@@ -129,7 +133,7 @@ jobs:
           COHORT_ID: ${{ matrix.cohort_id }}
         run: |
           set -euo pipefail
-          for mode in byte char512; do
+          for mode in byte char512 char128_d12; do
             python -m prototype.classiang_native_generation_eval \
               --checkpoint "artifacts/pilot/$COHORT_ID/$mode.pt" \
               --report "artifacts/pilot/$COHORT_ID/$mode-generation.json" \
@@ -173,13 +177,16 @@ jobs:
               root=Path("artifacts/pilot")/cohort
               byte_path=root/"byte.json"
               char_path=root/"char512.json"
-              if not byte_path.is_file() or not char_path.is_file():
+              char128_path=root/"char128_d12.json"
+              if not byte_path.is_file() or not char_path.is_file() or not char128_path.is_file():
                   result["cohorts"][cohort]={"status":"incomplete_or_failed"}
                   continue
               byte=json.loads(byte_path.read_text(encoding="utf-8"))
               char=json.loads(char_path.read_text(encoding="utf-8"))
+              char128=json.loads(char128_path.read_text(encoding="utf-8"))
               byte_eval=json.loads((root/"byte-generation.json").read_text(encoding="utf-8"))
               char_eval=json.loads((root/"char512-generation.json").read_text(encoding="utf-8"))
+              char128_eval=json.loads((root/"char128_d12-generation.json").read_text(encoding="utf-8"))
               b=byte["validation_metrics"]
               c=char["validation_metrics"]
               tokenizer=char["tokenizer"]["validation_split"]
@@ -196,6 +203,15 @@ jobs:
                   "char_validation_sequence_reduction":tokenizer["sequence_reduction_vs_utf8_bytes"],
                   "byte_generation":{k:byte_eval[k] for k in ("mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate","distinct_output_count")},
                   "char_generation":{k:char_eval[k] for k in ("mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate","distinct_output_count")},
+                  "char128_d12":{
+                      "parameter_count":char128["parameter_count"],
+                      "parameter_ratio_vs_byte":char128["parameter_count"]/byte["parameter_count"],
+                      "dimension":char128["config"]["dimension"],
+                      "validation_nll_bits_per_utf8_byte":char128["validation_metrics"]["mean_nll_bits_per_utf8_byte"],
+                      "tokens_per_utf8_byte":char128["tokenizer"]["validation_split"]["tokens_per_utf8_byte"],
+                      "sequence_reduction_vs_utf8_bytes":char128["tokenizer"]["validation_split"]["sequence_reduction_vs_utf8_bytes"],
+                      "generation":{k:char128_eval[k] for k in ("mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate","distinct_output_count")}
+                  },
                   "locked_test_loaded":False,
                   "claim_boundary":"Pilot on a bounded train/dev subset. No locked-test or semantic Gold was used; multiple seeds and full admitted data are required before promotion."
               }
