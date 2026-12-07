@@ -123,5 +123,64 @@ class UnicodeLocalContextTests(unittest.TestCase):
                 )
 
 
+    def test_context_path_ablation_options_preserve_default_state_dict(self):
+        vocabulary = self.vocabulary()
+        torch.manual_seed(73)
+        default = NativeUnicodeLocalContextDenoiser(
+            vocabulary, dimension=16, slots=4, max_seq_len=32,
+            max_depth=2, local_kernel_size=5,
+        )
+        torch.manual_seed(73)
+        explicit_default = NativeUnicodeLocalContextDenoiser(
+            vocabulary, dimension=16, slots=4, max_seq_len=32,
+            max_depth=2, local_kernel_size=5,
+            fusion_preactivation_scale=1.0, depth_gate_mode="learned",
+        )
+        self.assertEqual(set(default.state_dict()), set(explicit_default.state_dict()))
+        self.assertTrue(all(
+            torch.equal(default.state_dict()[key], explicit_default.state_dict()[key])
+            for key in default.state_dict()
+        ))
+
+    def test_fusion_scale_and_open_gate_change_only_the_selected_forward_path(self):
+        vocabulary = self.vocabulary()
+        torch.manual_seed(79)
+        baseline = NativeUnicodeLocalContextDenoiser(
+            vocabulary, dimension=16, slots=4, max_seq_len=32,
+            max_depth=2, local_kernel_size=5,
+        ).eval()
+        torch.manual_seed(79)
+        scaled = NativeUnicodeLocalContextDenoiser(
+            vocabulary, dimension=16, slots=4, max_seq_len=32,
+            max_depth=2, local_kernel_size=5,
+            fusion_preactivation_scale=0.25,
+        ).eval()
+        torch.manual_seed(79)
+        open_gate = NativeUnicodeLocalContextDenoiser(
+            vocabulary, dimension=16, slots=4, max_seq_len=32,
+            max_depth=2, local_kernel_size=5, depth_gate_mode="open",
+        ).eval()
+        payload, _ = vocabulary.encode("天地玄黄宇宙", add_special_tokens=False)
+        inputs = torch.tensor([[BOS_ID, *payload, vocabulary.mask_token_id]], dtype=torch.long)
+        with torch.no_grad():
+            base_logits = baseline(inputs)["logits_by_depth"][-1]
+            scaled_logits = scaled(inputs)["logits_by_depth"][-1]
+            open_logits = open_gate(inputs)["logits_by_depth"][-1]
+        self.assertFalse(torch.allclose(base_logits, scaled_logits))
+        self.assertFalse(torch.allclose(base_logits, open_logits))
+        self.assertEqual(set(baseline.state_dict()), set(scaled.state_dict()))
+        self.assertEqual(set(baseline.state_dict()), set(open_gate.state_dict()))
+
+    def test_context_path_ablation_options_reject_invalid_values(self):
+        vocabulary = self.vocabulary()
+        for scale in (0.0, -0.1, float("nan"), float("inf"), True):
+            with self.subTest(scale=scale), self.assertRaises(ValueError):
+                NativeUnicodeLocalContextDenoiser(
+                    vocabulary, fusion_preactivation_scale=scale,
+                )
+        with self.assertRaises(ValueError):
+            NativeUnicodeLocalContextDenoiser(vocabulary, depth_gate_mode="closed")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,92 @@
+name: Unicode prefix UNK conditioning diagnostic
+
+on:
+  push:
+    branches: [research/unicode-prefix-next-token-objective-20261207]
+    paths:
+      - 'prototype/classiang_unicode_prefix_diagnostic.py'
+      - 'tests/test_classiang_unicode_prefix_diagnostic.py'
+      - '.github/workflows/unicode-prefix-unk-diagnostic.yml'
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'prototype/classiang_unicode_prefix_diagnostic.py'
+      - 'tests/test_classiang_unicode_prefix_diagnostic.py'
+      - '.github/workflows/unicode-prefix-unk-diagnostic.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prefix-unk-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU runtime and admission dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+      - name: Test known-only prompt selection
+        run: python -m unittest discover -s tests -p 'test_classiang_unicode_prefix_diagnostic.py' -v
+      - name: Download exact admitted train/dev source cohort
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          path: .cache/prefix-diagnostic
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download exact prefix checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: unicode-prefix-next-token-objective-v1
+          path: .cache/prefix-checkpoint
+          repository: qingjian0/zhouyi-ai
+          run-id: 47765445316
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Diagnose UNK targets and known-only prompt conditioning
+        run: |
+          python -m prototype.classiang_unicode_prefix_diagnostic \
+            --corpus-dir .cache/prefix-diagnostic/admitted_seed \
+            --checkpoint .cache/prefix-checkpoint/unicode-prefix-next-token.pt \
+            --output artifacts/unicode-prefix-unk-conditioning-diagnostic.json \
+            --max-dev-examples 4096 --seed 17 --batch-size 64 --generation-tokens 16
+      - name: Verify diagnostic boundaries and coverage
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path("artifacts/unicode-prefix-unk-conditioning-diagnostic.json").read_text(encoding="utf-8"))
+          protocol=report["protocol"]
+          prompts=report["prompt_conditioning"]
+          assert protocol["locked_test_opened"] is False
+          assert protocol["query_labels_used_for_selection"] is False
+          assert protocol["dev_examples_selected"] == 4096
+          assert report["checkpoint_sha256"] == "e4b4f9c636c1c108c485bdd469c8ad2bb3ff6f01796967218664f5d95fee8575"
+          assert prompts["raw_prompt_count"] >= 2
+          assert prompts["known_only_prompt_count"] == 24
+          assert len(prompts["generation"]) == 2
+          assert report["dev_target_group_evaluation"]["known_codepoint"]["examples"] > 0
+          assert report["dev_target_group_evaluation"]["unk_target"]["examples"] > 0
+          print(json.dumps({
+            "protocol": protocol,
+            "dev_target_group_evaluation": report["dev_target_group_evaluation"],
+            "gate_intervention_audit": report["gate_intervention_audit"],
+            "prompt_conditioning_summary": {k:v for k,v in prompts.items() if k not in ("rows","generation")},
+            "generation": {
+              k:{kk:vv for kk,vv in v.items() if kk != "rows"}
+              for k,v in prompts["generation"].items()
+            }
+          },ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unicode-prefix-unk-conditioning-diagnostic-v1
+          path: artifacts/unicode-prefix-unk-conditioning-diagnostic.json
+          if-no-files-found: error
+          retention-days: 30

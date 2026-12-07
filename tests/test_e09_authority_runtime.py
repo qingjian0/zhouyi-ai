@@ -31,10 +31,22 @@ def send_request(path, request):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
         client.settimeout(3)
         client.connect(str(path))
-        client.sendall(json.dumps(request, separators=(",", ":")).encode() + b"\n")
+        frame = json.dumps(request, separators=(",", ":")).encode() + b"\n"
+        try:
+            client.sendall(frame)
+        except BrokenPipeError:
+            # The server checks SO_PEERCRED before reading a frame. An
+            # unallowlisted peer may receive a rejection and be closed before
+            # its first write; still read and assert the server response.
+            pass
         data = bytearray()
         while b"\n" not in data:
-            data.extend(client.recv(65536))
+            chunk = client.recv(65536)
+            if not chunk:
+                break
+            data.extend(chunk)
+        if not data:
+            raise AssertionError("E09 server closed the socket without a response")
         return json.loads(bytes(data).split(b"\n", 1)[0])
 
 

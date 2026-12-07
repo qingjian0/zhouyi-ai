@@ -9,6 +9,7 @@ and optionally adds a depthwise local convolution over codepoint neighbours.
 from __future__ import annotations
 
 from collections.abc import Sequence
+import math
 from typing import Any
 
 import torch
@@ -49,14 +50,29 @@ def _mask_aware_scan(
 class PaddingAwareUnicodeDenoisingUpdate(nn.Module):
     """Shared-depth bidirectional update with neutral PAD and optional local mixing."""
 
-    def __init__(self, config, *, local_kernel_size: int = 0) -> None:
+    def __init__(
+        self, config, *, local_kernel_size: int = 0,
+        fusion_preactivation_scale: float = 1.0,
+        depth_gate_mode: str = "learned",
+    ) -> None:
         super().__init__()
+        if (
+            isinstance(fusion_preactivation_scale, bool)
+            or not isinstance(fusion_preactivation_scale, (int, float))
+            or not math.isfinite(fusion_preactivation_scale)
+            or fusion_preactivation_scale <= 0.0
+        ):
+            raise ValueError("fusion_preactivation_scale must be finite and positive")
+        if depth_gate_mode not in ("learned", "open"):
+            raise ValueError("depth_gate_mode must be 'learned' or 'open'")
         if isinstance(local_kernel_size, bool) or not isinstance(local_kernel_size, int):
             raise ValueError("local_kernel_size must be an integer")
         if local_kernel_size != 0 and (local_kernel_size < 3 or local_kernel_size % 2 == 0):
             raise ValueError("local_kernel_size must be 0 or an odd integer >= 3")
         width = config.d_model
         self.local_kernel_size = local_kernel_size
+        self.fusion_preactivation_scale = float(fusion_preactivation_scale)
+        self.depth_gate_mode = depth_gate_mode
         self.forward_scan = CausalParallelScanMixer(width)
         self.reverse_scan = CausalParallelScanMixer(width)
         self.workspace = ClassiangSlotWorkspace(config)
@@ -112,10 +128,16 @@ class PaddingAwareUnicodeDenoisingUpdate(nn.Module):
         ) * active
         relational, relation = self.workspace(bidirectional)
         relational = relational * active
-        candidate = torch.tanh(
-            self.relation_fusion(torch.cat((bidirectional, relational), dim=-1))
-        ) * active
-        gate = torch.sigmoid(self.depth_gate(torch.cat((token_input, latent), dim=-1))) * active
+        relation_preactivation = self.relation_fusion(
+            torch.cat((bidirectional, relational), dim=-1)
+        ) * self.fusion_preactivation_scale
+        candidate = torch.tanh(relation_preactivation) * active
+        if self.depth_gate_mode == "open":
+            gate = torch.ones_like(token_input) * active
+        else:
+            gate = torch.sigmoid(
+                self.depth_gate(torch.cat((token_input, latent), dim=-1))
+            ) * active
         updated = self.norm(latent + self.dropout(gate * candidate)) * active
         return updated, relation
 
@@ -135,6 +157,8 @@ class NativeUnicodeLocalContextDenoiser(NativeUnicodeMaskedSuffixDenoiser):
         max_depth: int = 3,
         dropout: float = 0.0,
         local_kernel_size: int = 0,
+        fusion_preactivation_scale: float = 1.0,
+        depth_gate_mode: str = "learned",
     ) -> None:
         super().__init__(
             vocabulary,
@@ -147,6 +171,8 @@ class NativeUnicodeLocalContextDenoiser(NativeUnicodeMaskedSuffixDenoiser):
         self.local_kernel_size = local_kernel_size
         self.shared_update = PaddingAwareUnicodeDenoisingUpdate(
             self.config, local_kernel_size=local_kernel_size,
+            fusion_preactivation_scale=fusion_preactivation_scale,
+            depth_gate_mode=depth_gate_mode,
         )
 
     def forward(

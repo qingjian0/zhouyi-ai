@@ -1,0 +1,120 @@
+name: Unicode prefix UNK-target loss-weight sweep
+
+on:
+  push:
+    branches: [research/unicode-prefix-next-token-objective-20261207]
+    paths:
+      - 'prototype/classiang_unicode_prefix_next_token.py'
+      - 'prototype/classiang_unicode_prefix_diagnostic.py'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  unk-target-weight:
+    name: UNK target weight ${{ matrix.unk_target_weight }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        unk_target_weight: [0.0, 0.1, 0.25, 1.0]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU runtime and admission dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+      - name: Test UNK-target weighted objective and prefix input contract
+        run: python -m unittest discover -s tests -p 'test_classiang_unicode_prefix_next_token.py' -v
+      - name: Download exact admitted train/dev source cohort
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          path: .cache/unicode-prefix
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Train fixed-budget prefix candidate
+        run: |
+          python -m prototype.classiang_unicode_prefix_next_token \
+            --corpus-dir .cache/unicode-prefix/admitted_seed \
+            --output-dir artifacts/unk-weight/${{ matrix.unk_target_weight }} \
+            --epochs 10 --batch-size 32 --dimension 32 --slots 8 \
+            --max-seq-len 128 --max-depth 3 --local-kernel-size 5 \
+            --learning-rate 0.0002 --seed 17 --generation-tokens 16 \
+            --max-train-examples 4096 --max-dev-examples 4096 \
+            --unk-target-weight "${{ matrix.unk_target_weight }}"
+      - name: Diagnose target groups and prompt conditioning
+        run: |
+          python -m prototype.classiang_unicode_prefix_diagnostic \
+            --corpus-dir .cache/unicode-prefix/admitted_seed \
+            --checkpoint artifacts/unk-weight/${{ matrix.unk_target_weight }}/unicode-prefix-next-token.pt \
+            --output artifacts/unk-weight/${{ matrix.unk_target_weight }}/unk-conditioning-diagnostic.json \
+            --max-dev-examples 4096 --seed 17 --batch-size 64 --generation-tokens 16
+      - name: Verify matched budget and provenance
+        env:
+          UNK_TARGET_WEIGHT: ${{ matrix.unk_target_weight }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root=Path("artifacts/unk-weight") / os.environ["UNK_TARGET_WEIGHT"]
+          training=json.loads((root/"unicode-prefix-next-token-report.json").read_text(encoding="utf-8"))
+          diagnostic=json.loads((root/"unk-conditioning-diagnostic.json").read_text(encoding="utf-8"))
+          checkpoint=root/"unicode-prefix-next-token.pt"
+          protocol=training["protocol"]
+          expected=float(os.environ["UNK_TARGET_WEIGHT"])
+          assert protocol["unk_target_weight"] == expected
+          assert protocol["train_examples_per_epoch"] == 4096
+          assert protocol["dev_next_token_examples"] == 4096
+          assert len(training["epochs"]) == 10
+          assert all(row["train_examples"] == 4096 for row in training["epochs"])
+          assert protocol["locked_test_opened"] is False
+          assert diagnostic["protocol"]["locked_test_opened"] is False
+          digest=hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+          assert digest == training["checkpoint_sha256"] == diagnostic["checkpoint_sha256"]
+          assert diagnostic["protocol"]["dev_examples_selected"] == 4096
+          assert diagnostic["prompt_conditioning"]["known_only_prompt_count"] == 24
+          combined={
+            "benchmark_id":"zhouyi-ai.unicode-prefix-unk-target-weight-ablation-v1",
+            "unk_target_weight":expected,
+            "matched_protocol":{
+              "seed":17,"epochs":10,"batch_size":32,
+              "train_examples_per_epoch":4096,"dev_examples":4096,
+              "dimension":32,"slots":8,"max_seq_len":128,"max_depth":3,
+              "local_kernel_size":5,"learning_rate":0.0002,
+            },
+            "training_report":training,
+            "conditioning_diagnostic":diagnostic,
+          }
+          (root/"combined-report.json").write_text(
+            json.dumps(combined,ensure_ascii=False,indent=2)+"\n",encoding="utf-8"
+          )
+          print(json.dumps({
+            "unk_target_weight":expected,
+            "checkpoint_sha256":digest,
+            "baseline":training["baseline"],
+            "final_dev_by_noise":training["final_dev_by_noise"],
+            "dev_target_groups":diagnostic["dev_target_group_evaluation"],
+            "prompt_conditioning":{
+              k:v for k,v in diagnostic["prompt_conditioning"].items()
+              if k not in ("rows","generation")
+            },
+            "generation":{
+              k:{kk:vv for kk,vv in v.items() if kk!="rows"}
+              for k,v in diagnostic["prompt_conditioning"]["generation"].items()
+            },
+          },ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unicode-prefix-unk-weight-${{ matrix.unk_target_weight }}
+          path: artifacts/unk-weight/${{ matrix.unk_target_weight }}/*
+          if-no-files-found: error
+          retention-days: 30
