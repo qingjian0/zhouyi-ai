@@ -191,11 +191,11 @@ def _run_epoch(
             item["count"] += count
         if not losses or chunk_count < 1:
             raise ValueError("no within-document future-offset targets were available")
-        objective = torch.stack(losses).sum() / chunk_count
-        if not torch.isfinite(objective):
+        batch_loss = torch.stack(losses).sum() / chunk_count
+        if not torch.isfinite(batch_loss):
             raise FloatingPointError("non-finite parallel distillation objective")
         if optimizer is not None:
-            objective.backward()
+            batch_loss.backward()
             trainable = [p for p in model.parameters() if p.requires_grad]
             torch.nn.utils.clip_grad_norm_(trainable, 1.0)
             optimizer.step()
