@@ -119,6 +119,9 @@ References:
 - Sequential Parallel Duality in Prefix Scannable Models, ICLR 2026: https://proceedings.iclr.cc/paper_files/paper/2026/hash/4fef2f009c960581664363987fbe34d5-Abstract-Conference.html
 - When i.i.d. Factorization Breaks Language, EMNLP 2026: https://aclanthology.org/2026.emnlp-main.193/
 - Breaking the Factorization Barrier in Diffusion Language Models (CoDD), ICML 2026: https://proceedings.mlr.press/v306/li26fd.html
+- Wang, Shi and Fox, "Test-time regression: a unifying framework for designing sequence models with associative memory", JMLR 27(169), 2026: https://www.jmlr.org/papers/v27/25-0903.html
+- Lee et al., "How Linear Attention Remembers", arXiv:2609.33093, 2026: https://arxiv.org/abs/2609.33093
+- Lindqvist and Orvieto, "Eliciting the Recall Capacity of Linear Attention", arXiv:2611.32969, 2026: https://arxiv.org/abs/2611.32969
 
 ## 7. Current conclusion
 
