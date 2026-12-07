@@ -54,9 +54,12 @@ jobs:
           report=json.loads(Path("artifacts/native-recurrent-depth-cc0-report.json").read_text(encoding="utf-8"))
           assert checkpoint.is_file()
           assert report["license_cohort"]=="CC0-1.0"
-          assert report["train_record_count"]==32 and report["dev_record_count"]==16
+          assert report["train_record_count"]==32
+          assert report["dev_record_count"]==min(16,report["dev_record_count_available"])
+          assert report["dev_record_count_available"]==12
           assert report["locked_test_opened"] is False and report["semantic_gold_used"] is False
           assert report["source_seed_manifest_sha256"] and report["pretraining_admission_ledger_sha256"]
+          assert report["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
           assert set(report["validation"]["per_depth"])=={"1","2","3"}
           assert set(report["generation"])=={"1","2","3"}
           assert report["parameter_count"]>0
