@@ -107,7 +107,7 @@ class CausalContentAddressableMemoryTests(unittest.TestCase):
         )
 
         torch.testing.assert_close(retrieved[0, 1, 0], value[0, 0, 0], atol=1e-6, rtol=1e-6)
-        torch.testing.assert_close(state.memory[0, 0, 0], key[0, 0, 0] * value[0, 0, 0])
+        torch.testing.assert_close(state.memory[0, 0], torch.einsum("hk,hv->hkv", key[0, 0], value[0, 0]))
         torch.testing.assert_close(state.normalizer[0, 0], key[0, 0, 0])
 
     def test_write_mask_requires_boolean_batch_time_tensor(self):
