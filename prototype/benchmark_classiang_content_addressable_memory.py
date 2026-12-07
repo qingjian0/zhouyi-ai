@@ -100,7 +100,7 @@ class DualTimescaleRecallModel(nn.Module):
     def __init__(self) -> None:
         super().__init__()
         self.memory = CausalDualTimescaleMemory(
-            INPUT_WIDTH, key_dim=8, value_dim=4,
+            INPUT_WIDTH, key_dim=KEYS, value_dim=VALUES,
         )
         self.classifier = nn.Linear(INPUT_WIDTH, VALUES)
 
@@ -152,7 +152,7 @@ def _state_elements(model_name: str) -> int:
     if model_name == "delta_rule":
         return KEYS * VALUES
     if model_name == "dual_timescale":
-        return 2 * 8 * 4 + 8
+        return 2 * KEYS * VALUES + KEYS
     if model_name == "no_memory":
         return 0
     return INPUT_WIDTH
