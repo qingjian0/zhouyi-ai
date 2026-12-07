@@ -226,6 +226,7 @@ def train_experiment(
     max_train_examples: int = 0,
     max_dev_examples: int = 0,
     unk_target_weight: float = 1.0,
+    max_vocab_chars: int = 1024,
 ):
     if (
         isinstance(unk_target_weight, bool)
@@ -234,6 +235,8 @@ def train_experiment(
         or not 0.0 <= unk_target_weight <= 1.0
     ):
         raise ValueError("unk_target_weight must be finite and in [0, 1]")
+    if isinstance(max_vocab_chars, bool) or not isinstance(max_vocab_chars, int) or max_vocab_chars < 1:
+        raise ValueError("max_vocab_chars must be a positive integer")
     for value, name in (
         (max_train_examples, "max_train_examples"),
         (max_dev_examples, "max_dev_examples"),
@@ -247,7 +250,7 @@ def train_experiment(
     random.Random(seed).shuffle(train_rows)
     random.Random(seed + 1).shuffle(dev_rows)
     vocabulary = UnicodeCharacterVocabulary.fit(
-        [row["text"] for row in train_rows], max_chars=1024,
+        [row["text"] for row in train_rows], max_chars=max_vocab_chars,
     )
     train_windows = _windows(train_rows, vocabulary, max_seq_len)
     dev_windows = _windows(dev_rows, vocabulary, max_seq_len)
@@ -393,6 +396,7 @@ def train_experiment(
             "seed": seed, "max_train_examples": max_train_examples,
             "max_dev_examples": max_dev_examples,
             "unk_target_weight": float(unk_target_weight),
+            "max_vocab_chars": max_vocab_chars,
         },
         "state_dict": model.state_dict(),
     }, checkpoint_path)
@@ -409,6 +413,8 @@ def train_experiment(
             "max_dev_next_token_examples": max_dev_examples or None,
             "epochs": epochs, "seed": seed, "noise_levels": list(NOISE_LEVELS),
             "unk_target_weight": float(unk_target_weight),
+            "max_vocab_chars": max_vocab_chars,
+            "vocabulary_size": vocabulary.vocab_size,
             "objective": "per-example cross entropy with optional UNK-target weight; UNK remains an allowed input/context token",
             "locked_test_opened": False,
             "future_context_visible": False,
@@ -456,6 +462,7 @@ def main():
     parser.add_argument("--max-train-examples", type=int, default=0)
     parser.add_argument("--max-dev-examples", type=int, default=0)
     parser.add_argument("--unk-target-weight", type=float, default=1.0)
+    parser.add_argument("--max-vocab-chars", type=int, default=1024)
     args = parser.parse_args()
     train_experiment(
         args.corpus_dir, args.output_dir,
@@ -468,6 +475,7 @@ def main():
         max_train_examples=args.max_train_examples,
         max_dev_examples=args.max_dev_examples,
         unk_target_weight=args.unk_target_weight,
+        max_vocab_chars=args.max_vocab_chars,
     )
 
 
