@@ -46,7 +46,9 @@ def _examples(windows, *, seed: int, all_positions: bool):
         if not positions:
             continue
         if not all_positions:
-            positions = [rng.choice(positions)]
+            # Multiple independently sampled prefix/target pairs per source
+            # window improve coverage without exposing any future token.
+            positions = rng.sample(positions, min(4, len(positions)))
         for position in positions:
             result.append((window[:position], int(window[position])))
     if not result:
