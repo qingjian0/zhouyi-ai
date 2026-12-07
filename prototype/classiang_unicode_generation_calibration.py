@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 from collections import defaultdict
@@ -45,6 +46,8 @@ def calibrate_generation(
     )
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
     config = checkpoint["model_config"]
+    if tuple(checkpoint["vocabulary"]) != vocabulary.characters:
+        raise ValueError("checkpoint vocabulary does not match the admitted train-only corpus")
     model = NativeUnicodeLocalContextDenoiser(
         vocabulary,
         dimension=config["dimension"],
@@ -125,7 +128,7 @@ def calibrate_generation(
     return {
         "benchmark_id": "zhouyi-ai.unicode-generation-noise-calibration-v1",
         "source_seed_manifest_sha256": snapshot["manifest"].get("unsupervised_pretraining_admission", {}).get("source_seed_manifest_sha256"),
-        "checkpoint_sha256": checkpoint.get("checkpoint_sha256"),
+        "checkpoint_sha256": hashlib.sha256(Path(checkpoint_path).read_bytes()).hexdigest(),
         "protocol": {
             "train_records": len(train_rows), "dev_records": len(dev_rows),
             "max_chars": 1024, "seed": 17,
