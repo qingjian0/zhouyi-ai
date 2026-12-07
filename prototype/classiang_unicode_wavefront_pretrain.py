@@ -163,7 +163,8 @@ def _generation(model, vocabulary, dev_rows, *, generation_tokens: int, wavefron
         prompt = text[:min(8, max(1, len(text) // 4))]
         if not prompt:
             prompt = "天"
-        prompt_ids, prompt_unknown = vocabulary.encode(prompt)
+        prompt_payload, prompt_unknown = vocabulary.encode(prompt, add_special_tokens=False)
+        prompt_ids = [BOS_ID, *prompt_payload]
         available = model.config.max_seq_len - len(prompt_ids)
         count = min(generation_tokens, available)
         if count < 1:
