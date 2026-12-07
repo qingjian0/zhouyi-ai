@@ -1,0 +1,30 @@
+name: native-classiang-masked-wavefront
+
+on:
+  pull_request:
+    branches: [research/native-recurrent-depth-pretraining-20261207]
+    paths:
+      - 'prototype/classiang_masked_wavefront.py'
+      - 'tests/test_classiang_masked_wavefront.py'
+      - '.github/workflows/native-classiang-masked-wavefront.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-classiang-masked-wavefront
+  cancel-in-progress: true
+
+jobs:
+  masked-wavefront:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+      - name: Verify bidirectional denoising and confidence wavefront
+        run: python -m unittest tests.test_classiang_masked_wavefront -v
