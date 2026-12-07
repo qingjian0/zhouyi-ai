@@ -498,12 +498,13 @@ def _gate_intervention_audit(model, examples, *, batch_size: int, noise_level: f
     was_training = model.training
     results: dict[str, Any] = {}
     try:
-        for mode in ("learned", "forced_open"):
+        for mode in ("learned", "constant_logit_one", "forced_open"):
             handles = []
-            if mode == "forced_open":
-                def force_open(_module, _inputs, output):
-                    return torch.ones_like(output)
-                handles.append(module.register_forward_hook(force_open))
+            if mode in ("constant_logit_one", "forced_open"):
+                forced_logit = 1.0 if mode == "constant_logit_one" else 20.0
+                def force_gate_logit(_module, _inputs, output, value=forced_logit):
+                    return torch.full_like(output, value)
+                handles.append(module.register_forward_hook(force_gate_logit))
             model.eval()
             logits_by_depth: list[list[torch.Tensor]] = [[] for _ in range(model.max_depth)]
             targets_all: list[torch.Tensor] = []
@@ -553,9 +554,13 @@ def _gate_intervention_audit(model, examples, *, batch_size: int, noise_level: f
     return {
         "configured_mode": "learned",
         "interventions": results,
+        "intervention_gate_values": {
+            "constant_logit_one": float(torch.sigmoid(torch.tensor(1.0)).item()),
+            "forced_open": float(torch.sigmoid(torch.tensor(20.0)).item()),
+        },
         "interpretation_boundary": (
-            "Forced-open gate is a causal intervention on this checkpoint, not a trained alternative; "
-            "improvement would localize a gate bottleneck but would not establish semantic competence."
+            "Constant-logit and forced-open modes are interventions on this checkpoint, not trained alternatives; "
+            "they localize gate sensitivity but do not establish semantic competence."
         ),
     }
 
