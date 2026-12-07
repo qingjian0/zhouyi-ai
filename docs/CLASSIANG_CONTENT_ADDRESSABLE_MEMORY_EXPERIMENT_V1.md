@@ -152,12 +152,39 @@ The query-only result is near the 12.5% chance level for eight values. This supp
 
 A repeated-key unit test exposed an important limitation: the additive fast-weight update returns the mean of two conflicting values written under the same key; it does not perform last-write-wins overwrite. A separate sequential delta-rule candidate is now isolated in `prototype/classiang_delta_rule_memory.py`. Its residual update corrects the value currently stored at a key, and a one-hot repeated-key test verifies exact overwrite. Because this state transition depends on the previous memory read, it is not the same diagonal affine recurrence and currently uses a sequential time loop; throughput must be measured rather than presumed.
 
-The v2 benchmark now separates `unique_keys` recall from `repeated_keys` last-write-wins retrieval and compares five models: query-only, diagonal scan, vanilla GRU, additive content-addressable memory and delta-rule memory. The same three seeds, training-step count, episode count and held-out lengths are retained. The v2 run must complete before any comparative claim is made about the delta-rule candidate.
+GitHub Actions run `47777928140` completed successfully and uploaded artifact `16041221742`. It uses three seeds (17, 29, 43), 300 steps × 128 episodes per seed/model/task, 1,024 new episodes at each held-out write count, and five models across both task families.
 
-Do not infer natural-language generation, classical understanding, symbolic reasoning or general intelligence from this synthetic result. Promotion still requires the overwrite/interference results, multiple memory-load/collision settings, longer-context scaling, compute/state accounting and a controlled integration into the #719 text model.
+### v2 result: unique-key associative recall
+
+| Model | Parameters | State scalars | All lengths | 8–12 writes |
+|---|---:|---:|---:|---:|
+| Query-only / no memory | 216 | 0 | 12.33% | 12.11% |
+| Diagonal scan | 3,024 | 26 | 36.06% | 28.50% |
+| Vanilla GRU control | 4,428 | 26 | 36.37% | 28.20% |
+| Additive content-addressable | 2,286 | 144 | **66.02%** | **51.23%** |
+| Delta-rule memory | 2,286 | 128 | 64.23% | 51.33% |
+
+### v2 result: repeated-key, latest-write-wins retrieval
+
+| Model | All lengths | 8–12 writes |
+|---|---:|---:|
+| Query-only / no memory | 12.75% | 12.60% |
+| Diagonal scan | 38.07% | 31.08% |
+| Vanilla GRU control | 37.85% | 30.71% |
+| Additive content-addressable | 65.67% | 52.01% |
+| Delta-rule memory | **70.09%** | **59.03%** |
+
+The delta-rule model's accuracy by write count on repeated-key episodes was 92.81%, 80.53%, 70.12%, 63.80%, 57.42% and 55.86% for 2, 4, 6, 8, 10 and 12 writes. Both memory families degrade as the memory load rises; the delta rule preserves more last-write recall in the harder repeated-key setting. Across the three seeds, its repeated-key long-context average was 59.03% versus 52.01% for additive memory. In unique-key recall the additive model held a small overall lead (66.02% versus 64.23%), while the long-context means were nearly tied (51.23% versus 51.33%).
+
+The no-memory control stays near the 12.5% random baseline for eight values. This supports the conclusion that the gains depend on the write history. The two memory models have the same 2,286 trainable parameters; the delta-rule uses 128 state scalars versus 144 for additive memory. On this short synthetic workload, mean training time was approximately 1.27 seconds for delta-rule and 1.58 seconds for additive memory per 300-step run on the hosted CPU runner. This is a workload-specific measurement, not evidence that sequential delta-rule updates scale faster: the delta rule uses a token loop, while the additive mechanism uses an associative scan.
+
+The comparison matches optimizer steps and examples, not FLOPs, bandwidth or all implementation overhead. The GRU is a small generic control, not the full #719 model. Three seeds and a single small vocabulary/key space are early evidence, not a general capability result.
+
+Do not infer natural-language generation, classical understanding, symbolic reasoning or general intelligence from this synthetic result. Promotion still requires larger key/value spaces, controlled collision rates, distractor and overwrite stress tests, longer-than-training contexts, compute/state accounting, stronger sequence-model baselines (including Gated DeltaNet/Mamba-style comparisons), and a controlled integration into the #719 text model.
 
 
-## 9. Current conclusion
+
+## 10. Current conclusion
 
 The implementation is an architecture candidate with correctness tests only. No benchmark accuracy, language quality, speed or parameter-efficiency claim is made. Keep it separate from #719/#736 until a matched experiment demonstrates value.
 
