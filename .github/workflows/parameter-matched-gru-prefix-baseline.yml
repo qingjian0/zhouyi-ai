@@ -15,6 +15,10 @@ on:
       - "prototype/classiang_unicode_prefix_gru_baseline.py"
       - "tests/test_classiang_unicode_prefix_gru_baseline.py"
 
+concurrency:
+  group: parameter-matched-gru-prefix-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   actions: read
