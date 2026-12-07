@@ -159,6 +159,7 @@ class CausalContentAddressableMemory(nn.Module):
         value_dim: int = 16,
         decay_min: float = 0.90,
         decay_max: float = 0.999,
+        initial_decay: float = 0.97,
         epsilon: float = 1e-6,
     ) -> None:
         super().__init__()
@@ -171,6 +172,10 @@ class CausalContentAddressableMemory(nn.Module):
             or not 0.0 < decay_min < decay_max < 1.0
         ):
             raise ValueError("decay bounds must satisfy 0 < decay_min < decay_max < 1")
+        if isinstance(initial_decay, bool) or not isinstance(initial_decay, (int, float)):
+            raise ValueError("initial_decay must be finite and within decay bounds")
+        if not math.isfinite(initial_decay) or not decay_min < initial_decay < decay_max:
+            raise ValueError("initial_decay must be strictly between decay_min and decay_max")
         if not math.isfinite(epsilon) or epsilon <= 0:
             raise ValueError("epsilon must be finite and positive")
 
@@ -190,7 +195,9 @@ class CausalContentAddressableMemory(nn.Module):
         self.output_projection = nn.Linear(heads * value_dim, d_model)
         self.output_gate = nn.Linear(d_model, d_model)
 
-        initial_ratio = (0.97 - self.decay_min) / (self.decay_max - self.decay_min)
+        initial_ratio = (float(initial_decay) - self.decay_min) / (
+            self.decay_max - self.decay_min
+        )
         initial_logit = math.log(initial_ratio / (1.0 - initial_ratio))
         nn.init.zeros_(self.decay_projection.weight)
         nn.init.constant_(self.decay_projection.bias, initial_logit)
