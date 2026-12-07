@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import random
+import time
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
@@ -368,6 +369,8 @@ def train_experiment(
     )
     epoch_rows = []
     all_exposures = []
+    optimizer_steps = 0
+    fit_started = time.perf_counter()
 
     for epoch in range(epochs):
         model.train()
@@ -411,6 +414,7 @@ def train_experiment(
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
+            optimizer_steps += 1
             loss_sum += float(loss.item()) * len(targets)
             seen += len(targets)
 
@@ -426,6 +430,7 @@ def train_experiment(
             ),
         })
 
+    fit_wall_seconds = time.perf_counter() - fit_started
     full_counts = _baseline_counts(train_windows, vocabulary.vocab_size)
     full_baseline = _baseline_metrics(
         dev_examples, *full_counts, vocabulary.vocab_size,
@@ -473,6 +478,7 @@ def train_experiment(
             "optimizer": "AdamW",
             "weight_decay": 0.01,
             "gradient_clip_norm": 1.0,
+            "compute_budget_claim": "same sampled examples and optimizer steps as the Classiang control; actual FLOPs and wall time are measured rather than assumed equal",
             "objective": "equal-weight next-codepoint CE at each GRU depth",
             "noise_schedule": list(NOISE_LEVELS),
         },
@@ -511,6 +517,11 @@ def train_experiment(
         "parameter_count": model.parameter_count(),
         "classiang_reference_parameter_count": CLASSIANG_REFERENCE_PARAMETERS,
         "parameter_delta": target_parameter_delta,
+        "optimizer_steps": optimizer_steps,
+        "fit_wall_seconds_including_epoch_dev_evaluation": fit_wall_seconds,
+        "training_target_exposures_per_second_including_epoch_dev_evaluation": (
+            len(all_exposures) / max(fit_wall_seconds, 1e-9)
+        ),
         "checkpoint_sha256": _sha256(checkpoint_path),
         "full_corpus_baseline": full_baseline,
         "training_exposure_matched_baseline": matched_baseline,
@@ -539,6 +550,8 @@ def train_experiment(
             key: value for key, value in prompt_report.items() if key != "rows"
         },
         "checkpoint_sha256": report["checkpoint_sha256"],
+        "optimizer_steps": report["optimizer_steps"],
+        "fit_wall_seconds_including_epoch_dev_evaluation": report["fit_wall_seconds_including_epoch_dev_evaluation"],
     }, ensure_ascii=False, indent=2))
     return report
 
