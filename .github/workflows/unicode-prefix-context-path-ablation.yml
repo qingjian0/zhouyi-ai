@@ -10,6 +10,8 @@ on:
       - "prototype/classiang_unicode_prefix_next_token.py"
       - "tests/test_classiang_unicode_local_context.py"
       - "tests/test_classiang_unicode_prefix_next_token.py"
+      - "prototype/classiang_unicode_prefix_diagnostic.py"
+      - "tests/test_classiang_unicode_prefix_diagnostic.py"
 
 permissions:
   contents: read
@@ -53,6 +55,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p "test_classiang_unicode_local_context.py" -v
           python -m unittest discover -s tests -p "test_classiang_unicode_prefix_next_token.py" -v
+          python -m unittest discover -s tests -p "test_classiang_unicode_prefix_diagnostic.py" -v
 
       - name: Download exact admitted train/dev source cohort
         uses: actions/download-artifact@v4
