@@ -71,7 +71,7 @@ jobs:
           assert protocol["max_dev_next_token_examples"] == 4096
           assert protocol["unk_target_weight"] == 1.0
           assert protocol["max_vocab_chars"] == 1024
-          assert protocol["vocabulary_size"] == 1027
+          assert protocol["vocabulary_size"] == protocol["max_vocab_chars"] + 4
           assert len(report["final_dev_by_noise"]) == 6
           assert len(report["epochs"]) == 10
           assert all(epoch["train_examples"] == 4096 for epoch in report["epochs"])
