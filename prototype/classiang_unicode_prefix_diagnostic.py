@@ -395,6 +395,13 @@ def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Pa
     random.Random(seed + 1).shuffle(dev_rows)
 
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    training_config = checkpoint.get("training_config")
+    max_vocab_chars_source = (
+        "checkpoint_training_config"
+        if isinstance(training_config, dict)
+        and training_config.get("max_vocab_chars") is not None
+        else "stored_vocabulary_length_legacy"
+    )
     max_vocab_chars = _checkpoint_max_vocab_chars(checkpoint)
     vocabulary = UnicodeCharacterVocabulary.fit(
         [row["text"] for row in train_rows], max_chars=max_vocab_chars,
@@ -458,6 +465,7 @@ def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Pa
         "protocol": {
             "seed": seed, "train_records": len(train_rows), "dev_records": len(dev_rows),
             "max_vocab_chars": max_vocab_chars,
+            "max_vocab_chars_source": max_vocab_chars_source,
             "vocabulary_character_count": len(vocabulary.characters),
             "train_windows": len(train_windows), "dev_windows": len(dev_windows),
             "train_examples_available": len(train_available), "train_examples_selected": len(train_selected),
