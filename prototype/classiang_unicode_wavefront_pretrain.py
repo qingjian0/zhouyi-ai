@@ -18,6 +18,7 @@ from prototype.classiang_masked_wavefront import (
 )
 from prototype.classiang_native_text_pretrain import load_source_text_seed
 from prototype.classiang_unicode_wavefront import (
+    UNICODE_UNK_ID,
     NativeUnicodeMaskedSuffixDenoiser,
     UnicodeCharacterVocabulary,
     generate_unicode_wavefront,
@@ -41,7 +42,7 @@ def _windows(rows: list[dict], vocabulary: UnicodeCharacterVocabulary, max_seq_l
         ids, _ = vocabulary.encode(text)
         for start in range(0, len(ids), max_seq_len):
             chunk = ids[start:start + max_seq_len]
-            if len(chunk) >= 2 and any(token >= UNK_ID for token in chunk):
+            if len(chunk) >= 2 and any(token >= UNICODE_UNK_ID for token in chunk):
                 windows.append(chunk)
     if not windows:
         raise ValueError("records produced no Unicode training windows")
