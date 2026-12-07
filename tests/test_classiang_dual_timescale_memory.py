@@ -8,8 +8,11 @@ except ModuleNotFoundError as exc:
     torch = None
 
 if torch is not None:
+    from prototype.classiang_content_addressable_memory import AssociativeMemoryState
+    from prototype.classiang_delta_rule_memory import DeltaRuleMemoryState
     from prototype.classiang_dual_timescale_memory import (
         CausalDualTimescaleMemory,
+        DualTimescaleMemoryState,
     )
 
 
@@ -86,6 +89,18 @@ class CausalDualTimescaleMemoryTests(unittest.TestCase):
             self.assertIsNotNone(parameter.grad, name)
             self.assertTrue(torch.isfinite(parameter.grad).all(), name)
         self.assertTrue(torch.isfinite(inputs.grad).all())
+
+    def test_invalid_fast_state_shape_is_rejected(self):
+        model = CausalDualTimescaleMemory(8)
+        invalid = DualTimescaleMemoryState(
+            fast=DeltaRuleMemoryState(memory=torch.zeros(1, 1, 7, 4)),
+            slow=AssociativeMemoryState(
+                memory=torch.zeros(1, 1, 8, 4),
+                normalizer=torch.zeros(1, 1, 8),
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "memory state shape"):
+            model(torch.randn(1, 2, 8), invalid)
 
     def test_invalid_state_type_is_rejected(self):
         model = CausalDualTimescaleMemory(8)
