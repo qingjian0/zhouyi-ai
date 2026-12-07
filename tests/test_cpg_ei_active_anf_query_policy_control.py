@@ -10,7 +10,7 @@ from prototype.cpg_ei_mixed_operator_data import generate_mixed_corpus
 class ActiveAnfQueryPolicyControlTests(unittest.TestCase):
     def _corpus(self):
         return generate_mixed_corpus(
-            family_count=4, input_dim=10, output_dim=2, seed=20261207,
+            family_count=5, input_dim=10, output_dim=2, seed=20261207,
         )
 
     def test_rank_first_and_random_controls_use_matched_protocol(self):
@@ -20,10 +20,10 @@ class ActiveAnfQueryPolicyControlTests(unittest.TestCase):
         self.assertFalse(report["protocol"]["locked_labels_read"])
         self.assertEqual(report["protocol"]["query_budgets"], [32, 64, 128, 192, 256])
         self.assertEqual(
-            report["policy_summaries"]["rank_first"]["systems"], 8,
+            report["policy_summaries"]["rank_first"]["systems"], 10,
         )
         self.assertEqual(
-            report["policy_summaries"]["random_all_replicates"]["systems"], 16,
+            report["policy_summaries"]["random_all_replicates"]["systems"], 20,
         )
         for row in report["results"]:
             self.assertLessEqual(row["queries"], 256)
