@@ -8,20 +8,12 @@ on:
       - 'prototype/classiang_unicode_prefix_diagnostic.py'
       - 'tests/test_classiang_unicode_prefix_next_token.py'
       - '.github/workflows/unicode-prefix-vocabulary-budget-ablation.yml'
-  pull_request:
-    branches: [research/unicode-generation-noise-calibration-20261207]
-    paths:
-      - 'prototype/classiang_unicode_prefix_next_token.py'
-      - 'prototype/classiang_unicode_prefix_diagnostic.py'
-      - 'tests/test_classiang_unicode_prefix_next_token.py'
-      - '.github/workflows/unicode-prefix-vocabulary-budget-ablation.yml'
-
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: unicode-prefix-vocabulary-budget-ablation
+  group: unicode-prefix-vocabulary-budget-ablation-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
