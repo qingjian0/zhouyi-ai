@@ -60,22 +60,25 @@ class PaddingAwareUnicodeDenoisingUpdate(nn.Module):
         self.forward_scan = CausalParallelScanMixer(width)
         self.reverse_scan = CausalParallelScanMixer(width)
         self.workspace = ClassiangSlotWorkspace(config)
+        # Keep the common fusion shape and initialization identical in both
+        # ablations. Scan-only receives a zero local branch; kernel-5 supplies
+        # the learned local n-gram branch.
+        self.context_fusion = nn.Linear(3 * width, width)
+        self.relation_fusion = nn.Linear(2 * width, width)
+        self.depth_gate = nn.Linear(2 * width, width)
+        self.norm = nn.LayerNorm(width)
+        self.dropout = nn.Dropout(config.dropout)
         if local_kernel_size:
+            # Local-only parameters are created after every shared parameter,
+            # so a fixed seed gives bit-identical common initialization.
             self.local_convolution = nn.Conv1d(
                 width, width, kernel_size=local_kernel_size,
                 padding=local_kernel_size // 2, groups=width,
             )
             self.local_projection = nn.Linear(width, width, bias=False)
-            fusion_width = 3 * width
         else:
             self.local_convolution = None
             self.local_projection = None
-            fusion_width = 2 * width
-        self.context_fusion = nn.Linear(fusion_width, width)
-        self.relation_fusion = nn.Linear(2 * width, width)
-        self.depth_gate = nn.Linear(2 * width, width)
-        self.norm = nn.LayerNorm(width)
-        self.dropout = nn.Dropout(config.dropout)
 
     def forward(
         self,
@@ -98,13 +101,15 @@ class PaddingAwareUnicodeDenoisingUpdate(nn.Module):
             dims=(1,),
         )
 
-        contexts = [forward_context, reverse_context]
         if self.local_convolution is not None:
             local = self.local_convolution(injected.transpose(1, 2)).transpose(1, 2)
             local = torch.tanh(self.local_projection(local)) * active
-            contexts.append(local)
+        else:
+            local = torch.zeros_like(forward_context)
 
-        bidirectional = self.context_fusion(torch.cat(contexts, dim=-1)) * active
+        bidirectional = self.context_fusion(
+            torch.cat((forward_context, reverse_context, local), dim=-1)
+        ) * active
         relational, relation = self.workspace(bidirectional)
         relational = relational * active
         candidate = torch.tanh(
