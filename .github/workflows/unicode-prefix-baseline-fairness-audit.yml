@@ -45,7 +45,7 @@ jobs:
           path: .cache/admitted-source
           repository: qingjian0/zhouyi-ai
           run-id: 47710920998
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
 
       - name: Download baseline-scale1-learned-gate checkpoint
         uses: actions/download-artifact@v4
@@ -54,7 +54,7 @@ jobs:
           path: artifacts/baseline-scale1-learned-gate
           repository: qingjian0/zhouyi-ai
           run-id: 47842624644
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
 
       - name: Download baseline-scale1-open-gate checkpoint
         uses: actions/download-artifact@v4
@@ -63,7 +63,7 @@ jobs:
           path: artifacts/baseline-scale1-open-gate
           repository: qingjian0/zhouyi-ai
           run-id: 47842624644
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
 
       - name: Download fusion-scale025-learned-gate checkpoint
         uses: actions/download-artifact@v4
@@ -72,7 +72,7 @@ jobs:
           path: artifacts/fusion-scale025-learned-gate
           repository: qingjian0/zhouyi-ai
           run-id: 47842624644
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
 
       - name: Download fusion-scale025-open-gate checkpoint
         uses: actions/download-artifact@v4
@@ -81,7 +81,7 @@ jobs:
           path: artifacts/fusion-scale025-open-gate
           repository: qingjian0/zhouyi-ai
           run-id: 47842624644
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
 
       - name: Reconstruct training exposure and compare fair baselines
         run: |
