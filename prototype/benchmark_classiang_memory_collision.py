@@ -65,7 +65,7 @@ def _run_all(keys: Tensor, values: Tensor, replacement: Tensor, *, integration: 
     }
 
 
-def run_episode(count: int, cosine: float, seed: int, *,integration: float = 0.05, read_fast: float = 0.8) -> dict:
+def run_episode(count: int, cosine: float, seed: int, *, integration: float = 0.05, read_fast: float = 0.8) -> dict:
     generator = torch.Generator().manual_seed(seed)
     keys = make_keys(count, cosine)
     values = torch.rand((count, 8), generator=generator, dtype=torch.float64) * 2.0 - 1.0
@@ -111,7 +111,7 @@ def run_benchmark(key_counts: tuple[int, ...], cosines: tuple[float, ...], seeds
         "protocol": "identical fixed keys/values; one overwrite after initial writes; all keys queried before and after overwrite; no learned projections or optimizer",
         "key_counts": list(key_counts), "pairwise_key_cosines": list(cosines), "seeds": list(seeds),
         "integral_gates": {"integration": 0.05, "read_fast": 0.8},
-        "state_elements": {"additive": "K*V+Z", "delta": "K*V", "dual_fixed_0_5": "2*K*V+Z", "integral_delta": "2*K*V"},
+        "state_elements": {"additive": "K*V+K", "delta": "K*V", "dual_fixed_0_5": "2*K*V+K", "integral_delta": "2*K*V"},
         "summary": grouped, "runs": records,
         "interpretation_limit": "Mechanism-level diagnostic only. Fixed gates and synthetic vectors; not trained memory, semantic retrieval, language-model quality, or a compute-matched result.",
     }
