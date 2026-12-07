@@ -244,3 +244,191 @@ class CausalContentAddressableMemory(nn.Module):
 
     def parameter_count(self) -> int:
         return sum(parameter.numel() for parameter in self.parameters())
+
+
+@dataclass(frozen=True)
+class DeltaRuleMemoryState:
+    """Resumable fast-weight matrix for the sequential delta-rule memory."""
+
+    memory: Tensor
+
+
+def causal_delta_rule_scan(
+    query: Tensor,
+    key: Tensor,
+    value: Tensor,
+    decay: Tensor,
+    write_gate: Tensor,
+    *,
+    state: DeltaRuleMemoryState | None = None,
+    epsilon: float = 1e-6,
+) -> tuple[Tensor, DeltaRuleMemoryState]:
+    """Sequential delta-rule memory with key-selective error-correcting writes.
+
+    For each token:
+      M_bar = decay_t * M_(t-1)
+      prediction = key_t^T M_bar
+      M_t = M_bar + beta_t * key_t outer
+             (value_t - prediction) / ||key_t||_2^2
+      read_t = query_t^T M_t
+
+    Unlike additive fast-weight accumulation, a repeated key with beta=1 and
+    decay=1 writes the new value over the old key-associated value (for an
+    identical key vector). This transition is not a diagonal affine map, so
+    this reference implementation uses an explicit recurrent time loop rather
+    than claiming the existing diagonal prefix scan can evaluate it.
+    """
+    tensors = (query, key, value, decay, write_gate)
+    if any(not torch.is_tensor(item) for item in tensors):
+        raise TypeError("query, key, value, decay and write_gate must be tensors")
+    if query.ndim != 4 or key.shape != query.shape:
+        raise ValueError("query and key must have matching [batch,time,heads,key_dim] shapes")
+    if value.ndim != 4 or value.shape[:3] != query.shape[:3]:
+        raise ValueError("value must have [batch,time,heads,value_dim] shape")
+    if decay.shape != query.shape[:3] or write_gate.shape != query.shape[:3]:
+        raise ValueError("decay and write_gate must have [batch,time,heads] shape")
+    if any(not torch.is_floating_point(item) for item in tensors):
+        raise TypeError("all memory inputs must use floating point dtypes")
+    if any(item.dtype != query.dtype or item.device != query.device for item in tensors):
+        raise ValueError("all memory inputs must share dtype and device")
+    if any(not bool(torch.isfinite(item).all()) for item in tensors):
+        raise ValueError("memory inputs must contain only finite values")
+    if bool(torch.any(decay < 0)) or bool(torch.any(decay > 1)):
+        raise ValueError("decay must be in [0, 1]")
+    if bool(torch.any(write_gate < 0)) or bool(torch.any(write_gate > 1)):
+        raise ValueError("write_gate must be in [0, 1]")
+    if isinstance(epsilon, bool) or not isinstance(epsilon, (int, float)):
+        raise ValueError("epsilon must be a finite positive number")
+    if not math.isfinite(epsilon) or epsilon <= 0:
+        raise ValueError("epsilon must be a finite positive number")
+
+    batch, time, heads, key_dim = query.shape
+    value_dim = value.shape[-1]
+    if min(batch, time, heads, key_dim, value_dim) < 1:
+        raise ValueError("all memory dimensions must be positive")
+
+    expected = (batch, heads, key_dim, value_dim)
+    if state is None:
+        memory = query.new_zeros(expected)
+    else:
+        if not isinstance(state, DeltaRuleMemoryState):
+            raise TypeError("state must be DeltaRuleMemoryState or None")
+        if not torch.is_tensor(state.memory):
+            raise TypeError("memory state must be a tensor")
+        if state.memory.shape != expected:
+            raise ValueError("delta-rule memory state shape does not match current inputs")
+        if state.memory.dtype != query.dtype or state.memory.device != query.device:
+            raise ValueError("delta-rule memory state must share input dtype and device")
+        if not bool(torch.isfinite(state.memory).all()):
+            raise ValueError("delta-rule memory state must contain only finite values")
+        memory = state.memory
+
+    outputs = []
+    for position in range(time):
+        query_t = query[:, position]
+        key_t = key[:, position]
+        value_t = value[:, position]
+        decay_t = decay[:, position].unsqueeze(-1).unsqueeze(-1)
+        beta_t = write_gate[:, position]
+        decayed = memory * decay_t
+        predicted = torch.einsum("bhk,bhkv->bhv", key_t, decayed)
+        residual = value_t - predicted
+        key_norm_sq = key_t.square().sum(dim=-1).clamp_min(float(epsilon))
+        correction = torch.einsum("bhk,bhv->bhkv", key_t, residual)
+        correction = correction / key_norm_sq.unsqueeze(-1).unsqueeze(-1)
+        memory = decayed + beta_t.unsqueeze(-1).unsqueeze(-1) * correction
+        outputs.append(torch.einsum("bhk,bhkv->bhv", query_t, memory))
+
+    return torch.stack(outputs, dim=1), DeltaRuleMemoryState(memory=memory)
+
+
+class CausalDeltaRuleMemory(nn.Module):
+    """Learned sequential delta-rule memory; explicit overwrite/update baseline."""
+
+    def __init__(
+        self,
+        d_model: int,
+        *,
+        heads: int = 1,
+        key_dim: int = 16,
+        value_dim: int = 8,
+        decay_min: float = 0.90,
+        decay_max: float = 0.999,
+        epsilon: float = 1e-6,
+    ) -> None:
+        super().__init__()
+        if any(isinstance(v, bool) or not isinstance(v, int) or v < 1
+               for v in (d_model, heads, key_dim, value_dim)):
+            raise ValueError("d_model, heads, key_dim and value_dim must be positive integers")
+        if (
+            not math.isfinite(decay_min)
+            or not math.isfinite(decay_max)
+            or not 0.0 < decay_min < decay_max < 1.0
+        ):
+            raise ValueError("decay bounds must satisfy 0 < decay_min < decay_max < 1")
+        if isinstance(epsilon, bool) or not isinstance(epsilon, (int, float)) or not math.isfinite(epsilon) or epsilon <= 0:
+            raise ValueError("epsilon must be finite and positive")
+
+        self.d_model = d_model
+        self.heads = heads
+        self.key_dim = key_dim
+        self.value_dim = value_dim
+        self.decay_min = float(decay_min)
+        self.decay_max = float(decay_max)
+        self.epsilon = float(epsilon)
+
+        self.query_projection = nn.Linear(d_model, heads * key_dim)
+        self.key_projection = nn.Linear(d_model, heads * key_dim)
+        self.value_projection = nn.Linear(d_model, heads * value_dim)
+        self.decay_projection = nn.Linear(d_model, heads)
+        self.write_projection = nn.Linear(d_model, heads)
+        self.output_projection = nn.Linear(heads * value_dim, d_model)
+        self.output_gate = nn.Linear(d_model, d_model)
+
+        initial_ratio = (0.97 - self.decay_min) / (self.decay_max - self.decay_min)
+        initial_logit = math.log(initial_ratio / (1.0 - initial_ratio))
+        nn.init.zeros_(self.decay_projection.weight)
+        nn.init.constant_(self.decay_projection.bias, initial_logit)
+
+    def forward(
+        self,
+        inputs: Tensor,
+        state: DeltaRuleMemoryState | None = None,
+    ) -> tuple[Tensor, DeltaRuleMemoryState]:
+        if not torch.is_tensor(inputs) or inputs.ndim != 3:
+            raise ValueError("inputs must have [batch,time,d_model] shape")
+        if inputs.shape[0] < 1 or inputs.shape[1] < 1:
+            raise ValueError("batch and time dimensions must be positive")
+        if inputs.shape[-1] != self.d_model:
+            raise ValueError("input width does not match d_model")
+        if not torch.is_floating_point(inputs):
+            raise TypeError("inputs must use a floating point dtype")
+        if not bool(torch.isfinite(inputs).all()):
+            raise ValueError("inputs must contain only finite values")
+
+        batch, time, _ = inputs.shape
+        query = F.softmax(
+            self.query_projection(inputs).reshape(batch, time, self.heads, self.key_dim),
+            dim=-1,
+        )
+        key = F.softmax(
+            self.key_projection(inputs).reshape(batch, time, self.heads, self.key_dim),
+            dim=-1,
+        )
+        value = torch.tanh(
+            self.value_projection(inputs).reshape(batch, time, self.heads, self.value_dim)
+        )
+        decay = self.decay_min + (
+            self.decay_max - self.decay_min
+        ) * torch.sigmoid(self.decay_projection(inputs))
+        write_gate = torch.sigmoid(self.write_projection(inputs))
+        retrieved, next_state = causal_delta_rule_scan(
+            query, key, value, decay, write_gate, state=state, epsilon=self.epsilon,
+        )
+        flattened = retrieved.reshape(batch, time, self.heads * self.value_dim)
+        context = torch.tanh(self.output_projection(flattened))
+        output = torch.sigmoid(self.output_gate(inputs)) * context
+        return output, next_state
+
+    def parameter_count(self) -> int:
+        return sum(parameter.numel() for parameter in self.parameters())
