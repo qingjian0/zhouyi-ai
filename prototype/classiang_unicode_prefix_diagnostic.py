@@ -262,6 +262,94 @@ def _prompt_eval(model, vocabulary, prompts, *, depth: int, generation_tokens: i
     }
 
 
+def _representation_summary(hidden: torch.Tensor, logits: torch.Tensor,
+                            positions: torch.Tensor, previous_hidden: torch.Tensor | None = None) -> dict[str, Any]:
+    """Summarize representation diversity and output confidence at target positions."""
+    if hidden.ndim != 2 or logits.ndim != 2 or hidden.shape[0] != logits.shape[0]:
+        raise ValueError("hidden and logits must be [examples,width/vocab]")
+    if positions.ndim != 1 or positions.shape[0] != hidden.shape[0]:
+        raise ValueError("positions must have one value per example")
+    if hidden.shape[0] < 1:
+        raise ValueError("at least one representation is required")
+    normalized = F.normalize(hidden.float(), dim=-1)
+    pair_sum = 0.0
+    pair_count = 0
+    for position in torch.unique(positions):
+        group = normalized[positions.eq(position)]
+        count = int(group.shape[0])
+        if count < 2:
+            continue
+        total_norm_sq = float(group.sum(dim=0).square().sum().item())
+        pair_sum += (total_norm_sq - count) / 2.0
+        pair_count += count * (count - 1) // 2
+    probabilities = torch.softmax(logits.float(), dim=-1)
+    entropy = -(probabilities * probabilities.clamp_min(1e-12).log2()).sum(dim=-1)
+    result = {
+        "examples": int(hidden.shape[0]),
+        "same_position_pair_count": pair_count,
+        "same_position_mean_pairwise_cosine": pair_sum / pair_count if pair_count else None,
+        "mean_feature_std": float(hidden.float().std(dim=0, unbiased=False).mean().item()),
+        "mean_l2_norm": float(hidden.float().norm(dim=-1).mean().item()),
+        "mean_predictive_entropy_bits": float(entropy.mean().item()),
+        "distinct_top1_count": int(logits.argmax(dim=-1).unique().numel()),
+        "mean_unk_probability": float(probabilities[:, UNICODE_UNK_ID].mean().item()),
+    }
+    if previous_hidden is not None:
+        if previous_hidden.shape != hidden.shape:
+            raise ValueError("previous_hidden must match hidden shape")
+        previous = previous_hidden.float()
+        current = hidden.float()
+        result["mean_cosine_to_previous_depth"] = float(
+            F.cosine_similarity(current, previous, dim=-1).mean().item()
+        )
+        denominator = float(previous.square().mean().sqrt().item())
+        result["relative_update_rms"] = float(
+            (current - previous).square().mean().sqrt().item() / max(denominator, 1e-12)
+        )
+    return result
+
+
+@torch.no_grad()
+def _depth_representation_audit(model, examples, *, batch_size: int, noise_level: float) -> dict[str, Any]:
+    hidden_by_depth: list[list[torch.Tensor]] = [[] for _ in range(model.max_depth)]
+    logits_by_depth: list[list[torch.Tensor]] = [[] for _ in range(model.max_depth)]
+    position_batches: list[torch.Tensor] = []
+    model.eval()
+    for start in range(0, len(examples), batch_size):
+        inputs, noise, _, positions = _make_batch(
+            examples, start=start, batch_size=batch_size,
+            max_seq_len=model.config.max_seq_len,
+            mask_token_id=model.mask_token_id, noise_level=noise_level,
+        )
+        output = model(
+            inputs, mask_ratio=noise,
+            depths=tuple(range(1, model.max_depth + 1)), return_latents=True,
+        )
+        rows = torch.arange(len(positions))
+        position_batches.append(positions)
+        for index, (hidden, logits) in enumerate(zip(output["latents_by_depth"], output["logits_by_depth"])):
+            hidden_by_depth[index].append(hidden[rows, positions].float())
+            logits_by_depth[index].append(logits[rows, positions].float())
+    positions_all = torch.cat(position_batches)
+    result = {}
+    previous = None
+    for index in range(model.max_depth):
+        hidden = torch.cat(hidden_by_depth[index])
+        logits = torch.cat(logits_by_depth[index])
+        result[str(index + 1)] = _representation_summary(
+            hidden, logits, positions_all, previous_hidden=previous,
+        )
+        previous = hidden
+    return {
+        "noise_level": float(noise_level),
+        "position_control": "pairwise cosine is computed only among examples with the same target position",
+        "by_depth": result,
+        "interpretation_boundary": (
+            "Representation similarity and predictive entropy are diagnostics, not proof of semantic understanding."
+        ),
+    }
+
+
 def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Path,
                                *, max_dev_examples: int = 4096, seed: int = 17,
                                batch_size: int = 64, generation_tokens: int = 16) -> dict[str, Any]:
@@ -343,6 +431,7 @@ def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Pa
             "locked_test_opened": False, "query_labels_used_for_selection": False,
         },
         "dev_target_group_evaluation": _target_group_eval(model, dev_selected, batch_size=batch_size, noise_level=1.0),
+        "depth_representation_audit": _depth_representation_audit(model, dev_selected, batch_size=batch_size, noise_level=1.0),
         "prompt_conditioning": _prompt_eval(model, vocabulary, prompts, depth=model.max_depth, generation_tokens=generation_tokens),
         "claim_boundary": (
             "Development-only diagnostic of a fixed prefix checkpoint. It separates "
@@ -373,6 +462,7 @@ def main() -> None:
     print(json.dumps({
         "protocol": report["protocol"],
         "dev_target_group_evaluation": report["dev_target_group_evaluation"],
+        "depth_representation_audit": report["depth_representation_audit"],
         "prompt_conditioning_summary": {
             k: v for k, v in report["prompt_conditioning"].items() if k not in ("rows", "generation")
         },
