@@ -59,6 +59,7 @@ def calibrate_generation(
     model.load_state_dict(checkpoint["state_dict"], strict=True)
     model.eval()
 
+    noise_levels = tuple(noise_levels)
     prompts = []
     for row in dev_rows[:3]:
         text = row["text"]
