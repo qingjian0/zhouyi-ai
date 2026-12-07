@@ -39,7 +39,7 @@ jobs:
           path: .cache/native-unicode-corpus
           repository: qingjian0/zhouyi-ai
           run-id: 47710920998
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Train full-cohort CC0 Unicode wavefront pilot
         run: |
           python -m prototype.classiang_unicode_wavefront_pretrain \
