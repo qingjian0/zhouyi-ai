@@ -13,6 +13,10 @@ on:
       - "prototype/classiang_unicode_prefix_diagnostic.py"
       - "tests/test_classiang_unicode_prefix_diagnostic.py"
 
+concurrency:
+  group: unicode-prefix-context-path-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   actions: read
