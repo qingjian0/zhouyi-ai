@@ -32,7 +32,7 @@ class UnicodePrefixNextTokenTests(unittest.TestCase):
         for row, position in enumerate(positions.tolist()):
             self.assertEqual(int(inputs[row, position]), self.vocabulary.mask_token_id)
             self.assertTrue(torch.all(inputs[row, position + 1:] == PAD_ID))
-            self.assertEqual(int(noise[row, position]), 0.575)
+            self.assertAlmostEqual(float(noise[row, position]), 0.575, places=6)
             self.assertTrue(torch.all(noise[row, :position] == 0))
         self.assertEqual(targets.tolist(), [5, 5])
 
