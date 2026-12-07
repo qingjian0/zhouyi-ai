@@ -20,15 +20,12 @@ if torch is not None:
 class CausalDualTimescaleMemoryTests(unittest.TestCase):
     def test_fast_and_slow_retention_are_distinct_at_initialization(self):
         model = CausalDualTimescaleMemory(12)
-        fast = model.fast_memory
-        slow = model.slow_memory
-
-        fast_decay = fast.decay_min + (
-            fast.decay_max - fast.decay_min
-        ) * torch.sigmoid(fast.decay_projection.bias)
-        slow_decay = slow.decay_min + (
-            slow.decay_max - slow.decay_min
-        ) * torch.sigmoid(slow.decay_projection.bias)
+        fast_decay = model.fast_decay_min + (
+            model.fast_decay_max - model.fast_decay_min
+        ) * torch.sigmoid(model.fast_decay_projection.bias)
+        slow_decay = model.slow_decay_min + (
+            model.slow_decay_max - model.slow_decay_min
+        ) * torch.sigmoid(model.slow_decay_projection.bias)
 
         torch.testing.assert_close(
             fast_decay, torch.full_like(fast_decay, 0.90), atol=1e-6, rtol=1e-6,
