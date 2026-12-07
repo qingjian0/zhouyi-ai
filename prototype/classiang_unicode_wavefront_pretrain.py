@@ -121,10 +121,13 @@ def _batches(windows, *, batch_size: int, max_seq_len: int, seed: int, epoch: in
         yield _collate([windows[index] for index in indices[start:start + batch_size]], max_seq_len)
 
 
-def _evaluate(model, windows, *, batch_size: int, seed: int) -> dict:
+def _evaluate(model, windows, *, batch_size: int, seed: int, unigram_counts: torch.Tensor) -> dict:
     model.eval()
     sums = [0.0] * model.max_depth
     counts = 0
+    unigram_nll_bits_sum = 0.0
+    unigram_prior = (unigram_counts.to(dtype=torch.float64) + 1.0)
+    unigram_prior = unigram_prior / unigram_prior.sum()
     with torch.no_grad():
         for batch_index, targets in enumerate(_batches(
             windows, batch_size=batch_size, max_seq_len=model.config.max_seq_len,
@@ -140,11 +143,15 @@ def _evaluate(model, windows, *, batch_size: int, seed: int) -> dict:
             valid = mask & targets.ne(PAD_ID)
             count = int(valid.sum().item())
             counts += count
+            target_ids = targets[valid].long()
+            unigram_nll_bits_sum += float((-torch.log2(unigram_prior[target_ids])).sum().item())
             for depth, logits in enumerate(output["logits_by_depth"]):
                 loss = F.cross_entropy(logits[valid].float(), targets[valid], reduction="mean")
                 sums[depth] += float(loss.item()) * count
     return {
         "masked_target_count": counts,
+        "unigram_baseline_nll_bits_per_codepoint": unigram_nll_bits_sum / max(1, counts),
+        "uniform_baseline_nll_bits_per_codepoint": math.log2(model.vocab_size),
         "per_depth": {
             str(depth + 1): {
                 "mean_cross_entropy_nats": sums[depth] / max(1, counts),
@@ -317,8 +324,18 @@ def train_unicode_wavefront(
     model=NativeUnicodeMaskedSuffixDenoiser(
         vocabulary,dimension=dimension,slots=slots,max_seq_len=max_seq_len,max_depth=max_depth,
     )
+    unigram_counts = torch.ones(model.vocab_size, dtype=torch.float64)
+    for window in train_windows:
+        for token in window:
+            if UNICODE_UNK_ID <= token < model.vocab_size:
+                unigram_counts[token] += 1.0
+    initial_validation = _evaluate(
+        model, dev_windows, batch_size=batch_size, seed=seed+31337,
+        unigram_counts=unigram_counts,
+    )
     optimizer=torch.optim.AdamW(model.parameters(),lr=learning_rate,weight_decay=0.01)
     epochs_report=[]
+    validation=None
     for epoch in range(epochs):
         model.train()
         total=0;batch_count=0;losses=[0.0]*max_depth
@@ -343,10 +360,25 @@ def train_unicode_wavefront(
             for depth in range(max_depth):
                 losses[depth]+=metrics[f"depth_{depth+1}_cross_entropy"]*count
         if total<1: raise ValueError("training produced no masked targets")
-        epochs_report.append({"epoch":epoch+1,"batches":batch_count,"masked_targets":total,
-                              "per_depth_cross_entropy_nats":{str(d+1):losses[d]/total for d in range(max_depth)}})
+        validation = _evaluate(
+            model, dev_windows, batch_size=batch_size,
+            seed=seed+31337, unigram_counts=unigram_counts,
+        )
+        epochs_report.append({
+            "epoch":epoch+1,
+            "batches":batch_count,
+            "masked_targets":total,
+            "per_depth_cross_entropy_nats":{str(d+1):losses[d]/total for d in range(max_depth)},
+            "validation_nll_bits_per_codepoint":{
+                depth:metrics["nll_bits_per_codepoint"]
+                for depth,metrics in validation["per_depth"].items()
+            },
+            "validation_unigram_baseline_nll_bits_per_codepoint":validation["unigram_baseline_nll_bits_per_codepoint"],
+            "validation_uniform_baseline_nll_bits_per_codepoint":validation["uniform_baseline_nll_bits_per_codepoint"],
+        })
 
-    validation=_evaluate(model,dev_windows,batch_size=batch_size,seed=seed+31337)
+    if validation is None:
+        raise RuntimeError("no validation result produced")
     generation=_generation(
         model,vocabulary,dev_rows,generation_tokens=generation_tokens,wavefront_steps=wavefront_steps,
     )
@@ -376,7 +408,8 @@ def train_unicode_wavefront(
         "dev_unknown_codepoint_rate":dev_unknown/max(1,dev_codepoints),
         "source_seed_manifest_sha256":admission.get("source_seed_manifest_sha256"),
         "pretraining_admission_ledger_sha256":admission.get("admission_ledger_sha256"),
-        "epoch_metrics":epochs_report,"validation":validation,"generation":generation,
+        "epoch_metrics":epochs_report,"initial_validation":initial_validation,
+        "validation":validation,"generation":generation,
         "checkpoint_sha256":_sha256_file(checkpoint),
         "locked_test_opened":False,"semantic_gold_used":False,
         "claim_boundary":"Codepoint-level tokens guarantee valid Unicode output, not semantic quality. Vocabulary is fitted only on selected train text; dev-only codepoints map to UNK. This is a small denoising-wavefront pilot, not an AR-equivalent decoder or a speedup claim.",
