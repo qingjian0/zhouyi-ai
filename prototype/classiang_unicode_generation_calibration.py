@@ -74,11 +74,57 @@ def calibrate_generation(
             "prompt": prompt, "prefix": prefix,
             "prompt_unknown_codepoints": prompt_unknown,
             "generation_tokens": count,
+            "next_char": text[len(prompt)] if len(text) > len(prompt) else None,
+            "next_token_id": vocabulary.char_to_id.get(text[len(prompt)], 3) if len(text) > len(prompt) else None,
         })
     if len(prompts) < 2:
         raise ValueError("calibration requires at least two validation prompts")
 
     results = []
+    prompt_logit_sensitivity = []
+    for noise_level in noise_levels:
+        for depth in range(1, model.max_depth + 1):
+            distributions = []
+            prompt_rows = []
+            for item in prompts:
+                prefix = item["prefix"]
+                mask_slot = torch.full((1, 1), model.mask_token_id, dtype=prefix.dtype)
+                input_ids = torch.cat((prefix, mask_slot), dim=1)
+                noise = torch.zeros((1, input_ids.shape[1]), dtype=torch.float32)
+                noise[:, -1] = float(noise_level)
+                logits = model(input_ids, mask_ratio=noise, depths=(depth,))["logits_by_depth"][0][0, -1].float()
+                logits[0] = -torch.inf
+                logits[1] = -torch.inf
+                logits[2] = -torch.inf
+                probabilities = torch.softmax(logits, dim=-1)
+                distributions.append(probabilities)
+                predicted_id = int(probabilities.argmax().item())
+                target_id = item["next_token_id"]
+                prompt_rows.append({
+                    "prompt": item["prompt"],
+                    "next_char": item["next_char"],
+                    "predicted_token_id": predicted_id,
+                    "target_token_id": target_id,
+                    "target_nll_nats": float(-torch.log(probabilities[target_id].clamp_min(1e-12)).item()) if target_id is not None else None,
+                    "top1_correct": predicted_id == target_id if target_id is not None else None,
+                })
+            pairwise_jsd = []
+            for left in range(len(distributions)):
+                for right in range(left + 1, len(distributions)):
+                    p, q = distributions[left], distributions[right]
+                    midpoint = (p + q) * 0.5
+                    jsd = 0.5 * torch.sum(p * (torch.log(p.clamp_min(1e-12)) - torch.log(midpoint.clamp_min(1e-12))))
+                    jsd += 0.5 * torch.sum(q * (torch.log(q.clamp_min(1e-12)) - torch.log(midpoint.clamp_min(1e-12))))
+                    pairwise_jsd.append(float(jsd.item()))
+            prompt_logit_sensitivity.append({
+                "noise_level": float(noise_level),
+                "depth": depth,
+                "distinct_top1_count": len({row["predicted_token_id"] for row in prompt_rows}),
+                "mean_pairwise_jsd_nats": sum(pairwise_jsd) / len(pairwise_jsd) if pairwise_jsd else 0.0,
+                "mean_next_token_nll_nats": sum(row["target_nll_nats"] for row in prompt_rows if row["target_nll_nats"] is not None) / max(1, sum(row["target_nll_nats"] is not None for row in prompt_rows)),
+                "next_token_top1_accuracy": sum(bool(row["top1_correct"]) for row in prompt_rows if row["top1_correct"] is not None) / max(1, sum(row["top1_correct"] is not None for row in prompt_rows)),
+                "prompts": prompt_rows,
+            })
     for noise_level in noise_levels:
         if isinstance(noise_level, bool) or not isinstance(noise_level, (int, float)) or not 0 <= noise_level <= 1:
             raise ValueError("noise levels must be finite values in [0, 1]")
@@ -137,6 +183,7 @@ def calibrate_generation(
             "prompt_count": len(prompts),
             "locked_test_opened": False,
         },
+        "prompt_logit_sensitivity": prompt_logit_sensitivity,
         "results": results,
         "claim_boundary": "Inference-only calibration of mask-noise conditioning on the existing checkpoint. Prompt distinctness on three development prompts is a diagnostic, not a semantic-quality benchmark.",
     }
