@@ -142,3 +142,38 @@ Do not infer natural-language generation, classical understanding, symbolic reas
 ## 8. Current conclusion
 
 The implementation is an architecture candidate with correctness tests only. No benchmark accuracy, language quality, speed or parameter-efficiency claim is made. Keep it separate from #719/#736 until a matched experiment demonstrates value.
+
+
+## 8. First learned-recall result — exact head 059cf624
+
+The exact-head workflow [47776794918](https://github.com/qingjian0/zhouyi-ai/actions/runs/47776794918) passed the focused mechanism tests, benchmark-data tests, compile check, and the three-seed synthetic recall training/evaluation. Artifact: `classiang-associative-recall-059cf6243252f261ffd86a4842f8b844a48d3bb1` (artifact ID `16039909641`).
+
+Protocol:
+- Three seeds: 17, 29, 43.
+- Each model receives 300 optimizer steps × 128 examples per seed (38,400 training episodes).
+- Training episodes contain 2–6 writes; evaluation uses 2, 4, 6, 8, 10 and 12 writes, with 1,024 fresh episodes at each length.
+- Every episode regenerates a fresh mapping. Keys are sampled without replacement within an episode, so this first matrix deliberately excludes duplicate-key overwrite and collision behavior.
+- The three models use the same optimizer-step and example budgets, but this is not FLOP-matched.
+
+| Model | Mean accuracy, all lengths | Mean accuracy, 8–12 writes | Parameters | Recurrent state elements |
+|---|---:|---:|---:|---:|
+| Content-addressable memory | 66.02% | 51.23% | 2,286 | 144 |
+| Diagonal scan | 36.06% | 28.50% | 3,024 | 26 |
+| Plain same-width GRU control | 36.37% | 28.20% | 4,428 | 26 |
+
+The content-addressable model leads this controlled synthetic task across all three seeds and at the unseen 8–12-write lengths. This is evidence of useful learned in-context key/value retrieval in this particular task. It is not evidence of natural-language quality, semantic reasoning, long-context robustness, or superiority to the complete repository #719 model. The GRU here is a plain same-width PyTorch control, not the full #719 Classiang model. The content-addressable state is also 144 elements versus 26 for each recurrent control; parameter count is lower, but recurrent-state capacity is not matched.
+
+## 9. Known limitation and next experiment
+
+The current write rule is additive:
+`M_t = λ_t M_(t-1) + g_t k_t v_t^T`.
+With equal keys, equal decay 1 and equal write gates, repeated writes are accumulated and the normalized read returns their average. A new regression test records this behavior explicitly; the current module does **not** provide key-selective overwrite or erase.
+
+The first learned-recall benchmark samples keys without replacement, so it does not exercise this failure mode. Before any integration:
+1. Add a delta-rule / key-selective erase variant as a separate candidate; do not silently change the current baseline.
+2. Evaluate repeated-key overwrite, key collisions, distractor load, query distance and interference under controlled randomized streams.
+3. Hold out key/value combinations and sequence lengths, and include shuffled-history and no-memory controls.
+4. Compare with the full #719 GRU and #736 scan implementations, plus the existing slot/hyperedge workspace, with parameter, state, FLOP, latency and peak-memory accounting.
+5. Retain separate seeds and publish per-length/per-distance metrics, not only aggregate accuracy.
+
+The current result justifies this next synthetic-memory experiment. It does not justify wiring this module into the language model or changing the default architecture. The parent stack (#719 → #736 → #748) remains Draft; no merge to `dev` or `main` is implied.
