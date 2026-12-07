@@ -8,7 +8,7 @@ on:
       - 'prototype/classiang_recurrent_depth_pretrain.py'
       - 'prototype/classiang_parallel_scan.py'
       - 'tests/test_classiang_recurrent_depth.py'
-      - 'tests/test_classiang_recurrent_depth_pretrain.py'
+      - 'tests/test_classiang_native_recurrent_depth_pretrain.py'
       - '.github/workflows/native-classiang-recurrent-depth.yml'
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
           python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
       - name: Test shared recurrent depth and multi-depth supervision
-        run: python -m unittest tests.test_classiang_recurrent_depth tests.test_classiang_recurrent_depth_pretrain -v
+        run: python -m unittest tests.test_classiang_recurrent_depth tests.test_classiang_native_recurrent_depth_pretrain -v
       - name: Download exact admitted 619-row source corpus
         uses: actions/download-artifact@v4
         with:
