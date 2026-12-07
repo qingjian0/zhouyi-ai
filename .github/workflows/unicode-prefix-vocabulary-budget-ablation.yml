@@ -56,20 +56,20 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Train matched prefix candidate
         run: |
-          python -m prototype.classiang_unicode_prefix_next_token \\
-            --corpus-dir .cache/prefix-ablation/admitted_seed \\
-            --output-dir artifacts/prefix-ablation/${{ matrix.vocab_chars }}-${{ matrix.max_train_examples }} \\
-            --epochs 10 --batch-size 32 --dimension 32 --slots 8 \\
-            --max-seq-len 128 --max-depth 3 --local-kernel-size 5 \\
-            --learning-rate 0.0002 --seed 17 --generation-tokens 16 \\
-            --max-train-examples ${{ matrix.max_train_examples }} --max-dev-examples 4096 \\
+          python -m prototype.classiang_unicode_prefix_next_token \
+            --corpus-dir .cache/prefix-ablation/admitted_seed \
+            --output-dir artifacts/prefix-ablation/${{ matrix.vocab_chars }}-${{ matrix.max_train_examples }} \
+            --epochs 10 --batch-size 32 --dimension 32 --slots 8 \
+            --max-seq-len 128 --max-depth 3 --local-kernel-size 5 \
+            --learning-rate 0.0002 --seed 17 --generation-tokens 16 \
+            --max-train-examples ${{ matrix.max_train_examples }} --max-dev-examples 4096 \
             --unk-target-weight 1.0 --max-vocab-chars ${{ matrix.vocab_chars }}
       - name: Diagnose vocabulary coverage and prompt conditioning
         run: |
-          python -m prototype.classiang_unicode_prefix_diagnostic \\
-            --corpus-dir .cache/prefix-ablation/admitted_seed \\
-            --checkpoint artifacts/prefix-ablation/${{ matrix.vocab_chars }}-${{ matrix.max_train_examples }}/unicode-prefix-next-token.pt \\
-            --output artifacts/prefix-ablation/${{ matrix.vocab_chars }}-${{ matrix.max_train_examples }}/diagnostic.json \\
+          python -m prototype.classiang_unicode_prefix_diagnostic \
+            --corpus-dir .cache/prefix-ablation/admitted_seed \
+            --checkpoint artifacts/prefix-ablation/${{ matrix.vocab_chars }}-${{ matrix.max_train_examples }}/unicode-prefix-next-token.pt \
+            --output artifacts/prefix-ablation/${{ matrix.vocab_chars }}-${{ matrix.max_train_examples }}/diagnostic.json \
             --max-dev-examples 4096 --seed 17 --batch-size 64 --generation-tokens 16
       - name: Verify matched protocol and report summary
         env:
