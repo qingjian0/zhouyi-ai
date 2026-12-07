@@ -76,6 +76,7 @@ jobs:
           print(json.dumps({
             "protocol": protocol,
             "dev_target_group_evaluation": report["dev_target_group_evaluation"],
+            "gate_intervention_audit": report["gate_intervention_audit"],
             "prompt_conditioning_summary": {k:v for k,v in prompts.items() if k not in ("rows","generation")},
             "generation": {
               k:{kk:vv for kk,vv in v.items() if kk != "rows"}
