@@ -1,0 +1,67 @@
+name: CPG-EI 10-bit active ANF frontier
+
+on:
+  push:
+    branches: [research/cpg-ei-active-anf-10bit-frontier-20261207]
+    paths:
+      - 'prototype/cpg_ei_active_anf_10bit_frontier.py'
+      - 'tests/test_cpg_ei_active_anf_10bit_frontier.py'
+      - '.github/workflows/cpg-ei-active-anf-10bit-frontier.yml'
+  pull_request:
+    branches: [research/cpg-ei-active-anf-9bit-frontier-20261207]
+    paths:
+      - 'prototype/cpg_ei_active_anf_10bit_frontier.py'
+      - 'tests/test_cpg_ei_active_anf_10bit_frontier.py'
+      - '.github/workflows/cpg-ei-active-anf-10bit-frontier.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpg-ei-active-anf-10bit-frontier
+  cancel-in-progress: true
+
+jobs:
+  frontier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test 10-bit split and degree-5 basis
+        run: python -m unittest discover -s tests -p 'test_cpg_ei_active_anf_10bit_frontier.py' -v
+      - name: Run 64-family 10-bit active ANF frontier
+        run: |
+          python -m prototype.cpg_ei_active_anf_10bit_frontier \
+            --families 64 --input-dim 10 --output-dim 8 \
+            --seed 20261114 --degrees 3 4 5 \
+            --json artifacts/active-anf-10bit-frontier.json
+      - name: Verify report boundary and rank accounting
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path("artifacts/active-anf-10bit-frontier.json").read_text(encoding="utf-8"))
+          protocol=report["protocol"]
+          design=protocol["frontier_design"]
+          assert protocol["locked_labels_read"] is False
+          assert design["locked_labels_read"] is False
+          assert design["input_dim"] == 10
+          assert design["train_states_per_family"] == 512
+          assert design["development_queries_per_family"] == 256
+          assert design["locked_states_per_family"] == 256
+          assert design["degree_5_basis_size"] == 638
+          assert len(report["results"]) == 64*8*3
+          for row in report["results"]:
+              assert row["queries"] <= 256
+              assert row["final_rank"] <= row["basis_size"]
+          print(json.dumps(report["degree_summaries"],ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zhouyi-cpg-ei-active-anf-10bit-frontier-v1
+          path: artifacts/active-anf-10bit-frontier.json
+          if-no-files-found: error
+          retention-days: 30
