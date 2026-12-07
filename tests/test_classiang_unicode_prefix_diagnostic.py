@@ -150,6 +150,29 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
             self.assertEqual(components[name]["1"]["examples"], 4)
         self.assertTrue(model.training)
 
+    def test_activation_flow_audit_supports_open_gate_without_gate_module_hook(self):
+        model = NativeUnicodeLocalContextDenoiser(
+            self.vocabulary, dimension=8, slots=2,
+            max_seq_len=8, max_depth=2, local_kernel_size=3,
+            depth_gate_mode="open",
+        )
+        examples = [
+            ([BOS_ID, 4], 5),
+            ([BOS_ID, 5, 4], 6),
+            ([BOS_ID, 4, 5], 6),
+            ([BOS_ID, 5], 4),
+        ]
+        audit = _activation_flow_audit(
+            model, examples, batch_size=4, noise_level=1.0,
+        )
+        self.assertEqual(audit["configured_depth_gate_mode"], "open")
+        self.assertEqual(audit["bypassed_components"], ["depth_gate"])
+        self.assertEqual(audit["effective_open_gate_value"], 1.0)
+        self.assertNotIn("depth_gate", audit["components"])
+        self.assertIn("relation_fusion", audit["components"])
+        self.assertEqual(set(audit["components"]["updated_latent"]), {"1", "2"})
+        self.assertTrue(model.training)
+
     def test_gate_intervention_audit_reports_learned_and_forced_open_modes(self):
         model = NativeUnicodeLocalContextDenoiser(
             self.vocabulary, dimension=8, slots=2,

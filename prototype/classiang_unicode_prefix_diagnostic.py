@@ -399,9 +399,10 @@ def _activation_flow_audit(model, examples, *, batch_size: int, noise_level: flo
         "bidirectional_fusion": model.shared_update.context_fusion,
         "slot_workspace": model.shared_update.workspace,
         "relation_fusion": model.shared_update.relation_fusion,
-        "depth_gate": model.shared_update.depth_gate,
         "updated_latent": model.shared_update.norm,
     }
+    if model.shared_update.depth_gate_mode == "learned":
+        modules["depth_gate"] = model.shared_update.depth_gate
     if model.shared_update.local_projection is not None:
         modules["local_projection"] = model.shared_update.local_projection
 
@@ -475,6 +476,9 @@ def _activation_flow_audit(model, examples, *, batch_size: int, noise_level: flo
         result[name] = by_depth
     return {
         "noise_level": float(noise_level),
+        "configured_depth_gate_mode": model.shared_update.depth_gate_mode,
+        "bypassed_components": ["depth_gate"] if model.shared_update.depth_gate_mode == "open" else [],
+        "effective_open_gate_value": 1.0 if model.shared_update.depth_gate_mode == "open" else None,
         "components": result,
         "nonlinearity_diagnostics": nonlinearities,
         "interpretation_boundary": (
