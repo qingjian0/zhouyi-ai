@@ -20,7 +20,7 @@ concurrency:
 jobs:
   unicode-wavefront:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -45,19 +45,20 @@ jobs:
           python -m prototype.classiang_unicode_wavefront_pretrain \
             --corpus-dir .cache/native-unicode-corpus/admitted_seed \
             --license-cohort CC0-1.0 \
-            --checkpoint artifacts/native-unicode-wavefront-cc0.pt \
-            --report artifacts/native-unicode-wavefront-cc0-report.json \
+            --checkpoint artifacts/native-unicode-wavefront-cc0-5epoch.pt \
+            --report artifacts/native-unicode-wavefront-cc0-5epoch-report.json \
             --max-chars 2048 --dimension 32 --slots 8 \
             --max-seq-len 128 --max-depth 3 --batch-size 16 \
-            --epochs 1 --max-train-records 0 --max-dev-records 0 \
+            --epochs 5 --max-train-records 0 --max-dev-records 0 \
             --generation-tokens 16 --wavefront-steps 4 --seed 17
       - name: Verify Unicode-wavefront provenance and valid-output contract
         run: |
           python - <<'PY'
           import hashlib,json
           from pathlib import Path
-          checkpoint=Path("artifacts/native-unicode-wavefront-cc0.pt")
-          report=json.loads(Path("artifacts/native-unicode-wavefront-cc0-report.json").read_text(encoding="utf-8"))
+          checkpoint=Path("artifacts/native-unicode-wavefront-cc0-5epoch.pt")
+          report=json.loads(Path("artifacts/native-unicode-wavefront-cc0-5epoch-report.json").read_text(encoding="utf-8"))
+          assert report["config"]["epochs"]==5
           assert report["license_cohort"]=="CC0-1.0"
           assert report["train_record_count"]==386 and report["dev_record_count"]==12
           assert report["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
@@ -77,9 +78,9 @@ jobs:
       - name: Upload Unicode-wavefront checkpoint and report
         uses: actions/upload-artifact@v4
         with:
-          name: native-classiang-unicode-wavefront-pilot
+          name: native-classiang-unicode-wavefront-5epoch
           path: |
-            artifacts/native-unicode-wavefront-cc0.pt
-            artifacts/native-unicode-wavefront-cc0-report.json
+            artifacts/native-unicode-wavefront-cc0-5epoch.pt
+            artifacts/native-unicode-wavefront-cc0-5epoch-report.json
           if-no-files-found: error
           retention-days: 30
