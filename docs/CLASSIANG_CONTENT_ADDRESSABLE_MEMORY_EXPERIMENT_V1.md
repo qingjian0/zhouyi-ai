@@ -122,6 +122,9 @@ References:
 - Wang, Shi and Fox, "Test-time regression: a unifying framework for designing sequence models with associative memory", JMLR 27(169), 2026: https://www.jmlr.org/papers/v27/25-0903.html
 - Lee et al., "How Linear Attention Remembers", arXiv:2609.33093, 2026: https://arxiv.org/abs/2609.33093
 - Lindqvist and Orvieto, "Eliciting the Recall Capacity of Linear Attention", arXiv:2611.32969, 2026: https://arxiv.org/abs/2611.32969
+- Yang, Kautz and Hatamizadeh, "Gated Delta Networks: Improving Mamba2 with Delta Rule", ICLR 2025: https://proceedings.iclr.cc/paper_files/paper/2025/hash/4904fad153f6434a7bcf04465d4be2cc-Abstract-Conference.html
+- Hatamizadeh, Choi and Kautz, "Gated DeltaNet-2: Decoupling Erase and Write in Linear Attention", arXiv:2605.22791, 2026: https://arxiv.org/abs/2605.22791
+- Oh et al., "Integral DeltaNet: Improved Linear Attention with Adaptive Memory Integration", arXiv:2611.32063, 2026: https://arxiv.org/abs/2611.32063
 
 ## 7. First learned-recall result (three-model pilot)
 
@@ -186,6 +189,8 @@ Do not infer natural-language generation, classical understanding, symbolic reas
 
 ## 10. Current conclusion
 
-The additive content-addressable memory has a clear advantage over the simple scan and vanilla GRU controls on this small synthetic recall task. The sequential delta-rule candidate improves latest-write retrieval when keys repeat, while remaining close to additive memory on unique-key recall.
+The additive content-addressable memory and sequential delta-rule memory both substantially outperform the query-only, diagonal-scan and vanilla-GRU controls in this small synthetic recall setting. They have complementary behavior: additive memory is slightly better on unique-key overall recall, while delta-rule is consistently better on repeated-key latest-write retrieval across the three tested seeds.
+
+The next architecture candidate should test a **dual-timescale memory**: a fast delta state for precise edits/overwrites plus a slower integral or additive trace for retaining older associations, with separate erase/write gates and a learned query-time read mixer. This is motivated by Integral DeltaNet's fast/integral state pairing and Gated DeltaNet-2's decoupled erase/write controls; those large-scale results are motivation and baselines, not validation of a small Classiang implementation.
 
 These results justify broader synthetic testing, not text-model integration. The candidates remain isolated from the default architecture and all existing checkpoints. The PR stack (#719 → #736 → #748) remains Draft; do not merge this branch independently. No locked-test data, semantic Gold status, tokenizer, corpus admission or production inference path was changed.
