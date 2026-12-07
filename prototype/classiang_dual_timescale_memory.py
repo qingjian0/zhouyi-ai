@@ -26,6 +26,8 @@ class CausalDualTimescaleMemory(nn.Module):
     """Mix a fast overwrite-capable state with a slower additive association trace.
 
     The two paths are independent candidates with separate decay/write gates.
+    Defaults initialize the fast delta state at 0.90 retention and the slow
+    additive trace at 0.99 retention, with independently trainable projections.
     A learned position-wise gate chooses how much of each path contributes to
     the output. This is a compositional experiment, not a claim of novelty.
     """
@@ -36,10 +38,12 @@ class CausalDualTimescaleMemory(nn.Module):
         *,
         key_dim: int = 8,
         value_dim: int = 4,
-        slow_decay_min: float = 0.90,
-        slow_decay_max: float = 0.999,
-        fast_decay_min: float = 0.90,
-        fast_decay_max: float = 0.999,
+        slow_decay_min: float = 0.95,
+        slow_decay_max: float = 0.9999,
+        slow_initial_decay: float = 0.99,
+        fast_decay_min: float = 0.80,
+        fast_decay_max: float = 0.97,
+        fast_initial_decay: float = 0.90,
     ) -> None:
         super().__init__()
         self.d_model = d_model
@@ -50,6 +54,7 @@ class CausalDualTimescaleMemory(nn.Module):
             value_dim=value_dim,
             decay_min=fast_decay_min,
             decay_max=fast_decay_max,
+            initial_decay=fast_initial_decay,
         )
         self.slow_memory = CausalContentAddressableMemory(
             d_model,
@@ -58,6 +63,7 @@ class CausalDualTimescaleMemory(nn.Module):
             value_dim=value_dim,
             decay_min=slow_decay_min,
             decay_max=slow_decay_max,
+            initial_decay=slow_initial_decay,
         )
         self.read_mix = nn.Linear(3 * d_model, d_model)
 
