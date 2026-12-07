@@ -98,6 +98,7 @@ def _summarize_outputs(outputs: list[str]) -> dict:
 
 def evaluate_checkpoint(
     checkpoint: str | Path, *, max_new_tokens: int = 160,
+    tokenizer_path_override: str | Path | None = None,
     sampling_temperatures: tuple[float, ...] | list[float] = (),
     sampling_seeds: tuple[int, ...] | list[int] = (17, 29, 43),
 ) -> dict:
@@ -118,8 +119,23 @@ def evaluate_checkpoint(
     from prototype.classiang_native_language import (
         BOS_ID, BYTE_OFFSET, decode_utf8_bytes, encode_utf8_bytes, load_native_language_checkpoint,
     )
+    from prototype.classiang_native_char_tokenizer import CharacterByteFallbackTokenizer
 
     model = load_native_language_checkpoint(checkpoint, map_location="cpu")
+    tokenizer = None
+    if model.config.tokenizer_sha256 is not None:
+        tokenizer_path = (
+            Path(tokenizer_path_override)
+            if tokenizer_path_override is not None
+            else Path(checkpoint).with_suffix(".tokenizer.json")
+        )
+        tokenizer = CharacterByteFallbackTokenizer.load(tokenizer_path)
+        if tokenizer.sha256 != model.config.tokenizer_sha256:
+            raise ValueError("checkpoint/tokenizer SHA-256 mismatch")
+        if tokenizer.vocab_size != model.config.vocab_size:
+            raise ValueError("checkpoint/tokenizer vocabulary size mismatch")
+    elif tokenizer_path_override is not None:
+        raise ValueError("a tokenizer path was supplied for a byte-only checkpoint")
     model.eval()
     rows = []
     serial_outputs = []
@@ -127,7 +143,12 @@ def evaluate_checkpoint(
     block_size = model.config.parallel_prediction_horizon
     with torch.no_grad():
         for prompt in DEFAULT_PROMPTS:
-            prompt_ids = torch.tensor([[BOS_ID, *encode_utf8_bytes(prompt, add_special_tokens=False)]], dtype=torch.long)
+            prompt_tokens = (
+                tokenizer.encode(prompt, add_special_tokens=False)
+                if tokenizer is not None
+                else encode_utf8_bytes(prompt, add_special_tokens=False)
+            )
+            prompt_ids = torch.tensor([[BOS_ID, *prompt_tokens]], dtype=torch.long)
             generated, _ = model.generate_stream(
                 prompt_ids, max_new_tokens=max_new_tokens, temperature=1.0,
                 do_sample=False,
@@ -138,12 +159,26 @@ def evaluate_checkpoint(
             )
             token_ids = generated[0].tolist()
             parallel_token_ids = parallel_generated[0].tolist()
-            text, utf8_valid = _decode_generated(
-                token_ids, byte_offset=BYTE_OFFSET, decode_utf8_bytes=decode_utf8_bytes,
-            )
-            parallel_text, parallel_utf8_valid = _decode_generated(
-                parallel_token_ids, byte_offset=BYTE_OFFSET, decode_utf8_bytes=decode_utf8_bytes,
-            )
+            if tokenizer is None:
+                text, utf8_valid = _decode_generated(
+                    token_ids, byte_offset=BYTE_OFFSET, decode_utf8_bytes=decode_utf8_bytes,
+                )
+                parallel_text, parallel_utf8_valid = _decode_generated(
+                    parallel_token_ids, byte_offset=BYTE_OFFSET, decode_utf8_bytes=decode_utf8_bytes,
+                )
+            else:
+                try:
+                    text = tokenizer.decode(token_ids, errors="strict")
+                    utf8_valid = True
+                except UnicodeDecodeError:
+                    text = tokenizer.decode(token_ids, errors="replace")
+                    utf8_valid = False
+                try:
+                    parallel_text = tokenizer.decode(parallel_token_ids, errors="strict")
+                    parallel_utf8_valid = True
+                except UnicodeDecodeError:
+                    parallel_text = tokenizer.decode(parallel_token_ids, errors="replace")
+                    parallel_utf8_valid = False
             serial_outputs.append(text)
             parallel_outputs.append(parallel_text)
             rows.append({
@@ -173,19 +208,29 @@ def evaluate_checkpoint(
                 for seed in seeds:
                     torch.manual_seed(seed)
                     for prompt in DEFAULT_PROMPTS:
-                        prompt_ids = torch.tensor(
-                            [[BOS_ID, *encode_utf8_bytes(prompt, add_special_tokens=False)]],
-                            dtype=torch.long,
+                        prompt_tokens = (
+                            tokenizer.encode(prompt, add_special_tokens=False)
+                            if tokenizer is not None
+                            else encode_utf8_bytes(prompt, add_special_tokens=False)
                         )
+                        prompt_ids = torch.tensor([[BOS_ID, *prompt_tokens]], dtype=torch.long)
                         sampled, _ = model.generate_stream(
                             prompt_ids, max_new_tokens=max_new_tokens,
                             temperature=float(temperature), do_sample=True,
                         )
                         token_ids = sampled[0].tolist()
-                        text, utf8_valid = _decode_generated(
-                            token_ids, byte_offset=BYTE_OFFSET,
-                            decode_utf8_bytes=decode_utf8_bytes,
-                        )
+                        if tokenizer is None:
+                            text, utf8_valid = _decode_generated(
+                                token_ids, byte_offset=BYTE_OFFSET,
+                                decode_utf8_bytes=decode_utf8_bytes,
+                            )
+                        else:
+                            try:
+                                text = tokenizer.decode(token_ids, errors="strict")
+                                utf8_valid = True
+                            except UnicodeDecodeError:
+                                text = tokenizer.decode(token_ids, errors="replace")
+                                utf8_valid = False
                         sampled_outputs.append(text)
                         row = {
                             "temperature": float(temperature),
@@ -223,6 +268,15 @@ def evaluate_checkpoint(
         "checkpoint": str(checkpoint),
         "parameter_count": model.parameter_count(),
         "architecture": model.architecture,
+        "tokenizer": (
+            {
+                "type": "character_byte_fallback",
+                "sha256": tokenizer.sha256,
+                "vocab_size": tokenizer.vocab_size,
+                "character_token_count": len(tokenizer.characters),
+            }
+            if tokenizer is not None else {"type": "utf8_bytes", "sha256": None, "vocab_size": model.config.vocab_size}
+        ),
         "decode": "greedy",
         "parallel_decode": "parallel_greedy",
         "sampling_diagnostics": sampling_diagnostics,
@@ -267,11 +321,14 @@ def main(argv=None) -> int:
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--report", required=True)
     parser.add_argument("--max-new-tokens", type=int, default=160)
+    parser.add_argument("--tokenizer", default=None, help="tokenizer JSON for extended character-byte checkpoints; defaults beside checkpoint")
     parser.add_argument("--sampling-temperatures", type=float, nargs="*", default=[])
     parser.add_argument("--sampling-seeds", type=int, nargs="*", default=[17, 29, 43])
     args = parser.parse_args(argv)
     report = evaluate_checkpoint(
-        args.checkpoint, max_new_tokens=args.max_new_tokens,
+        args.checkpoint,
+        max_new_tokens=args.max_new_tokens,
+        tokenizer_path_override=args.tokenizer,
         sampling_temperatures=args.sampling_temperatures,
         sampling_seeds=args.sampling_seeds,
     )

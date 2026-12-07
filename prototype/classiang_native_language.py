@@ -20,9 +20,9 @@ try:
 except ImportError as exc:  # pragma: no cover
     raise ImportError("Install the optional model extra: pip install -e '.[model]'") from exc
 
-PAD_ID, BOS_ID, EOS_ID = 0, 1, 2
-BYTE_OFFSET = 3
-VOCAB_SIZE = 259
+from prototype.classiang_native_token_ids import (
+    PAD_ID, BOS_ID, EOS_ID, BYTE_OFFSET, BYTE_COUNT, VOCAB_SIZE,
+)
 
 
 def encode_utf8_bytes(text: str, *, add_special_tokens: bool = True) -> list[int]:
@@ -62,7 +62,11 @@ def _utf8_advance_state(
     remaining, low, high = state
     if token_id in (BOS_ID, EOS_ID):
         return _UTF8_BOUNDARY_STATE if remaining == 0 else None
-    if token_id < BYTE_OFFSET or token_id >= VOCAB_SIZE:
+    # Additional tokenizer IDs represent complete Unicode code points.
+    # They may only appear at a UTF-8 code-point boundary.
+    if token_id >= VOCAB_SIZE:
+        return _UTF8_BOUNDARY_STATE if remaining == 0 else None
+    if token_id < BYTE_OFFSET:
         return None
     byte = token_id - BYTE_OFFSET
     if remaining:
@@ -127,7 +131,13 @@ def _utf8_states_from_prompt(input_ids: Tensor, *, chunk_size: int) -> tuple[tup
 
 def _utf8_allowed_token_ids(
     state: tuple[int, int, int], *, remaining_steps_after: int,
+    vocab_size: int = VOCAB_SIZE,
 ) -> tuple[int, ...]:
+    if (
+        isinstance(vocab_size, bool) or not isinstance(vocab_size, int)
+        or vocab_size < VOCAB_SIZE
+    ):
+        raise ValueError("vocab_size must be at least the canonical byte vocabulary size")
     remaining, low, high = state
     if remaining:
         if remaining_steps_after < remaining - 1:
@@ -140,6 +150,7 @@ def _utf8_allowed_token_ids(
         allowed.extend(BYTE_OFFSET + byte for byte in range(0xE0, 0xF0))
     if remaining_steps_after >= 3:
         allowed.extend(BYTE_OFFSET + byte for byte in range(0xF0, 0xF5))
+    allowed.extend(range(VOCAB_SIZE, vocab_size))
     allowed.append(EOS_ID)
     return tuple(allowed)
 
@@ -163,7 +174,9 @@ def _select_generation_tokens(
                 allowed[row] = True
                 continue
             token_ids = _utf8_allowed_token_ids(
-                state, remaining_steps_after=remaining_steps_after,
+                state,
+                remaining_steps_after=remaining_steps_after,
+                vocab_size=logits.shape[-1],
             )
             allowed[row, list(token_ids)] = True
         if torch.any(~allowed.any(dim=-1)):
@@ -227,10 +240,23 @@ class NativeLanguageConfig:
     max_seq_len: int = 512
     dropout: float = 0.0
     parallel_prediction_horizon: int = 4
+    tokenizer_sha256: str | None = None
 
     def __post_init__(self) -> None:
-        if self.vocab_size != VOCAB_SIZE:
-            raise ValueError("the canonical UTF-8 byte vocabulary has exactly 259 IDs")
+        if (
+            isinstance(self.vocab_size, bool)
+            or not isinstance(self.vocab_size, int)
+            or self.vocab_size < VOCAB_SIZE
+        ):
+            raise ValueError("vocab_size must be at least the canonical UTF-8 byte vocabulary size")
+        if self.tokenizer_sha256 is not None and (
+            not isinstance(self.tokenizer_sha256, str)
+            or len(self.tokenizer_sha256) != 64
+            or any(char not in "0123456789abcdef" for char in self.tokenizer_sha256)
+        ):
+            raise ValueError("tokenizer_sha256 must be a lowercase SHA-256 digest")
+        if self.vocab_size > VOCAB_SIZE and self.tokenizer_sha256 is None:
+            raise ValueError("extended vocabularies require a tokenizer_sha256")
         if self.d_model < 8 or self.n_layers < 1 or self.num_classiang_slots < 2:
             raise ValueError("invalid native language model dimensions")
         if self.max_seq_len < 2 or not 0.0 <= self.dropout < 1.0:
@@ -512,6 +538,12 @@ class NativeClassiangLanguageModel(nn.Module):
     def __init__(self, config: NativeLanguageConfig = NativeLanguageConfig()) -> None:
         super().__init__()
         self.config = config
+        if config.tokenizer_sha256 is not None:
+            self.architecture = (
+                "utf8-byte-embedding+train-only-char-token+byte-fallback+"
+                "causal-gru+shared-classiang-slot-hyperedge-workspace+"
+                "multi-offset-parallel-span-head+structure-head"
+            )
         self.token_embedding = nn.Embedding(config.vocab_size, config.d_model, padding_idx=PAD_ID)
         self.position_embedding = nn.Embedding(config.max_seq_len, config.d_model)
         self.blocks = nn.ModuleList([NativeLanguageBlock(config) for _ in range(config.n_layers)])
