@@ -45,6 +45,29 @@ The prototype is isolated in \`prototype/classiang_content_addressable_memory.py
 
 It currently supplies a tested memory primitive and trainable projection module. It is not yet wired into a text language model, and synthetic retrieval tests do not demonstrate learned reasoning.
 
+## 4A. Relationship to existing Zhouyi-AI memory and reasoning systems
+
+This experiment is **not a replacement for the repository's existing persistent memory or symbolic retrieval stack**:
+
+- `prototype/zpcm_memory.py` (ZPCM) is an append-only, provenance-preserving SQLite event projection with typed assertions, bounded scopes and durable retrieval. Its purpose is evidence governance and persistent memory, not differentiable token-time recall.
+- `prototype/m2_memory_packet.py` and `prototype/m2_memory_lexical_retrieval.py` build bounded evidence packets and perform lexical candidate retrieval. The lexical retriever is deliberately not semantic/vector retrieval.
+- `prototype/classiang_native.py` and `prototype/classiang_native_nonpath_mapping.py` operate on evidence-bound SymbolGraphs and typed binary/n-ary relations. The non-path mapping adapter reuses the M57/M58 solver; it is a bounded structural mapping operation, not a learned in-sequence language memory.
+- `docs/LONG_CONTEXT_MEMORY_RUNTIME_V1_2026-11-12.md` defines the external-evidence/active-working-set separation, RSS budgets and K0/K1/K2 acceptance. Those budgets remain targets, not achieved measurements.
+
+The proposed fast-weight state is a different layer: a **trainable, short-lived latent memory inside the sequence model**. It carries no durable source references, license provenance, event history or restart persistence. It must never become a second evidence ledger. If eventually integrated, the intended composition is: ZPCM/M2 retrieve source-grounded evidence; the language model's latent memory supports within-sequence contextual recall; the native SymbolGraph/hyperedge stack performs explicit structural composition. These layers must be evaluated independently and end-to-end.
+
+## 4B. Novelty and prior-art boundary
+
+The recurrence in this prototype is a normalized, decayed linear-attention / fast-weight memory form. It is **not a new memory principle**. Its research value is whether this compact realization composes cleanly with Classiang's causal scan and gives useful recall at the project's parameter/state budget.
+
+Relevant prior work makes the limits explicit:
+- Test-time regression unifies linear attention, state-space models, fast-weight programmers and other sequence layers as associative recall mechanisms. This prototype belongs to that family; it should not be described as a novel alternative to attention merely because it uses a matrix-shaped recurrent state.
+- Mamba-3 uses richer recurrent dynamics, complex-valued updates and MIMO to improve retrieval and state tracking; it is a stronger comparison point than a diagonal scan alone.
+- Recent analysis of linear-attention memory finds selective content writes and reads but also cross-fact interference, and shows recall degrades as memory load increases. Capacity and interference therefore need direct measurement.
+- Recent synthetic recall work finds linear-attention models may have substantial recall capacity, but ordinary LM training does not reliably teach context copying; explicit recall supervision can improve it. This makes training objective/recall curriculum as important to test as the architecture itself.
+
+The experiment must compare against GRU, diagonal scan, and at least one stronger associative-recall baseline (e.g. a delta-rule / Gated DeltaNet-style update where practical). It must test overwrite, collisions, interference under growing memory load, held-out key/value pairs and longer-than-training sequences. A passing exact one-step unit test is necessary but not evidence of learned recall.
+
 ## 5. Required experiments before integration
 
 ### A. Mechanism correctness
