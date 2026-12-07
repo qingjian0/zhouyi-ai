@@ -13,6 +13,7 @@ if torch is not None:
         KEYS,
         VALUES,
         make_recall_batch,
+        recall_write_mask,
     )
 
 
@@ -55,6 +56,15 @@ class AssociativeRecallBenchmarkTests(unittest.TestCase):
             if len(set(key_ids.tolist())) < len(key_ids):
                 has_duplicate = True
         self.assertTrue(has_duplicate, "fixture should include at least one repeated key")
+
+    def test_query_marker_is_excluded_from_write_mask(self):
+        inputs, _targets = make_recall_batch(
+            16, 6, generator=torch.Generator().manual_seed(515),
+        )
+        mask = recall_write_mask(inputs)
+        self.assertEqual(tuple(mask.shape), tuple(inputs.shape[:2]))
+        self.assertTrue(bool(mask[:, :-1].all()))
+        self.assertFalse(bool(mask[:, -1].any()))
 
     def test_same_seed_reproduces_identical_batch(self):
         left, left_targets = make_recall_batch(
