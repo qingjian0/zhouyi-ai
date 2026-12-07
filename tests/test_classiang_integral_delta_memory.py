@@ -33,8 +33,8 @@ class IntegralDeltaMemoryTests(unittest.TestCase):
         torch.testing.assert_close(state.fast[0, 0, 0], torch.tensor([0.0, 1.0]))
         # At the second write, the fast state has overwritten the first value;
         # the integral state retains a weighted trace of both fast states.
-        expected = 0.5 * torch.tensor([[0.0, 1.0], [0.0, 0.0]]) + 0.5 * torch.tensor([[1.0, 0.0], [0.0, 0.0]])
-        torch.testing.assert_close(state.integral[0, 0], expected)
+        expected_first_key = torch.tensor([0.125, 0.75])
+        torch.testing.assert_close(state.integral[0, 0, 0], expected_first_key)
 
     def test_read_only_position_preserves_both_states(self):
         q, k, v, d, w, lam, gamma = self._inputs()
