@@ -105,6 +105,7 @@ def build_demo_result() -> dict:
             "semantic_status": item.semantic_status,
             "inference_status": exchange.inference.status.value,
             "prediction": exchange.prediction,
+            "context": json.loads(exchange.input_payload_json)["graph_slice"]["context"],
             "evidence_refs": list(exchange.candidate.evidence_refs),
             "commit_digest": exchange.commit.commit_digest,
         })
