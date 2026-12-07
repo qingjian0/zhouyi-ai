@@ -15,6 +15,11 @@ from typing import Any, Callable, Mapping
 
 from prototype.e09_authority_services import E09Clock, E09VerifierService
 from prototype.e09_domain_registry import E09DomainRegistry
+from prototype.e09_snapshot_manifest import (
+    SignedSnapshotManifestVerifier,
+    SnapshotCheckpointStore,
+    SnapshotManifestError,
+)
 from prototype.e12a6_unix_socket import E12A6PeerCredentials, E12A6UnixSocketServer
 from prototype.shared_evidence_protocol import SQLiteEvidenceStore
 
@@ -36,6 +41,9 @@ class E09VerifierRuntime:
         self,
         *,
         snapshot_database_path: str | Path,
+        snapshot_manifest_path: str | Path | None = None,
+        snapshot_checkpoint_store: SnapshotCheckpointStore | None = None,
+        snapshot_signature_verifier: Callable[[str, str, bytes, str], bool] | None = None,
         socket_path: str | Path,
         signature_verifier: Callable[[str, str, bytes, str], bool],
         verifier_id: str,
@@ -48,6 +56,22 @@ class E09VerifierRuntime:
         clock: E09Clock | None = None,
     ) -> None:
         self.snapshot_database_path = Path(snapshot_database_path)
+        if (snapshot_manifest_path is None or snapshot_checkpoint_store is None
+                or not callable(snapshot_signature_verifier)):
+            raise E09VerifierRuntimeError(
+                "E09 verifier requires a signed snapshot manifest, external monotonic checkpoint, "
+                "and dedicated snapshot signature verifier"
+            )
+        self.snapshot_manifest_path = Path(snapshot_manifest_path)
+        if not self.snapshot_database_path.is_absolute() or not self.snapshot_manifest_path.is_absolute() or not Path(socket_path).is_absolute():
+            raise ValueError("E09 verifier snapshot, manifest and socket paths must be absolute")
+        if self.snapshot_database_path.parent != self.snapshot_manifest_path.parent:
+            raise ValueError("E09 verifier snapshot and signed manifest must share a publication directory")
+        if (not callable(getattr(snapshot_checkpoint_store, "read_committed", None))
+                or not callable(getattr(snapshot_checkpoint_store, "compare_and_swap", None))):
+            raise ValueError("snapshot_checkpoint_store must implement read_committed and compare_and_swap")
+        self._snapshot_checkpoint_store = snapshot_checkpoint_store
+        self._snapshot_manifest_verifier = SignedSnapshotManifestVerifier(snapshot_signature_verifier)
         self.socket_path = Path(socket_path)
         if not self.snapshot_database_path.is_absolute() or not self.socket_path.is_absolute():
             raise ValueError("E09 verifier snapshot and socket paths must be absolute")
@@ -90,6 +114,7 @@ class E09VerifierRuntime:
         try:
             directory = parent.lstat()
             database = self.snapshot_database_path.lstat()
+            manifest = self.snapshot_manifest_path.lstat()
         except OSError as exc:
             raise E09VerifierRuntimeError("Authority snapshot is unavailable") from exc
         if (not stat.S_ISDIR(directory.st_mode) or stat.S_ISLNK(directory.st_mode)
@@ -100,13 +125,27 @@ class E09VerifierRuntime:
                 or stat.S_IMODE(database.st_mode) != 0o440
                 or database.st_gid != self._snapshot_gid):
             raise E09VerifierRuntimeError("snapshot database must be group-readable mode 0440")
-        if directory.st_uid == os.geteuid() or database.st_uid == os.geteuid():
+        if (not stat.S_ISREG(manifest.st_mode) or stat.S_ISLNK(manifest.st_mode)
+                or stat.S_IMODE(manifest.st_mode) != 0o440
+                or manifest.st_gid != self._snapshot_gid):
+            raise E09VerifierRuntimeError("snapshot manifest must be group-readable mode 0440")
+        if directory.st_uid == os.geteuid() or database.st_uid == os.geteuid() or manifest.st_uid == os.geteuid():
             raise E09VerifierRuntimeError("Authority snapshot must not be owned by the Verifier UID")
-        if directory.st_uid != database.st_uid:
-            raise E09VerifierRuntimeError("snapshot directory and database must share the Authority owner")
+        if directory.st_uid != database.st_uid or directory.st_uid != manifest.st_uid:
+            raise E09VerifierRuntimeError("snapshot directory, database and manifest must share the Authority owner")
 
     def _open_read_only_store(self) -> SQLiteEvidenceStore:
         self._check_snapshot_permissions()
+        try:
+            self._snapshot_manifest_verifier.verify(
+                snapshot_path=self.snapshot_database_path,
+                manifest_path=self.snapshot_manifest_path,
+                checkpoint_store=self._snapshot_checkpoint_store,
+            )
+        except SnapshotManifestError as exc:
+            raise E09VerifierRuntimeError(
+                f"Authority snapshot failed signed anti-rollback verification: {exc}"
+            ) from exc
         return SQLiteEvidenceStore.open_read_only(self.snapshot_database_path)
 
     @staticmethod

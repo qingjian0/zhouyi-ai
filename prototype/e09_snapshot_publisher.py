@@ -46,10 +46,14 @@ class SQLiteEvidenceSnapshotPublisher:
 
     def __init__(
         self, source_path: str | Path, destination_path: str | Path, *, reader_gid: int,
+        replace_existing: bool = True,
     ):
         if type(reader_gid) is not int or reader_gid < 0:
             raise ValueError("reader_gid must be a non-negative integer")
+        if type(replace_existing) is not bool:
+            raise ValueError("replace_existing must be a boolean")
         self.reader_gid = reader_gid
+        self.replace_existing = replace_existing
         source_input = Path(source_path)
         destination_input = Path(destination_path)
         if source_input.is_symlink():
@@ -115,6 +119,8 @@ class SQLiteEvidenceSnapshotPublisher:
         for suffix in ("-wal", "-shm"):
             if Path(str(self.destination) + suffix).exists():
                 raise SnapshotPublicationError(f"refusing destination with existing SQLite {suffix} sidecar")
+        if self.destination.exists() and not self.replace_existing:
+            raise SnapshotPublicationError("refusing to replace an existing immutable snapshot")
 
         fd, temporary_name = tempfile.mkstemp(
             prefix=f".{self.destination.name}.", suffix=".snapshot-tmp",
@@ -171,7 +177,13 @@ class SQLiteEvidenceSnapshotPublisher:
                 byte_size = os.fstat(file_fd).st_size
             finally:
                 os.close(file_fd)
-            os.replace(temporary, self.destination)
+            if self.replace_existing:
+                os.replace(temporary, self.destination)
+            else:
+                # link() is exclusive on the same filesystem. This prevents a
+                # concurrent publisher from replacing an immutable generation.
+                os.link(temporary, self.destination, follow_symlinks=False)
+                temporary.unlink()
             directory_fd = os.open(
                 self.destination.parent,
                 os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0),

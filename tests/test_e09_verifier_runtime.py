@@ -1,6 +1,7 @@
 import json
 import os
 import socket
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -8,12 +9,31 @@ from pathlib import Path
 
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
 from prototype.e09_verifier_runtime import E09VerifierRuntime, E09VerifierRuntimeError
+from prototype.e09_snapshot_manifest import (
+    SignedSnapshotManifestVerifier,
+    publish_snapshot_manifest,
+)
 from prototype.shared_evidence_protocol import SQLiteEvidenceStore
 
 
 class Signer:
     def sign(self, issuer_id, message):
-        return "unused-test-signature"
+        return "test-manifest-signature"
+
+
+class CheckpointStore:
+    def __init__(self):
+        self.current = None
+
+    def read_committed(self):
+        return self.current
+
+    def compare_and_swap(self, expected_generation, new_checkpoint):
+        current_generation = 0 if self.current is None else self.current.generation
+        if current_generation != expected_generation:
+            return False
+        self.current = new_checkpoint
+        return True
 
 
 class VerifierRuntimeTests(unittest.TestCase):
@@ -26,10 +46,28 @@ class VerifierRuntimeTests(unittest.TestCase):
         self.socket_dir.mkdir()
         os.chmod(self.snapshot_dir, 0o750)
         os.chmod(self.socket_dir, 0o710)
-        self.snapshot = self.snapshot_dir / "e09-snapshot.sqlite"
+        self.snapshot = self.snapshot_dir / "e09-snapshot-g1-runtime.sqlite3"
         store = SQLiteEvidenceStore(self.snapshot)
         store.close()
+        connection = sqlite3.connect(self.snapshot)
+        connection.execute("PRAGMA journal_mode=DELETE")
+        connection.close()
+        os.chown(self.snapshot, -1, os.getegid())
         os.chmod(self.snapshot, 0o440)
+        self.manifest = self.snapshot_dir / "e09-snapshot-g1-runtime.manifest.json"
+        self.checkpoint_store = CheckpointStore()
+        publish_snapshot_manifest(
+            snapshot_path=self.snapshot,
+            manifest_directory=self.snapshot_dir,
+            generation=1,
+            publication_id="runtime",
+            signer_issuer_id="authority-snapshot",
+            signer_key_id="authority-ed25519-test",
+            signer_key_epoch=1,
+            signer=Signer(),
+            checkpoint_store=self.checkpoint_store,
+            reader_gid=os.getegid(),
+        )
         self.socket = self.socket_dir / "verifier.sock"
         self.scope = "world/verifier-runtime"
         self.registry = StaticE09DomainRegistry({
@@ -47,6 +85,9 @@ class VerifierRuntimeTests(unittest.TestCase):
         uid = os.getuid() + 100000 if uid is None else uid
         return E09VerifierRuntime(
             snapshot_database_path=self.snapshot,
+            snapshot_manifest_path=self.manifest,
+            snapshot_checkpoint_store=self.checkpoint_store,
+            snapshot_signature_verifier=lambda issuer, algorithm, message, signature: True,
             socket_path=self.socket,
             signature_verifier=lambda issuer, algorithm, message, signature: True,
             verifier_id="verifier-test",
@@ -98,6 +139,18 @@ class VerifierRuntimeTests(unittest.TestCase):
             )
         finally:
             runtime.close()
+
+
+    def test_untrusted_snapshot_signer_fails_before_verifier_socket_starts(self):
+        runtime = self.runtime()
+        runtime._snapshot_manifest_verifier = SignedSnapshotManifestVerifier(
+            lambda *_args: False
+        )
+        with patch.object(runtime, "_check_snapshot_permissions"):
+            with self.assertRaisesRegex(E09VerifierRuntimeError, "signed anti-rollback verification"):
+                runtime.start()
+        self.assertIsNone(runtime._store)
+        self.assertIsNone(runtime._server)
 
     def test_snapshot_owned_by_verifier_uid_is_rejected(self):
         with self.assertRaisesRegex(
