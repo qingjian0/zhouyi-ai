@@ -1,0 +1,175 @@
+name: native-classiang-recurrent-depth
+
+on:
+  pull_request:
+    branches: [research/native-parallel-scan-state-20261207, research/native-recurrent-depth-cpg-ei-20261207]
+    paths:
+      - 'prototype/classiang_recurrent_depth.py'
+      - 'prototype/classiang_native_recurrent_depth_pretrain.py'
+      - 'prototype/classiang_parallel_scan.py'
+      - 'tests/test_classiang_recurrent_depth.py'
+      - 'tests/test_classiang_native_recurrent_depth_pretrain.py'
+      - '.github/workflows/native-classiang-recurrent-depth.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: native-classiang-recurrent-depth-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  recurrent-depth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+      - name: Test shared recurrent depth and multi-depth supervision
+        run: python -m unittest tests.test_classiang_recurrent_depth -v
+      - name: Test recurrent-depth pretraining contract
+        if: github.event.pull_request.number == 738
+        run: python -m unittest tests.test_classiang_native_recurrent_depth_pretrain -v
+      - name: Download exact admitted 619-row source corpus
+        if: github.event.pull_request.number == 738
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          path: .cache/native-depth-corpus
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run real admitted-data recurrent-depth training pilot
+        if: github.event.pull_request.number == 738
+        run: |
+          python -m prototype.classiang_native_recurrent_depth_pretrain \
+            --corpus-dir .cache/native-depth-corpus/admitted_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/native-recurrent-depth-cc0.pt \
+            --report artifacts/native-recurrent-depth-cc0-report.json \
+            --dimension 16 --slots 4 --max-seq-len 128 --max-depth 3 \
+            --batch-size 8 --epochs 1 --max-train-records 32 \
+            --max-dev-records 16 --generation-tokens 8 --seed 17
+      - name: Verify recurrent-depth provenance and checkpoint
+        if: github.event.pull_request.number == 738
+        run: |
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          checkpoint=Path("artifacts/native-recurrent-depth-cc0.pt")
+          report=json.loads(Path("artifacts/native-recurrent-depth-cc0-report.json").read_text(encoding="utf-8"))
+          assert checkpoint.is_file()
+          assert report["license_cohort"]=="CC0-1.0"
+          assert report["train_record_count"]==32
+          assert report["dev_record_count"]==min(16,report["dev_record_count_available"])
+          assert report["dev_record_count_available"]==12
+          assert report["locked_test_opened"] is False and report["semantic_gold_used"] is False
+          assert report["source_seed_manifest_sha256"] and report["pretraining_admission_ledger_sha256"]
+          assert report["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+          assert set(report["validation"]["per_depth"])=={"1","2","3"}
+          assert set(report["generation"])=={"1","2","3"}
+          assert all(report["generation"][depth]["utf8_constrained"]["utf8_valid_output_count"]==3
+                     for depth in ("1","2","3"))
+          assert report["parameter_count"]>0
+          print(json.dumps({"checkpoint_sha256":hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+                            "parameters":report["parameter_count"],
+                            "validation":report["validation"],
+                            "generation":{depth:{mode:{x:values[x] for x in ("distinct_output_count","utf8_valid_output_count","mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate")} for mode,values in modes.items()} for depth,modes in report["generation"].items()},
+                            "locked_test_opened":False},ensure_ascii=False,indent=2))
+          PY
+      - name: Train full admitted CC0 cohort with four shared recurrence depths
+        if: github.event.pull_request.number == 738
+        run: |
+          python -m prototype.classiang_native_recurrent_depth_pretrain \
+            --corpus-dir .cache/native-depth-corpus/admitted_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/native-recurrent-depth-cc0-full.pt \
+            --report artifacts/native-recurrent-depth-cc0-full-report.json \
+            --dimension 16 --slots 4 --max-seq-len 128 --max-depth 4 \
+            --batch-size 16 --epochs 2 --max-train-records 0 \
+            --max-dev-records 0 --generation-tokens 16 --seed 17
+      - name: Train full admitted CC BY-SA cohort with four shared recurrence depths
+        if: github.event.pull_request.number == 738
+        run: |
+          python -m prototype.classiang_native_recurrent_depth_pretrain \
+            --corpus-dir .cache/native-depth-corpus/admitted_seed \
+            --license-cohort CC-BY-SA-4.0 \
+            --checkpoint artifacts/native-recurrent-depth-cc-by-sa-full.pt \
+            --report artifacts/native-recurrent-depth-cc-by-sa-full-report.json \
+            --dimension 16 --slots 4 --max-seq-len 128 --max-depth 4 \
+            --batch-size 16 --epochs 2 --max-train-records 0 \
+            --max-dev-records 0 --generation-tokens 16 --seed 17
+      - name: Verify full-cohort reports and checkpoints
+        if: github.event.pull_request.number == 738
+        run: |
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          root=Path("artifacts")
+          expected={
+              "CC0-1.0":("cc0",386,12),
+              "CC-BY-SA-4.0":("cc-by-sa",201,20),
+          }
+          summary={"format":"zhouyi-ai.native-recurrent-depth-full-cohort-comparison","cohorts":{}}
+          for license_id,(stem,train_count,dev_count) in expected.items():
+              checkpoint=root/f"native-recurrent-depth-{stem}-full.pt"
+              report=json.loads((root/f"native-recurrent-depth-{stem}-full-report.json").read_text(encoding="utf-8"))
+              assert checkpoint.is_file()
+              assert report["license_cohort"]==license_id
+              assert report["train_record_count"]==train_count
+              assert report["dev_record_count"]==dev_count
+              assert report["train_record_count_available"]==train_count
+              assert report["dev_record_count_available"]==dev_count
+              assert report["locked_test_opened"] is False and report["semantic_gold_used"] is False
+              assert report["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+              assert set(report["validation"]["per_depth"])=={"1","2","3","4"}
+              assert set(report["generation"])=={"1","2","3","4"}
+              assert all(report["generation"][depth]["utf8_constrained"]["utf8_valid_output_count"]==3
+                         for depth in ("1","2","3","4"))
+              summary["cohorts"][license_id]={
+                  "parameter_count":report["parameter_count"],
+                  "train_record_count":report["train_record_count"],
+                  "dev_record_count":report["dev_record_count"],
+                  "train_window_count":report["train_window_count"],
+                  "dev_window_count":report["dev_window_count"],
+                  "validation":report["validation"],
+                  "generation":report["generation"],
+                  "checkpoint_sha256":report["checkpoint_sha256"],
+                  "source_seed_manifest_sha256":report["source_seed_manifest_sha256"],
+                  "pretraining_admission_ledger_sha256":report["pretraining_admission_ledger_sha256"]
+              }
+          (root/"native-recurrent-depth-full-cohort-comparison.json").write_text(
+              json.dumps(summary,ensure_ascii=False,indent=2)+"\n",encoding="utf-8"
+          )
+          print(json.dumps(summary,ensure_ascii=False,indent=2))
+          PY
+      - name: Upload full-cohort recurrent-depth checkpoints and reports
+        if: github.event.pull_request.number == 738
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-classiang-recurrent-depth-full-cohorts
+          path: |
+            artifacts/native-recurrent-depth-cc0-full.pt
+            artifacts/native-recurrent-depth-cc0-full-report.json
+            artifacts/native-recurrent-depth-cc-by-sa-full.pt
+            artifacts/native-recurrent-depth-cc-by-sa-full-report.json
+            artifacts/native-recurrent-depth-full-cohort-comparison.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload recurrent-depth pilot checkpoint and report
+        if: github.event.pull_request.number == 738
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-classiang-recurrent-depth-pilot
+          path: |
+            artifacts/native-recurrent-depth-cc0.pt
+            artifacts/native-recurrent-depth-cc0-report.json
+          if-no-files-found: error
+          retention-days: 30
