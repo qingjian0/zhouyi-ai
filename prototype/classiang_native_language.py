@@ -781,7 +781,8 @@ class NativeClassiangLanguageModel(nn.Module):
         )
 
     def parameter_count(self) -> int:
-        return sum(p.numel() for p in self.parameters() if p.requires_grad)
+        """Return the full model parameter count, independent of training freezes."""
+        return sum(p.numel() for p in self.parameters())
 
     @torch.no_grad()
     def generate_stream(
