@@ -18,10 +18,12 @@ from prototype.classiang_parallel_scan import (
 
 
 def _measure(function, *, warmup: int, repeats: int) -> list[float]:
-    for _ in range(warmup):
-        function()
     values = []
     with torch.inference_mode():
+        for _ in range(warmup):
+            function()
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
         for _ in range(repeats):
             start = time.perf_counter()
             function()
@@ -81,10 +83,21 @@ def run_benchmark(
                 initial = torch.randn(batch, d_model, device=target)
                 scan = lambda: causal_affine_parallel_scan(decay, drive, initial)
                 loop = lambda: sequential_affine_reference(decay, drive, initial)
+                mixer = CausalParallelScanMixer(d_model).to(target).eval()
+                gru = torch.nn.GRU(d_model, d_model, batch_first=True).to(target).eval()
+                inputs = torch.randn(batch, length, d_model, device=target)
+                recurrent_state = torch.zeros(1, batch, d_model, device=target)
+                mixer_forward = lambda: mixer(inputs, recurrent_state)
+                gru_forward = lambda: gru(inputs, recurrent_state)
+
                 parallel_times = _measure(scan, warmup=warmup, repeats=repeats)
                 sequential_times = _measure(loop, warmup=warmup, repeats=repeats)
+                mixer_times = _measure(mixer_forward, warmup=warmup, repeats=repeats)
+                gru_times = _measure(gru_forward, warmup=warmup, repeats=repeats)
                 parallel_summary = _summary(parallel_times, batch * length)
                 sequential_summary = _summary(sequential_times, batch * length)
+                mixer_summary = _summary(mixer_times, batch * length)
+                gru_summary = _summary(gru_times, batch * length)
                 with torch.inference_mode():
                     parallel_states, _ = scan()
                     sequential_states, _ = loop()
@@ -99,12 +112,19 @@ def run_benchmark(
                         sequential_summary["median_latency_seconds"]
                         / parallel_summary["median_latency_seconds"]
                     ),
+                    "parallel_scan_mixer": mixer_summary,
+                    "gru_baseline": gru_summary,
+                    "parallel_mixer_speedup_vs_gru": (
+                        gru_summary["median_latency_seconds"]
+                        / mixer_summary["median_latency_seconds"]
+                    ),
                     "max_abs_output_error": max_abs_error,
                 })
     finally:
         torch.set_num_threads(old_threads)
 
     mixer = CausalParallelScanMixer(d_model).to(target)
+    gru = torch.nn.GRU(d_model, d_model, batch_first=True).to(target)
     return {
         "format": "zhouyi-ai.native-classiang-parallel-scan-benchmark",
         "schema_version": 1,
@@ -113,6 +133,7 @@ def run_benchmark(
         "python_version": platform.python_version(),
         "thread_count": threads,
         "mixer_parameter_count": sum(p.numel() for p in mixer.parameters()),
+        "gru_parameter_count": sum(p.numel() for p in gru.parameters()),
         "results": results,
         "claim_boundary": (
             "This compares an associative affine scan with the exact sequential reference "
