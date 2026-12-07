@@ -50,8 +50,9 @@ def parallel_distribution_distillation_loss(
     *,
     kl_weight: float = 1.0,
     tv_weight: float = 0.1,
+    objective: str = "reverse_kl",
 ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-    """Optimize KL(q||p) and total variation; gradients flow only to q."""
+    """Distill draft q with reverse KL, forward KL, or teacher argmax cross entropy."""
     if student_logits.ndim != 2 or teacher_logits.ndim != 2:
         raise ValueError("student and teacher logits must have shape [tokens, vocabulary]")
     if student_logits.shape != teacher_logits.shape:
@@ -59,6 +60,8 @@ def parallel_distribution_distillation_loss(
     for value, name in ((kl_weight, "kl_weight"), (tv_weight, "tv_weight")):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
             raise ValueError(f"{name} must be finite and non-negative")
+    if objective not in {"reverse_kl", "forward_kl", "teacher_top1_ce"}:
+        raise ValueError("objective must be reverse_kl, forward_kl, or teacher_top1_ce")
     if kl_weight == 0 and tv_weight == 0:
         raise ValueError("at least one distillation loss weight must be positive")
     if student_logits.shape[0] < 1 or student_logits.shape[1] < 2:
@@ -69,11 +72,26 @@ def parallel_distribution_distillation_loss(
     q = q_log.exp()
     p = p_log.exp()
     reverse_kl = (q * (q_log - p_log)).sum(dim=-1).mean()
+    forward_kl = (p * (p_log - q_log)).sum(dim=-1).mean()
     total_variation = 0.5 * (q - p).abs().sum(dim=-1).mean()
-    loss = kl_weight * reverse_kl + tv_weight * total_variation
+    teacher_top1 = p.argmax(dim=-1)
+    teacher_top1_ce = F.cross_entropy(student_logits.float(), teacher_top1)
+    teacher_top1_match = (student_logits.argmax(dim=-1) == teacher_top1).float().mean()
+    primary = {
+        "reverse_kl": reverse_kl,
+        "forward_kl": forward_kl,
+        "teacher_top1_ce": teacher_top1_ce,
+    }[objective]
+    loss = kl_weight * primary + tv_weight * total_variation
     if not torch.isfinite(loss):
         raise FloatingPointError("non-finite parallel distribution distillation loss")
-    return loss, {"reverse_kl": reverse_kl.detach(), "total_variation": total_variation.detach()}
+    return loss, {
+        "reverse_kl": reverse_kl.detach(),
+        "forward_kl": forward_kl.detach(),
+        "teacher_top1_ce": teacher_top1_ce.detach(),
+        "teacher_top1_match_rate": teacher_top1_match.detach(),
+        "total_variation": total_variation.detach(),
+    }
 
 
 def _offset_pairs(output: dict[str, torch.Tensor], input_ids: torch.Tensor, horizon: int):
@@ -117,15 +135,17 @@ def _run_epoch(
     optimizer: torch.optim.Optimizer | None,
     kl_weight: float,
     tv_weight: float,
+    objective: str = "reverse_kl",
 ) -> dict:
     tokens, starts, lane_length = _packed_lanes(
         rows, batch_size=batch_size, seed=seed, epoch=epoch,
     )
     state = None
     offset = chunks = target_count = 0
-    kl_total = tv_total = 0.0
+    kl_total = forward_kl_total = tv_total = top1_ce_total = top1_match_total = 0.0
     per_offset = {
-        str(index): {"kl": 0.0, "tv": 0.0, "count": 0}
+        str(index): {"kl": 0.0, "forward_kl": 0.0, "tv": 0.0,
+                     "top1_ce": 0.0, "top1_match": 0.0, "count": 0}
         for index in range(1, model.config.parallel_prediction_horizon + 1)
     }
 
@@ -141,22 +161,33 @@ def _run_epoch(
             input_ids, state, include_parallel_logits=True,
         )
         losses = []
-        chunk_count = chunk_kl = chunk_tv = 0.0
+        chunk_count = chunk_kl = chunk_forward_kl = chunk_tv = 0.0
+        chunk_top1_ce = chunk_top1_match = 0.0
         for head_offset, student, teacher, count in _offset_pairs(
             output, input_ids, model.config.parallel_prediction_horizon,
         ):
             loss, metrics = parallel_distribution_distillation_loss(
                 student, teacher, kl_weight=kl_weight, tv_weight=tv_weight,
+                objective=objective,
             )
             losses.append(loss * count)
             kl_value = float(metrics["reverse_kl"].item())
+            forward_kl_value = float(metrics["forward_kl"].item())
             tv_value = float(metrics["total_variation"].item())
+            top1_ce_value = float(metrics["teacher_top1_ce"].item())
+            top1_match_value = float(metrics["teacher_top1_match_rate"].item())
             chunk_count += count
             chunk_kl += kl_value * count
+            chunk_forward_kl += forward_kl_value * count
             chunk_tv += tv_value * count
+            chunk_top1_ce += top1_ce_value * count
+            chunk_top1_match += top1_match_value * count
             item = per_offset[str(head_offset)]
             item["kl"] += kl_value * count
+            item["forward_kl"] += forward_kl_value * count
             item["tv"] += tv_value * count
+            item["top1_ce"] += top1_ce_value * count
+            item["top1_match"] += top1_match_value * count
             item["count"] += count
         if not losses or chunk_count < 1:
             raise ValueError("no within-document future-offset targets were available")
@@ -173,7 +204,10 @@ def _run_epoch(
         state = _detach_stream_state(next_state, model=model)
         target_count += int(chunk_count)
         kl_total += chunk_kl
+        forward_kl_total += chunk_forward_kl
         tv_total += chunk_tv
+        top1_ce_total += chunk_top1_ce
+        top1_match_total += chunk_top1_match
         chunks += 1
         offset += width
 
@@ -183,13 +217,20 @@ def _run_epoch(
         "epoch": epoch + 1,
         "stream_chunks": chunks,
         "future_offset_targets": target_count,
+        "objective": objective,
         "mean_reverse_kl": kl_total / target_count,
+        "mean_forward_kl": forward_kl_total / target_count,
         "mean_total_variation": tv_total / target_count,
+        "mean_teacher_top1_ce": top1_ce_total / target_count,
+        "teacher_top1_match_rate": top1_match_total / target_count,
         "per_offset": {
             key: {
                 "target_count": item["count"],
                 "mean_reverse_kl": item["kl"] / max(1, item["count"]),
+                "mean_forward_kl": item["forward_kl"] / max(1, item["count"]),
                 "mean_total_variation": item["tv"] / max(1, item["count"]),
+                "mean_teacher_top1_ce": item["top1_ce"] / max(1, item["count"]),
+                "teacher_top1_match_rate": item["top1_match"] / max(1, item["count"]),
             }
             for key, item in per_offset.items()
         },
@@ -210,6 +251,7 @@ def distill_parallel_heads(
     weight_decay: float = 0.0,
     kl_weight: float = 1.0,
     tv_weight: float = 0.1,
+    objective: str = "reverse_kl",
     seed: int = 17,
 ) -> dict:
     """Fit only parallel_token_heads; causal GRU and Classiang workspace are frozen."""
@@ -222,6 +264,8 @@ def distill_parallel_heads(
         raise ValueError("learning_rate must be finite and positive")
     if isinstance(weight_decay, bool) or not isinstance(weight_decay, (int, float)) or not math.isfinite(weight_decay) or weight_decay < 0:
         raise ValueError("weight_decay must be finite and non-negative")
+    if objective not in {"reverse_kl", "forward_kl", "teacher_top1_ce"}:
+        raise ValueError("objective must be reverse_kl, forward_kl, or teacher_top1_ce")
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("seed must be an integer")
     if Path(checkpoint).resolve() == Path(output_checkpoint).resolve():
@@ -255,7 +299,7 @@ def distill_parallel_heads(
         _run_epoch(
             model, train_rows, max_seq_len=max_seq_len, batch_size=batch_size,
             seed=seed, epoch=epoch, optimizer=optimizer,
-            kl_weight=kl_weight, tv_weight=tv_weight,
+            kl_weight=kl_weight, tv_weight=tv_weight, objective=objective,
         )
         for epoch in range(epochs)
     ]
@@ -263,7 +307,7 @@ def distill_parallel_heads(
         validation = _run_epoch(
             model, dev_rows, max_seq_len=max_seq_len, batch_size=batch_size,
             seed=seed, epoch=0, optimizer=None,
-            kl_weight=kl_weight, tv_weight=tv_weight,
+            kl_weight=kl_weight, tv_weight=tv_weight, objective=objective,
         )
 
     causal_after = _parameter_sha256(model, parallel_heads=False)
@@ -301,7 +345,8 @@ def distill_parallel_heads(
             "epochs": epochs,
             "learning_rate": learning_rate,
             "weight_decay": weight_decay,
-            "reverse_kl_weight": kl_weight,
+            "objective": objective,
+            "primary_loss_weight": kl_weight,
             "total_variation_weight": tv_weight,
             "seed": seed,
             "trainable_scope": "parallel_token_heads_only",
@@ -341,6 +386,7 @@ def main(argv=None):
     parser.add_argument("--weight-decay", type=float, default=0.0)
     parser.add_argument("--kl-weight", type=float, default=1.0)
     parser.add_argument("--tv-weight", type=float, default=0.1)
+    parser.add_argument("--objective", choices=("reverse_kl", "forward_kl", "teacher_top1_ce"), default="reverse_kl")
     parser.add_argument("--seed", type=int, default=17)
     args = parser.parse_args(argv)
     report = distill_parallel_heads(
@@ -348,7 +394,8 @@ def main(argv=None):
         license_cohort=args.license_cohort, max_seq_len=args.max_seq_len,
         batch_size=args.batch_size, epochs=args.epochs,
         learning_rate=args.learning_rate, weight_decay=args.weight_decay,
-        kl_weight=args.kl_weight, tv_weight=args.tv_weight, seed=args.seed,
+        kl_weight=args.kl_weight, tv_weight=args.tv_weight,
+        objective=args.objective, seed=args.seed,
     )
     print(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2))
 
