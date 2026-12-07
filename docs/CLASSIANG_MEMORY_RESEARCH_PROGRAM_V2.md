@@ -1,0 +1,238 @@
+# ZhouyiAI 多层认知记忆架构：缺陷审计与研究计划 V2
+
+状态：研究设计 / 未实现 / 未通过能力验收
+适用范围：CPG-EI 总体架构、原生 Classiang、现有 ZPCM/M2/SymbolGraph 与 #719 → #736 → #748 研究栈
+原则：不预设当前双时间尺度记忆最优；不把合成检索准确率解释为自然语言理解或推理能力。
+
+## 1. 执行摘要
+
+当前 #748 的双时间尺度候选在一个很小的合成键值任务上优于当前单记忆候选，但证据不足以支持进入默认模型。其任务为 16 个离散键、8 个离散值，训练 2–6 次写入，评估 2–12 次写入，只有 unique-key 与 repeated-key 两类，三随机种子。模型输入是 one-hot 写入/查询，不涉及自然语言语义、真实事件抽取、时间冲突、多跳证据整合或开放世界泛化。
+
+因此，当前的核心问题不只是“记忆矩阵是否更好”，而是完整记忆闭环：观察与抽取 → 写入决策 → 表示与索引 → 检索 → 证据整合 → 推理 → 置信度/拒答 → 更新/撤销 → 持续学习。
+
+建议把神经快速记忆作为可替换的内部计算组件，与现有持久化证据层、结构知识层和 CPG-EI 推理控制层组合。不同层应有不同的数据契约、生命周期、正确性要求和评测，不应强行压进一个可微矩阵。
+
+## 2. 当前实现审计
+
+### 2.1 合成基准的外推边界
+
+现有 benchmark 的任务生成器直接产生离散 one-hot key/value。它验证的是：在给定有限键空间中，模型能否从此前写入的键值映射中找回值，及重复键时能否选择最后一次写入。
+
+它没有验证：
+- 语义等价表达、同义改写、代词/省略、实体别名和跨语言表达；
+- 写入内容是否真实、是否重要、是否应该保存；
+- 相互矛盾的陈述、来源权威性、证据时间和有效时间；
+- 多个片段联合才能回答的问题，以及错误证据/相似干扰项；
+- 关系链、因果链、类象迁移、反例拒绝与开放集新概念；
+- 记忆预算受限时的淘汰、压缩、合并、恢复和撤销；
+- 生成质量、next-byte NLL、事实忠实度和自然语言泛化。
+
+训练只覆盖 2–6 次写入，测试到 12 次写入，长度外推幅度有限。三随机种子只提供早期方差观察。现有 GRU 是小型通用控制，不是完整 #719 模型；各模型匹配优化步数/样本量，不代表 FLOPs、内存带宽或硬件时间公平。
+
+### 2.2 双时间尺度候选的机制风险
+
+1. **连续键干扰**：Delta Rule 的精确覆盖结论只对理想 one-hot/正交键成立。学习到的 softmax 稠密键不是正交地址，更新一个键可能改变相似键的读值。
+2. **固定矩阵容量**：两个路径仍把历史压缩进固定大小的 K×V 状态；写入数量、键相似度、值维度增加时可能出现干扰与信息损失。
+3. **遗忘不可解释**：逐 token 衰减由输入投影控制，但没有显式的事件重要性、有效期、来源可信度和任务相关性策略。固定 token 衰减也不等同于按事件/时间遗忘。
+4. **快路径顺序执行**：Delta Rule 当前是 token loop。短任务准确率优势不能证明长序列吞吐、GPU 利用率或并行训练优势。
+5. **双路径成本**：状态为 272 个标量（当前单头配置），是两个独立路径之和；需按 batch、层数、头数、精度和并发流量换算实际显存。
+6. **读取方式单一**：当前是当前隐状态投影出 query 后直接读状态；没有显式的多查询、迭代检索、候选重排、证据聚合和检索失败检测。
+7. **共享坐标空间风险**：快慢路径共享 Q/K/V 投影有利于坐标一致，但也可能造成表示瓶颈；需要与独立投影、部分共享和分层键空间比较。
+8. **缺少置信度与拒答**：归一化读出不自动提供“没有可靠记忆”的校准信号。
+9. **尚未接入原生语言模型**：没有证明它能改善 #719 的 next-byte NLL、提示敏感度、长文生成、事实忠实度或反塌缩指标。
+10. **不是持久记忆**：运行态张量不能替代 ZPCM/M2 的来源、时间、证据、事务、恢复和审计职责。
+
+### 2.3 系统级缺口
+
+- 写入前：缺少统一的事件/事实抽取质量、重要性、重复检测和来源绑定评估。
+- 写入时：缺少 ADD / UPDATE / SUPERSEDE / INVALIDATE / RETRACT / MERGE 的显式语义与事务规则。
+- 检索时：缺少 lexical + dense + temporal + graph + exact identifier 的混合检索及可学习路由。
+- 读取后：缺少证据去重、冲突显式化、来源加权、时间有效性判断和多跳组合。
+- 推理时：缺少类象映射适用条件、反例搜索、关系保持检验与因果/相关性区分。
+- 学习时：缺少持续学习的遗忘/保留、分布漂移、灾难性遗忘和记忆污染测试。
+- 运维时：缺少冷启动、状态 checkpoint、损坏恢复、隐私删除、来源撤销和多会话隔离的端到端验收。
+
+## 3. 研究参考与可迁移结论
+
+以下是候选参考，不代表直接照搬；所有论文方法必须在相同数据和预算下复现/对照。
+
+### 神经序列记忆
+- Titans, NeurIPS 2025：测试时学习的神经长期记忆，讨论短期注意力、长期神经记忆与持久参数的分工；可研究 surprise/写入强度、momentum、weight decay/遗忘、chunkwise 训练。https://proceedings.neurips.cc/paper_files/paper/2025/hash/a4ca07aa108036f80cbb5b82285fd4b1-Abstract-Conference.html
+- Gated Delta Networks / Gated DeltaNet, ICLR 2025：门控擦除与 delta 精确修改互补，并提出面向硬件的并行训练算法；必须作为当前顺序 Delta Rule 的强基线。https://arxiv.org/abs/2412.06464
+- Stable Gated DeltaNet-2 (2026 preprint)：报告 GDN-2 长上下文训练中的非正规擦除算子导致状态增长问题，并研究对称擦除和受控残差写入；应复核理论、实现与适用条件，不直接假设优于 Gated DeltaNet。https://arxiv.org/abs/2611.34051
+- Mamba-2 / state-space duality：作为吞吐和固定状态序列模型基线；重点测实际 kernel、吞吐和长度外推，不只比参数数。
+- Titans 与 Gated DeltaNet 应分开对照：前者包含测试时学习的非线性神经记忆与 chunkwise 优化，后者是结构化 gated delta 递归；不可把二者笼统称为同一种 Delta Rule。
+
+### 外部/结构/智能体记忆
+- A-Mem, NeurIPS 2025：动态索引、链接和历史记忆演化；可借鉴关系更新候选，但必须保留原始证据和可撤销变更。https://papers.nips.cc/paper_files/paper/2025/hash/19909c36f51abc4856b4560aff3d36d6-Abstract-Conference.html
+- ZPCM/M2：ZhouyiAI 已有来源可追溯、证据持久化与检索支撑，应复用并强化其与神经记忆的接口，而不是另造重复持久库。
+- Hybrid RAG：词法、稠密向量、时间和图结构检索互补；研究路由与重排，不假定单一 embedding 足够。
+
+### 评测
+- LongMemEval, ICLR 2025：信息抽取、多会话推理、时间推理、知识更新、拒答；提出 indexing/retrieval/reading 分解。https://proceedings.iclr.cc/paper_files/paper/2025/hash/d813d324dbf0598bbdc9c8e79740ed01-Abstract-Conference.html
+- LoCoMo, ACL 2024：长达约 600 turns、平均约 16K tokens、最多 32 sessions，覆盖 QA、事件摘要和多模态对话；测试长程时间与因果动态。https://aclanthology.org/2024.acl-long.747/
+- LongBench, ACL 2024：中英文多任务长文本基准，覆盖单/多文档 QA、摘要、few-shot、合成任务和代码。https://aclanthology.org/2024.acl-long.172/
+- LongBench v2：真实复杂任务，长度从 8K 到 2M words，强调深层理解与推理。https://arxiv.org/abs/2412.15204
+- UTILMEM (2026)：关注分散证据整合、隐式相关记忆、任务型综合和语义干扰；说明检索到证据不等于正确使用。https://arxiv.org/abs/2608.30508
+
+## 4. 候选总体架构：分层记忆，而非单一大矩阵
+
+建议研究以下逻辑层，允许实现共享参数，但必须保持接口和责任边界清晰：
+
+### L0 工作记忆
+当前窗口、局部注意力/短程状态、正在处理的任务和临时中间结果。要求精确、低延迟、随任务结束可清理。对照 sliding-window attention、短上下文 Transformer/GRU。
+
+### L1 快速可微记忆
+用于当前序列内的即时绑定、局部覆盖和临时状态更新。候选：parallel Gated DeltaNet、Stable Gated DeltaNet-2、chunkwise DeltaNet、Titans-style neural memory、当前 Delta Rule。不得将临时态当成权威事实。
+
+### L2 关联/事件记忆
+以事件、关系、实体和时间为索引，保留可组合的稀疏关联。候选：多头 fast-weight、稀疏键槽、动态记忆图、事件片段索引。必须比较连续键与离散/混合键、单步与多跳查询、密集与稀疏容量。
+
+### L3 持久证据记忆
+复用 ZPCM/M2：原始来源、证据片段、来源权限、时间戳、有效时间、版本、冲突、撤销与事务审计。所有摘要/派生记忆必须可回溯至证据；删除或撤销必须传播到派生索引。
+
+### L4 认知推理与控制
+CPG-EI/类象系统：生成多个稀疏候选、结构映射、关系保持检验、反例搜索、证据协调、置信度与拒答。控制器选择 L0–L3 的查询方式、计算预算和停止条件。
+
+核心数据流：
+Observe → Ground/Extract → Candidate Write → Provenance Check → Index → Retrieve → Evidence Fuse → Compose/Infer → Counterexample Check → Calibrate/Abstain → Answer → Feedback/Update.
+
+## 5. 必须比较的模型族
+
+不要只跑“加法 / Delta / 双时间尺度”。最小候选矩阵：
+
+1. Query-only / no-memory。
+2. Diagonal scan / GRU / Mamba-2 类序列基线。
+3. Sliding-window attention 与局部 attention + recurrent state。
+4. Additive fast-weight memory。
+5. Sequential Delta Rule。
+6. Parallel Gated DeltaNet（优先复现强基线）。
+7. Stable Gated DeltaNet-2（若论文实现和许可可复核）。
+8. Titans-style neural long-term memory（按论文核心更新规则复现）。
+9. 当前 dual-timescale（共享 QKV）。
+10. Dual-timescale（独立 QKV、部分共享 QKV 两个消融）。
+11. Sparse slot / key-value memory 与动态容量变体。
+12. Hybrid memory controller：神经快速态 + ZPCM/M2 持久证据检索 + SymbolGraph/关系索引。
+
+所有比较需报告参数量、状态大小、FLOPs/近似计算量、吞吐、峰值内存、首 token/每 token 延迟、精度和任务成绩。相同参数量与相同计算预算分别报告，不混成一个“公平比较”。
+
+## 6. 新评测矩阵
+
+### A. 基础机制
+- unique/repeated key、last-write-wins、精确删除、撤销、no-op。
+- 键相似度/碰撞率从低到高，正交/稠密/噪声键。
+- 值维度、键数、头数、写入次数、batch、chunk 长度扫描。
+- query 距离、多个 query、查询顺序变化、未知 key 和无答案查询。
+- 单次写入错误、连续覆盖、旧值恢复、删除后残留检查。
+
+### B. 语义与干扰
+- 同义改写、别名、指代、省略、跨句/跨会话指向。
+- 相似但不同实体、同名实体、近义关系、反事实干扰。
+- 相关证据密集度、错误证据比例、证据顺序打乱。
+- 语义检索与精确标识符检索分别统计。
+
+### C. 时间与冲突
+- 事件时间 vs 记录时间（valid time / transaction time）。
+- 新事实更新旧事实、旧事实被撤销、部分更新、来源冲突。
+- “曾经/现在/未来/截至某日”查询。
+- 过期信息、周期性事实、长期稳定事实。
+- 时间顺序颠倒和未来信息泄漏测试。
+
+### D. 多跳推理与 CPG-EI
+- 2–5 跳实体/事件关系链。
+- 分散在多个会话的证据合并。
+- 结构类比与表面相似对照。
+- 关系保持映射、适用条件、反例拒绝。
+- 因果/相关区分、竞争假设和证据冲突。
+- 无足够证据时明确拒答，而不是猜测。
+
+### E. 长度与持续学习
+- 16/32/64/128/256/512/1K/4K/16K 次写入（可按硬件分阶段）。
+- train/test 长度外推、实体/关系/模板 OOD。
+- 任务切换、分布漂移、连续增量学习。
+- 新知识收益与旧知识保留（forward/backward transfer、forgetting）。
+- 状态 checkpoint、恢复、分块续跑和跨会话重启。
+
+### F. 语言模型集成
+- 使用 #719 原生 Classiang 的固定 checkpoint 做严格配对消融。
+- 先冻结主干，只训练 memory adapter；再做联合微调。
+- next-byte NLL/perplexity、长文 NLL、prompt sensitivity、生成重复率、跨提示公共片段、UTF-8 有效率、事实一致性、证据引用准确率。
+- 比较无记忆、当前 #719、#719+#736、#719+单记忆、#719+双时间尺度、#719+外部检索、混合控制器。
+- 训练/验证/locked-test 严格隔离，所有候选使用相同数据和 token 预算。
+
+## 7. 评测指标
+
+不得只用 top-1 accuracy。至少报告：
+
+- Retrieval：Recall@k、MRR、nDCG、精确匹配率、无答案拒绝率。
+- Evidence use：证据覆盖率、支持/矛盾引用比例、答案事实一致性、干扰抵抗率。
+- Temporal：时间有效性准确率、更新/撤销正确率、过期事实误用率。
+- Reasoning：多跳 EM/F1、关系链准确率、反例拒绝率、跨域迁移 OOD。
+- Calibration：Brier、ECE、风险-覆盖曲线、选择性准确率。
+- Continual learning：新任务适应、旧任务保留、遗忘率、恢复一致性。
+- Systems：参数、state bytes、峰值 RSS/VRAM、FLOPs、tokens/s、首 token/每 token latency、能耗（有可测硬件时）。
+- Language：next-byte NLL、UTF-8 有效率、重复/塌缩指标、人工盲评或独立裁判评估。
+
+按 seed、任务模板、来源族、实体族和长度分别报告均值、标准差/置信区间；避免只给聚合平均值。
+
+## 8. 研究实验顺序与晋级门槛
+
+### Gate 0 — 可复现与基线审计
+固定 #719/#736/#748 精确 SHA；下载并解析现有 CI artifact；确认参数、状态、耗时、seed、数据生成器和指标计算。重跑基准并独立复算结果。任何不一致先修复报告，不扩模型。
+
+### Gate 1 — 合成机制扩展
+增加键/值规模、相似键碰撞、噪声、干扰、长写入、多个 query、无答案、删除/撤销、顺序和分块对照。加入并行 Gated DeltaNet 与更强 GRU/Mamba/局部注意力基线。
+
+晋级要求：在预注册的任务族上有稳定提升；不是只在重复键任务提升；容量增长时退化可解释；状态/吞吐成本可接受。
+
+### Gate 2 — 语义记忆
+采用可控合成语言和许可清晰的公开数据，测试别名、指代、时间、冲突、多跳、干扰和拒答。先测检索，再测证据使用。必须保留原始来源和 gold rationale/支持片段。
+
+晋级要求：比强 RAG/混合检索基线更好，且不增加无证据断言；错误记忆可更新、撤销并可审计。
+
+### Gate 3 — 持久化/神经记忆互操作
+把临时神经状态与 ZPCM/M2 事件/证据接口连起来。设计明确协议：写入候选、证据回执、索引版本、冲突状态、撤销事件、checkpoint 和重建。故障注入、重复提交、断电/恢复和多会话隔离均要测。
+
+晋级要求：持久层可恢复且证据链完整；神经缓存损坏/过期不会污染权威数据。
+
+### Gate 4 — CPG-EI 推理使用
+把检索证据送入稀疏高阶组合与类象映射，测试多路径候选、关系保持、反例拒绝、竞争假设和计算预算。与不使用记忆、只用 RAG、只用结构图、只用神经记忆逐项消融。
+
+晋级要求：真实任务上的推理提升来自证据组合，不是词面相似或模板捷径。
+
+### Gate 5 — 原生语言模型集成
+在固定 #719 checkpoint 上做可回滚 adapter 实验；先冻结主干，再小范围联合训练。绝不修改默认模型或 tokenizer，直到 locked-test 与生成质量门槛全部通过。
+
+晋级要求：next-byte NLL 不退化或有明确收益；生成质量、UTF-8、提示敏感度、长文一致性、证据忠实度与效率同时过线。
+
+## 9. 实施优先级
+
+P0（先做）：
+- 固定精确 SHA、复核 V3 artifact、补齐可复算指标与真实成本。
+- 修正 benchmark 命名/说明，明确它是 one-hot associative recall，不是 semantic memory。
+- 新增 collision/distractor/no-answer/deletion/temporal 基准生成器。
+- 加入 parallel Gated DeltaNet 强基线，先验证可用实现和正确性。
+
+P1：
+- Titans-style、Stable Gated DeltaNet-2、独立/共享 QKV 双时间尺度对照。
+- 语义记忆数据集与 LongMemEval/LoCoMo/UTILMEM 评测适配。
+- ZPCM/M2 证据写入与神经态缓存接口设计。
+
+P2：
+- CPG-EI 多跳推理/类象映射闭环。
+- 固定 #719 checkpoint 的 adapter 消融。
+- 设备级推理优化与部署研究。
+
+## 10. 关键决策
+
+- 当前 dual-timescale 仅是合成任务最佳候选，不是最终架构。
+- 不建议继续盲目增加记忆矩阵层数或扩大 hidden state；先测碰撞、容量、证据使用和真实成本。
+- 优先复现 parallel Gated DeltaNet，再决定保留当前 sequential Delta Rule 作为研究对照还是替换为并行实现。
+- Titans 是重要的不同机制路线，必须独立实现/对照，不应直接拼接到双时间尺度。
+- 长期记忆优先复用 ZPCM/M2；神经记忆只做有界缓存/工作状态，不能成为唯一事实来源。
+- 最终架构很可能是混合系统，但是否采用由消融和端到端任务决定。
+- 本文是研究计划，不代表上述实验、复现、实现或能力验收已经完成。
+
+## 11. 执行约束
+
+当前研究 PR 栈 #719 → #736 → #748 均为 Draft。不得单独合并 #748，不得修改 dev/main 默认路径，不得触碰 locked-test 数据或正式 Gold 状态。每个实验必须记录代码 SHA、数据 SHA、参数配置、随机种子、硬件、命令、日志、artifact 和指标复算脚本。
