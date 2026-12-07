@@ -2,7 +2,7 @@ name: Unicode generation noise calibration
 
 on:
   pull_request:
-    branches: [research/native-unicode-wavefront-20261207]
+    branches: [research/native-unicode-local-context-20261207]
     paths:
       - 'prototype/classiang_unicode_wavefront.py'
       - 'prototype/classiang_unicode_generation_calibration.py'
