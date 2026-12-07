@@ -368,8 +368,16 @@ def _checkpoint_max_vocab_chars(checkpoint: dict[str, Any]) -> int:
     """Return the exact vocabulary budget recorded by the training checkpoint."""
     training_config = checkpoint.get("training_config")
     if not isinstance(training_config, dict):
-        raise ValueError("checkpoint is missing its training_config")
+        training_config = {}
     max_chars = training_config.get("max_vocab_chars")
+    if max_chars is None:
+        # Older v1 checkpoints predate the explicit budget field. Their stored
+        # vocabulary is already the exact train-only truncated vocabulary, so
+        # its length is a lossless cap for reconstructing that same vocabulary.
+        stored_vocabulary = checkpoint.get("vocabulary")
+        if not isinstance(stored_vocabulary, list) or not stored_vocabulary:
+            raise ValueError("legacy checkpoint must contain a non-empty vocabulary")
+        max_chars = len(stored_vocabulary)
     if isinstance(max_chars, bool) or not isinstance(max_chars, int) or max_chars < 1:
         raise ValueError("checkpoint max_vocab_chars must be a positive integer")
     return max_chars
