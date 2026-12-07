@@ -9,7 +9,7 @@ except ModuleNotFoundError as exc:
 
 if torch is not None:
     from prototype.classiang_unicode_prefix_diagnostic import (
-        _activation_flow_audit, _checkpoint_max_vocab_chars,
+        _activation_flow_audit, _checkpoint_max_vocab_chars, _gate_intervention_audit,
         _nonlinearity_diagnostics, _representation_summary,
         longest_known_span, sample_known_prompts,
     )
