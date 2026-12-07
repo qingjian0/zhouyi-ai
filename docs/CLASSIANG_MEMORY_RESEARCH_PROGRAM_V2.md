@@ -39,6 +39,7 @@
 6. **读取方式单一**：当前是当前隐状态投影出 query 后直接读状态；没有显式的多查询、迭代检索、候选重排、证据聚合和检索失败检测。
 7. **共享坐标空间风险**：快慢路径共享 Q/K/V 投影有利于坐标一致，但也可能造成表示瓶颈；需要与独立投影、部分共享和分层键空间比较。
 8. **缺少置信度与拒答**：归一化读出不自动提供“没有可靠记忆”的校准信号。
+9. **查询位置没有显式写入屏蔽**：当前 benchmark 把 query token 作为序列最后一步送入记忆模块，而三个模块都会对每个位置计算学习型 write gate；benchmark 并未通过独立 write_mask 强制 query 位置不写入。因此 query token 可能污染当前读取状态，模型也可能靠学习“少写 query”弥补。必须增加显式写入掩码，并对 read-before-write / read-after-write 语义分别测试。
 9. **尚未接入原生语言模型**：没有证明它能改善 #719 的 next-byte NLL、提示敏感度、长文生成、事实忠实度或反塌缩指标。
 10. **不是持久记忆**：运行态张量不能替代 ZPCM/M2 的来源、时间、证据、事务、恢复和审计职责。
 
@@ -215,6 +216,7 @@ P0（先做）：
 - 固定精确 SHA、复核 V3 artifact、补齐可复算指标与真实成本。
 - 修正 benchmark 命名/说明，明确它是 one-hot associative recall，不是 semantic memory。
 - 新增 collision/distractor/no-answer/deletion/temporal 基准生成器。
+- 给 additive / delta / dual 模块增加显式 write_mask（支持 padding、query-only、read-only 位置），并保证 query-only 位置不改变最终状态；加入 write-before-read 与 read-before-write 契约测试。
 - 给 additive / delta / dual 模块增加显式 write_mask（支持 padding、query-only、read-only 位置），并保证 query-only 位置不改变最终状态；加入 write-before-read 与 read-before-write 契约测试。
 - 加入 parallel Gated DeltaNet 强基线，先验证可用实现和正确性。
 
