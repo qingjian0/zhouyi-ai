@@ -330,15 +330,32 @@ def _representation_summary(hidden: torch.Tensor, logits: torch.Tensor,
     return result
 
 
-def _nonlinearity_diagnostics(name: str, preactivation: torch.Tensor) -> dict[str, float]:
+def _nonlinearity_diagnostics(
+    name: str,
+    preactivation: torch.Tensor,
+    *,
+    preactivation_scale: float = 1.0,
+) -> dict[str, float]:
     """Quantify saturation in the learned candidate and gate before their nonlinearities."""
-    values = preactivation.float()
-    if not bool(torch.isfinite(values).all()):
+    raw_values = preactivation.float()
+    if not bool(torch.isfinite(raw_values).all()):
         raise ValueError(f"{name} preactivation must be finite")
+    if (
+        isinstance(preactivation_scale, bool)
+        or not isinstance(preactivation_scale, (int, float))
+        or not math.isfinite(preactivation_scale)
+        or preactivation_scale <= 0.0
+    ):
+        raise ValueError("preactivation_scale must be finite and positive")
+    scale = float(preactivation_scale)
+    values = raw_values * scale if name == "relation_fusion" else raw_values
     if name == "relation_fusion":
         activated = torch.tanh(values)
         derivative = 1.0 - activated.square()
         return {
+            "input_preactivation_scale": scale,
+            "unscaled_mean_abs_preactivation": float(raw_values.abs().mean().item()),
+            "unscaled_fraction_abs_preactivation_gt_3": float(raw_values.abs().gt(3.0).float().mean().item()),
             "mean_abs_preactivation": float(values.abs().mean().item()),
             "mean_tanh_derivative": float(derivative.mean().item()),
             "fraction_abs_preactivation_gt_3": float(values.abs().gt(3.0).float().mean().item()),
@@ -347,6 +364,7 @@ def _nonlinearity_diagnostics(name: str, preactivation: torch.Tensor) -> dict[st
     if name == "depth_gate":
         gate = torch.sigmoid(values)
         return {
+            "input_preactivation_scale": 1.0,
             "mean_abs_preactivation": float(values.abs().mean().item()),
             "mean_sigmoid_gate": float(gate.mean().item()),
             "fraction_gate_below_0_01": float(gate.lt(0.01).float().mean().item()),
@@ -478,7 +496,14 @@ def _activation_flow_audit(model, examples, *, batch_size: int, noise_level: flo
             )
             if name in ("relation_fusion", "depth_gate"):
                 nonlinearities.setdefault(name, {})[str(depth + 1)] = (
-                    _nonlinearity_diagnostics(name, hidden)
+                    _nonlinearity_diagnostics(
+                        name,
+                        hidden,
+                        preactivation_scale=(
+                            model.shared_update.fusion_preactivation_scale
+                            if name == "relation_fusion" else 1.0
+                        ),
+                    )
                 )
         result[name] = by_depth
     return {

@@ -128,6 +128,64 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
         self.assertLess(result["mean_tanh_derivative"], 1.0)
         self.assertGreaterEqual(result["activated_mean_feature_std"], 0.0)
 
+    def test_relation_fusion_saturation_uses_scaled_pre_tanh_values(self):
+        values = torch.tensor([[-8.0, 0.0], [8.0, 2.0]])
+        baseline = _nonlinearity_diagnostics(
+            "relation_fusion", values, preactivation_scale=1.0,
+        )
+        scaled = _nonlinearity_diagnostics(
+            "relation_fusion", values, preactivation_scale=0.25,
+        )
+        self.assertEqual(scaled["input_preactivation_scale"], 0.25)
+        self.assertEqual(
+            scaled["unscaled_mean_abs_preactivation"],
+            baseline["unscaled_mean_abs_preactivation"],
+        )
+        self.assertGreater(scaled["mean_tanh_derivative"], baseline["mean_tanh_derivative"])
+        self.assertEqual(scaled["fraction_abs_preactivation_gt_3"], 0.0)
+        self.assertGreater(baseline["fraction_abs_preactivation_gt_3"], 0.0)
+        self.assertLessEqual(
+            scaled["mean_abs_preactivation"],
+            scaled["unscaled_mean_abs_preactivation"],
+        )
+
+    def test_activation_flow_tanh_audit_respects_configured_fusion_scale(self):
+        torch.manual_seed(101)
+        baseline = NativeUnicodeLocalContextDenoiser(
+            self.vocabulary, dimension=8, slots=2,
+            max_seq_len=16, max_depth=2, local_kernel_size=3,
+            fusion_preactivation_scale=1.0,
+        )
+        torch.manual_seed(101)
+        scaled = NativeUnicodeLocalContextDenoiser(
+            self.vocabulary, dimension=8, slots=2,
+            max_seq_len=16, max_depth=2, local_kernel_size=3,
+            fusion_preactivation_scale=0.25,
+        )
+        examples = [
+            ([BOS_ID, 4], 5),
+            ([BOS_ID, 5, 4], 6),
+            ([BOS_ID, 4, 5], 6),
+            ([BOS_ID, 5], 4),
+        ]
+        baseline_audit = _activation_flow_audit(
+            baseline, examples, batch_size=4, noise_level=1.0,
+        )
+        scaled_audit = _activation_flow_audit(
+            scaled, examples, batch_size=4, noise_level=1.0,
+        )
+        base_stats = baseline_audit["nonlinearity_diagnostics"]["relation_fusion"]["1"]
+        scaled_stats = scaled_audit["nonlinearity_diagnostics"]["relation_fusion"]["1"]
+        self.assertEqual(base_stats["input_preactivation_scale"], 1.0)
+        self.assertEqual(scaled_stats["input_preactivation_scale"], 0.25)
+        self.assertAlmostEqual(
+            scaled_stats["unscaled_mean_abs_preactivation"],
+            base_stats["unscaled_mean_abs_preactivation"], places=6,
+        )
+        self.assertGreater(scaled_stats["mean_tanh_derivative"], base_stats["mean_tanh_derivative"])
+        self.assertTrue(baseline.training)
+        self.assertTrue(scaled.training)
+
     def test_gate_saturation_diagnostics_measure_open_and_closed_gates(self):
         values = torch.tensor([[-8.0, 0.0], [8.0, 2.0]])
         result = _nonlinearity_diagnostics("depth_gate", values)
