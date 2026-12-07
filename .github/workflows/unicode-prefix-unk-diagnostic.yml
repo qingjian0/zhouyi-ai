@@ -1,6 +1,12 @@
 name: Unicode prefix UNK conditioning diagnostic
 
 on:
+  push:
+    branches: [research/unicode-prefix-next-token-objective-20261207]
+    paths:
+      - 'prototype/classiang_unicode_prefix_diagnostic.py'
+      - 'tests/test_classiang_unicode_prefix_diagnostic.py'
+      - '.github/workflows/unicode-prefix-unk-diagnostic.yml'
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
