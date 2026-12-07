@@ -172,7 +172,9 @@ def _state_elements(model_name: str) -> int:
         return KEYS * VALUES + KEYS
     if model_name == "delta_rule":
         return KEYS * VALUES
-    if model_name in ("dual_timescale", "integral_delta"):
+    if model_name == "dual_timescale":
+        return 2 * KEYS * VALUES + KEYS
+    if model_name == "integral_delta":
         return 2 * KEYS * VALUES
     if model_name == "no_memory":
         return 0
