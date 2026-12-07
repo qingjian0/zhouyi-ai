@@ -104,12 +104,12 @@ def causal_delta_rule_scan(
     for position in range(time):
         current_key = key[:, position]
         current_value = value[:, position]
-        current_active = active_writes[:, position].view(batch, 1, 1)
+        current_active = active_writes[:, position].unsqueeze(-1)
         current_decay = torch.where(
             current_active, decay[:, position], torch.ones_like(decay[:, position]),
         ).unsqueeze(-1).unsqueeze(-1)
         current_write = (
-            write_gate[:, position] * current_active.squeeze(-1).to(write_gate.dtype)
+            write_gate[:, position] * current_active.to(write_gate.dtype)
         ).unsqueeze(-1).unsqueeze(-1)
         memory = memory * current_decay
 
