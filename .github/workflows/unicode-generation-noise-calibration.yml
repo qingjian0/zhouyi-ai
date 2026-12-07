@@ -1,6 +1,13 @@
 name: Unicode generation noise calibration
 
 on:
+  push:
+    branches: [research/unicode-generation-noise-calibration-20261207]
+    paths:
+      - 'prototype/classiang_unicode_wavefront.py'
+      - 'prototype/classiang_unicode_generation_calibration.py'
+      - 'tests/test_classiang_unicode_generation_calibration.py'
+      - '.github/workflows/unicode-generation-noise-calibration.yml'
   pull_request:
     branches: [research/native-unicode-local-context-20261207]
     paths:
