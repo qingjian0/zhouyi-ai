@@ -31,7 +31,7 @@ def make_keys(count: int, cosine: float, *, dtype: torch.dtype = torch.float64) 
     return keys / norms
 
 
-def _run_all(keys: Tensor, values: Tensor, replacement: Tensor, *, integration: float, read_fast: float) -> dict[str, Tensor]:
+def _run_all(keys: Tensor, values: Tensor, replacement: Tensor, *, integration: float, read_fast: float, channel_gate_strength: float) -> dict[str, Tensor]:
     count, key_dim = keys.shape
     value_dim = values.shape[-1]
     # Writes, then read-only queries, then one overwrite, then read-only queries.
@@ -53,8 +53,12 @@ def _run_all(keys: Tensor, values: Tensor, replacement: Tensor, *, integration: 
     dual_fast, _ = causal_delta_rule_scan(q, k, v, decay, write_gate, write_mask=write_mask)
     dual_slow, _ = causal_content_addressed_scan(q, k, v, decay, write_gate, write_mask=write_mask)
     channel_decay = torch.ones((1, time, 1, key_dim), dtype=keys.dtype)
-    erase_gate = torch.ones_like(channel_decay)
-    value_write_gate = torch.ones((1, time, 1, value_dim), dtype=keys.dtype)
+    erase_profile = torch.linspace(0.25, 1.0, key_dim, dtype=keys.dtype)
+    write_profile = torch.linspace(0.5, 1.0, value_dim, dtype=keys.dtype)
+    erase_profile = 1.0 - channel_gate_strength * (1.0 - erase_profile)
+    write_profile = 1.0 - channel_gate_strength * (1.0 - write_profile)
+    erase_gate = erase_profile.view(1, 1, 1, key_dim).expand(1, time, 1, key_dim)
+    value_write_gate = write_profile.view(1, 1, 1, value_dim).expand(1, time, 1, value_dim)
     gdn2, _ = causal_gdn2_scan(
         q, k, v, channel_decay, erase_gate, value_write_gate,
         write_mask=write_mask,
@@ -81,12 +85,17 @@ def _run_all(keys: Tensor, values: Tensor, replacement: Tensor, *, integration: 
     }
 
 
-def run_episode(count: int, cosine: float, seed: int, *, integration: float = 1.0 / 1024.0, read_fast: float = 1.0 - 1.0 / 1024.0) -> dict:
+def run_episode(count: int, cosine: float, seed: int, *, integration: float = 1.0 / 1024.0, read_fast: float = 1.0 - 1.0 / 1024.0, channel_gate_strength: float = 1.0) -> dict:
     generator = torch.Generator().manual_seed(seed)
     keys = make_keys(count, cosine)
     values = torch.rand((count, 8), generator=generator, dtype=torch.float64) * 2.0 - 1.0
     replacement = torch.rand((8,), generator=generator, dtype=torch.float64) * 2.0 - 1.0
-    outputs = _run_all(keys, values, replacement, integration=integration, read_fast=read_fast)
+    if not 0.0 <= channel_gate_strength <= 1.0:
+        raise ValueError("channel_gate_strength must be in [0,1]")
+    outputs = _run_all(
+        keys, values, replacement, integration=integration, read_fast=read_fast,
+        channel_gate_strength=channel_gate_strength,
+    )
     # Layout: initial writes [0:N], pre-overwrite reads [N:2N], overwrite [2N], post reads [2N+1:3N+1].
     rows = {}
     for name, output in outputs.items():
@@ -109,28 +118,32 @@ def run_gate_sweep(
     seeds: tuple[int, ...],
     integration_values: tuple[float, ...],
     read_fast_values: tuple[float, ...],
+    channel_gate_strengths: tuple[float, ...],
 ) -> dict:
-    """Measure Integral gate sensitivity against each fast-state baseline."""
+    """Measure Integral gate sensitivity under independent GDN-2 channel gates."""
     records = []
     for count in key_counts:
         for cosine in cosines:
             for integration in integration_values:
                 for read_fast in read_fast_values:
-                    for seed in seeds:
-                        episode = run_episode(
-                            count, cosine, seed,
-                            integration=integration, read_fast=read_fast,
-                        )
-                        for model in ("integral_delta", "integral_gdn2"):
-                            records.append({
-                                "key_count": count,
-                                "key_cosine": cosine,
-                                "integration_gate": integration,
-                                "fast_read_gate": read_fast,
-                                "seed": seed,
-                                "model": model,
-                                **episode[model],
-                            })
+                    for channel_gate_strength in channel_gate_strengths:
+                        for seed in seeds:
+                            episode = run_episode(
+                                count, cosine, seed,
+                                integration=integration, read_fast=read_fast,
+                                channel_gate_strength=channel_gate_strength,
+                            )
+                            for model in ("integral_delta", "integral_gdn2"):
+                                records.append({
+                                    "key_count": count,
+                                    "key_cosine": cosine,
+                                    "integration_gate": integration,
+                                    "fast_read_gate": read_fast,
+                                    "channel_gate_strength": channel_gate_strength,
+                                    "seed": seed,
+                                    "model": model,
+                                    **episode[model],
+                                })
     summary = {}
     for count in key_counts:
         summary[str(count)] = {}
@@ -140,32 +153,41 @@ def run_gate_sweep(
                 summary[str(count)][str(cosine)][str(integration)] = {}
                 for read_fast in read_fast_values:
                     summary[str(count)][str(cosine)][str(integration)][str(read_fast)] = {}
-                    for model in ("integral_delta", "integral_gdn2"):
-                        rows = [
-                            row for row in records
-                            if row["key_count"] == count
-                            and row["key_cosine"] == cosine
-                            and row["integration_gate"] == integration
-                            and row["fast_read_gate"] == read_fast
-                            and row["model"] == model
-                        ]
-                        summary[str(count)][str(cosine)][str(integration)][str(read_fast)][model] = {
-                            metric: {
-                                "mean": statistics.mean(row[metric] for row in rows),
-                                "stdev": statistics.stdev(row[metric] for row in rows) if len(rows) > 1 else 0.0,
+                    for channel_gate_strength in channel_gate_strengths:
+                        summary[str(count)][str(cosine)][str(integration)][str(read_fast)][str(channel_gate_strength)] = {}
+                        for model in ("integral_delta", "integral_gdn2"):
+                            rows = [
+                                row for row in records
+                                if row["key_count"] == count
+                                and row["key_cosine"] == cosine
+                                and row["integration_gate"] == integration
+                                and row["fast_read_gate"] == read_fast
+                                and row["channel_gate_strength"] == channel_gate_strength
+                                and row["model"] == model
+                            ]
+                            summary[str(count)][str(cosine)][str(integration)][str(read_fast)][str(channel_gate_strength)][model] = {
+                                metric: {
+                                    "mean": statistics.mean(row[metric] for row in rows),
+                                    "stdev": statistics.stdev(row[metric] for row in rows) if len(rows) > 1 else 0.0,
+                                }
+                                for metric in (
+                                    "pre_overwrite_mse",
+                                    "post_overwrite_target_mse",
+                                    "collateral_drift_mse",
+                                )
                             }
-                            for metric in (
-                                "pre_overwrite_mse",
-                                "post_overwrite_target_mse",
-                                "collateral_drift_mse",
-                            )
-                        }
     return {
-        "protocol": "fixed-vector sweep over integration and fast-read gates; identical key/value stream per seed",
+        "protocol": "fixed-vector sweep over Integral lambda/gamma and independent GDN-2 erase/write channel profiles",
         "key_counts": list(key_counts),
         "pairwise_key_cosines": list(cosines),
         "integration_gate_values": list(integration_values),
         "fast_read_gate_values": list(read_fast_values),
+        "channel_gate_strength_values": list(channel_gate_strengths),
+        "channel_gate_profiles": {
+            "erase_key": "linear 0.25..1.0",
+            "write_value": "linear 0.5..1.0",
+            "effective_gate": "1-strength*(1-profile)",
+        },
         "seeds": list(seeds),
         "summary": summary,
         "runs": records,
@@ -197,6 +219,7 @@ def run_benchmark(key_counts: tuple[int, ...], cosines: tuple[float, ...], seeds
         "key_counts": list(key_counts), "pairwise_key_cosines": list(cosines), "seeds": list(seeds),
         "integral_gates": {"integration": 1.0 / 1024.0, "read_fast": 1.0 - 1.0 / 1024.0},
         "state_elements": {"additive": "K*V+K", "delta": "K*V", "dual_fixed_0_5": "2*K*V+K", "integral_delta": "2*K*V", "gdn2": "K*V", "integral_gdn2": "2*K*V"},
+        "gdn2_channel_gate_profile": {"erase_key": "linear 0.25..1.0", "write_value": "linear 0.5..1.0", "strength": 1.0},
         "summary": grouped, "runs": records,
         "gate_sensitivity": run_gate_sweep(
             key_counts=(16, 32),
@@ -204,6 +227,7 @@ def run_benchmark(key_counts: tuple[int, ...], cosines: tuple[float, ...], seeds
             seeds=seeds,
             integration_values=(1.0 / 1024.0, 0.01, 0.05, 0.1, 0.25, 0.5),
             read_fast_values=(0.5, 0.8, 0.95, 1.0 - 1.0 / 1024.0),
+            channel_gate_strengths=(0.0, 0.5, 1.0),
         ),
         "interpretation_limit": "Mechanism-level diagnostic only. Fixed gates and synthetic vectors; not trained memory, semantic retrieval, language-model quality, or a compute-matched result.",
     }
