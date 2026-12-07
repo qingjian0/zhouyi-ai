@@ -16,7 +16,10 @@ if torch is not None:
         generate_unicode_wavefront,
         generate_unicode_left_to_right_reference,
     )
-    from prototype.classiang_unicode_wavefront_pretrain import train_unicode_wavefront
+    from prototype.classiang_unicode_wavefront_pretrain import (
+        mask_unicode_suffix_after_prefix,
+        train_unicode_wavefront,
+    )
 
 
 @unittest.skipIf(torch is None,"PyTorch is not installed")
@@ -39,6 +42,25 @@ class UnicodeWavefrontTests(unittest.TestCase):
         self.assertEqual(oov,1)
         self.assertNotIn("龘",vocab.characters)
         self.assertEqual(UnicodeCharacterVocabulary.fit(texts,max_chars=16),vocab)
+
+    def test_unicode_masking_never_masks_bos_eos_or_pad(self):
+        vocab=UnicodeCharacterVocabulary.fit(["天地玄黄"],max_chars=8)
+        encoded,_=vocab.encode("天地",add_special_tokens=True)
+        ids=torch.tensor([encoded+[0]],dtype=torch.long)
+        corrupted,mask=mask_unicode_suffix_after_prefix(
+            ids,
+            prefix_lengths=torch.tensor([1]),
+            mask_ratio=1.0,
+            mask_token_id=vocab.mask_token_id,
+            generator=torch.Generator().manual_seed(17),
+        )
+        self.assertFalse(bool(mask[0,0]))  # BOS
+        self.assertFalse(bool(mask[0,3]))  # EOS
+        self.assertFalse(bool(mask[0,4]))  # PAD
+        self.assertTrue(bool(mask[0,1:3].any()))
+        self.assertEqual(int(corrupted[0,0]),1)
+        self.assertEqual(int(corrupted[0,3]),2)
+        self.assertEqual(int(corrupted[0,4]),0)
 
     def test_masked_wavefront_outputs_valid_unicode_and_freezes_prompt(self):
         torch.manual_seed(13)
