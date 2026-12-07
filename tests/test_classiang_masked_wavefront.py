@@ -58,6 +58,18 @@ class NativeMaskedWavefrontTests(unittest.TestCase):
         self.assertTrue(selected[0, 3:].any())
         self.assertTrue(selected[1, 4:].any())
 
+        special_ids = torch.tensor([[1, 3, 4, 2]], dtype=torch.long)
+        special_corrupted, special_mask = mask_suffix_after_prefix(
+            special_ids,
+            prefix_lengths=torch.tensor([1]),
+            mask_ratio=1.0,
+            mask_token_id=259,
+            generator=torch.Generator().manual_seed(23),
+        )
+        self.assertFalse(bool(special_mask[0, 0]))  # BOS stays visible.
+        self.assertFalse(bool(special_mask[0, 3]))  # EOS stays visible.
+        self.assertEqual(int(special_corrupted[0, 3]), 2)
+
     def test_masked_suffix_loss_backpropagates_through_all_depths(self):
         torch.manual_seed(11)
         model = NativeMaskedSuffixDenoiser(self.config(), max_depth=3)
@@ -86,6 +98,9 @@ class NativeMaskedWavefrontTests(unittest.TestCase):
         )
         self.assertTrue(torch.equal(sequence[:, :prompt.shape[1]], prompt))
         self.assertFalse(bool(sequence.eq(model.mask_token_id).any()))
+        suffix = sequence[0, prompt.shape[1]:]
+        self.assertFalse(bool(suffix.eq(0).any()))  # PAD is excluded.
+        self.assertFalse(bool(suffix.eq(1).any()))  # BOS is excluded.
         self.assertEqual(sum(row["committed_count"] for row in history), 8)
         self.assertEqual(history[-1]["remaining_count"], 0)
         self.assertTrue(model.training)
