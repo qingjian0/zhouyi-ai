@@ -3,7 +3,7 @@ name: CPG-EI active ANF identification
 on:
   pull_request:
     branches:
-      - research/cpg-ei-active-anf-identification-20261207
+      - research/cpg-ei-degree-bounded-anf-identifiability-v1-2026-11-13
     paths:
       - 'prototype/cpg_ei_active_anf.py'
       - 'tests/test_cpg_ei_active_anf.py'
