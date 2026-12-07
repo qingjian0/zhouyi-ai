@@ -47,6 +47,31 @@ class CausalDeltaRuleMemoryTests(unittest.TestCase):
         torch.testing.assert_close(retrieved[0, 1, 0], value[0, 0, 0], atol=1e-6, rtol=1e-6)
         torch.testing.assert_close(state.memory[0, 0, 0], torch.tensor([0.25, 0.75]))
 
+    def test_write_mask_broadcasts_across_multiple_heads_and_batches(self):
+        query = torch.tensor([
+            [[[1.0, 0.0]], [[1.0, 0.0]]],
+            [[[0.0, 1.0]], [[0.0, 1.0]]],
+        ]).expand(2, 2, 2, 2).clone()
+        key = query.clone()
+        value = torch.tensor([
+            [[[0.2, 0.8], [0.4, 0.6]], [[0.9, 0.1], [0.7, 0.3]]],
+            [[[0.3, 0.7], [0.1, 0.9]], [[0.8, 0.2], [0.6, 0.4]]],
+        ])
+        decay = torch.full((2, 2, 2), 0.5)
+        write_gate = torch.ones(2, 2, 2)
+        mask = torch.tensor([[True, False], [True, False]])
+
+        retrieved, state = causal_delta_rule_scan(
+            query, key, value, decay, write_gate, write_mask=mask,
+        )
+
+        torch.testing.assert_close(retrieved[:, 1], value[:, 0], atol=1e-6, rtol=1e-6)
+        for batch_index in range(2):
+            expected = torch.einsum(
+                "hk,hv->hkv", key[batch_index, 0], value[batch_index, 0],
+            )
+            torch.testing.assert_close(state.memory[batch_index], expected, atol=1e-6, rtol=1e-6)
+
     def test_future_perturbation_cannot_change_earlier_outputs(self):
         torch.manual_seed(47)
         model = CausalDeltaRuleMemory(16, heads=2, key_dim=4, value_dim=5)
