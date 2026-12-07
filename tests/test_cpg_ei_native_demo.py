@@ -13,7 +13,7 @@ class CpgEiNativeDemoTests(unittest.TestCase):
         self.assertGreaterEqual(first["candidate_count"], 1)
         self.assertEqual(first["semantic_status"], "HYPOTHESIS_ONLY")
         self.assertEqual(first["lifecycle_status"], "NOT_PERSISTED")
-        self.assertEqual(first["coordination_status"], "FEASIBLE")
+        self.assertEqual(first["coordination_status"], "COMPLETE")
         for candidate in first["candidates"]:
             self.assertEqual(candidate["semantic_status"], "HYPOTHESIS_ONLY")
             self.assertEqual(candidate["inference_status"], "identified")
