@@ -40,7 +40,7 @@ jobs:
           path: .cache/native-local-context
           repository: qingjian0/zhouyi-ai
           run-id: 47710920998
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Download matched K=1024 baseline report
         uses: actions/download-artifact@v4
         with:
@@ -48,14 +48,14 @@ jobs:
           path: .cache/native-local-context-baseline
           repository: qingjian0/zhouyi-ai
           run-id: 47734797987
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Train same-seed PAD-neutral scan and local-kernel5 candidates
         run: |
-          python -m prototype.classiang_unicode_local_context_pretrain \\
-            --corpus-dir .cache/native-local-context/admitted_seed \\
-            --output-dir artifacts/native-unicode-local-context \\
-            --license-cohort CC0-1.0 --max-chars 1024 --dimension 32 --slots 8 \\
-            --max-seq-len 128 --max-depth 3 --batch-size 16 --epochs 5 \\
+          python -m prototype.classiang_unicode_local_context_pretrain \
+            --corpus-dir .cache/native-local-context/admitted_seed \
+            --output-dir artifacts/native-unicode-local-context \
+            --license-cohort CC0-1.0 --max-chars 1024 --dimension 32 --slots 8 \
+            --max-seq-len 128 --max-depth 3 --batch-size 16 --epochs 5 \
             --generation-tokens 16 --wavefront-steps 4 --seed 17
       - name: Verify local-context artifacts and compare old baseline
         run: |
