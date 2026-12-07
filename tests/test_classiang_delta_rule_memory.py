@@ -32,6 +32,21 @@ class CausalDeltaRuleMemoryTests(unittest.TestCase):
             retrieved[0, 2, 0], torch.tensor([0.0, 1.0]), atol=1e-6, rtol=1e-6,
         )
 
+    def test_read_only_position_does_not_decay_or_write_memory(self):
+        query = torch.tensor([[[[1.0, 0.0]], [[1.0, 0.0]]]])
+        key = torch.tensor([[[[1.0, 0.0]], [[0.0, 1.0]]]])
+        value = torch.tensor([[[[0.25, 0.75]], [[0.9, 0.1]]]])
+        decay = torch.full((1, 2, 1), 0.5)
+        write_gate = torch.ones(1, 2, 1)
+
+        retrieved, state = causal_delta_rule_scan(
+            query, key, value, decay, write_gate,
+            write_mask=torch.tensor([[True, False]]),
+        )
+
+        torch.testing.assert_close(retrieved[0, 1, 0], value[0, 0, 0], atol=1e-6, rtol=1e-6)
+        torch.testing.assert_close(state.memory[0, 0, 0], torch.tensor([0.25, 0.75]))
+
     def test_future_perturbation_cannot_change_earlier_outputs(self):
         torch.manual_seed(47)
         model = CausalDeltaRuleMemory(16, heads=2, key_dim=4, value_dim=5)
