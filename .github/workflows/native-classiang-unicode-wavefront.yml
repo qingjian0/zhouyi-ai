@@ -39,52 +39,100 @@ jobs:
           path: .cache/native-unicode-corpus
           repository: qingjian0/zhouyi-ai
           run-id: 47710920998
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Train full-cohort CC0 Unicode wavefront pilot
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+      - name: Train matched full-cohort Unicode vocabulary sweep
         run: |
-          python -m prototype.classiang_unicode_wavefront_pretrain \
-            --corpus-dir .cache/native-unicode-corpus/admitted_seed \
-            --license-cohort CC0-1.0 \
-            --checkpoint artifacts/native-unicode-wavefront-cc0-5epoch.pt \
-            --report artifacts/native-unicode-wavefront-cc0-5epoch-report.json \
-            --max-chars 2048 --dimension 32 --slots 8 \
-            --max-seq-len 128 --max-depth 3 --batch-size 16 \
-            --epochs 5 --max-train-records 0 --max-dev-records 0 \
-            --generation-tokens 16 --wavefront-steps 4 --seed 17
-      - name: Verify Unicode-wavefront provenance and valid-output contract
+          set -euo pipefail
+          for chars in 1024 1536 2048; do
+            python -m prototype.classiang_unicode_wavefront_pretrain \\
+              --corpus-dir .cache/native-unicode-corpus/admitted_seed \\
+              --license-cohort CC0-1.0 \\
+              --checkpoint "artifacts/native-unicode-wavefront-cc0-k\${chars}.pt" \\
+              --report "artifacts/native-unicode-wavefront-cc0-k\${chars}-report.json" \\
+              --max-chars "$chars" --dimension 32 --slots 8 \\
+              --max-seq-len 128 --max-depth 3 --batch-size 16 \\
+              --epochs 5 --max-train-records 0 --max-dev-records 0 \\
+              --generation-tokens 16 --wavefront-steps 4 --seed 17
+          done
+      - name: Verify matched vocabulary sweep and summarize learning curves
         run: |
           python - <<'PY'
-          import hashlib,json
+          import hashlib,json,math
           from pathlib import Path
-          checkpoint=Path("artifacts/native-unicode-wavefront-cc0-5epoch.pt")
-          report=json.loads(Path("artifacts/native-unicode-wavefront-cc0-5epoch-report.json").read_text(encoding="utf-8"))
-          assert report["config"]["epochs"]==5
-          assert report["license_cohort"]=="CC0-1.0"
-          assert report["train_record_count"]==386 and report["dev_record_count"]==12
-          assert report["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
-          assert report["source_seed_manifest_sha256"] and report["pretraining_admission_ledger_sha256"]
-          assert report["locked_test_opened"] is False and report["semantic_gold_used"] is False
-          assert report["dev_unknown_codepoint_rate"] < 0.10
-          assert set(report["generation"])=={"1","2","3"}
-          assert all(item["utf8_valid_output_count"]==item["prompt_count"] for item in report["generation"].values())
-          assert all(item["left_to_right_reference"]["utf8_valid_output_count"]==item["left_to_right_reference"]["prompt_count"] for item in report["generation"].values())
-          print(json.dumps({"vocab_size":report["config"]["actual_character_vocab_size"],
-                            "parameters":report["parameter_count"],
-                            "train_unknown_rate":report["train_unknown_codepoint_rate"],
-                            "dev_unknown_rate":report["dev_unknown_codepoint_rate"],
-                            "validation":report["validation"],
-                            "generation":{d:{
-                                "wavefront":{k:v[k] for k in ("utf8_valid_output_count","distinct_output_count","mean_unknown_codepoints","mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate")},
-                                "left_to_right_reference":{k:v["left_to_right_reference"][k] for k in ("utf8_valid_output_count","distinct_output_count","mean_unknown_codepoints","mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate")}
-                            } for d,v in report["generation"].items()},
-                            "checkpoint_sha256":report["checkpoint_sha256"]},ensure_ascii=False,indent=2))
+
+          root=Path("artifacts")
+          summary={
+              "format":"zhouyi-ai.native-unicode-wavefront-vocabulary-sweep",
+              "schema_version":1,
+              "fixed_protocol":{
+                  "license_cohort":"CC0-1.0","train_records":386,"dev_records":12,
+                  "dimension":32,"slots":8,"max_seq_len":128,"max_depth":3,
+                  "batch_size":16,"epochs":5,"seed":17,"learning_rate":0.0002
+              },
+              "candidates":{}
+          }
+          for size in (1024,1536,2048):
+              checkpoint=root/f"native-unicode-wavefront-cc0-k{size}.pt"
+              report=json.loads((root/f"native-unicode-wavefront-cc0-k{size}-report.json").read_text(encoding="utf-8"))
+              assert checkpoint.is_file()
+              assert report["config"]["max_chars"]==size
+              assert report["config"]["epochs"]==5
+              assert report["license_cohort"]=="CC0-1.0"
+              assert report["train_record_count"]==386 and report["dev_record_count"]==12
+              assert report["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+              assert report["source_seed_manifest_sha256"] and report["pretraining_admission_ledger_sha256"]
+              assert report["locked_test_opened"] is False and report["semantic_gold_used"] is False
+              assert report["dev_unknown_codepoint_rate"]<0.12
+              assert set(report["validation"]["per_depth"])=={"1","2","3"}
+              assert set(report["initial_validation"]["per_depth"])=={"1","2","3"}
+              assert len(report["epoch_metrics"])==5
+              assert all(set(item["validation_nll_bits_per_codepoint"])=={"1","2","3"} for item in report["epoch_metrics"])
+              assert all(report["generation"][depth]["utf8_valid_output_count"]==report["generation"][depth]["prompt_count"] for depth in ("1","2","3"))
+              assert all(report["generation"][depth]["left_to_right_reference"]["utf8_valid_output_count"]==report["generation"][depth]["left_to_right_reference"]["prompt_count"] for depth in ("1","2","3"))
+              baseline=report["validation"]["unigram_baseline_nll_bits_per_codepoint"]
+              uniform=report["validation"]["uniform_baseline_nll_bits_per_codepoint"]
+              summary["candidates"][str(size)]={
+                  "actual_character_vocab_size":report["config"]["actual_character_vocab_size"],
+                  "parameter_count":report["parameter_count"],
+                  "train_oov_rate":report["train_unknown_codepoint_rate"],
+                  "dev_oov_rate":report["dev_unknown_codepoint_rate"],
+                  "initial_validation":report["initial_validation"],
+                  "epoch_validation":[
+                      {"epoch":item["epoch"],
+                       "depth_nll_bits_per_codepoint":item["validation_nll_bits_per_codepoint"],
+                       "unigram_baseline_nll_bits_per_codepoint":item["validation_unigram_baseline_nll_bits_per_codepoint"],
+                       "uniform_baseline_nll_bits_per_codepoint":item["validation_uniform_baseline_nll_bits_per_codepoint"]}
+                      for item in report["epoch_metrics"]
+                  ],
+                  "final_validation":report["validation"],
+                  "nll_excess_over_unigram_bits_per_codepoint":{
+                      depth:metrics["nll_bits_per_codepoint"]-baseline
+                      for depth,metrics in report["validation"]["per_depth"].items()
+                  },
+                  "wavefront_generation":{
+                      depth:{key:report["generation"][depth][key] for key in ("distinct_output_count","utf8_valid_output_count","mean_unknown_codepoints","mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate")}
+                      for depth in ("1","2","3")
+                  },
+                  "left_to_right_generation":{
+                      depth:{key:report["generation"][depth]["left_to_right_reference"][key] for key in ("distinct_output_count","utf8_valid_output_count","mean_unknown_codepoints","mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate")}
+                      for depth in ("1","2","3")
+                  },
+                  "checkpoint_sha256":report["checkpoint_sha256"]
+              }
+          (root/"native-unicode-wavefront-vocabulary-sweep.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          print(json.dumps(summary,ensure_ascii=False,indent=2))
           PY
-      - name: Upload Unicode-wavefront checkpoint and report
+      - name: Upload Unicode vocabulary sweep checkpoints and comparison
         uses: actions/upload-artifact@v4
         with:
-          name: native-classiang-unicode-wavefront-5epoch
+          name: native-classiang-unicode-wavefront-vocabulary-sweep
           path: |
-            artifacts/native-unicode-wavefront-cc0-5epoch.pt
-            artifacts/native-unicode-wavefront-cc0-5epoch-report.json
+            artifacts/native-unicode-wavefront-cc0-k1024.pt
+            artifacts/native-unicode-wavefront-cc0-k1024-report.json
+            artifacts/native-unicode-wavefront-cc0-k1536.pt
+            artifacts/native-unicode-wavefront-cc0-k1536-report.json
+            artifacts/native-unicode-wavefront-cc0-k2048.pt
+            artifacts/native-unicode-wavefront-cc0-k2048-report.json
+            artifacts/native-unicode-wavefront-vocabulary-sweep.json
           if-no-files-found: error
           retention-days: 30
