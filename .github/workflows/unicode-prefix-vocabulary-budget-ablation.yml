@@ -102,6 +102,8 @@ jobs:
             "generation":{k:v for k,v in training["generation"].items() if k!="rows"},
             "diagnostic":{
               "full_dev_unknown_rate":diagnostic["protocol"]["full_dev_codepoint_coverage"]["unknown_rate"],
+              "depth_representation_audit":diagnostic["depth_representation_audit"],
+              "activation_flow_audit":diagnostic["activation_flow_audit"],
               "known_only_prompt_count":diagnostic["prompt_conditioning"]["known_only_prompt_count"],
               "known_only_distinct_top1_count":diagnostic["prompt_conditioning"]["known_only_distinct_top1_count"],
               "known_only_mean_pairwise_jsd_nats":diagnostic["prompt_conditioning"]["known_only_mean_pairwise_jsd_nats"],
