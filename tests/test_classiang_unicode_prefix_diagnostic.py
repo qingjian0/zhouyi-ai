@@ -132,7 +132,7 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
             self.assertIn(name, components)
             self.assertEqual(set(components[name]), {"1", "2"})
             self.assertEqual(components[name]["1"]["examples"], 4)
-        self.assertEqual(model.training, True)
+        self.assertTrue(model.training)
 
     def test_short_or_missing_known_runs_are_rejected(self):
         self.assertIsNone(
