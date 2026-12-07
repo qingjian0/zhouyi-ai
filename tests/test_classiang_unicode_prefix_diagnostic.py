@@ -8,7 +8,9 @@ except ModuleNotFoundError as exc:
     torch = None
 
 if torch is not None:
-    from prototype.classiang_unicode_prefix_diagnostic import longest_known_span, sample_known_prompts
+    from prototype.classiang_unicode_prefix_diagnostic import (
+        _representation_summary, longest_known_span, sample_known_prompts,
+    )
     from prototype.classiang_unicode_wavefront import UnicodeCharacterVocabulary
 
 
@@ -44,6 +46,24 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
         self.assertEqual(len({item["text"] for item in first}), 4)
         self.assertTrue(all(item["source_position"] >= 2 for item in first))
         self.assertTrue(all(all(char in self.vocabulary.char_to_id for char in item["text"]) for item in first))
+
+    def test_representation_summary_detects_same_position_collapse(self):
+        hidden = torch.tensor([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
+        logits = torch.tensor([[3.0, 0.0, -1.0, 0.0], [3.0, 0.0, -1.0, 0.0], [0.0, 3.0, -1.0, 0.0]])
+        positions = torch.tensor([4, 4, 5])
+        summary = _representation_summary(hidden, logits, positions)
+        self.assertEqual(summary["same_position_pair_count"], 1)
+        self.assertAlmostEqual(summary["same_position_mean_pairwise_cosine"], 1.0, places=6)
+        self.assertEqual(summary["distinct_top1_count"], 2)
+        self.assertGreater(summary["mean_predictive_entropy_bits"], 0.0)
+
+    def test_representation_summary_compares_adjacent_depths(self):
+        hidden = torch.tensor([[1.0, 0.0], [0.0, 1.0]])
+        previous = torch.tensor([[1.0, 0.0], [1.0, 0.0]])
+        logits = torch.zeros(2, 4)
+        summary = _representation_summary(hidden, logits, torch.tensor([3, 3]), previous)
+        self.assertAlmostEqual(summary["mean_cosine_to_previous_depth"], 0.5, places=6)
+        self.assertGreater(summary["relative_update_rms"], 0.0)
 
     def test_short_or_missing_known_runs_are_rejected(self):
         self.assertIsNone(
