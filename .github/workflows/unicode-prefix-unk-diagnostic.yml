@@ -47,7 +47,7 @@ jobs:
           name: unicode-prefix-next-token-objective-v1
           path: .cache/prefix-checkpoint
           repository: qingjian0/zhouyi-ai
-          run-id: 47760108501
+          run-id: 47765445316
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Diagnose UNK targets and known-only prompt conditioning
         run: |
@@ -67,7 +67,7 @@ jobs:
           assert protocol["locked_test_opened"] is False
           assert protocol["query_labels_used_for_selection"] is False
           assert protocol["dev_examples_selected"] == 4096
-          assert report["checkpoint_sha256"] == "f50c7dc22a5ac0e2ffc104a47a574cad1ff013cadf6918a3760b1c55e13da32e"
+          assert report["checkpoint_sha256"] == "e4b4f9c636c1c108c485bdd469c8ad2bb3ff6f01796967218664f5d95fee8575"
           assert prompts["raw_prompt_count"] >= 2
           assert prompts["known_only_prompt_count"] == 24
           assert len(prompts["generation"]) == 2
