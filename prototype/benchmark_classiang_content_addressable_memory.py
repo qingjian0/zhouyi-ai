@@ -21,6 +21,7 @@ import torch.nn.functional as F
 
 from prototype.classiang_content_addressable_memory import CausalContentAddressableMemory
 from prototype.classiang_delta_rule_memory import CausalDeltaRuleMemory
+from prototype.classiang_dual_timescale_memory import CausalDualTimescaleMemory
 from prototype.classiang_parallel_scan import CausalParallelScanMixer
 
 
@@ -95,6 +96,19 @@ class DeltaRuleRecallModel(nn.Module):
         return self.classifier(outputs[:, -1])
 
 
+class DualTimescaleRecallModel(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.memory = CausalDualTimescaleMemory(
+            INPUT_WIDTH, key_dim=8, value_dim=4,
+        )
+        self.classifier = nn.Linear(INPUT_WIDTH, VALUES)
+
+    def forward(self, inputs: Tensor) -> Tensor:
+        outputs, _state = self.memory(inputs)
+        return self.classifier(outputs[:, -1])
+
+
 class DiagonalScanRecallModel(nn.Module):
     def __init__(self) -> None:
         super().__init__()
@@ -137,6 +151,8 @@ def _state_elements(model_name: str) -> int:
         return KEYS * VALUES + KEYS
     if model_name == "delta_rule":
         return KEYS * VALUES
+    if model_name == "dual_timescale":
+        return 2 * 8 * 4 + 8
     if model_name == "no_memory":
         return 0
     return INPUT_WIDTH
@@ -204,6 +220,7 @@ def run_benchmark(config: RunConfig) -> dict:
         "gru_control": GRURecallControl,
         "content_addressable": ContentAddressedRecallModel,
         "delta_rule": DeltaRuleRecallModel,
+        "dual_timescale": DualTimescaleRecallModel,
     }
     reports = []
     for seed in config.seeds:
