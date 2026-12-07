@@ -123,6 +123,22 @@ References:
 - Lee et al., "How Linear Attention Remembers", arXiv:2609.33093, 2026: https://arxiv.org/abs/2609.33093
 - Lindqvist and Orvieto, "Eliciting the Recall Capacity of Linear Attention", arXiv:2611.32969, 2026: https://arxiv.org/abs/2611.32969
 
-## 7. Current conclusion
+## 7. First learned-recall result (three-model pilot)
+
+GitHub Actions run `47776794918` completed successfully and uploaded artifact `16039909641`. It trained three seeds (17, 29, 43), 300 optimizer steps × 128 fresh episodes per seed/model. Training episodes contained 2–6 unique key/value writes; evaluation used new random mappings with 2, 4, 6, 8, 10 and 12 writes (1,024 episodes per length).
+
+| Model | Parameters | Recurrent state scalars / stream | Mean accuracy, all lengths | Mean accuracy, 8–12 writes |
+|---|---:|---:|---:|---:|
+| Content-addressable memory | 2,286 | 144 | 66.02% | 51.23% |
+| Diagonal parallel scan | 3,024 | 26 | 36.06% | 28.50% |
+| Same-width vanilla GRU control | 4,428 | 26 | 36.37% | 28.20% |
+
+The content-addressable model led both controls on both accuracy aggregates for all three seeds. Its 8/10/12-write accuracies remained non-trivial, but degraded as memory load increased. The memory model also used more recurrent-state scalars (144 versus 26) and took about 1.5 seconds per 300-step run on the hosted CPU runner versus about 0.5 seconds for the controls. These timings are environment-specific.
+
+This is the first evidence that the learned module can use fresh in-sequence key/value mappings rather than merely pass an algebraic retrieval test. It is **not** a compute-matched result: optimizer steps and examples were matched, not FLOPs or state capacity. The first artifact did not yet include the query-only no-memory floor; that control was added in a follow-up commit and is being re-run. The vanilla GRU is a small generic control, not the full repository #719 architecture.
+
+Do not infer natural-language generation, classical understanding, symbolic reasoning or general intelligence from this synthetic result. Promotion still requires the no-memory comparison, multiple memory-load/collision settings, longer-context scaling, compute/state accounting and a controlled integration into the #719 text model.
+
+## 8. Current conclusion
 
 The implementation is an architecture candidate with correctness tests only. No benchmark accuracy, language quality, speed or parameter-efficiency claim is made. Keep it separate from #719/#736 until a matched experiment demonstrates value.
