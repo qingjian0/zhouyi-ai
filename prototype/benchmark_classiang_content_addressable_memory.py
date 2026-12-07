@@ -23,6 +23,7 @@ from prototype.classiang_content_addressable_memory import CausalContentAddressa
 from prototype.classiang_delta_rule_memory import CausalDeltaRuleMemory
 from prototype.classiang_dual_timescale_memory import CausalDualTimescaleMemory
 from prototype.classiang_integral_delta_memory import CausalIntegralDeltaMemory
+from prototype.classiang_gdn2_memory import CausalGDN2Memory, CausalIntegralGDN2Memory
 from prototype.classiang_parallel_scan import CausalParallelScanMixer
 
 
@@ -130,6 +131,28 @@ class IntegralDeltaRecallModel(nn.Module):
         return self.classifier(outputs[:, -1])
 
 
+class GDN2RecallModel(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.memory = CausalGDN2Memory(INPUT_WIDTH, heads=1, key_dim=KEYS, value_dim=VALUES)
+        self.classifier = nn.Linear(INPUT_WIDTH, VALUES)
+
+    def forward(self, inputs: Tensor) -> Tensor:
+        outputs, _state = self.memory(inputs, write_mask=recall_write_mask(inputs))
+        return self.classifier(outputs[:, -1])
+
+
+class IntegralGDN2RecallModel(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.memory = CausalIntegralGDN2Memory(INPUT_WIDTH, heads=1, key_dim=KEYS, value_dim=VALUES)
+        self.classifier = nn.Linear(INPUT_WIDTH, VALUES)
+
+    def forward(self, inputs: Tensor) -> Tensor:
+        outputs, _state = self.memory(inputs, write_mask=recall_write_mask(inputs))
+        return self.classifier(outputs[:, -1])
+
+
 class DiagonalScanRecallModel(nn.Module):
     def __init__(self) -> None:
         super().__init__()
@@ -175,6 +198,10 @@ def _state_elements(model_name: str) -> int:
     if model_name == "dual_timescale":
         return 2 * KEYS * VALUES + KEYS
     if model_name == "integral_delta":
+        return 2 * KEYS * VALUES
+    if model_name == "gdn2":
+        return KEYS * VALUES
+    if model_name == "integral_gdn2":
         return 2 * KEYS * VALUES
     if model_name == "no_memory":
         return 0
@@ -245,6 +272,8 @@ def run_benchmark(config: RunConfig) -> dict:
         "delta_rule": DeltaRuleRecallModel,
         "dual_timescale": DualTimescaleRecallModel,
         "integral_delta": IntegralDeltaRecallModel,
+        "gdn2": GDN2RecallModel,
+        "integral_gdn2": IntegralGDN2RecallModel,
     }
     reports = []
     for seed in config.seeds:

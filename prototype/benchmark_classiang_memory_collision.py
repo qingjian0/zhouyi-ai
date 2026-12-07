@@ -18,6 +18,7 @@ from torch import Tensor
 from prototype.classiang_content_addressable_memory import causal_content_addressed_scan
 from prototype.classiang_delta_rule_memory import causal_delta_rule_scan
 from prototype.classiang_integral_delta_memory import causal_integral_delta_scan
+from prototype.classiang_gdn2_memory import causal_gdn2_scan, causal_integral_gdn2_scan
 
 
 def make_keys(count: int, cosine: float, *, dtype: torch.dtype = torch.float64) -> Tensor:
@@ -51,6 +52,19 @@ def _run_all(keys: Tensor, values: Tensor, replacement: Tensor, *, integration: 
     delta, _ = causal_delta_rule_scan(q, k, v, decay, write_gate, write_mask=write_mask)
     dual_fast, _ = causal_delta_rule_scan(q, k, v, decay, write_gate, write_mask=write_mask)
     dual_slow, _ = causal_content_addressed_scan(q, k, v, decay, write_gate, write_mask=write_mask)
+    channel_decay = torch.ones((1, time, 1, key_dim), dtype=keys.dtype)
+    erase_gate = torch.ones_like(channel_decay)
+    value_write_gate = torch.ones((1, time, 1, value_dim), dtype=keys.dtype)
+    gdn2, _ = causal_gdn2_scan(
+        q, k, v, channel_decay, erase_gate, value_write_gate,
+        write_mask=write_mask,
+    )
+    integral_gdn2, _ = causal_integral_gdn2_scan(
+        q, k, v, channel_decay, erase_gate, value_write_gate,
+        torch.full_like(channel_decay, integration),
+        torch.full_like(channel_decay, read_fast),
+        write_mask=write_mask,
+    )
     integral, _ = causal_integral_delta_scan(
         q, k, v, decay, write_gate,
         torch.full((1, time, 1, key_dim), integration, dtype=keys.dtype),
@@ -62,6 +76,8 @@ def _run_all(keys: Tensor, values: Tensor, replacement: Tensor, *, integration: 
         "delta": delta[0, :, 0],
         "dual_fixed_0_5": 0.5 * (dual_fast[0, :, 0] + dual_slow[0, :, 0]),
         "integral_delta": integral[0, :, 0],
+        "gdn2": gdn2[0, :, 0],
+        "integral_gdn2": integral_gdn2[0, :, 0],
     }
 
 
@@ -100,7 +116,7 @@ def run_benchmark(key_counts: tuple[int, ...], cosines: tuple[float, ...], seeds
         grouped[str(count)] = {}
         for cosine in cosines:
             grouped[str(count)][str(cosine)] = {}
-            for model in ("additive", "delta", "dual_fixed_0_5", "integral_delta"):
+            for model in ("additive", "delta", "dual_fixed_0_5", "integral_delta", "gdn2", "integral_gdn2"):
                 rows = [r for r in records if r["key_count"] == count and r["key_cosine"] == cosine and r["model"] == model]
                 grouped[str(count)][str(cosine)][model] = {
                     metric: {"mean": statistics.mean(r[metric] for r in rows), "stdev": statistics.stdev(r[metric] for r in rows) if len(rows) > 1 else 0.0}
@@ -111,7 +127,7 @@ def run_benchmark(key_counts: tuple[int, ...], cosines: tuple[float, ...], seeds
         "protocol": "identical fixed keys/values; one overwrite after initial writes; all keys queried before and after overwrite; no learned projections or optimizer",
         "key_counts": list(key_counts), "pairwise_key_cosines": list(cosines), "seeds": list(seeds),
         "integral_gates": {"integration": 1.0 / 1024.0, "read_fast": 1.0 - 1.0 / 1024.0},
-        "state_elements": {"additive": "K*V+K", "delta": "K*V", "dual_fixed_0_5": "2*K*V+K", "integral_delta": "2*K*V"},
+        "state_elements": {"additive": "K*V+K", "delta": "K*V", "dual_fixed_0_5": "2*K*V+K", "integral_delta": "2*K*V", "gdn2": "K*V", "integral_gdn2": "2*K*V"},
         "summary": grouped, "runs": records,
         "interpretation_limit": "Mechanism-level diagnostic only. Fixed gates and synthetic vectors; not trained memory, semantic retrieval, language-model quality, or a compute-matched result.",
     }

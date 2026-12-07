@@ -335,3 +335,23 @@ This reference intentionally does not claim the upstream chunkwise parallel algo
 ## 14. 2026-12-07 gate-initialization correction
 
 A code audit found that the initial Integral reference used bias `-3.0`. Under the paper's parameterization this yields approximately `lambda=0.0474` and `gamma=0.9526`, not the paper's near-`1/1024` slow-path initialization. The reference now uses the analytically inverted bias `log(expm1(-log1p(-1/1024)))`, giving `lambda=1/1024` and `gamma=1-1/1024` at initialization. The focused test now checks those values directly. The fixed-gate collision diagnostic also uses the paper-like initialization by default. All Integral recall results from earlier commits must be treated as pre-correction and rerun before comparing architectures.
+
+
+## 15. 2026-12-07 GDN-2 fast-state reference
+
+### Mechanism
+
+Added a clean-room PyTorch recurrence based on the published GDN-2 equations. For a state S in R^(K x V), each token first applies per-key-channel decay, then computes a value-axis erase signal from the key multiplied by an independent key-channel erase gate, and finally adds a rank-one key/value update whose value side is controlled by an independent value-channel write gate.
+
+This is materially stronger than the earlier scalar-decay normalized-key Delta reference. The new implementation does not copy FLA/Triton kernels; it is a transparent recurrence used for correctness and controlled mechanism experiments. Query/key vectors are L2-normalized in the projection wrapper. The recurrence itself accepts arbitrary finite query/key vectors.
+
+### Implemented candidates
+
+- CausalGDN2Memory: channel-wise GDN-2-style fast state.
+- CausalIntegralGDN2Memory: the same fast update, plus a per-key-channel integral of the updated fast state and a channel-wise fast/slow read split.
+- Both support explicit read-only write_mask positions, recurrent state continuation and finite-gradient tests.
+- Added both candidates to the learned one-hot recall benchmark and fixed-vector collision benchmark. State scalars are reported separately: GDN-2 K*V, Integral-GDN2 2*K*V.
+
+### Boundaries
+
+This reference is not the upstream chunkwise training kernel, Triton decode kernel, or a full language-model integration. The current learned recall benchmark is still a narrow one-hot task with optimizer steps matched rather than FLOPs. Do not promote these references based on synthetic recall alone. The next validation must inspect exact-head CI, compare the new candidates against the prior scalar Delta/Integral baselines, and sweep Integral gates to determine whether its slow path helps under collisions rather than merely approximating the fast state.

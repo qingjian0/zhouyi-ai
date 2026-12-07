@@ -80,6 +80,8 @@ class AssociativeRecallBenchmarkTests(unittest.TestCase):
     def test_recurrent_state_accounting_distinguishes_normalizer(self):
         self.assertEqual(_state_elements("dual_timescale"), 2 * KEYS * VALUES + KEYS)
         self.assertEqual(_state_elements("integral_delta"), 2 * KEYS * VALUES)
+        self.assertEqual(_state_elements("gdn2"), KEYS * VALUES)
+        self.assertEqual(_state_elements("integral_gdn2"), 2 * KEYS * VALUES)
 
 
     def test_invalid_write_count_rejected(self):
