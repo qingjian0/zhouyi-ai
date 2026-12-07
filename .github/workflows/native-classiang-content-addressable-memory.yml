@@ -1,0 +1,38 @@
+name: Native Classiang content-addressable memory
+
+on:
+  push:
+    branches: [research/classiang-content-addressable-memory-20261207]
+    paths:
+      - 'prototype/classiang_content_addressable_memory.py'
+      - 'tests/test_classiang_content_addressable_memory.py'
+      - '.github/workflows/native-classiang-content-addressable-memory.yml'
+  pull_request:
+    branches: [research/native-parallel-scan-state-20261207]
+    paths:
+      - 'prototype/classiang_content_addressable_memory.py'
+      - 'tests/test_classiang_content_addressable_memory.py'
+      - '.github/workflows/native-classiang-content-addressable-memory.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-classiang-content-addressable-memory
+  cancel-in-progress: true
+
+jobs:
+  memory-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU PyTorch
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+      - name: Verify associative memory retrieval, causality and streaming
+        run: python -m unittest tests.test_classiang_content_addressable_memory -v
+      - name: Compile prototype
+        run: python -m py_compile prototype/classiang_content_addressable_memory.py
