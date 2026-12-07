@@ -140,55 +140,65 @@ def _generation_diagnostics(
 ) -> dict:
     results = {}
     for depth in range(1, model.max_depth + 1):
-        outputs = []
-        rows = []
-        for prompt in DEFAULT_PROMPTS:
-            prompt_ids = torch.tensor(
-                [[BOS_ID, *encode_utf8_bytes(prompt, add_special_tokens=False)]],
-                dtype=torch.long,
-            )
-            generated = generate_greedy_at_depth(
-                model, prompt_ids, max_new_tokens=max_new_tokens, depth=depth,
-            )[0].tolist()
-            new_tokens = generated[len(prompt_ids[0]):]
-            raw = bytes(
-                token - BYTE_OFFSET
-                for token in new_tokens
-                if BYTE_OFFSET <= token < BYTE_OFFSET + 256
-            )
-            try:
-                text = raw.decode("utf-8", errors="strict")
-                utf8_valid = True
-            except UnicodeDecodeError:
-                text = raw.decode("utf-8", errors="replace")
-                utf8_valid = False
-            outputs.append(text)
-            rows.append({
-                "prompt": prompt,
-                "generated": text,
-                "generated_token_count": len(new_tokens),
-                "utf8_valid": utf8_valid,
-                "contains_replacement_character": "\ufffd" in text,
-                "unique_character_ratio": (
-                    len(set(text)) / len(text) if text else 0.0
-                ),
-                "bigram_repeat_rate": (
-                    sum(text[i:i + 2] in text[:i] for i in range(len(text) - 1))
-                    / max(1, len(text) - 1)
-                ),
-                "trigram_repeat_rate": (
-                    sum(text[i:i + 3] in text[:i] for i in range(len(text) - 2))
-                    / max(1, len(text) - 2)
-                ),
-            })
-        results[str(depth)] = {
-            "distinct_output_count": len(set(outputs)),
-            "utf8_valid_output_count": sum(row["utf8_valid"] for row in rows),
-            "mean_unique_character_ratio": sum(row["unique_character_ratio"] for row in rows) / len(rows),
-            "mean_bigram_repeat_rate": sum(row["bigram_repeat_rate"] for row in rows) / len(rows),
-            "mean_trigram_repeat_rate": sum(row["trigram_repeat_rate"] for row in rows) / len(rows),
-            "rows": rows,
-        }
+        mode_results = {}
+        for mode, constrain_utf8 in (
+            ("unconstrained", False),
+            ("utf8_constrained", True),
+        ):
+            outputs = []
+            rows = []
+            for prompt in DEFAULT_PROMPTS:
+                prompt_ids = torch.tensor(
+                    [[BOS_ID, *encode_utf8_bytes(prompt, add_special_tokens=False)]],
+                    dtype=torch.long,
+                )
+                generated = generate_greedy_at_depth(
+                    model,
+                    prompt_ids,
+                    max_new_tokens=max_new_tokens,
+                    depth=depth,
+                    constrain_utf8=constrain_utf8,
+                )[0].tolist()
+                new_tokens = generated[len(prompt_ids[0]):]
+                raw = bytes(
+                    token - BYTE_OFFSET
+                    for token in new_tokens
+                    if BYTE_OFFSET <= token < BYTE_OFFSET + 256
+                )
+                try:
+                    text = raw.decode("utf-8", errors="strict")
+                    utf8_valid = True
+                except UnicodeDecodeError:
+                    text = raw.decode("utf-8", errors="replace")
+                    utf8_valid = False
+                outputs.append(text)
+                rows.append({
+                    "prompt": prompt,
+                    "generated": text,
+                    "generated_token_count": len(new_tokens),
+                    "utf8_valid": utf8_valid,
+                    "contains_replacement_character": "\ufffd" in text,
+                    "unique_character_ratio": (
+                        len(set(text)) / len(text) if text else 0.0
+                    ),
+                    "bigram_repeat_rate": (
+                        sum(text[i:i + 2] in text[:i] for i in range(len(text) - 1))
+                        / max(1, len(text) - 1)
+                    ),
+                    "trigram_repeat_rate": (
+                        sum(text[i:i + 3] in text[:i] for i in range(len(text) - 2))
+                        / max(1, len(text) - 2)
+                    ),
+                })
+            mode_results[mode] = {
+                "distinct_output_count": len(set(outputs)),
+                "utf8_valid_output_count": sum(row["utf8_valid"] for row in rows),
+                "mean_unique_character_ratio": sum(row["unique_character_ratio"] for row in rows) / len(rows),
+                "mean_bigram_repeat_rate": sum(row["bigram_repeat_rate"] for row in rows) / len(rows),
+                "mean_trigram_repeat_rate": sum(row["trigram_repeat_rate"] for row in rows) / len(rows),
+                "rows": rows,
+            }
+        results[str(depth)] = mode_results
     return results
 
 
