@@ -150,6 +150,26 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
             self.assertEqual(components[name]["1"]["examples"], 4)
         self.assertTrue(model.training)
 
+    def test_gate_intervention_audit_reports_learned_and_forced_open_modes(self):
+        model = NativeUnicodeLocalContextDenoiser(
+            self.vocabulary, dimension=8, slots=2,
+            max_seq_len=8, max_depth=2, local_kernel_size=3,
+        )
+        examples = [
+            ([BOS_ID, 4], 5),
+            ([BOS_ID, 5, 4], 6),
+            ([BOS_ID, 4, 5], 6),
+            ([BOS_ID, 5], 4),
+        ]
+        audit = _gate_intervention_audit(
+            model, examples, batch_size=4, noise_level=1.0,
+        )
+        self.assertEqual(set(audit["interventions"]), {"learned", "forced_open"})
+        for mode in ("learned", "forced_open"):
+            self.assertEqual(set(audit["interventions"][mode]), {"1", "2"})
+            self.assertEqual(audit["interventions"][mode]["1"]["examples"], 4)
+        self.assertTrue(model.training)
+
     def test_short_or_missing_known_runs_are_rejected(self):
         self.assertIsNone(
             longest_known_span("未知", self.vocabulary, max_chars=8, min_chars=2),

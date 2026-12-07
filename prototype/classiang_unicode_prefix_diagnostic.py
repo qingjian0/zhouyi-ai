@@ -483,6 +483,75 @@ def _activation_flow_audit(model, examples, *, batch_size: int, noise_level: flo
         ),
     }
 
+
+@torch.no_grad()
+def _gate_intervention_audit(model, examples, *, batch_size: int, noise_level: float) -> dict[str, Any]:
+    """Causally probe whether the learned depth gate suppresses context-bearing updates."""
+    module = model.shared_update.depth_gate
+    was_training = model.training
+    results: dict[str, Any] = {}
+    try:
+        for mode in ("learned", "forced_open"):
+            handles = []
+            if mode == "forced_open":
+                def force_open(_module, _inputs, output):
+                    return torch.ones_like(output)
+                handles.append(module.register_forward_hook(force_open))
+            model.eval()
+            logits_by_depth: list[list[torch.Tensor]] = [[] for _ in range(model.max_depth)]
+            targets_all: list[torch.Tensor] = []
+            positions_all: list[torch.Tensor] = []
+            try:
+                for start in range(0, len(examples), batch_size):
+                    inputs, noise, targets, positions = _make_batch(
+                        examples, start=start, batch_size=batch_size,
+                        max_seq_len=model.config.max_seq_len,
+                        mask_token_id=model.mask_token_id, noise_level=noise_level,
+                    )
+                    output = model(
+                        inputs, mask_ratio=noise,
+                        depths=tuple(range(1, model.max_depth + 1)),
+                        return_latents=True,
+                    )
+                    rows = torch.arange(len(targets), device=targets.device)
+                    targets_all.append(targets)
+                    positions_all.append(positions)
+                    for depth, logits in enumerate(output["logits_by_depth"]):
+                        logits_by_depth[depth].append(logits[rows, positions].float())
+            finally:
+                for handle in handles:
+                    handle.remove()
+            targets = torch.cat(targets_all)
+            rows_result = {}
+            for depth, chunks in enumerate(logits_by_depth):
+                logits = torch.cat(chunks)
+                prediction = logits.argmax(dim=-1)
+                known = targets.ge(4)
+                rows_result[str(depth + 1)] = {
+                    "examples": int(targets.numel()),
+                    "known_target_count": int(known.sum().item()),
+                    "known_target_top1_accuracy": float(
+                        (prediction[known] == targets[known]).float().mean().item()
+                    ) if bool(known.any()) else None,
+                    "distinct_top1_count": int(prediction.unique().numel()),
+                    "predicted_unk_rate": float(prediction.eq(UNICODE_UNK_ID).float().mean().item()),
+                    "mean_entropy_bits": float((
+                        -(torch.softmax(logits, dim=-1) *
+                          torch.log2(torch.softmax(logits, dim=-1).clamp_min(1e-12))).sum(-1)
+                    ).mean().item()),
+                }
+            results[mode] = rows_result
+    finally:
+        model.train(was_training)
+    return {
+        "interventions": results,
+        "interpretation_boundary": (
+            "Forced-open gate is a causal intervention on this checkpoint, not a trained alternative; "
+            "improvement would localize a gate bottleneck but would not establish semantic competence."
+        ),
+    }
+
+
 def _checkpoint_max_vocab_chars(checkpoint: dict[str, Any]) -> int:
     """Return the exact vocabulary budget recorded by the training checkpoint."""
     training_config = checkpoint.get("training_config")
@@ -598,6 +667,7 @@ def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Pa
         "dev_target_group_evaluation": _target_group_eval(model, dev_selected, batch_size=batch_size, noise_level=1.0),
         "depth_representation_audit": _depth_representation_audit(model, dev_selected, batch_size=batch_size, noise_level=1.0),
         "activation_flow_audit": _activation_flow_audit(model, dev_selected, batch_size=batch_size, noise_level=1.0),
+        "gate_intervention_audit": _gate_intervention_audit(model, dev_selected, batch_size=batch_size, noise_level=1.0),
         "prompt_conditioning": _prompt_eval(model, vocabulary, prompts, depth=model.max_depth, generation_tokens=generation_tokens),
         "claim_boundary": (
             "Development-only diagnostic of a fixed prefix checkpoint. It separates "
