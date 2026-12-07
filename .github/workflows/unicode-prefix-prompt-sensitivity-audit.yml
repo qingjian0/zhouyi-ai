@@ -63,9 +63,9 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Audit prompt sensitivity and generation collapse
         run: |
-          python -m prototype.classiang_unicode_prompt_sensitivity_audit \\
-            --checkpoint .cache/prefix-checkpoint/unicode-prefix-next-token.pt \\
-            --training-report .cache/prefix-checkpoint/unicode-prefix-next-token-report.json \\
+          python -m prototype.classiang_unicode_prompt_sensitivity_audit \
+            --checkpoint .cache/prefix-checkpoint/unicode-prefix-next-token.pt \
+            --training-report .cache/prefix-checkpoint/unicode-prefix-next-token-report.json \
             --output artifacts/unicode-prefix-prompt-sensitivity-audit.json
       - name: Verify checkpoint identity and report boundaries
         run: |
