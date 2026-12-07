@@ -414,8 +414,6 @@ def train_experiment(
             "max_vocab_chars": max_vocab_chars,
             "fusion_preactivation_scale": float(fusion_preactivation_scale),
             "depth_gate_mode": depth_gate_mode,
-            "fusion_preactivation_scale": float(fusion_preactivation_scale),
-            "depth_gate_mode": depth_gate_mode,
         },
         "state_dict": model.state_dict(),
     }, checkpoint_path)
@@ -433,6 +431,8 @@ def train_experiment(
             "epochs": epochs, "seed": seed, "noise_levels": list(NOISE_LEVELS),
             "unk_target_weight": float(unk_target_weight),
             "max_vocab_chars": max_vocab_chars,
+            "fusion_preactivation_scale": float(fusion_preactivation_scale),
+            "depth_gate_mode": depth_gate_mode,
             "vocabulary_size": vocabulary.vocab_size,
             "objective": "per-example cross entropy with optional UNK-target weight; UNK remains an allowed input/context token",
             "locked_test_opened": False,
