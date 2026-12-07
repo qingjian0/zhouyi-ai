@@ -12,10 +12,7 @@ import torch
 import torch.nn.functional as F
 
 from prototype.classiang_native_language import BOS_ID, EOS_ID, PAD_ID
-from prototype.classiang_masked_wavefront import (
-    mask_suffix_after_prefix,
-    masked_suffix_denoising_loss,
-)
+from prototype.classiang_masked_wavefront import masked_suffix_denoising_loss
 from prototype.classiang_native_text_pretrain import load_source_text_seed
 from prototype.classiang_unicode_wavefront import (
     UNICODE_UNK_ID,
@@ -24,6 +21,54 @@ from prototype.classiang_unicode_wavefront import (
     generate_unicode_wavefront,
     generate_unicode_left_to_right_reference,
 )
+
+
+def mask_unicode_suffix_after_prefix(
+    input_ids: torch.Tensor,
+    *,
+    prefix_lengths: torch.Tensor,
+    mask_ratio: float,
+    mask_token_id: int,
+    generator: torch.Generator | None = None,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Mask only Unicode codepoint/UNK targets after the known prefix.
+
+    BOS, EOS and PAD are structural tokens and are never corruption targets.
+    Every row with at least one suffix codepoint masks at least one position.
+    """
+    if not torch.is_tensor(input_ids) or input_ids.ndim != 2 or input_ids.dtype not in (torch.int32, torch.int64):
+        raise ValueError("input_ids must be an integer [batch,time] tensor")
+    batch, time = input_ids.shape
+    if not torch.is_tensor(prefix_lengths) or tuple(prefix_lengths.shape) != (batch,):
+        raise ValueError("prefix_lengths must have [batch] shape")
+    if prefix_lengths.dtype not in (torch.int32, torch.int64):
+        raise TypeError("prefix_lengths must be integer")
+    if isinstance(mask_ratio, bool) or not isinstance(mask_ratio, (int, float)) or not math.isfinite(mask_ratio) or not 0.0 < mask_ratio <= 1.0:
+        raise ValueError("mask_ratio must be finite and in (0, 1]")
+    if isinstance(mask_token_id, bool) or not isinstance(mask_token_id, int) or mask_token_id < 4:
+        raise ValueError("mask_token_id must be outside reserved special token IDs")
+    if bool(torch.any(prefix_lengths < 0)) or bool(torch.any(prefix_lengths > time)):
+        raise ValueError("prefix_lengths must lie inside the sequence")
+    corrupted = input_ids.clone()
+    selected = torch.zeros_like(input_ids, dtype=torch.bool)
+    for row in range(batch):
+        prefix = int(prefix_lengths[row].item())
+        positions = torch.arange(prefix, time, device=input_ids.device)
+        suffix = input_ids[row, prefix:]
+        eligible = positions[
+            (suffix >= UNICODE_UNK_ID)
+            & (suffix != PAD_ID)
+            & (suffix != mask_token_id)
+        ]
+        if eligible.numel() == 0:
+            continue
+        random_values = torch.rand(eligible.numel(), device=input_ids.device, generator=generator)
+        chosen = eligible[random_values < float(mask_ratio)]
+        if chosen.numel() == 0:
+            chosen = eligible[torch.randint(eligible.numel(), (1,), device=input_ids.device, generator=generator)]
+        selected[row, chosen] = True
+        corrupted[row, chosen] = mask_token_id
+    return corrupted, selected
 
 
 def _sha256_file(path: Path) -> str:
@@ -86,7 +131,7 @@ def _evaluate(model, windows, *, batch_size: int, seed: int) -> dict:
             seed=seed, epoch=0, shuffle=False,
         )):
             prefix = _sample_prefix_lengths(targets, seed=seed + batch_index)
-            corrupted, mask = mask_suffix_after_prefix(
+            corrupted, mask = mask_unicode_suffix_after_prefix(
                 targets, prefix_lengths=prefix, mask_ratio=0.6,
                 mask_token_id=model.mask_token_id,
                 generator=torch.Generator().manual_seed(seed + batch_index + 7919),
@@ -282,7 +327,7 @@ def train_unicode_wavefront(
         )):
             prefix=_sample_prefix_lengths(targets,seed=seed+epoch*100003+batch_index)
             ratio=0.25+0.65*((batch_index%5)/4.0)
-            corrupted,mask=mask_suffix_after_prefix(
+            corrupted,mask=mask_unicode_suffix_after_prefix(
                 targets,prefix_lengths=prefix,mask_ratio=ratio,
                 mask_token_id=model.mask_token_id,
                 generator=torch.Generator().manual_seed(seed+epoch*1009+batch_index),
