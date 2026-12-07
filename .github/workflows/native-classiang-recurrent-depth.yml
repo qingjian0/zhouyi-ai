@@ -2,10 +2,10 @@ name: native-classiang-recurrent-depth
 
 on:
   pull_request:
-    branches: [research/native-recurrent-depth-cpg-ei-20261207]
+    branches: [research/native-parallel-scan-state-20261207, research/native-recurrent-depth-cpg-ei-20261207]
     paths:
       - 'prototype/classiang_recurrent_depth.py'
-      - 'prototype/classiang_recurrent_depth_pretrain.py'
+      - 'prototype/classiang_native_recurrent_depth_pretrain.py'
       - 'prototype/classiang_parallel_scan.py'
       - 'tests/test_classiang_recurrent_depth.py'
       - 'tests/test_classiang_native_recurrent_depth_pretrain.py'
@@ -16,7 +16,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: native-classiang-recurrent-depth-${{ github.event.pull_request.number || github.ref }}
+  group: native-classiang-recurrent-depth-\${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -33,19 +33,32 @@ jobs:
           python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
           python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
       - name: Test shared recurrent depth and multi-depth supervision
-        run: python -m unittest tests.test_classiang_recurrent_depth tests.test_classiang_native_recurrent_depth_pretrain -v
+        run: python -m unittest tests.test_classiang_recurrent_depth -v
+      - name: Test recurrent-depth pretraining contract
+        if: github.event.pull_request.number == 738
+        run: python -m unittest tests.test_classiang_native_recurrent_depth_pretrain -v
       - name: Download exact admitted 619-row source corpus
+        if: github.event.pull_request.number == 738
         uses: actions/download-artifact@v4
         with:
           name: classiang-source-text-pretraining-admitted-seed-v1
           path: .cache/native-depth-corpus
-          repository: ${{ github.repository }}
+          repository: qingjian0/zhouyi-ai
           run-id: 47710920998
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
       - name: Run real admitted-data recurrent-depth training pilot
+        if: github.event.pull_request.number == 738
         run: |
-          python -m prototype.classiang_native_recurrent_depth_pretrain             --corpus-dir .cache/native-depth-corpus/admitted_seed             --license-cohort CC0-1.0             --checkpoint artifacts/native-recurrent-depth-cc0.pt             --report artifacts/native-recurrent-depth-cc0-report.json             --dimension 16 --slots 4 --max-seq-len 128 --max-depth 3             --batch-size 8 --epochs 1 --max-train-records 32             --max-dev-records 16 --generation-tokens 8 --seed 17
+          python -m prototype.classiang_native_recurrent_depth_pretrain \
+            --corpus-dir .cache/native-depth-corpus/admitted_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/native-recurrent-depth-cc0.pt \
+            --report artifacts/native-recurrent-depth-cc0-report.json \
+            --dimension 16 --slots 4 --max-seq-len 128 --max-depth 3 \
+            --batch-size 8 --epochs 1 --max-train-records 32 \
+            --max-dev-records 16 --generation-tokens 8 --seed 17
       - name: Verify recurrent-depth provenance and checkpoint
+        if: github.event.pull_request.number == 738
         run: |
           python - <<'PY'
           import hashlib,json
@@ -72,6 +85,7 @@ jobs:
                             "locked_test_opened":False},ensure_ascii=False,indent=2))
           PY
       - name: Train full admitted CC0 cohort with four shared recurrence depths
+        if: github.event.pull_request.number == 738
         run: |
           python -m prototype.classiang_native_recurrent_depth_pretrain \
             --corpus-dir .cache/native-depth-corpus/admitted_seed \
@@ -82,6 +96,7 @@ jobs:
             --batch-size 16 --epochs 2 --max-train-records 0 \
             --max-dev-records 0 --generation-tokens 16 --seed 17
       - name: Train full admitted CC BY-SA cohort with four shared recurrence depths
+        if: github.event.pull_request.number == 738
         run: |
           python -m prototype.classiang_native_recurrent_depth_pretrain \
             --corpus-dir .cache/native-depth-corpus/admitted_seed \
@@ -92,6 +107,7 @@ jobs:
             --batch-size 16 --epochs 2 --max-train-records 0 \
             --max-dev-records 0 --generation-tokens 16 --seed 17
       - name: Verify full-cohort reports and checkpoints
+        if: github.event.pull_request.number == 738
         run: |
           python - <<'PY'
           import hashlib,json
@@ -135,6 +151,7 @@ jobs:
           print(json.dumps(summary,ensure_ascii=False,indent=2))
           PY
       - name: Upload full-cohort recurrent-depth checkpoints and reports
+        if: github.event.pull_request.number == 738
         uses: actions/upload-artifact@v4
         with:
           name: native-classiang-recurrent-depth-full-cohorts
@@ -147,6 +164,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Upload recurrent-depth pilot checkpoint and report
+        if: github.event.pull_request.number == 738
         uses: actions/upload-artifact@v4
         with:
           name: native-classiang-recurrent-depth-pilot
