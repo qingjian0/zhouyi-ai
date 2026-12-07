@@ -487,6 +487,13 @@ def _activation_flow_audit(model, examples, *, batch_size: int, noise_level: flo
 @torch.no_grad()
 def _gate_intervention_audit(model, examples, *, batch_size: int, noise_level: float) -> dict[str, Any]:
     """Causally probe whether the learned depth gate suppresses context-bearing updates."""
+    if model.shared_update.depth_gate_mode == "open":
+        return {
+            "configured_mode": "open",
+            "interventions": {},
+            "skipped_reason": "The trained model already bypasses the learned gate; a learned-vs-forced-open hook comparison is not applicable.",
+            "interpretation_boundary": "The open-gate training variant is evaluated as configured; it is not a causal comparison against a learned-gate checkpoint.",
+        }
     module = model.shared_update.depth_gate
     was_training = model.training
     results: dict[str, Any] = {}
@@ -544,6 +551,7 @@ def _gate_intervention_audit(model, examples, *, batch_size: int, noise_level: f
     finally:
         model.train(was_training)
     return {
+        "configured_mode": "learned",
         "interventions": results,
         "interpretation_boundary": (
             "Forced-open gate is a causal intervention on this checkpoint, not a trained alternative; "
@@ -601,6 +609,8 @@ def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Pa
         vocabulary, dimension=config["dimension"], slots=config["slots"],
         max_seq_len=config["max_seq_len"], max_depth=config["max_depth"],
         local_kernel_size=config["local_kernel_size"],
+        fusion_preactivation_scale=config.get("fusion_preactivation_scale", 1.0),
+        depth_gate_mode=config.get("depth_gate_mode", "learned"),
     )
     model.load_state_dict(checkpoint["state_dict"], strict=True)
     model.eval()
@@ -653,6 +663,8 @@ def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Pa
         "protocol": {
             "seed": seed, "train_records": len(train_rows), "dev_records": len(dev_rows),
             "max_vocab_chars": max_vocab_chars,
+            "fusion_preactivation_scale": float(model.shared_update.fusion_preactivation_scale),
+            "depth_gate_mode": model.shared_update.depth_gate_mode,
             "max_vocab_chars_source": max_vocab_chars_source,
             "vocabulary_character_count": len(vocabulary.characters),
             "train_windows": len(train_windows), "dev_windows": len(dev_windows),
