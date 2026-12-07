@@ -30,7 +30,7 @@ class UnicodePrefixNextTokenTests(unittest.TestCase):
         ]
 
     def test_vocabulary_fit_respects_max_character_budget(self):
-        vocabulary = UnicodeCharacterVocabulary.fit(["甲甲乙丙丁"], max_chars=2)
+        vocabulary = UnicodeCharacterVocabulary.fit(["甲甲甲乙乙丙丁"], max_chars=2)
         self.assertEqual(len(vocabulary.characters), 2)
         self.assertEqual(set(vocabulary.characters), {"甲", "乙"})
 
