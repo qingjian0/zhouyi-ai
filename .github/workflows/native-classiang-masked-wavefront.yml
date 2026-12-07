@@ -1,0 +1,93 @@
+name: native-classiang-masked-wavefront
+
+on:
+  pull_request:
+    branches: [research/native-recurrent-depth-pretraining-20261207]
+    paths:
+      - 'prototype/classiang_masked_wavefront.py'
+      - 'prototype/classiang_masked_wavefront_pretrain.py'
+      - 'tests/test_classiang_masked_wavefront.py'
+      - 'tests/test_classiang_masked_wavefront_pretrain.py'
+      - '.github/workflows/native-classiang-masked-wavefront.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: native-classiang-masked-wavefront
+  cancel-in-progress: true
+
+jobs:
+  masked-wavefront:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU runtime and admission dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+      - name: Verify bidirectional denoising and confidence wavefront
+        run: python -m unittest tests.test_classiang_masked_wavefront tests.test_classiang_masked_wavefront_pretrain -v
+      - name: Download admitted train/dev-only classical source cohort
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          path: .cache/native-wavefront-corpus
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Train masked-suffix wavefront on admitted CC0 pilot
+        run: |
+          python -m prototype.classiang_masked_wavefront_pretrain \
+            --corpus-dir .cache/native-wavefront-corpus/admitted_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/native-masked-wavefront-cc0.pt \
+            --report artifacts/native-masked-wavefront-cc0-report.json \
+            --dimension 16 --slots 4 --max-seq-len 128 --max-depth 3 \
+            --batch-size 8 --epochs 1 --max-train-records 32 \
+            --max-dev-records 12 --generation-tokens 12 --wavefront-steps 4 --seed 17
+      - name: Verify masked-wavefront report provenance and checkpoint
+        run: |
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          checkpoint=Path("artifacts/native-masked-wavefront-cc0.pt")
+          report=json.loads(Path("artifacts/native-masked-wavefront-cc0-report.json").read_text(encoding="utf-8"))
+          assert checkpoint.is_file()
+          assert report["license_cohort"]=="CC0-1.0"
+          assert report["train_record_count"]==32 and report["dev_record_count"]==12
+          assert report["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+          assert report["locked_test_opened"] is False and report["semantic_gold_used"] is False
+          assert report["source_seed_manifest_sha256"] and report["pretraining_admission_ledger_sha256"]
+          assert set(report["validation"]["per_depth"])=={"1","2","3"}
+          assert set(report["generation"])=={"1","2","3"}
+          summary={
+              "parameters":report["parameter_count"],
+              "validation":report["validation"],
+              "generation":{
+                  depth:{
+                      key:values[key] for key in (
+                          "distinct_output_count","utf8_valid_output_count",
+                          "mean_unique_character_ratio","mean_bigram_repeat_rate",
+                          "mean_trigram_repeat_rate"
+                      )
+                  } for depth,values in report["generation"].items()
+              },
+              "checkpoint_sha256":report["checkpoint_sha256"]
+          }
+          print(json.dumps(summary,ensure_ascii=False,indent=2))
+          PY
+      - name: Upload masked-wavefront pilot
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-classiang-masked-wavefront-pilot
+          path: |
+            artifacts/native-masked-wavefront-cc0.pt
+            artifacts/native-masked-wavefront-cc0-report.json
+          if-no-files-found: error
+          retention-days: 30
