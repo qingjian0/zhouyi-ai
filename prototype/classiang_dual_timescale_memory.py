@@ -128,6 +128,7 @@ class CausalDualTimescaleMemory(nn.Module):
         self,
         inputs: Tensor,
         state: DualTimescaleMemoryState | None = None,
+        write_mask: Tensor | None = None,
     ) -> tuple[Tensor, DualTimescaleMemoryState]:
         if not torch.is_tensor(inputs) or inputs.ndim != 3:
             raise ValueError("inputs must have [batch,time,d_model] shape")
@@ -171,6 +172,7 @@ class CausalDualTimescaleMemory(nn.Module):
             fast_decay,
             fast_write,
             state=None if state is None else state.fast,
+            write_mask=write_mask,
             epsilon=self.epsilon,
         )
         slow_read, next_slow = causal_content_addressed_scan(
@@ -180,6 +182,7 @@ class CausalDualTimescaleMemory(nn.Module):
             slow_decay,
             slow_write,
             state=None if state is None else state.slow,
+            write_mask=write_mask,
             epsilon=self.epsilon,
         )
 
