@@ -44,14 +44,14 @@ jobs:
         run: |
           set -euo pipefail
           for chars in 1024 1536 2048; do
-            python -m prototype.classiang_unicode_wavefront_pretrain \\
-              --corpus-dir .cache/native-unicode-corpus/admitted_seed \\
-              --license-cohort CC0-1.0 \\
-              --checkpoint "artifacts/native-unicode-wavefront-cc0-k${chars}.pt" \\
-              --report "artifacts/native-unicode-wavefront-cc0-k${chars}-report.json" \\
-              --max-chars "$chars" --dimension 32 --slots 8 \\
-              --max-seq-len 128 --max-depth 3 --batch-size 16 \\
-              --epochs 5 --max-train-records 0 --max-dev-records 0 \\
+            python -m prototype.classiang_unicode_wavefront_pretrain \
+              --corpus-dir .cache/native-unicode-corpus/admitted_seed \
+              --license-cohort CC0-1.0 \
+              --checkpoint "artifacts/native-unicode-wavefront-cc0-k${chars}.pt" \
+              --report "artifacts/native-unicode-wavefront-cc0-k${chars}-report.json" \
+              --max-chars "$chars" --dimension 32 --slots 8 \
+              --max-seq-len 128 --max-depth 3 --batch-size 16 \
+              --epochs 5 --max-train-records 0 --max-dev-records 0 \
               --generation-tokens 16 --wavefront-steps 4 --seed 17
           done
       - name: Verify matched vocabulary sweep and summarize learning curves
