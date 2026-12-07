@@ -368,3 +368,12 @@ The first channel-gate stress version changed both channel dispersion and the me
 - At nonzero dispersion, only channel allocation changes. This isolates distribution effects from aggregate gate strength, though it remains a fixed-vector synthetic mechanism test.
 
 The learned recall benchmark is also increased from three to five seeds (17, 29, 43, 59, 71), because the first three-seed run showed large per-seed variance for GDN-2 and Integral-GDN2. Ranking requires the five-seed result and should retain per-seed dispersion, not only the aggregate mean.
+
+
+## 17. 2026-12-07 GDN-2 optimizer stability study
+
+The five-seed recall run shows a bimodal training outcome for GDN-2 and Integral-GDN2: several seeds reach near-perfect synthetic recall while others remain near chance, and weak seeds retain much higher training loss. A high mean therefore does not establish a stable mechanism advantage.
+
+Added `prototype/benchmark_classiang_gdn2_optimizer_sensitivity.py` to compare AdamW learning rates 0.003, 0.0015 and 0.00075 over five seeds and both recall scenarios. For each seed/model/scenario, all learning rates receive the same initialization seed and identical generated training/evaluation episodes. The report includes per-seed accuracy, early/late training loss, wall time, and aggregate mean/sample standard deviation.
+
+This is a targeted optimizer-sensitivity experiment, not a full hyperparameter search. It does not vary gate biases, initialization scale, optimizer family or schedule. Do not rank GDN-2 or Integral-GDN2 until seed stability is reported alongside mean accuracy. The experiment is attached to the focused memory CI and does not change any default model or checkpoint.

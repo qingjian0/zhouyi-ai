@@ -10,6 +10,7 @@ on:
       - 'prototype/classiang_integral_delta_memory.py'
       - 'prototype/classiang_gdn2_memory.py'
       - 'prototype/benchmark_classiang_content_addressable_memory.py'
+      - 'prototype/benchmark_classiang_gdn2_optimizer_sensitivity.py'
       - 'prototype/benchmark_classiang_memory_collision.py'
       - 'tests/test_classiang_content_addressable_memory.py'
       - 'tests/test_classiang_delta_rule_memory.py'
@@ -17,6 +18,7 @@ on:
       - 'tests/test_classiang_integral_delta_memory.py'
       - 'tests/test_classiang_gdn2_memory.py'
       - 'tests/test_classiang_associative_recall_benchmark.py'
+      - 'tests/test_classiang_gdn2_optimizer_sensitivity.py'
       - 'tests/test_classiang_memory_collision_benchmark.py'
       - '.github/workflows/native-classiang-content-addressable-memory.yml'
 
@@ -35,9 +37,9 @@ jobs:
       - name: Install CPU PyTorch
         run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
       - name: Verify associative memory retrieval, causality and streaming
-        run: python -m unittest tests.test_classiang_content_addressable_memory tests.test_classiang_delta_rule_memory tests.test_classiang_dual_timescale_memory tests.test_classiang_integral_delta_memory tests.test_classiang_gdn2_memory tests.test_classiang_associative_recall_benchmark tests.test_classiang_memory_collision_benchmark -v
+        run: python -m unittest tests.test_classiang_content_addressable_memory tests.test_classiang_delta_rule_memory tests.test_classiang_dual_timescale_memory tests.test_classiang_integral_delta_memory tests.test_classiang_gdn2_memory tests.test_classiang_associative_recall_benchmark tests.test_classiang_memory_collision_benchmark tests.test_classiang_gdn2_optimizer_sensitivity -v
       - name: Compile prototype
-        run: python -m py_compile prototype/classiang_content_addressable_memory.py prototype/classiang_delta_rule_memory.py prototype/classiang_dual_timescale_memory.py prototype/classiang_integral_delta_memory.py prototype/classiang_gdn2_memory.py prototype/benchmark_classiang_content_addressable_memory.py prototype/benchmark_classiang_memory_collision.py
+        run: python -m py_compile prototype/classiang_content_addressable_memory.py prototype/classiang_delta_rule_memory.py prototype/classiang_dual_timescale_memory.py prototype/classiang_integral_delta_memory.py prototype/classiang_gdn2_memory.py prototype/benchmark_classiang_content_addressable_memory.py prototype/benchmark_classiang_memory_collision.py prototype/benchmark_classiang_gdn2_optimizer_sensitivity.py
 
       - name: Train and evaluate synthetic associative recall
         run: >-
@@ -48,6 +50,25 @@ jobs:
           --seeds 17,29,43,59,71
           --output artifacts/classiang-associative-recall/report.json
 
+
+
+      - name: Run GDN-2 learning-rate sensitivity across five seeds
+        run: >-
+          python -m prototype.benchmark_classiang_gdn2_optimizer_sensitivity
+          --steps 300
+          --batch-size 128
+          --eval-examples-per-length 1024
+          --seeds 17,29,43,59,71
+          --learning-rates 0.003,0.0015,0.00075
+          --output artifacts/classiang-gdn2-optimizer-sensitivity/report.json
+
+      - name: Upload GDN-2 optimizer sensitivity report
+        uses: actions/upload-artifact@v4
+        with:
+          name: classiang-gdn2-optimizer-sensitivity-\${{ github.sha }}
+          path: artifacts/classiang-gdn2-optimizer-sensitivity/report.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Run controlled collision and overwrite stress benchmark
         run: >-
