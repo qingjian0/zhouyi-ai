@@ -93,7 +93,11 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
 
     def test_representation_summary_detects_same_position_collapse(self):
         hidden = torch.tensor([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
-        logits = torch.tensor([[3.0, 0.0, -1.0, 0.0], [3.0, 0.0, -1.0, 0.0], [0.0, 3.0, -1.0, 0.0]])
+        logits = torch.tensor([
+            [0.0, 0.0, 0.0, -1.0, 3.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, -1.0, 3.0, 0.0, 0.0],
+            [0.0, 0.0, 0.0, -1.0, 0.0, 3.0, 0.0],
+        ])
         positions = torch.tensor([4, 4, 5])
         summary = _representation_summary(hidden, logits, positions)
         self.assertEqual(summary["same_position_pair_count"], 1)
