@@ -43,7 +43,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Train masked-suffix wavefront on admitted CC0 pilot
         run: |
-          python -m prototype.classiang_native_masked_wavefront_pretrain \
+          python -m prototype.classiang_masked_wavefront_pretrain \
             --corpus-dir .cache/native-wavefront-corpus/admitted_seed \
             --license-cohort CC0-1.0 \
             --checkpoint artifacts/native-masked-wavefront-cc0.pt \
