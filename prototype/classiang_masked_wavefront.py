@@ -15,7 +15,9 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
-from prototype.classiang_native_language import PAD_ID, NativeLanguageConfig, ClassiangSlotWorkspace
+from prototype.classiang_native_language import (
+    BOS_ID, BYTE_OFFSET, EOS_ID, PAD_ID, NativeLanguageConfig, ClassiangSlotWorkspace,
+)
 from prototype.classiang_parallel_scan import CausalParallelScanMixer
 
 
@@ -186,7 +188,9 @@ def mask_suffix_after_prefix(
     for row in range(batch):
         prefix = int(prefix_lengths[row].item())
         suffix_positions = torch.arange(prefix, time, device=input_ids.device)
-        suffix_positions = suffix_positions[valid[row, prefix:]]
+        suffix_positions = suffix_positions[
+            valid[row, prefix:] & input_ids[row, prefix:].ge(BYTE_OFFSET)
+        ]
         if suffix_positions.numel() == 0:
             continue
         random_values = torch.rand(suffix_positions.numel(), device=input_ids.device, generator=generator)
@@ -287,6 +291,10 @@ def generate_masked_wavefront(
             unresolved = ~committed
             output = model(sequence, mask_ratio=float(unresolved.float().mean().item()), depths=(depth,))
             logits = output["logits_by_depth"][0][0, prefix_ids.shape[1]:, :].float()
+            # A generated suffix may contain EOS, but PAD and BOS must never
+            # appear as ordinary content tokens.
+            logits[:, PAD_ID] = -torch.inf
+            logits[:, BOS_ID] = -torch.inf
             probabilities = torch.softmax(logits, dim=-1)
             confidence, proposals = probabilities.max(dim=-1)
             confidence = confidence.clamp_min(1e-8).pow(float(confidence_power))
