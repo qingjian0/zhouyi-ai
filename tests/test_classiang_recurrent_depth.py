@@ -119,7 +119,8 @@ class NativeRecurrentDepthTests(unittest.TestCase):
             model, prompt, max_new_tokens=3, depth=1, constrain_utf8=True,
         )
         suffix = generated[0, prompt.shape[1]:].tolist()
-        raw = bytes(token - BYTE_OFFSET for token in suffix
+        complete = generated[0, 1:].tolist()
+        raw = bytes(token - BYTE_OFFSET for token in complete
                     if BYTE_OFFSET <= token < BYTE_OFFSET + 256)
         raw.decode("utf-8", errors="strict")
         self.assertGreaterEqual(len(suffix), 2)
