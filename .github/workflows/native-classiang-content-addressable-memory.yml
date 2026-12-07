@@ -65,7 +65,7 @@ jobs:
       - name: Upload GDN-2 optimizer sensitivity report
         uses: actions/upload-artifact@v4
         with:
-          name: classiang-gdn2-optimizer-sensitivity-\${{ github.sha }}
+          name: classiang-gdn2-optimizer-sensitivity-${{ github.sha }}
           path: artifacts/classiang-gdn2-optimizer-sensitivity/report.json
           if-no-files-found: error
           retention-days: 30
