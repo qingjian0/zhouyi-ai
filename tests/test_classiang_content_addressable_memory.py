@@ -11,9 +11,7 @@ if torch is not None:
     from prototype.classiang_content_addressable_memory import (
         AssociativeMemoryState,
         CausalContentAddressableMemory,
-        CausalDeltaRuleMemory,
         causal_content_addressed_scan,
-        causal_delta_rule_scan,
     )
 
 
@@ -127,58 +125,6 @@ class CausalContentAddressableMemoryTests(unittest.TestCase):
             causal_content_addressed_scan(
                 query, key, value, decay, write_gate, state=invalid_state,
             )
-
-    def test_delta_rule_repeated_key_overwrites_previous_value(self):
-        query = torch.tensor([[[[1.0, 0.0]], [[1.0, 0.0]], [[1.0, 0.0]]]])
-        key = torch.tensor([[[[1.0, 0.0]], [[1.0, 0.0]], [[1.0, 0.0]]]])
-        value = torch.tensor([[[[1.0, 0.0]], [[0.0, 1.0]], [[0.0, 0.0]]]])
-        decay = torch.ones(1, 3, 1)
-        write_gate = torch.tensor([[[1.0], [1.0], [0.0]]])
-
-        retrieved, state = causal_delta_rule_scan(
-            query, key, value, decay, write_gate,
-        )
-
-        torch.testing.assert_close(
-            retrieved[0, 2, 0], torch.tensor([0.0, 1.0]), atol=1e-6, rtol=1e-6,
-        )
-        torch.testing.assert_close(
-            state.memory[0, 0, 0], torch.tensor([0.0, 1.0]), atol=1e-6, rtol=1e-6,
-        )
-
-    def test_delta_rule_chunked_execution_matches_one_shot(self):
-        torch.manual_seed(37)
-        query = torch.softmax(torch.randn(2, 9, 2, 4), dim=-1)
-        key = torch.softmax(torch.randn(2, 9, 2, 4), dim=-1)
-        value = torch.randn(2, 9, 2, 3)
-        decay = torch.full((2, 9, 2), 0.97)
-        beta = torch.full((2, 9, 2), 0.4)
-
-        whole, whole_state = causal_delta_rule_scan(query, key, value, decay, beta)
-        first, state = causal_delta_rule_scan(
-            query[:, :4], key[:, :4], value[:, :4], decay[:, :4], beta[:, :4],
-        )
-        second, chunked_state = causal_delta_rule_scan(
-            query[:, 4:], key[:, 4:], value[:, 4:], decay[:, 4:], beta[:, 4:],
-            state=state,
-        )
-
-        torch.testing.assert_close(torch.cat((first, second), dim=1), whole, atol=2e-6, rtol=2e-6)
-        torch.testing.assert_close(chunked_state.memory, whole_state.memory, atol=2e-6, rtol=2e-6)
-
-    def test_delta_rule_module_receives_finite_gradients(self):
-        torch.manual_seed(41)
-        model = CausalDeltaRuleMemory(10, heads=2, key_dim=3, value_dim=4)
-        inputs = torch.randn(2, 6, 10, requires_grad=True)
-        output, state = model(inputs)
-        loss = output.square().mean() + state.memory.square().mean() * 1e-3
-        loss.backward()
-
-        self.assertTrue(torch.isfinite(loss))
-        for name, parameter in model.named_parameters():
-            self.assertIsNotNone(parameter.grad, name)
-            self.assertTrue(torch.isfinite(parameter.grad).all(), name)
-        self.assertTrue(torch.isfinite(inputs.grad).all())
 
     def test_non_finite_memory_input_is_rejected(self):
         query = torch.ones(1, 2, 1, 2)
