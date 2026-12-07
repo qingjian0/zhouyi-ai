@@ -67,6 +67,7 @@ jobs:
           assert report["dev_unknown_codepoint_rate"] < 0.10
           assert set(report["generation"])=={"1","2","3"}
           assert all(item["utf8_valid_output_count"]==item["prompt_count"] for item in report["generation"].values())
+          assert all(item["left_to_right_reference"]["utf8_valid_output_count"]==item["left_to_right_reference"]["prompt_count"] for item in report["generation"].values())
           print(json.dumps({"vocab_size":report["config"]["actual_character_vocab_size"],
                             "parameters":report["parameter_count"],
                             "train_unknown_rate":report["train_unknown_codepoint_rate"],
