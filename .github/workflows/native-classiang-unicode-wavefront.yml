@@ -1,0 +1,85 @@
+name: native-classiang-unicode-wavefront
+
+on:
+  pull_request:
+    branches: [research/native-masked-wavefront-20261207]
+    paths:
+      - 'prototype/classiang_unicode_wavefront.py'
+      - 'prototype/classiang_unicode_wavefront_pretrain.py'
+      - 'tests/test_classiang_unicode_wavefront.py'
+      - '.github/workflows/native-classiang-unicode-wavefront.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: native-classiang-unicode-wavefront
+  cancel-in-progress: true
+
+jobs:
+  unicode-wavefront:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU runtime and admission dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+      - name: Verify train-only codepoint vocabulary and wavefront
+        run: python -m unittest tests.test_classiang_unicode_wavefront -v
+      - name: Download exact admitted train/dev source cohort
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          path: .cache/native-unicode-corpus
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+      - name: Train full-cohort CC0 Unicode wavefront pilot
+        run: |
+          python -m prototype.classiang_unicode_wavefront_pretrain \
+            --corpus-dir .cache/native-unicode-corpus/admitted_seed \
+            --license-cohort CC0-1.0 \
+            --checkpoint artifacts/native-unicode-wavefront-cc0.pt \
+            --report artifacts/native-unicode-wavefront-cc0-report.json \
+            --max-chars 2048 --dimension 32 --slots 8 \
+            --max-seq-len 128 --max-depth 3 --batch-size 16 \
+            --epochs 1 --max-train-records 0 --max-dev-records 0 \
+            --generation-tokens 16 --wavefront-steps 4 --seed 17
+      - name: Verify Unicode-wavefront provenance and valid-output contract
+        run: |
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          checkpoint=Path("artifacts/native-unicode-wavefront-cc0.pt")
+          report=json.loads(Path("artifacts/native-unicode-wavefront-cc0-report.json").read_text(encoding="utf-8"))
+          assert report["license_cohort"]=="CC0-1.0"
+          assert report["train_record_count"]==386 and report["dev_record_count"]==12
+          assert report["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+          assert report["source_seed_manifest_sha256"] and report["pretraining_admission_ledger_sha256"]
+          assert report["locked_test_opened"] is False and report["semantic_gold_used"] is False
+          assert report["dev_unknown_codepoint_rate"] < 0.10
+          assert set(report["generation"])=={"1","2","3"}
+          assert all(item["utf8_valid_output_count"]==item["prompt_count"] for item in report["generation"].values())
+          print(json.dumps({"vocab_size":report["config"]["actual_character_vocab_size"],
+                            "parameters":report["parameter_count"],
+                            "train_unknown_rate":report["train_unknown_codepoint_rate"],
+                            "dev_unknown_rate":report["dev_unknown_codepoint_rate"],
+                            "validation":report["validation"],
+                            "generation":{d:{k:v[k] for k in ("utf8_valid_output_count","distinct_output_count","mean_unknown_codepoints","mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate")} for d,v in report["generation"].items()},
+                            "checkpoint_sha256":report["checkpoint_sha256"]},ensure_ascii=False,indent=2))
+          PY
+      - name: Upload Unicode-wavefront checkpoint and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-classiang-unicode-wavefront-pilot
+          path: |
+            artifacts/native-unicode-wavefront-cc0.pt
+            artifacts/native-unicode-wavefront-cc0-report.json
+          if-no-files-found: error
+          retention-days: 30
