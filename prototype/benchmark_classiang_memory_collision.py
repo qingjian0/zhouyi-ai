@@ -103,6 +103,75 @@ def run_episode(count: int, cosine: float, seed: int, *, integration: float = 1.
     return rows
 
 
+def run_gate_sweep(
+    key_counts: tuple[int, ...],
+    cosines: tuple[float, ...],
+    seeds: tuple[int, ...],
+    integration_values: tuple[float, ...],
+    read_fast_values: tuple[float, ...],
+) -> dict:
+    """Measure Integral gate sensitivity against each fast-state baseline."""
+    records = []
+    for count in key_counts:
+        for cosine in cosines:
+            for integration in integration_values:
+                for read_fast in read_fast_values:
+                    for seed in seeds:
+                        episode = run_episode(
+                            count, cosine, seed,
+                            integration=integration, read_fast=read_fast,
+                        )
+                        for model in ("integral_delta", "integral_gdn2"):
+                            records.append({
+                                "key_count": count,
+                                "key_cosine": cosine,
+                                "integration_gate": integration,
+                                "fast_read_gate": read_fast,
+                                "seed": seed,
+                                "model": model,
+                                **episode[model],
+                            })
+    summary = {}
+    for count in key_counts:
+        summary[str(count)] = {}
+        for cosine in cosines:
+            summary[str(count)][str(cosine)] = {}
+            for integration in integration_values:
+                summary[str(count)][str(cosine)][str(integration)] = {}
+                for read_fast in read_fast_values:
+                    summary[str(count)][str(cosine)][str(integration)][str(read_fast)] = {}
+                    for model in ("integral_delta", "integral_gdn2"):
+                        rows = [
+                            row for row in records
+                            if row["key_count"] == count
+                            and row["key_cosine"] == cosine
+                            and row["integration_gate"] == integration
+                            and row["fast_read_gate"] == read_fast
+                            and row["model"] == model
+                        ]
+                        summary[str(count)][str(cosine)][str(integration)][str(read_fast)][model] = {
+                            metric: {
+                                "mean": statistics.mean(row[metric] for row in rows),
+                                "stdev": statistics.stdev(row[metric] for row in rows) if len(rows) > 1 else 0.0,
+                            }
+                            for metric in (
+                                "pre_overwrite_mse",
+                                "post_overwrite_target_mse",
+                                "collateral_drift_mse",
+                            )
+                        }
+    return {
+        "protocol": "fixed-vector sweep over integration and fast-read gates; identical key/value stream per seed",
+        "key_counts": list(key_counts),
+        "pairwise_key_cosines": list(cosines),
+        "integration_gate_values": list(integration_values),
+        "fast_read_gate_values": list(read_fast_values),
+        "seeds": list(seeds),
+        "summary": summary,
+        "runs": records,
+    }
+
+
 def run_benchmark(key_counts: tuple[int, ...], cosines: tuple[float, ...], seeds: tuple[int, ...]) -> dict:
     records = []
     for count in key_counts:
@@ -129,6 +198,13 @@ def run_benchmark(key_counts: tuple[int, ...], cosines: tuple[float, ...], seeds
         "integral_gates": {"integration": 1.0 / 1024.0, "read_fast": 1.0 - 1.0 / 1024.0},
         "state_elements": {"additive": "K*V+K", "delta": "K*V", "dual_fixed_0_5": "2*K*V+K", "integral_delta": "2*K*V", "gdn2": "K*V", "integral_gdn2": "2*K*V"},
         "summary": grouped, "runs": records,
+        "gate_sensitivity": run_gate_sweep(
+            key_counts=(16, 32),
+            cosines=(0.25, 0.5, 0.75),
+            seeds=seeds,
+            integration_values=(1.0 / 1024.0, 0.01, 0.05, 0.1, 0.25, 0.5),
+            read_fast_values=(0.5, 0.8, 0.95, 1.0 - 1.0 / 1024.0),
+        ),
         "interpretation_limit": "Mechanism-level diagnostic only. Fixed gates and synthetic vectors; not trained memory, semantic retrieval, language-model quality, or a compute-matched result.",
     }
 
