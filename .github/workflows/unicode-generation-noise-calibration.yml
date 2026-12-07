@@ -70,12 +70,20 @@ jobs:
           assert report["protocol"]["locked_test_opened"] is False
           assert report["protocol"]["noise_levels"] == [0.25,0.4125,0.575,0.7375,0.9,1.0]
           assert len(report["results"]) == 6*3*2
+          assert len(report["prompt_logit_sensitivity"]) == 6*3
+          assert all(row["distinct_top1_count"] <= 3 for row in report["prompt_logit_sensitivity"])
           assert all(row["prompt_count"] >= 2 for row in report["results"])
           assert all(row["distinct_output_count"] <= row["prompt_count"] for row in report["results"])
-          print(json.dumps([
-            {k:r[k] for k in ("noise_level","depth","sampler","distinct_output_count","mean_unique_character_ratio")}
-            for r in report["results"]
-          ],ensure_ascii=False,indent=2))
+          print(json.dumps({
+            "generation": [
+              {k:r[k] for k in ("noise_level","depth","sampler","distinct_output_count","mean_unique_character_ratio")}
+              for r in report["results"]
+            ],
+            "prompt_logits": [
+              {k:r[k] for k in ("noise_level","depth","distinct_top1_count","mean_pairwise_jsd_nats","mean_next_token_nll_nats","next_token_top1_accuracy")}
+              for r in report["prompt_logit_sensitivity"]
+            ]
+          },ensure_ascii=False,indent=2))
           PY
       - uses: actions/upload-artifact@v4
         with:
