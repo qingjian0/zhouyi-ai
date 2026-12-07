@@ -24,7 +24,7 @@ class CpgEiNativeDemoTests(unittest.TestCase):
             )
             self.assertIn(
                 "yixiang:v1:transition",
-                candidate["prediction"]["context"],
+                candidate["context"],
             )
 
     def test_demo_never_claims_gold_or_persistence(self):
