@@ -39,7 +39,7 @@ jobs:
           path: .cache/native-unicode-corpus
           repository: qingjian0/zhouyi-ai
           run-id: 47710920998
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Train matched full-cohort Unicode vocabulary sweep
         run: |
           set -euo pipefail
@@ -47,8 +47,8 @@ jobs:
             python -m prototype.classiang_unicode_wavefront_pretrain \\
               --corpus-dir .cache/native-unicode-corpus/admitted_seed \\
               --license-cohort CC0-1.0 \\
-              --checkpoint "artifacts/native-unicode-wavefront-cc0-k\${chars}.pt" \\
-              --report "artifacts/native-unicode-wavefront-cc0-k\${chars}-report.json" \\
+              --checkpoint "artifacts/native-unicode-wavefront-cc0-k${chars}.pt" \\
+              --report "artifacts/native-unicode-wavefront-cc0-k${chars}-report.json" \\
               --max-chars "$chars" --dimension 32 --slots 8 \\
               --max-seq-len 128 --max-depth 3 --batch-size 16 \\
               --epochs 5 --max-train-records 0 --max-dev-records 0 \\
