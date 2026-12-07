@@ -323,6 +323,31 @@ def _representation_summary(hidden: torch.Tensor, logits: torch.Tensor,
     return result
 
 
+def _nonlinearity_diagnostics(name: str, preactivation: torch.Tensor) -> dict[str, float]:
+    """Quantify saturation in the learned candidate and gate before their nonlinearities."""
+    values = preactivation.float()
+    if not bool(torch.isfinite(values).all()):
+        raise ValueError(f"{name} preactivation must be finite")
+    if name == "relation_fusion":
+        activated = torch.tanh(values)
+        derivative = 1.0 - activated.square()
+        return {
+            "mean_abs_preactivation": float(values.abs().mean().item()),
+            "mean_tanh_derivative": float(derivative.mean().item()),
+            "fraction_abs_preactivation_gt_3": float(values.abs().gt(3.0).float().mean().item()),
+            "activated_mean_feature_std": float(activated.std(dim=0, unbiased=False).mean().item()),
+        }
+    if name == "depth_gate":
+        gate = torch.sigmoid(values)
+        return {
+            "mean_abs_preactivation": float(values.abs().mean().item()),
+            "mean_sigmoid_gate": float(gate.mean().item()),
+            "fraction_gate_below_0_01": float(gate.lt(0.01).float().mean().item()),
+            "fraction_gate_above_0_99": float(gate.gt(0.99).float().mean().item()),
+        }
+    raise ValueError(f"unsupported nonlinear component: {name}")
+
+
 @torch.no_grad()
 def _depth_representation_audit(model, examples, *, batch_size: int, noise_level: float) -> dict[str, Any]:
     hidden_by_depth: list[list[torch.Tensor]] = [[] for _ in range(model.max_depth)]
@@ -434,6 +459,7 @@ def _activation_flow_audit(model, examples, *, batch_size: int, noise_level: flo
 
     positions_all = torch.cat(position_batches)
     result: dict[str, Any] = {}
+    nonlinearities: dict[str, dict[str, dict[str, float]]] = {}
     for name in modules:
         by_depth = {}
         for depth in range(model.max_depth):
@@ -442,10 +468,15 @@ def _activation_flow_audit(model, examples, *, batch_size: int, noise_level: flo
             by_depth[str(depth + 1)] = _representation_summary(
                 hidden, logits, positions_all,
             )
+            if name in ("relation_fusion", "depth_gate"):
+                nonlinearities.setdefault(name, {})[str(depth + 1)] = (
+                    _nonlinearity_diagnostics(name, hidden)
+                )
         result[name] = by_depth
     return {
         "noise_level": float(noise_level),
         "components": result,
+        "nonlinearity_diagnostics": nonlinearities,
         "interpretation_boundary": (
             "Activation variation localizes representation collapse within this model path; "
             "it does not establish semantic understanding or causal attribution by itself."
