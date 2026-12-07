@@ -19,7 +19,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: unicode-prefix-next-token-objective
+  group: unicode-prefix-next-token-bounded-v2-objective
   cancel-in-progress: true
 
 jobs:
