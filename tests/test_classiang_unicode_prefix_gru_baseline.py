@@ -17,8 +17,14 @@ class ParameterMatchedGRUPrefixTests(unittest.TestCase):
         )
 
     def test_parameter_count_is_within_one_percent_of_classiang_reference(self):
+        # The production prefix experiment uses a 1,024-codepoint train-only
+        # vocabulary. Match that embedding/output-head size in this parameter
+        # accounting test rather than using the tiny functional-test vocabulary.
+        vocabulary = UnicodeCharacterVocabulary(
+            tuple(chr(0x1000 + index) for index in range(1024))
+        )
         model = ParameterMatchedGRUPrefixModel(
-            self.vocabulary(), dimension=32, hidden_size=36,
+            vocabulary, dimension=32, hidden_size=36,
             max_seq_len=32, max_depth=3,
         )
         count = model.parameter_count()
