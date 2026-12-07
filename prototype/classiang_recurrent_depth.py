@@ -116,7 +116,7 @@ class NativeRecurrentDepthClassiangLM(nn.Module):
                 or depth < 1 or depth > self.max_depth
                 for depth in requested
             ):
-                raise ValueError("requested depths must be integers inside [1, max_depth]")
+                raise ValueError("requested depths must be integers within [1, max_depth]")
             if len(set(requested)) != len(requested):
                 raise ValueError("requested depths must be unique")
             if tuple(sorted(requested)) != requested:
