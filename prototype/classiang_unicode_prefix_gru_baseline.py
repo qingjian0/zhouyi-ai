@@ -446,7 +446,7 @@ def train_experiment(
         for noise in NOISE_LEVELS
     }
     known_prompts = sample_known_prompts(
-        dev_rows, vocabulary, per_record=2, max_chars=8, seed=seed + 313,
+        dev_rows, vocabulary, per_record=2, max_chars=min(8, generation_tokens), seed=seed + 101,
     )
     prompt_report = _prompt_conditioning(
         model, vocabulary, known_prompts,
