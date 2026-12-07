@@ -15,6 +15,26 @@ if torch is not None:
 
 @unittest.skipIf(torch is None, "PyTorch is installed by the focused model workflow")
 class CausalDualTimescaleMemoryTests(unittest.TestCase):
+    def test_fast_and_slow_retention_are_distinct_at_initialization(self):
+        model = CausalDualTimescaleMemory(12)
+        fast = model.fast_memory
+        slow = model.slow_memory
+
+        fast_decay = fast.decay_min + (
+            fast.decay_max - fast.decay_min
+        ) * torch.sigmoid(fast.decay_projection.bias)
+        slow_decay = slow.decay_min + (
+            slow.decay_max - slow.decay_min
+        ) * torch.sigmoid(slow.decay_projection.bias)
+
+        torch.testing.assert_close(
+            fast_decay, torch.full_like(fast_decay, 0.90), atol=1e-6, rtol=1e-6,
+        )
+        torch.testing.assert_close(
+            slow_decay, torch.full_like(slow_decay, 0.99), atol=1e-6, rtol=1e-6,
+        )
+        self.assertGreater(float((slow_decay - fast_decay).min()), 0.08)
+
     def test_future_perturbation_cannot_change_earlier_outputs(self):
         torch.manual_seed(61)
         model = CausalDualTimescaleMemory(12)
