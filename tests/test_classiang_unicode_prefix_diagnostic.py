@@ -9,7 +9,8 @@ except ModuleNotFoundError as exc:
 
 if torch is not None:
     from prototype.classiang_unicode_prefix_diagnostic import (
-        _representation_summary, longest_known_span, sample_known_prompts,
+        _checkpoint_max_vocab_chars, _representation_summary,
+        longest_known_span, sample_known_prompts,
     )
     from prototype.classiang_unicode_wavefront import UnicodeCharacterVocabulary
 
@@ -18,6 +19,25 @@ if torch is not None:
 class UnicodePrefixDiagnosticTests(unittest.TestCase):
     def setUp(self):
         self.vocabulary = UnicodeCharacterVocabulary(("甲", "乙", "丙", "丁"))
+
+    def test_checkpoint_vocabulary_budget_is_reused_exactly(self):
+        for budget in (1024, 2048, 4096):
+            self.assertEqual(
+                _checkpoint_max_vocab_chars({"training_config": {"max_vocab_chars": budget}}),
+                budget,
+            )
+
+    def test_checkpoint_vocabulary_budget_must_be_explicit_and_positive(self):
+        for checkpoint in (
+            {},
+            {"training_config": {}},
+            {"training_config": {"max_vocab_chars": 0}},
+            {"training_config": {"max_vocab_chars": True}},
+            {"training_config": {"max_vocab_chars": "2048"}},
+        ):
+            with self.subTest(checkpoint=checkpoint):
+                with self.assertRaises(ValueError):
+                    _checkpoint_max_vocab_chars(checkpoint)
 
     def test_longest_known_span_returns_earliest_longest_contiguous_run(self):
         self.assertEqual(
