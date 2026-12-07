@@ -106,6 +106,8 @@ def build_demo_result() -> dict:
             "inference_status": exchange.inference.status.value,
             "prediction": exchange.prediction,
             "context": json.loads(exchange.input_payload_json)["graph_slice"]["context"],
+            "abstention_reason": exchange.prediction.get("abstention_reason"),
+            "budget_used": dict(exchange.inference.budget_used),
             "evidence_refs": list(exchange.candidate.evidence_refs),
             "commit_digest": exchange.commit.commit_digest,
         })
