@@ -227,7 +227,6 @@ P0（先做）：
 - 修正 benchmark 命名/说明，明确它是 one-hot associative recall，不是 semantic memory。
 - 新增 collision/distractor/no-answer/deletion/temporal 基准生成器。
 - 给 additive / delta / dual 模块增加显式 write_mask（支持 padding、query-only、read-only 位置），并保证 query-only 位置不改变最终状态；加入 write-before-read 与 read-before-write 契约测试。
-- 给 additive / delta / dual 模块增加显式 write_mask（支持 padding、query-only、read-only 位置），并保证 query-only 位置不改变最终状态；加入 write-before-read 与 read-before-write 契约测试。
 - 加入 parallel Gated DeltaNet 强基线，先验证可用实现和正确性。
 
 P1：
