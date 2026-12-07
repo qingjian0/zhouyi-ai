@@ -39,6 +39,23 @@ class AssociativeRecallBenchmarkTests(unittest.TestCase):
             )
             self.assertEqual(observed_value, int(targets[row].item()))
 
+    def test_repeated_key_episode_targets_latest_write(self):
+        inputs, targets = make_recall_batch(
+            128, 12, generator=torch.Generator().manual_seed(404),
+            repeated_keys=True,
+        )
+        has_duplicate = False
+        for row in range(inputs.shape[0]):
+            key_ids = inputs[row, :-1, 2:2 + KEYS].argmax(dim=-1)
+            query_key = int(inputs[row, -1, 2:2 + KEYS].argmax().item())
+            matching = torch.nonzero(key_ids == query_key, as_tuple=False).flatten()
+            last_position = int(matching[-1].item())
+            observed_value = int(inputs[row, last_position, 2 + KEYS:].argmax().item())
+            self.assertEqual(observed_value, int(targets[row].item()))
+            if len(set(key_ids.tolist())) < len(key_ids):
+                has_duplicate = True
+        self.assertTrue(has_duplicate, "fixture should include at least one repeated key")
+
     def test_same_seed_reproduces_identical_batch(self):
         left, left_targets = make_recall_batch(
             8, 4, generator=torch.Generator().manual_seed(202),
