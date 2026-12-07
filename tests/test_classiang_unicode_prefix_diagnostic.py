@@ -57,6 +57,14 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
         self.assertEqual(summary["distinct_top1_count"], 2)
         self.assertGreater(summary["mean_predictive_entropy_bits"], 0.0)
 
+    def test_centered_similarity_removes_common_representation_offset(self):
+        hidden = torch.tensor([[10.0, 0.0], [10.0, 1.0], [10.0, -1.0]])
+        logits = torch.zeros(3, 4)
+        summary = _representation_summary(hidden, logits, torch.tensor([2, 2, 2]))
+        self.assertGreater(summary["same_position_mean_pairwise_cosine"], 0.9)
+        self.assertLess(summary["same_position_centered_mean_pairwise_cosine"], 0.0)
+        self.assertGreater(summary["same_position_centered_mean_feature_std"], 0.0)
+
     def test_representation_summary_compares_adjacent_depths(self):
         hidden = torch.tensor([[1.0, 0.0], [0.0, 1.0]])
         previous = torch.tensor([[1.0, 0.0], [1.0, 0.0]])
