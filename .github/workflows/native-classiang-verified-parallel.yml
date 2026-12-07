@@ -201,13 +201,13 @@ jobs:
         run: |
           for cohort in cc0 cc-by-sa; do
             python -m prototype.classiang_native_verified_parallel_benchmark \
-              --checkpoint "artifacts/classiang-parallel-distilled-\${cohort}-forward-kl.pt" \
-              --output "artifacts/native-classiang-verified-parallel-\${cohort}-distilled-forward-kl.json" \
+              --checkpoint "artifacts/classiang-parallel-distilled-${cohort}-forward-kl.pt" \
+              --output "artifacts/native-classiang-verified-parallel-${cohort}-distilled-forward-kl.json" \
               --seeds 17 29 --repeats 3 --warmup 1 --max-new-tokens 32 \
               --block-sizes 2 4 --threads 1
             python -m prototype.classiang_native_verified_parallel_benchmark \
-              --checkpoint "artifacts/classiang-parallel-distilled-\${cohort}-teacher-top1-ce.pt" \
-              --output "artifacts/native-classiang-verified-parallel-\${cohort}-distilled-teacher-top1-ce.json" \
+              --checkpoint "artifacts/classiang-parallel-distilled-${cohort}-teacher-top1-ce.pt" \
+              --output "artifacts/native-classiang-verified-parallel-${cohort}-distilled-teacher-top1-ce.json" \
               --seeds 17 29 --repeats 3 --warmup 1 --max-new-tokens 32 \
               --block-sizes 2 4 --threads 1
           done
