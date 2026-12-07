@@ -5,14 +5,10 @@ on:
     branches: [research/unicode-prefix-next-token-objective-20261207]
     paths:
       - 'prototype/classiang_unicode_prefix_next_token.py'
-      - 'tests/test_classiang_unicode_prefix_next_token.py'
-      - '.github/workflows/unicode-prefix-next-token-objective.yml'
   pull_request:
     branches: [research/unicode-generation-noise-calibration-20261207]
     paths:
       - 'prototype/classiang_unicode_prefix_next_token.py'
-      - 'tests/test_classiang_unicode_prefix_next_token.py'
-      - '.github/workflows/unicode-prefix-next-token-objective.yml'
 
 permissions:
   contents: read

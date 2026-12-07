@@ -1,9 +1,18 @@
 import unittest
 
-from prototype.classiang_unicode_prefix_diagnostic import longest_known_span, sample_known_prompts
-from prototype.classiang_unicode_wavefront import UnicodeCharacterVocabulary
+try:
+    import torch
+except ModuleNotFoundError as exc:
+    if exc.name != "torch":
+        raise
+    torch = None
+
+if torch is not None:
+    from prototype.classiang_unicode_prefix_diagnostic import longest_known_span, sample_known_prompts
+    from prototype.classiang_unicode_wavefront import UnicodeCharacterVocabulary
 
 
+@unittest.skipIf(torch is None, "PyTorch is installed by the focused Unicode diagnostic workflow")
 class UnicodePrefixDiagnosticTests(unittest.TestCase):
     def setUp(self):
         self.vocabulary = UnicodeCharacterVocabulary(("甲", "乙", "丙", "丁"))

@@ -6,8 +6,6 @@ on:
     paths:
       - 'prototype/classiang_unicode_prefix_next_token.py'
       - 'prototype/classiang_unicode_prefix_diagnostic.py'
-      - 'tests/test_classiang_unicode_prefix_next_token.py'
-      - '.github/workflows/unicode-prefix-unk-weight-sweep.yml'
 
 permissions:
   contents: read
