@@ -9,7 +9,12 @@ except ModuleNotFoundError as exc:
     torch = None
 
 if torch is not None:
-    from prototype.benchmark_classiang_memory_collision import make_keys, run_episode, run_gate_sweep
+    from prototype.benchmark_classiang_memory_collision import (
+        MATCHED_CHANNEL_BETA,
+        make_keys,
+        run_episode,
+        run_gate_sweep,
+    )
 
 
 @unittest.skipIf(torch is None, "PyTorch is installed by the focused model workflow")
@@ -26,33 +31,65 @@ class MemoryCollisionBenchmarkTests(unittest.TestCase):
             self.assertTrue(bool(torch.isfinite(keys).all()))
             torch.testing.assert_close(keys.norm(dim=-1), torch.ones(16, dtype=keys.dtype))
 
-    def test_gate_sweep_records_both_integral_mechanisms(self):
-        result = run_gate_sweep((8,), (0.25,), (17,), (0.05, 0.1), (0.5, 0.8), (0.0, 1.0))
-        self.assertEqual(len(result["runs"]), 16)
-        self.assertEqual({row["model"] for row in result["runs"]}, {"integral_delta", "integral_gdn2"})
+    def test_gate_sweep_records_mean_matched_integral_mechanisms(self):
+        result = run_gate_sweep(
+            (8,), (0.25,), (17,), (0.05, 0.1), (0.5, 0.8), (0.0, 1.0),
+        )
+        self.assertEqual(len(result["runs"]), 32)
+        self.assertEqual(
+            {row["model"] for row in result["runs"]},
+            {"delta_beta_0_75", "gdn2", "integral_delta_beta_0_75", "integral_gdn2"},
+        )
+        self.assertEqual(result["mean_scalar_beta"], MATCHED_CHANNEL_BETA)
         for row in result["runs"]:
             self.assertTrue(all(math.isfinite(row[key]) for key in (
                 "pre_overwrite_mse", "post_overwrite_target_mse", "collateral_drift_mse",
             )))
 
-    def test_gdn2_channel_profile_exercises_independent_gates(self):
+    def test_zero_dispersion_matches_scalar_beta_controls(self):
         uniform = run_episode(8, 0.25, 17, channel_gate_strength=0.0)
-        torch.testing.assert_close(
-            torch.tensor(uniform["gdn2"]["pre_overwrite_mse"]),
-            torch.tensor(uniform["delta"]["pre_overwrite_mse"]),
-            atol=1e-10, rtol=1e-10,
-        )
+        for channel_model, scalar_model in (
+            ("gdn2", "delta_beta_0_75"),
+            ("integral_gdn2", "integral_delta_beta_0_75"),
+        ):
+            for metric in (
+                "pre_overwrite_mse",
+                "post_overwrite_target_mse",
+                "collateral_drift_mse",
+            ):
+                self.assertAlmostEqual(
+                    uniform[channel_model][metric],
+                    uniform[scalar_model][metric],
+                    delta=1e-10,
+                )
+
+    def test_channel_dispersion_changes_update_allocation(self):
+        uniform = run_episode(8, 0.25, 17, channel_gate_strength=0.0)
         profiled = run_episode(8, 0.25, 17, channel_gate_strength=1.0)
         self.assertGreater(
-            abs(profiled["gdn2"]["pre_overwrite_mse"] - profiled["delta"]["pre_overwrite_mse"]),
+            abs(profiled["gdn2"]["pre_overwrite_mse"] - uniform["gdn2"]["pre_overwrite_mse"]),
+            1e-6,
+        )
+        self.assertGreater(
+            abs(profiled["integral_gdn2"]["post_overwrite_target_mse"]
+                - uniform["integral_gdn2"]["post_overwrite_target_mse"]),
             1e-6,
         )
 
-    def test_episode_compares_all_four_memory_mechanisms(self):
+    def test_episode_compares_eight_memory_controls(self):
         result = run_episode(8, 0.25, 17)
-        self.assertEqual(set(result), {"additive", "delta", "dual_fixed_0_5", "integral_delta", "gdn2", "integral_gdn2"})
+        self.assertEqual(
+            set(result),
+            {
+                "additive", "delta", "delta_beta_0_75", "dual_fixed_0_5",
+                "integral_delta", "integral_delta_beta_0_75", "gdn2", "integral_gdn2",
+            },
+        )
         for metrics in result.values():
-            self.assertEqual(set(metrics), {"pre_overwrite_mse", "post_overwrite_target_mse", "collateral_drift_mse"})
+            self.assertEqual(
+                set(metrics),
+                {"pre_overwrite_mse", "post_overwrite_target_mse", "collateral_drift_mse"},
+            )
             self.assertTrue(all(math.isfinite(value) and value >= 0 for value in metrics.values()))
 
 

@@ -45,7 +45,7 @@ jobs:
           --steps 300
           --batch-size 128
           --eval-examples-per-length 1024
-          --seeds 17,29,43
+          --seeds 17,29,43,59,71
           --output artifacts/classiang-associative-recall/report.json
 
 

@@ -355,3 +355,16 @@ This is materially stronger than the earlier scalar-decay normalized-key Delta r
 ### Boundaries
 
 This reference is not the upstream chunkwise training kernel, Triton decode kernel, or a full language-model integration. The current learned recall benchmark is still a narrow one-hot task with optimizer steps matched rather than FLOPs. Do not promote these references based on synthetic recall alone. The next validation must inspect exact-head CI, compare the new candidates against the prior scalar Delta/Integral baselines, and sweep Integral gates to determine whether its slow path helps under collisions rather than merely approximating the fast state.
+
+
+## 16. 2026-12-07 mean-matched GDN-2 channel-gate stress correction
+
+The first channel-gate stress version changed both channel dispersion and the mean gate value. That confounded the reduction in collateral drift with a general reduction in erase/write magnitude. It is superseded by a mean-matched protocol:
+
+- Both key-axis erase and value-axis write profiles are linearly distributed from 0.5 to 1.0, each with mean beta=0.75.
+- \`channel_gate_strength\` interpolates from a uniform scalar 0.75 gate to those heterogeneous profiles without changing the mean.
+- The matched scalar controls are Delta(beta=0.75) and Integral-Delta(beta=0.75).
+- At zero channel dispersion, GDN-2 must numerically match Delta(beta=0.75), and Integral-GDN2 must match Integral-Delta(beta=0.75). These equalities are explicit tests.
+- At nonzero dispersion, only channel allocation changes. This isolates distribution effects from aggregate gate strength, though it remains a fixed-vector synthetic mechanism test.
+
+The learned recall benchmark is also increased from three to five seeds (17, 29, 43, 59, 71), because the first three-seed run showed large per-seed variance for GDN-2 and Integral-GDN2. Ranking requires the five-seed result and should retain per-seed dispersion, not only the aggregate mean.
