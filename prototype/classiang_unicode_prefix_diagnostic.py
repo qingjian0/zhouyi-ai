@@ -271,24 +271,38 @@ def _representation_summary(hidden: torch.Tensor, logits: torch.Tensor,
         raise ValueError("positions must have one value per example")
     if hidden.shape[0] < 1:
         raise ValueError("at least one representation is required")
-    normalized = F.normalize(hidden.float(), dim=-1)
+    hidden_float = hidden.float()
     pair_sum = 0.0
     pair_count = 0
+    centered_pair_sum = 0.0
+    centered_pair_count = 0
+    centered_feature_stds = []
     for position in torch.unique(positions):
-        group = normalized[positions.eq(position)]
+        group = hidden_float[positions.eq(position)]
         count = int(group.shape[0])
         if count < 2:
             continue
-        total_norm_sq = float(group.sum(dim=0).square().sum().item())
-        pair_sum += (total_norm_sq - count) / 2.0
+        raw_group = F.normalize(group, dim=-1)
+        raw_norm_sum = float(raw_group.sum(dim=0).square().sum().item())
+        pair_sum += (raw_norm_sum - count) / 2.0
         pair_count += count * (count - 1) // 2
+
+        centered = group - group.mean(dim=0, keepdim=True)
+        centered_feature_stds.append(centered.std(dim=0, unbiased=False).mean())
+        centered_group = F.normalize(centered, dim=-1)
+        centered_norm_sum = float(centered_group.sum(dim=0).square().sum().item())
+        centered_norm_sq_sum = float(centered_group.square().sum().item())
+        centered_pair_sum += (centered_norm_sum - centered_norm_sq_sum) / 2.0
+        centered_pair_count += count * (count - 1) // 2
     probabilities = torch.softmax(logits.float(), dim=-1)
     entropy = -(probabilities * probabilities.clamp_min(1e-12).log2()).sum(dim=-1)
     result = {
         "examples": int(hidden.shape[0]),
         "same_position_pair_count": pair_count,
         "same_position_mean_pairwise_cosine": pair_sum / pair_count if pair_count else None,
-        "mean_feature_std": float(hidden.float().std(dim=0, unbiased=False).mean().item()),
+        "same_position_centered_mean_pairwise_cosine": centered_pair_sum / centered_pair_count if centered_pair_count else None,
+        "same_position_centered_mean_feature_std": float(torch.stack(centered_feature_stds).mean().item()) if centered_feature_stds else None,
+        "mean_feature_std": float(hidden_float.std(dim=0, unbiased=False).mean().item()),
         "mean_l2_norm": float(hidden.float().norm(dim=-1).mean().item()),
         "mean_predictive_entropy_bits": float(entropy.mean().item()),
         "distinct_top1_count": int(logits.argmax(dim=-1).unique().numel()),
