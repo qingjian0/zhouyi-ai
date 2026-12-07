@@ -227,6 +227,8 @@ def train_experiment(
     max_dev_examples: int = 0,
     unk_target_weight: float = 1.0,
     max_vocab_chars: int = 1024,
+    fusion_preactivation_scale: float = 1.0,
+    depth_gate_mode: str = "learned",
 ):
     if (
         isinstance(unk_target_weight, bool)
@@ -237,6 +239,15 @@ def train_experiment(
         raise ValueError("unk_target_weight must be finite and in [0, 1]")
     if isinstance(max_vocab_chars, bool) or not isinstance(max_vocab_chars, int) or max_vocab_chars < 1:
         raise ValueError("max_vocab_chars must be a positive integer")
+    if (
+        isinstance(fusion_preactivation_scale, bool)
+        or not isinstance(fusion_preactivation_scale, (int, float))
+        or not math.isfinite(fusion_preactivation_scale)
+        or fusion_preactivation_scale <= 0.0
+    ):
+        raise ValueError("fusion_preactivation_scale must be finite and positive")
+    if depth_gate_mode not in ("learned", "open"):
+        raise ValueError("depth_gate_mode must be 'learned' or 'open'")
     for value, name in (
         (max_train_examples, "max_train_examples"),
         (max_dev_examples, "max_dev_examples"),
@@ -276,6 +287,8 @@ def train_experiment(
         vocabulary, dimension=dimension, slots=slots,
         max_seq_len=max_seq_len, max_depth=max_depth,
         local_kernel_size=local_kernel_size,
+        fusion_preactivation_scale=fusion_preactivation_scale,
+        depth_gate_mode=depth_gate_mode,
     )
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=learning_rate, weight_decay=0.01,
@@ -390,6 +403,8 @@ def train_experiment(
         "model_config": {
             "dimension": dimension, "slots": slots, "max_seq_len": max_seq_len,
             "max_depth": max_depth, "local_kernel_size": local_kernel_size,
+            "fusion_preactivation_scale": float(fusion_preactivation_scale),
+            "depth_gate_mode": depth_gate_mode,
         },
         "training_config": {
             "epochs": epochs, "batch_size": batch_size, "learning_rate": learning_rate,
@@ -397,6 +412,10 @@ def train_experiment(
             "max_dev_examples": max_dev_examples,
             "unk_target_weight": float(unk_target_weight),
             "max_vocab_chars": max_vocab_chars,
+            "fusion_preactivation_scale": float(fusion_preactivation_scale),
+            "depth_gate_mode": depth_gate_mode,
+            "fusion_preactivation_scale": float(fusion_preactivation_scale),
+            "depth_gate_mode": depth_gate_mode,
         },
         "state_dict": model.state_dict(),
     }, checkpoint_path)
@@ -463,6 +482,8 @@ def main():
     parser.add_argument("--max-dev-examples", type=int, default=0)
     parser.add_argument("--unk-target-weight", type=float, default=1.0)
     parser.add_argument("--max-vocab-chars", type=int, default=1024)
+    parser.add_argument("--fusion-preactivation-scale", type=float, default=1.0)
+    parser.add_argument("--depth-gate-mode", choices=("learned", "open"), default="learned")
     args = parser.parse_args()
     train_experiment(
         args.corpus_dir, args.output_dir,
@@ -476,6 +497,8 @@ def main():
         max_dev_examples=args.max_dev_examples,
         unk_target_weight=args.unk_target_weight,
         max_vocab_chars=args.max_vocab_chars,
+        fusion_preactivation_scale=args.fusion_preactivation_scale,
+        depth_gate_mode=args.depth_gate_mode,
     )
 
 
