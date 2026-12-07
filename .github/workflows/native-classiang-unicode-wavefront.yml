@@ -72,7 +72,10 @@ jobs:
                             "train_unknown_rate":report["train_unknown_codepoint_rate"],
                             "dev_unknown_rate":report["dev_unknown_codepoint_rate"],
                             "validation":report["validation"],
-                            "generation":{d:{k:v[k] for k in ("utf8_valid_output_count","distinct_output_count","mean_unknown_codepoints","mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate")} for d,v in report["generation"].items()},
+                            "generation":{d:{
+                                "wavefront":{k:v[k] for k in ("utf8_valid_output_count","distinct_output_count","mean_unknown_codepoints","mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate")},
+                                "left_to_right_reference":{k:v["left_to_right_reference"][k] for k in ("utf8_valid_output_count","distinct_output_count","mean_unknown_codepoints","mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate")}
+                            } for d,v in report["generation"].items()},
                             "checkpoint_sha256":report["checkpoint_sha256"]},ensure_ascii=False,indent=2))
           PY
       - name: Upload Unicode-wavefront checkpoint and report
