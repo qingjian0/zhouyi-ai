@@ -239,6 +239,61 @@ class NativeUnicodeMaskedSuffixDenoiser(nn.Module):
 
 
 @torch.no_grad()
+def generate_unicode_left_to_right_reference(
+    model: NativeUnicodeMaskedSuffixDenoiser,
+    prefix_ids: Tensor,
+    *,
+    max_new_tokens: int,
+    depth: int,
+) -> Tensor:
+    """Greedy left-to-right reference using one masked final codepoint at a time.
+
+    This deliberately removes future context and confidence-ranked commits.
+    It provides a diagnostic baseline for separating denoiser collapse from
+    wavefront-scheduler collapse; it is not intended as the fast sampler.
+    """
+    if not isinstance(model, NativeUnicodeMaskedSuffixDenoiser):
+        raise TypeError("model must be NativeUnicodeMaskedSuffixDenoiser")
+    if prefix_ids.ndim != 2 or prefix_ids.shape[0] != 1 or prefix_ids.shape[1] < 1:
+        raise ValueError("reference generation requires a single non-empty prefix row")
+    if isinstance(max_new_tokens, bool) or not isinstance(max_new_tokens, int) or max_new_tokens < 1:
+        raise ValueError("max_new_tokens must be positive")
+    if isinstance(depth, bool) or not isinstance(depth, int) or not 1 <= depth <= model.max_depth:
+        raise ValueError("depth must be inside configured recurrent depth")
+    if prefix_ids.shape[1] + max_new_tokens > model.config.max_seq_len:
+        raise ValueError("prefix plus generation exceeds max_seq_len")
+    if bool(torch.any(prefix_ids < 0)) or bool(torch.any(prefix_ids >= model.vocab_size)):
+        raise ValueError("prefix_ids must contain Unicode vocabulary IDs only")
+
+    was_training = model.training
+    model.eval()
+    try:
+        generated = prefix_ids.clone()
+        for _ in range(max_new_tokens):
+            mask_slot = torch.full(
+                (1, 1), model.mask_token_id,
+                dtype=generated.dtype, device=generated.device,
+            )
+            input_ids = torch.cat((generated, mask_slot), dim=1)
+            noise_levels = torch.zeros(
+                (1, input_ids.shape[1]),
+                dtype=torch.float32,
+                device=input_ids.device,
+            )
+            noise_levels[:, -1] = 1.0
+            output = model(input_ids, mask_ratio=noise_levels, depths=(depth,))
+            logits = output["logits_by_depth"][0][:, -1, :].float()
+            logits[:, PAD_ID] = -torch.inf
+            logits[:, BOS_ID] = -torch.inf
+            logits[:, EOS_ID] = -torch.inf
+            next_token = logits.argmax(dim=-1, keepdim=True)
+            generated = torch.cat((generated, next_token.to(generated.dtype)), dim=1)
+        return generated
+    finally:
+        model.train(was_training)
+
+
+@torch.no_grad()
 def generate_unicode_wavefront(
     model: NativeUnicodeMaskedSuffixDenoiser,
     prefix_ids: Tensor,
@@ -282,9 +337,13 @@ def generate_unicode_wavefront(
         trace: list[dict] = []
         for wave in range(denoising_steps):
             unresolved = ~committed
+            noise_levels = torch.cat((
+                torch.zeros((1, prefix_ids.shape[1]), dtype=torch.float32, device=prefix_ids.device),
+                unresolved.to(dtype=torch.float32).unsqueeze(0),
+            ), dim=1)
             output = model(
                 sequence,
-                mask_ratio=float(unresolved.float().mean().item()),
+                mask_ratio=noise_levels,
                 depths=(depth,),
             )
             logits = output["logits_by_depth"][0][0, prefix_ids.shape[1]:, :].float()
