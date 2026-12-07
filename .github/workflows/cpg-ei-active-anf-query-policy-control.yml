@@ -1,0 +1,65 @@
+name: CPG-EI active ANF query policy control
+
+on:
+  push:
+    branches: [research/cpg-ei-active-anf-10bit-frontier-20261207]
+    paths:
+      - 'prototype/cpg_ei_active_anf_query_policy_control.py'
+      - 'tests/test_cpg_ei_active_anf_query_policy_control.py'
+      - '.github/workflows/cpg-ei-active-anf-query-policy-control.yml'
+  pull_request:
+    branches: [research/cpg-ei-active-anf-10bit-frontier-20261207]
+    paths:
+      - 'prototype/cpg_ei_active_anf_query_policy_control.py'
+      - 'tests/test_cpg_ei_active_anf_query_policy_control.py'
+      - '.github/workflows/cpg-ei-active-anf-query-policy-control.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpg-ei-active-anf-query-policy-control
+  cancel-in-progress: true
+
+jobs:
+  query-policy-control:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test matched query policies and locked-label isolation
+        run: python -m unittest discover -s tests -p 'test_cpg_ei_active_anf_query_policy_control.py' -v
+      - name: Run 10-bit rank-first versus random-order control
+        run: |
+          python -m prototype.cpg_ei_active_anf_query_policy_control \
+            --families 64 --input-dim 10 --output-dim 8 \
+            --seed 20261114 --degree 5 \
+            --query-order-seeds 11 23 37 53 71 \
+            --json artifacts/active-anf-query-policy-control.json
+      - name: Verify policy control report
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path("artifacts/active-anf-query-policy-control.json").read_text(encoding="utf-8"))
+          assert report["protocol"]["locked_labels_read"] is False
+          assert report["protocol"]["basis_size"] == 638
+          assert report["protocol"]["query_budgets"] == [32,64,128,192,256]
+          assert report["policy_summaries"]["rank_first"]["systems"] == 64*8
+          assert report["policy_summaries"]["random_all_replicates"]["systems"] == 64*8*5
+          assert len(report["results"]) == 64*8*6
+          for row in report["results"]:
+              assert row["queries"] <= 256
+              assert row["final_rank"] <= 638
+              assert row["independent_queries"] == row["final_rank"] - row["initial_rank"]
+          print(json.dumps(report["policy_summaries"],ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zhouyi-cpg-ei-active-anf-query-policy-control-v1
+          path: artifacts/active-anf-query-policy-control.json
+          if-no-files-found: error
+          retention-days: 30
