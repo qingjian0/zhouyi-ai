@@ -10,7 +10,7 @@ except ImportError:
     torch = None
 
 if torch is not None:
-    from prototype.classiang_native_masked_wavefront_pretrain import train_masked_wavefront
+    from prototype.classiang_masked_wavefront_pretrain import train_masked_wavefront
 
 
 @unittest.skipIf(torch is None, "PyTorch is not installed")
@@ -34,7 +34,7 @@ class NativeMaskedWavefrontPretrainingTests(unittest.TestCase):
             checkpoint=root/"wavefront.pt"
             report_path=root/"wavefront-report.json"
             with patch(
-                "prototype.classiang_native_masked_wavefront_pretrain.load_source_text_seed",
+                "prototype.classiang_masked_wavefront_pretrain.load_source_text_seed",
                 return_value=(snapshot,self.rows("train"),self.rows("dev")),
             ):
                 report=train_masked_wavefront(
@@ -63,7 +63,7 @@ class NativeMaskedWavefrontPretrainingTests(unittest.TestCase):
             root=Path(directory)
             snapshot={"license":"CC0-1.0","manifest":{}}
             with patch(
-                "prototype.classiang_native_masked_wavefront_pretrain.load_source_text_seed",
+                "prototype.classiang_masked_wavefront_pretrain.load_source_text_seed",
                 return_value=(snapshot,self.rows("train"),self.rows("dev")),
             ):
                 with self.assertRaisesRegex(ValueError,"wavefront_steps"):
