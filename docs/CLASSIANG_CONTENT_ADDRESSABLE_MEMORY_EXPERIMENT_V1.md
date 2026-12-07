@@ -187,10 +187,40 @@ Do not infer natural-language generation, classical understanding, symbolic reas
 
 
 
-## 10. Current conclusion
+## 10. Dual-timescale follow-up — exact head edf0661
 
-The additive content-addressable memory and sequential delta-rule memory both substantially outperform the query-only, diagonal-scan and vanilla-GRU controls in this small synthetic recall setting. They have complementary behavior: additive memory is slightly better on unique-key overall recall, while delta-rule is consistently better on repeated-key latest-write retrieval across the three tested seeds.
+The dual-timescale candidate composes a fast sequential delta-rule state with a slower additive associative state. The two paths have independent retention/write controls and a learned read-mixing gate. The benchmark uses the same full key/value dimensions for both paths (16 keys × 8 values); this is not a reduced-width special case.
 
-The next architecture candidate should test a **dual-timescale memory**: a fast delta state for precise edits/overwrites plus a slower integral or additive trace for retaining older associations, with separate erase/write gates and a learned query-time read mixer. This is motivated by Integral DeltaNet's fast/integral state pairing and Gated DeltaNet-2's decoupled erase/write controls; those large-scale results are motivation and baselines, not validation of a small Classiang implementation.
+Exact-head workflow [47779342014](https://github.com/qingjian0/zhouyi-ai/actions/runs/47779342014) passed mechanism tests, compile checks, and the six-model/two-scenario learned-recall benchmark. Artifact: `classiang-associative-recall-edf0661fa23f67c9d49ad2779b954268b219b9ee` (ID `16042260502`).
 
-These results justify broader synthetic testing, not text-model integration. The candidates remain isolated from the default architecture and all existing checkpoints. The PR stack (#719 → #736 → #748) remains Draft; do not merge this branch independently. No locked-test data, semantic Gold status, tokenizer, corpus admission or production inference path was changed.
+| Model | Parameters | State scalars | Unique-key all / 8–12 | Repeated-key all / 8–12 |
+|---|---:|---:|---:|---:|
+| Additive memory | 2,286 | 144 | 66.02% / 51.23% | 65.67% / 52.01% |
+| Delta-rule memory | 2,286 | 128 | 64.23% / 51.33% | 70.09% / 59.03% |
+| **Dual-timescale memory** | **2,383** | 272 | **71.68% / 58.72%** | **73.25% / 62.79%** |
+
+The dual-timescale model leads both task families and all tested seeds. It adds only 97 trainable parameters over either single-memory candidate, but carries 272 state scalars—more than either single path—and its mean 300-step CPU training time was about 1.95 seconds per run versus 1.16 seconds for additive memory and 0.92 seconds for delta-rule in this short workload. These are environment- and sequence-length-specific measurements, not throughput guarantees.
+
+Per-length mean accuracy for the dual-timescale candidate:
+
+| Writes | Unique keys | Repeated keys |
+|---:|---:|---:|
+| 2 | 96.8% | 95.6% |
+| 4 | 84.1% | 82.3% |
+| 6 | 73.0% | 73.2% |
+| 8 | 64.6% | 67.8% |
+| 10 | 58.2% | 62.2% |
+| 12 | 53.4% | 58.3% |
+
+This is the strongest candidate in the current synthetic matrix. It is not yet a production recommendation: the experiment still uses 16 keys, 8 values, three seeds and short contexts; optimizer steps/examples are matched, not FLOPs or memory bandwidth; and the GRU is not the full #719 model. The fast delta path remains sequential, and the combined state is larger.
+
+## 11. Current conclusion and next gates
+
+The evidence now supports keeping three separate candidates:
+- Additive content-addressable memory for associative retrieval with parallel prefix scan.
+- Delta-rule memory for last-write-wins correction.
+- Dual-timescale memory as the best current synthetic-task candidate, combining the two behaviors.
+
+Do not wire any candidate into the text-model default yet. Next run larger key/value spaces (at least 64/128 keys), controlled collision and distractor-load sweeps, longer contexts (16/24/32 writes), more seeds, shuffled-history controls, and explicit FLOP/state/latency/peak-memory accounting. Compare against the full #719 GRU and #736 scan implementations plus a stronger Gated DeltaNet-style baseline. Only then consider an optional #719 language-model integration with prompt-sensitivity, next-byte NLL and free-generation anti-collapse gates.
+
+The PR stack (#719 → #736 → #748) remains Draft; do not merge independently. No locked-test data, semantic Gold status, tokenizer, corpus admission, default inference path, `dev` or `main` content was changed by this research.
