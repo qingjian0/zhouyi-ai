@@ -56,7 +56,7 @@ def _reconstruct_exposures(train_windows, *, seed: int, epochs: int, max_example
             examples, max_examples=max_examples, seed=epoch_seed + 17,
         )
         per_epoch_counts.append(len(examples))
-        exposures.extend(examples)
+        exposures.extend((tuple(prefix), int(target)) for prefix, target in examples)
     if not exposures:
         raise ValueError("reconstructed training exposure is empty")
     return exposures, per_epoch_counts
