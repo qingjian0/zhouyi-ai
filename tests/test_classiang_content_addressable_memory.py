@@ -94,6 +94,21 @@ class CausalContentAddressableMemoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "memory state shape"):
             model(inputs, invalid_state)
 
+    def test_negative_normalizer_state_is_rejected(self):
+        query = torch.ones(1, 1, 1, 2)
+        key = torch.ones_like(query)
+        value = torch.ones(1, 1, 1, 3)
+        decay = torch.ones(1, 1, 1)
+        write_gate = torch.ones_like(decay)
+        invalid_state = AssociativeMemoryState(
+            memory=torch.zeros(1, 1, 2, 3),
+            normalizer=torch.tensor([[[1.0, -0.1]]]),
+        )
+        with self.assertRaisesRegex(ValueError, "normalizer state must be non-negative"):
+            causal_content_addressed_scan(
+                query, key, value, decay, write_gate, state=invalid_state,
+            )
+
     def test_non_finite_memory_input_is_rejected(self):
         query = torch.ones(1, 2, 1, 2)
         key = torch.ones_like(query)
