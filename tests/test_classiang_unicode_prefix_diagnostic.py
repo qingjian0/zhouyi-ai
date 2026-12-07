@@ -164,8 +164,16 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
         audit = _gate_intervention_audit(
             model, examples, batch_size=4, noise_level=1.0,
         )
-        self.assertEqual(set(audit["interventions"]), {"learned", "forced_open"})
-        for mode in ("learned", "forced_open"):
+        self.assertEqual(
+            set(audit["interventions"]),
+            {"learned", "constant_logit_one", "forced_open"},
+        )
+        self.assertAlmostEqual(
+            audit["intervention_gate_values"]["constant_logit_one"],
+            0.7310586, places=6,
+        )
+        self.assertGreater(audit["intervention_gate_values"]["forced_open"], 0.999)
+        for mode in ("learned", "constant_logit_one", "forced_open"):
             self.assertEqual(set(audit["interventions"][mode]), {"1", "2"})
             self.assertEqual(audit["interventions"][mode]["1"]["examples"], 4)
         self.assertTrue(model.training)
