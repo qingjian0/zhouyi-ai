@@ -22,7 +22,7 @@ concurrency:
 jobs:
   verified-parallel-benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -157,7 +157,61 @@ jobs:
             --output artifacts/native-classiang-verified-parallel-cc-by-sa-distilled.json \
             --seeds 17 29 --repeats 3 --warmup 1 --max-new-tokens 32 \
             --block-sizes 2 4 --threads 1
-      - name: Validate frozen causal weights and summarize distillation results
+      - name: Distill forward-KL proposal heads for both isolated license cohorts
+        run: |
+          python -m prototype.classiang_native_parallel_distill \
+            --checkpoint .cache/native-pretrained/classiang-source-text-pretrain-cc0-scaled-candidate.pt \
+            --corpus-dir .cache/native-distill-corpus/admitted_seed \
+            --license-cohort CC0-1.0 \
+            --output-checkpoint artifacts/classiang-parallel-distilled-cc0-forward-kl.pt \
+            --report artifacts/classiang-parallel-distilled-cc0-forward-kl-report.json \
+            --max-seq-len 128 --batch-size 8 --epochs 1 \
+            --learning-rate 0.0001 --kl-weight 1.0 --tv-weight 0.1 \
+            --objective forward_kl --seed 17
+          python -m prototype.classiang_native_parallel_distill \
+            --checkpoint .cache/native-pretrained/classiang-source-text-pretrain-cc-by-sa-scaled-candidate.pt \
+            --corpus-dir .cache/native-distill-corpus/admitted_seed \
+            --license-cohort CC-BY-SA-4.0 \
+            --output-checkpoint artifacts/classiang-parallel-distilled-cc-by-sa-forward-kl.pt \
+            --report artifacts/classiang-parallel-distilled-cc-by-sa-forward-kl-report.json \
+            --max-seq-len 128 --batch-size 8 --epochs 1 \
+            --learning-rate 0.0001 --kl-weight 1.0 --tv-weight 0.1 \
+            --objective forward_kl --seed 17
+      - name: Distill teacher top-1 proposal heads for both isolated license cohorts
+        run: |
+          python -m prototype.classiang_native_parallel_distill \
+            --checkpoint .cache/native-pretrained/classiang-source-text-pretrain-cc0-scaled-candidate.pt \
+            --corpus-dir .cache/native-distill-corpus/admitted_seed \
+            --license-cohort CC0-1.0 \
+            --output-checkpoint artifacts/classiang-parallel-distilled-cc0-teacher-top1-ce.pt \
+            --report artifacts/classiang-parallel-distilled-cc0-teacher-top1-ce-report.json \
+            --max-seq-len 128 --batch-size 8 --epochs 1 \
+            --learning-rate 0.0001 --kl-weight 1.0 --tv-weight 0.1 \
+            --objective teacher_top1_ce --seed 17
+          python -m prototype.classiang_native_parallel_distill \
+            --checkpoint .cache/native-pretrained/classiang-source-text-pretrain-cc-by-sa-scaled-candidate.pt \
+            --corpus-dir .cache/native-distill-corpus/admitted_seed \
+            --license-cohort CC-BY-SA-4.0 \
+            --output-checkpoint artifacts/classiang-parallel-distilled-cc-by-sa-teacher-top1-ce.pt \
+            --report artifacts/classiang-parallel-distilled-cc-by-sa-teacher-top1-ce-report.json \
+            --max-seq-len 128 --batch-size 8 --epochs 1 \
+            --learning-rate 0.0001 --kl-weight 1.0 --tv-weight 0.1 \
+            --objective teacher_top1_ce --seed 17
+      - name: Benchmark forward-KL and teacher-top1 candidates
+        run: |
+          for cohort in cc0 cc-by-sa; do
+            python -m prototype.classiang_native_verified_parallel_benchmark \
+              --checkpoint "artifacts/classiang-parallel-distilled-\${cohort}-forward-kl.pt" \
+              --output "artifacts/native-classiang-verified-parallel-\${cohort}-distilled-forward-kl.json" \
+              --seeds 17 29 --repeats 3 --warmup 1 --max-new-tokens 32 \
+              --block-sizes 2 4 --threads 1
+            python -m prototype.classiang_native_verified_parallel_benchmark \
+              --checkpoint "artifacts/classiang-parallel-distilled-\${cohort}-teacher-top1-ce.pt" \
+              --output "artifacts/native-classiang-verified-parallel-\${cohort}-distilled-teacher-top1-ce.json" \
+              --seeds 17 29 --repeats 3 --warmup 1 --max-new-tokens 32 \
+              --block-sizes 2 4 --threads 1
+          done
+      - name: Validate frozen causal weights and summarize objective comparison
         run: |
           python - <<'PY'
           import hashlib, json
@@ -165,49 +219,64 @@ jobs:
 
           root=Path("artifacts")
           pretrained=Path(".cache/native-pretrained")
-          out={"format":"zhouyi-ai.native-classiang-parallel-head-distillation-comparison",
+          modes={
+              "reverse_kl":("", "distilled"),
+              "forward_kl":("-forward-kl", "distilled-forward-kl"),
+              "teacher_top1_ce":("-teacher-top1-ce", "distilled-teacher-top1-ce"),
+          }
+          out={"format":"zhouyi-ai.native-classiang-parallel-head-distillation-objective-comparison",
                "schema_version":1,"cohorts":{}}
           for license_id,stem in (("CC0-1.0","cc0"),("CC-BY-SA-4.0","cc-by-sa")):
               base_checkpoint=pretrained/f"classiang-source-text-pretrain-{stem}-scaled-candidate.pt"
-              distilled_checkpoint=root/f"classiang-parallel-distilled-{stem}.pt"
-              distill_report=json.loads((root/f"classiang-parallel-distilled-{stem}-report.json").read_text(encoding="utf-8"))
               base_bench=json.loads((root/f"native-classiang-verified-parallel-{stem}-trained.json").read_text(encoding="utf-8"))
-              distilled_bench=json.loads((root/f"native-classiang-verified-parallel-{stem}-distilled.json").read_text(encoding="utf-8"))
-              assert distill_report["license_cohort"]==license_id
-              assert distill_report["input_checkpoint_sha256"]==hashlib.sha256(base_checkpoint.read_bytes()).hexdigest()
-              assert distill_report["output_checkpoint_sha256"]==hashlib.sha256(distilled_checkpoint.read_bytes()).hexdigest()
-              assert distill_report["causal_parameter_sha256_before"]==distill_report["causal_parameter_sha256_after"]
-              assert distill_report["parallel_heads_sha256_before"]!=distill_report["parallel_heads_sha256_after"]
-              assert distill_report["locked_test_opened"] is False and distill_report["semantic_gold_used"] is False
-              assert base_bench["model"]["weight_source"]=="trained_checkpoint"
-              assert distilled_bench["model"]["weight_source"]=="trained_checkpoint"
-              assert distilled_bench["model"]["checkpoint_sha256"]==hashlib.sha256(distilled_checkpoint.read_bytes()).hexdigest()
-              assert distilled_bench["protocol"]["greedy_output_equivalence_required"] is True
-              base_blocks=base_bench["verified_parallel"]
-              distilled_blocks=distilled_bench["verified_parallel"]
+              mode_results={}
+              for mode,(suffix,bench_suffix) in modes.items():
+                  checkpoint=root/f"classiang-parallel-distilled-{stem}{suffix}.pt"
+                  report_path=root/f"classiang-parallel-distilled-{stem}{suffix}-report.json"
+                  bench_path=root/f"native-classiang-verified-parallel-{stem}-{bench_suffix}.json"
+                  report=json.loads(report_path.read_text(encoding="utf-8"))
+                  bench=json.loads(bench_path.read_text(encoding="utf-8"))
+                  assert report["license_cohort"]==license_id
+                  assert report["config"]["objective"]==mode
+                  assert report["input_checkpoint_sha256"]==hashlib.sha256(base_checkpoint.read_bytes()).hexdigest()
+                  assert report["output_checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+                  assert report["causal_parameter_sha256_before"]==report["causal_parameter_sha256_after"]
+                  assert report["parallel_heads_sha256_before"]!=report["parallel_heads_sha256_after"]
+                  assert report["locked_test_opened"] is False and report["semantic_gold_used"] is False
+                  assert bench["model"]["weight_source"]=="trained_checkpoint"
+                  assert bench["model"]["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+                  assert bench["protocol"]["greedy_output_equivalence_required"] is True
+                  mode_results[mode]={
+                      "checkpoint_sha256":bench["model"]["checkpoint_sha256"],
+                      "causal_weights_unchanged":True,
+                      "parallel_heads_changed":True,
+                      "validation":{
+                          "teacher_top1_match_rate":report["validation_metrics"]["teacher_top1_match_rate"],
+                          "teacher_top1_ce":report["validation_metrics"]["mean_teacher_top1_ce"],
+                          "reverse_kl":report["validation_metrics"]["mean_reverse_kl"],
+                          "forward_kl":report["validation_metrics"]["mean_forward_kl"],
+                          "total_variation":report["validation_metrics"]["mean_total_variation"]
+                      },
+                      "blocks":{
+                          block:{
+                              "base_acceptance":base_bench["verified_parallel"][block]["mean_draft_acceptance_rate"],
+                              "candidate_acceptance":bench["verified_parallel"][block]["mean_draft_acceptance_rate"],
+                              "acceptance_delta":bench["verified_parallel"][block]["mean_draft_acceptance_rate"]-base_bench["verified_parallel"][block]["mean_draft_acceptance_rate"],
+                              "base_speedup":base_bench["verified_parallel"][block]["speedup_vs_serial_median"],
+                              "candidate_speedup":bench["verified_parallel"][block]["speedup_vs_serial_median"],
+                              "candidate_tokens_per_second":bench["verified_parallel"][block]["tokens_per_second"]
+                          } for block in ("2","4")
+                      },
+                      "distillation_report":report,
+                      "claim_boundary":bench["claim_boundary"]
+                  }
               out["cohorts"][license_id]={
-                  "base_checkpoint_sha256":base_bench["model"]["checkpoint_sha256"],
-                  "distilled_checkpoint_sha256":distilled_bench["model"]["checkpoint_sha256"],
-                  "causal_weights_unchanged":True,
-                  "parallel_heads_changed":True,
-                  "validation_reverse_kl_after_distillation":distill_report["validation_metrics"]["mean_reverse_kl"],
                   "base_serial_tokens_per_second":base_bench["serial"]["tokens_per_second"],
-                  "distilled_serial_tokens_per_second":distilled_bench["serial"]["tokens_per_second"],
-                  "blocks":{
-                      block:{
-                          "base_acceptance":base_blocks[block]["mean_draft_acceptance_rate"],
-                          "distilled_acceptance":distilled_blocks[block]["mean_draft_acceptance_rate"],
-                          "acceptance_delta":distilled_blocks[block]["mean_draft_acceptance_rate"]-base_blocks[block]["mean_draft_acceptance_rate"],
-                          "base_speedup":base_blocks[block]["speedup_vs_serial_median"],
-                          "distilled_speedup":distilled_blocks[block]["speedup_vs_serial_median"],
-                          "distilled_tokens_per_second":distilled_blocks[block]["tokens_per_second"]
-                      } for block in ("2","4")
-                  },
-                  "distillation_report":distill_report,
-                  "claim_boundary":distilled_bench["claim_boundary"]
+                  "base_checkpoint_sha256":base_bench["model"]["checkpoint_sha256"],
+                  "modes":mode_results
               }
-          out["claim_boundary"]=("Only native parallel proposal heads are updated by matching q to the frozen causal model's future-position distributions. Every committed token remains subject to exact causal greedy verification. No speedup or semantic capability claim follows unless measured.")
-          (root/"native-classiang-parallel-head-distillation-comparison.json").write_text(json.dumps(out,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          out["claim_boundary"]=("All modes use identical admitted, license-separated records, one frozen base checkpoint per cohort, one seed, and exact serial-greedy causal verification. Acceptance deltas are pilot diagnostics; no semantic or general performance claim is implied.")
+          (root/"native-classiang-parallel-head-distillation-objective-comparison.json").write_text(json.dumps(out,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
           print(json.dumps(out,ensure_ascii=False,indent=2))
           PY
       - name: Run matched serial versus verified-parallel benchmark
@@ -233,5 +302,18 @@ jobs:
             artifacts/native-classiang-verified-parallel-cc0-distilled.json
             artifacts/native-classiang-verified-parallel-cc-by-sa-distilled.json
             artifacts/native-classiang-parallel-head-distillation-comparison.json
+            artifacts/classiang-parallel-distilled-cc0-forward-kl.pt
+            artifacts/classiang-parallel-distilled-cc0-forward-kl-report.json
+            artifacts/classiang-parallel-distilled-cc-by-sa-forward-kl.pt
+            artifacts/classiang-parallel-distilled-cc-by-sa-forward-kl-report.json
+            artifacts/classiang-parallel-distilled-cc0-teacher-top1-ce.pt
+            artifacts/classiang-parallel-distilled-cc0-teacher-top1-ce-report.json
+            artifacts/classiang-parallel-distilled-cc-by-sa-teacher-top1-ce.pt
+            artifacts/classiang-parallel-distilled-cc-by-sa-teacher-top1-ce-report.json
+            artifacts/native-classiang-verified-parallel-cc0-distilled-forward-kl.json
+            artifacts/native-classiang-verified-parallel-cc-by-sa-distilled-forward-kl.json
+            artifacts/native-classiang-verified-parallel-cc0-distilled-teacher-top1-ce.json
+            artifacts/native-classiang-verified-parallel-cc-by-sa-distilled-teacher-top1-ce.json
+            artifacts/native-classiang-parallel-head-distillation-objective-comparison.json
           if-no-files-found: error
           retention-days: 30
