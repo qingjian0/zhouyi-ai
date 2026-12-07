@@ -1,0 +1,38 @@
+import math
+import unittest
+
+try:
+    import torch
+except ModuleNotFoundError as exc:
+    if exc.name != "torch":
+        raise
+    torch = None
+
+if torch is not None:
+    from prototype.benchmark_classiang_memory_collision import make_keys, run_episode
+
+
+@unittest.skipIf(torch is None, "PyTorch is installed by the focused model workflow")
+class MemoryCollisionBenchmarkTests(unittest.TestCase):
+    def test_keys_have_requested_pairwise_cosine(self):
+        keys = make_keys(8, 0.25)
+        gram = keys @ keys.T
+        off_diagonal = gram[~torch.eye(8, dtype=torch.bool)]
+        torch.testing.assert_close(off_diagonal, torch.full_like(off_diagonal, 0.25))
+
+    def test_orthogonal_and_dense_keys_are_finite(self):
+        for cosine in (0.0, 0.1, 0.5, 0.75):
+            keys = make_keys(16, cosine)
+            self.assertTrue(bool(torch.isfinite(keys).all()))
+            torch.testing.assert_close(keys.norm(dim=-1), torch.ones(16, dtype=keys.dtype))
+
+    def test_episode_compares_all_four_memory_mechanisms(self):
+        result = run_episode(8, 0.25, 17)
+        self.assertEqual(set(result), {"additive", "delta", "dual_fixed_0_5", "integral_delta"})
+        for metrics in result.values():
+            self.assertEqual(set(metrics), {"pre_overwrite_mse", "post_overwrite_target_mse", "collateral_drift_mse"})
+            self.assertTrue(all(math.isfinite(value) and value >= 0 for value in metrics.values()))
+
+
+if __name__ == "__main__":
+    unittest.main()

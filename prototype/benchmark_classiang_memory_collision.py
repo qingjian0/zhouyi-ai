@@ -1,0 +1,141 @@
+"""Mechanism-level collision and overwrite stress test for Classiang memories.
+
+This benchmark bypasses learned projections and training: all candidates receive
+identical non-negative keys, values, write order and queries. It measures the
+retrieval error before/after overwriting one key and collateral drift on all
+other keys. It is diagnostic, not a language-model capability test.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import statistics
+
+import torch
+from torch import Tensor
+
+from prototype.classiang_content_addressable_memory import causal_content_addressed_scan
+from prototype.classiang_delta_rule_memory import causal_delta_rule_scan
+from prototype.classiang_integral_delta_memory import causal_integral_delta_scan
+
+
+def make_keys(count: int, cosine: float, *, dtype: torch.dtype = torch.float64) -> Tensor:
+    if count < 2 or not 0.0 <= cosine < 1.0:
+        raise ValueError("count must be >=2 and cosine must be in [0,1)")
+    common = torch.full((count, 1), cosine ** 0.5, dtype=dtype)
+    basis = torch.eye(count, dtype=dtype) * (1.0 - cosine) ** 0.5
+    keys = torch.cat((common, basis), dim=1)
+    norms = keys.norm(dim=-1, keepdim=True).clamp_min(1e-12)
+    return keys / norms
+
+
+def _run_all(keys: Tensor, values: Tensor, replacement: Tensor, *, integration: float, read_fast: float) -> dict[str, Tensor]:
+    count, key_dim = keys.shape
+    value_dim = values.shape[-1]
+    # Writes, then read-only queries, then one overwrite, then read-only queries.
+    query = torch.cat((keys.new_zeros((count, key_dim)), keys, keys.new_zeros((1, key_dim)), keys), dim=0)
+    key = torch.cat((keys, keys.new_zeros((count, key_dim)), keys[:1], keys.new_zeros((count, key_dim))), dim=0)
+    value = torch.cat((values, values.new_zeros((count, value_dim)), replacement.unsqueeze(0), values.new_zeros((count, value_dim))), dim=0)
+    time = query.shape[0]
+    decay = torch.ones((1, time, 1), dtype=keys.dtype)
+    write_gate = torch.ones_like(decay)
+    write_mask = torch.zeros((1, time), dtype=torch.bool)
+    write_mask[:, :count] = True
+    write_mask[:, 2 * count] = True
+    q = query.view(1, time, 1, key_dim)
+    k = key.view(1, time, 1, key_dim)
+    v = value.view(1, time, 1, value_dim)
+
+    additive, _ = causal_content_addressed_scan(q, k, v, decay, write_gate, write_mask=write_mask)
+    delta, _ = causal_delta_rule_scan(q, k, v, decay, write_gate, write_mask=write_mask)
+    dual_fast, _ = causal_delta_rule_scan(q, k, v, decay, write_gate, write_mask=write_mask)
+    dual_slow, _ = causal_content_addressed_scan(q, k, v, decay, write_gate, write_mask=write_mask)
+    integral, _ = causal_integral_delta_scan(
+        q, k, v, decay, write_gate,
+        torch.full((1, time, 1, key_dim), integration, dtype=keys.dtype),
+        torch.full((1, time, 1, key_dim), read_fast, dtype=keys.dtype),
+        write_mask=write_mask,
+    )
+    return {
+        "additive": additive[0, :, 0],
+        "delta": delta[0, :, 0],
+        "dual_fixed_0_5": 0.5 * (dual_fast[0, :, 0] + dual_slow[0, :, 0]),
+        "integral_delta": integral[0, :, 0],
+    }
+
+
+def run_episode(count: int, cosine: float, seed: int, *,integration: float = 0.05, read_fast: float = 0.8) -> dict:
+    generator = torch.Generator().manual_seed(seed)
+    keys = make_keys(count, cosine)
+    values = torch.rand((count, 8), generator=generator, dtype=torch.float64) * 2.0 - 1.0
+    replacement = torch.rand((8,), generator=generator, dtype=torch.float64) * 2.0 - 1.0
+    outputs = _run_all(keys, values, replacement, integration=integration, read_fast=read_fast)
+    # Layout: initial writes [0:N], pre-overwrite reads [N:2N], overwrite [2N], post reads [2N+1:3N+1].
+    rows = {}
+    for name, output in outputs.items():
+        before = output[count:2 * count]
+        after = output[2 * count + 1:3 * count + 1]
+        before_mse = (before - values).square().mean(dim=-1)
+        target_mse = (after[0] - replacement).square().mean()
+        collateral = (after[1:] - before[1:]).square().mean(dim=-1).mean() if count > 1 else torch.tensor(0.0)
+        rows[name] = {
+            "pre_overwrite_mse": float(before_mse.mean()),
+            "post_overwrite_target_mse": float(target_mse),
+            "collateral_drift_mse": float(collateral),
+        }
+    return rows
+
+
+def run_benchmark(key_counts: tuple[int, ...], cosines: tuple[float, ...], seeds: tuple[int, ...]) -> dict:
+    records = []
+    for count in key_counts:
+        for cosine in cosines:
+            for seed in seeds:
+                episode = run_episode(count, cosine, seed)
+                for model, metrics in episode.items():
+                    records.append({"key_count": count, "key_cosine": cosine, "seed": seed, "model": model, **metrics})
+    grouped = {}
+    for count in key_counts:
+        grouped[str(count)] = {}
+        for cosine in cosines:
+            grouped[str(count)][str(cosine)] = {}
+            for model in ("additive", "delta", "dual_fixed_0_5", "integral_delta"):
+                rows = [r for r in records if r["key_count"] == count and r["key_cosine"] == cosine and r["model"] == model]
+                grouped[str(count)][str(cosine)][model] = {
+                    metric: {"mean": statistics.mean(r[metric] for r in rows), "stdev": statistics.stdev(r[metric] for r in rows) if len(rows) > 1 else 0.0}
+                    for metric in ("pre_overwrite_mse", "post_overwrite_target_mse", "collateral_drift_mse")
+                }
+    return {
+        "schema": "zhouyi-ai.classiang-memory-collision-stress-v1",
+        "protocol": "identical fixed keys/values; one overwrite after initial writes; all keys queried before and after overwrite; no learned projections or optimizer",
+        "key_counts": list(key_counts), "pairwise_key_cosines": list(cosines), "seeds": list(seeds),
+        "integral_gates": {"integration": 0.05, "read_fast": 0.8},
+        "state_elements": {"additive": "K*V+Z", "delta": "K*V", "dual_fixed_0_5": "2*K*V+Z", "integral_delta": "2*K*V"},
+        "summary": grouped, "runs": records,
+        "interpretation_limit": "Mechanism-level diagnostic only. Fixed gates and synthetic vectors; not trained memory, semantic retrieval, language-model quality, or a compute-matched result.",
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--key-counts", default="8,16,32,64")
+    parser.add_argument("--cosines", default="0,0.1,0.25,0.5,0.75")
+    parser.add_argument("--seeds", default="17,29,43,59,71")
+    parser.add_argument("--output", type=Path, default=Path("artifacts/classiang-memory-collision/report.json"))
+    args = parser.parse_args()
+    key_counts = tuple(int(x) for x in args.key_counts.split(","))
+    cosines = tuple(float(x) for x in args.cosines.split(","))
+    seeds = tuple(int(x) for x in args.seeds.split(","))
+    if not key_counts or any(x < 2 for x in key_counts) or not cosines or any(not 0 <= x < 1 for x in cosines) or not seeds:
+        parser.error("invalid key counts, cosines or seeds")
+    torch.set_num_threads(1)
+    report = run_benchmark(key_counts, cosines, seeds)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report["summary"], indent=2))
+    print(f"report_path={args.output}")
+
+
+if __name__ == "__main__":
+    main()
