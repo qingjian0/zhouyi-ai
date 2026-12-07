@@ -290,9 +290,10 @@ def generate_unicode_wavefront(
             logits = output["logits_by_depth"][0][0, prefix_ids.shape[1]:, :].float()
             logits[:, PAD_ID] = -torch.inf
             logits[:, BOS_ID] = -torch.inf
-            # EOS is only legal in the final output slot, preventing a
-            # confidence-selected early position from truncating later chars.
-            logits[:-1, EOS_ID] = -torch.inf
+            # The denoising objective never masks EOS, so the model has no
+            # positive EOS target. This pilot emits a fixed number of
+            # codepoints and keeps untrained EOS out of the candidate set.
+            logits[:, EOS_ID] = -torch.inf
             probabilities = torch.softmax(logits, dim=-1)
             confidence, proposals = probabilities.max(dim=-1)
             confidence = confidence.clamp_min(1e-8).pow(float(confidence_power))
