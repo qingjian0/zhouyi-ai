@@ -17,17 +17,17 @@ from prototype.classiang_parallel_scan import (
 )
 
 
-def _measure(function, *, warmup: int, repeats: int) -> list[float]:
+def _measure(function, *, warmup: int, repeats: int, synchronize: bool = False) -> list[float]:
     values = []
     with torch.inference_mode():
         for _ in range(warmup):
             function()
-            if torch.cuda.is_available():
+            if synchronize:
                 torch.cuda.synchronize()
         for _ in range(repeats):
             start = time.perf_counter()
             function()
-            if torch.cuda.is_available():
+            if synchronize:
                 torch.cuda.synchronize()
             values.append(time.perf_counter() - start)
     return values
@@ -90,10 +90,10 @@ def run_benchmark(
                 mixer_forward = lambda: mixer(inputs, recurrent_state)
                 gru_forward = lambda: gru(inputs, recurrent_state)
 
-                parallel_times = _measure(scan, warmup=warmup, repeats=repeats)
-                sequential_times = _measure(loop, warmup=warmup, repeats=repeats)
-                mixer_times = _measure(mixer_forward, warmup=warmup, repeats=repeats)
-                gru_times = _measure(gru_forward, warmup=warmup, repeats=repeats)
+                parallel_times = _measure(scan, warmup=warmup, repeats=repeats, synchronize=device == "cuda")
+                sequential_times = _measure(loop, warmup=warmup, repeats=repeats, synchronize=device == "cuda")
+                mixer_times = _measure(mixer_forward, warmup=warmup, repeats=repeats, synchronize=device == "cuda")
+                gru_times = _measure(gru_forward, warmup=warmup, repeats=repeats, synchronize=device == "cuda")
                 parallel_summary = _summary(parallel_times, batch * length)
                 sequential_summary = _summary(sequential_times, batch * length)
                 mixer_summary = _summary(mixer_times, batch * length)
