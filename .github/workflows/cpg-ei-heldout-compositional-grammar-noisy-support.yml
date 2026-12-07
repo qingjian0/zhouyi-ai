@@ -1,0 +1,58 @@
+name: CPG-EI held-out compositional grammar noisy-support benchmark
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'prototype/cpg_ei_compositional_grammar_noisy_support.py'
+      - 'tests/test_cpg_ei_compositional_grammar_noisy_support.py'
+      - '.github/workflows/cpg-ei-heldout-compositional-grammar-noisy-support.yml'
+      - 'prototype/cpg_ei_compositional_grammar.py'
+      - 'prototype/cpg_ei_compositional_ood.py'
+      - 'prototype/cpg_ei_heldout_family_protocol.py'
+
+permissions:
+  contents: read
+
+jobs:
+  noisy-support-compositional-grammar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test support-only noise, nested supports and query isolation
+        run: python -m unittest discover -s tests -p 'test_cpg_ei_compositional_grammar_noisy_support.py' -v
+      - name: Run three-seed noisy-support few-shot benchmark
+        run: |
+          python -m prototype.cpg_ei_compositional_grammar_noisy_support \
+            --families 1600 --input-dim 6 --output-dim 4 \
+            --seeds 20261114 20261115 20261116 \
+            --support-sizes 16 32 --noise-rates 0 0.05 0.10 0.20 \
+            --json artifacts/heldout-compositional-grammar-noisy-support.json
+      - name: Verify noisy-support benchmark boundaries
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path("artifacts/heldout-compositional-grammar-noisy-support.json").read_text(encoding="utf-8"))
+          assert report["dataset"]["total_teacher_families_across_seeds"] == 4800
+          assert report["dataset"]["candidate_count"] == 45
+          assert len(report["results"]) == 24
+          assert len(report["aggregate_results"]) == 16
+          for row in report["results"]:
+              assert row["family_split_counts"]["locked"] == 320
+              assert row["test"]["summary"]["families"] == 320
+              assert row["noise"]["query_labels_mutated"] is False
+              if row["noise"]["requested_noise_rate"] == 0:
+                  assert row["noise"]["support_label_flips"]["test"]["flips"] == 0
+          print(json.dumps(report["aggregate_results"],ensure_ascii=False,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zhouyi-cpg-ei-heldout-compositional-noisy-support-v1
+          path: artifacts/heldout-compositional-grammar-noisy-support.json
+          if-no-files-found: error
+          retention-days: 30
