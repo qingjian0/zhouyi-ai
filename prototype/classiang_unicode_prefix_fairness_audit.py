@@ -137,7 +137,7 @@ def audit(corpus_dir: str | Path, candidates: list[tuple[str, Path]], output: st
                 _examples(dev_windows, seed=seed + 1, all_positions=True),
                 max_examples=max_dev, seed=seed + 29,
             )
-            full_counts = _baseline_counts(train_windows)
+            full_counts = _baseline_counts(train_windows, vocabulary.vocab_size)
             matched_counts = _matched_counts_from_examples(exposures)
             full_baseline = _baseline_metrics(
                 dev_examples, *full_counts, vocabulary.vocab_size,
