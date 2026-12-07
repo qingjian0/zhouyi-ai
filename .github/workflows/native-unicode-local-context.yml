@@ -21,7 +21,7 @@ concurrency:
 jobs:
   local-context-ablation:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -55,9 +55,9 @@ jobs:
             --corpus-dir .cache/native-local-context/admitted_seed \
             --output-dir artifacts/native-unicode-local-context \
             --license-cohort CC0-1.0 --max-chars 1024 --dimension 32 --slots 8 \
-            --max-seq-len 128 --max-depth 3 --batch-size 16 --epochs 5 \
+            --max-seq-len 128 --max-depth 3 --batch-size 16 --epochs 20 \
             --generation-tokens 16 --wavefront-steps 4 --seed 17
-      - name: Verify local-context artifacts and compare old baseline
+      - name: Verify extended local-context artifacts and compare old baseline
         run: |
           python - <<'PY'
           import hashlib,json
@@ -70,19 +70,22 @@ jobs:
           assert comparison["fixed_protocol"]["dev_records"]==12
           assert comparison["fixed_protocol"]["max_chars"]==1024
           assert comparison["fixed_protocol"]["seed"]==17
+          assert comparison["fixed_protocol"]["epochs"]==20
           for name,kernel in (("scan-only",0),("local5",5)):
               report_path=root/f"unicode-local-context-{name}-report.json"
               checkpoint=root/f"unicode-local-context-{name}.pt"
               report=json.loads(report_path.read_text(encoding="utf-8"))
               assert checkpoint.is_file()
               assert report["config"]["local_kernel_size"]==kernel
+              assert report["config"]["epochs"]==20
               assert report["train_record_count"]==386 and report["dev_record_count"]==12
               assert report["source_seed_manifest_sha256"] and report["pretraining_admission_ledger_sha256"]
               assert report["locked_test_opened"] is False and report["semantic_gold_used"] is False
               assert report["checkpoint_sha256"]==hashlib.sha256(checkpoint.read_bytes()).hexdigest()
-              assert len(report["epoch_metrics"])==5
+              assert len(report["epoch_metrics"])==20
           summary={
               "format":"zhouyi-ai.native-unicode-local-context-ablation-summary",
+              "protocol":{"train_records":386,"dev_records":12,"max_chars":1024,"seed":17,"epochs":20},
               "baseline_old_bidir_scan_depth3_nll_bits_per_codepoint":old["final_validation"]["per_depth"]["3"]["nll_bits_per_codepoint"],
               "candidates":{
                   name:{
@@ -106,10 +109,10 @@ jobs:
           (root/"unicode-local-context-ablation-summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
           print(json.dumps(summary,ensure_ascii=False,indent=2))
           PY
-      - name: Upload PAD-aware local-context ablation
+      - name: Upload extended PAD-aware local-context ablation
         uses: actions/upload-artifact@v4
         with:
-          name: native-unicode-local-context-ablation
+          name: native-unicode-local-context-ablation-20-epochs
           path: |
             artifacts/native-unicode-local-context/*
           if-no-files-found: error
