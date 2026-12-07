@@ -19,10 +19,8 @@ import torch
 from torch import Tensor, nn
 import torch.nn.functional as F
 
-from prototype.classiang_content_addressable_memory import (
-    CausalContentAddressableMemory,
-    CausalDeltaRuleMemory,
-)
+from prototype.classiang_content_addressable_memory import CausalContentAddressableMemory
+from prototype.classiang_delta_rule_memory import CausalDeltaRuleMemory
 from prototype.classiang_parallel_scan import CausalParallelScanMixer
 
 
