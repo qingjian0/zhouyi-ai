@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-classiang-recurrent-depth-\${{ github.event.pull_request.number || github.ref }}
+  group: native-classiang-recurrent-depth-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
