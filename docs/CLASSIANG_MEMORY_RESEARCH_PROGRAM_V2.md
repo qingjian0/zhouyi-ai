@@ -317,7 +317,7 @@ Integral DeltaNet (Oh et al., arXiv:2611.32063, 2026-11-24) maintains a fast del
 
 ### Repository implementation
 
-Added `prototype/classiang_integral_delta_memory.py` as a small PyTorch recurrent reference, not a port of the upstream Triton/chunkwise kernels. It reuses the repository's normalized-key delta update, integrates the updated fast matrix with per-key-channel gates, and uses per-channel read gates to split the query between fast and integral states.
+Added `prototype/classiang_integral_delta_memory.py` as a small PyTorch recurrent reference, not a port of the upstream Triton/chunkwise kernels. It reuses the repository's normalized-key delta update, integrates the updated fast matrix with per-key-channel gates, and uses per-channel read gates to split the query between fast and integral states. Gate parameterization follows the paper's bounded softplus/exponential form, initialized with a small integration rate and a fast-state-dominant read gate. The fast-state update remains the repository's scalar-decay normalized-key delta rule, not the paper's full KDA/GDN-2 channel-wise update.
 
 Added focused tests for:
 - the integral state tracking the updated fast state;
