@@ -2,7 +2,7 @@ name: native-classiang-recurrent-depth
 
 on:
   pull_request:
-    branches: [research/native-parallel-scan-state-20261207]
+    branches: [research/native-recurrent-depth-cpg-ei-20261207]
     paths:
       - 'prototype/classiang_recurrent_depth.py'
       - 'prototype/classiang_recurrent_depth_pretrain.py'
@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: native-classiang-recurrent-depth-${{ github.event.pull_request.number || github.ref }}
