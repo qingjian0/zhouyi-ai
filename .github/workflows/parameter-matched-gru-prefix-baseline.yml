@@ -45,7 +45,7 @@ jobs:
           path: .cache/admitted-source
           repository: qingjian0/zhouyi-ai
           run-id: 47710920998
-          github-token: \${{ github.token }}
+          github-token: ${{ github.token }}
 
       - name: Train exact-exposure matched GRU baseline
         run: |
