@@ -135,11 +135,29 @@ GitHub Actions run `47776794918` completed successfully and uploaded artifact `1
 
 The content-addressable model led both controls on both accuracy aggregates for all three seeds. Its 8/10/12-write accuracies remained non-trivial, but degraded as memory load increased. The memory model also used more recurrent-state scalars (144 versus 26) and took about 1.5 seconds per 300-step run on the hosted CPU runner versus about 0.5 seconds for the controls. These timings are environment-specific.
 
-This is the first evidence that the learned module can use fresh in-sequence key/value mappings rather than merely pass an algebraic retrieval test. It is **not** a compute-matched result: optimizer steps and examples were matched, not FLOPs or state capacity. The first artifact did not yet include the query-only no-memory floor; that control was added in a follow-up commit and is being re-run. The vanilla GRU is a small generic control, not the full repository #719 architecture.
+This is evidence that the learned module can use fresh in-sequence key/value mappings rather than merely pass an algebraic retrieval test. It is **not** a compute-matched result: optimizer steps and examples were matched, not FLOPs or state capacity. The vanilla GRU is a small generic control, not the full repository #719 architecture.
 
-Do not infer natural-language generation, classical understanding, symbolic reasoning or general intelligence from this synthetic result. Promotion still requires the no-memory comparison, multiple memory-load/collision settings, longer-context scaling, compute/state accounting and a controlled integration into the #719 text model.
+## 8. Query-only control and overwrite follow-up
 
-## 8. Current conclusion
+GitHub Actions run `47776917055` completed successfully and uploaded artifact `16039249734`. It added a query-only classifier that sees the final query token but none of the earlier writes:
+
+| Model | Mean accuracy, all lengths | Mean accuracy, 8–12 writes |
+|---|---:|---:|
+| Query-only / no memory | 12.33% | 12.11% |
+| Diagonal parallel scan | 36.06% | 28.50% |
+| Same-width vanilla GRU | 36.37% | 28.20% |
+| Content-addressable memory | 66.02% | 51.23% |
+
+The query-only result is near the 12.5% chance level for eight values. This supports the interpretation that the earlier gains come from using the write history, not answer leakage in the query feature.
+
+A repeated-key unit test exposed an important limitation: the additive fast-weight update returns the mean of two conflicting values written under the same key; it does not perform last-write-wins overwrite. A separate sequential delta-rule candidate is now isolated in `prototype/classiang_delta_rule_memory.py`. Its residual update corrects the value currently stored at a key, and a one-hot repeated-key test verifies exact overwrite. Because this state transition depends on the previous memory read, it is not the same diagonal affine recurrence and currently uses a sequential time loop; throughput must be measured rather than presumed.
+
+The v2 benchmark now separates `unique_keys` recall from `repeated_keys` last-write-wins retrieval and compares five models: query-only, diagonal scan, vanilla GRU, additive content-addressable memory and delta-rule memory. The same three seeds, training-step count, episode count and held-out lengths are retained. The v2 run must complete before any comparative claim is made about the delta-rule candidate.
+
+Do not infer natural-language generation, classical understanding, symbolic reasoning or general intelligence from this synthetic result. Promotion still requires the overwrite/interference results, multiple memory-load/collision settings, longer-context scaling, compute/state accounting and a controlled integration into the #719 text model.
+
+
+## 9. Current conclusion
 
 The implementation is an architecture candidate with correctness tests only. No benchmark accuracy, language quality, speed or parameter-efficiency claim is made. Keep it separate from #719/#736 until a matched experiment demonstrates value.
 
