@@ -1,6 +1,16 @@
 name: Unicode prefix context-path ablation
 
 on:
+  push:
+    branches: [research/unicode-prefix-next-token-objective-20261207]
+    paths:
+      - ".github/workflows/unicode-prefix-context-path-ablation.yml"
+      - "prototype/classiang_unicode_local_context.py"
+      - "prototype/classiang_unicode_prefix_next_token.py"
+      - "tests/test_classiang_unicode_local_context.py"
+      - "tests/test_classiang_unicode_prefix_next_token.py"
+      - "prototype/classiang_unicode_prefix_diagnostic.py"
+      - "tests/test_classiang_unicode_prefix_diagnostic.py"
   pull_request:
     branches:
       - research/unicode-generation-noise-calibration-20261207
