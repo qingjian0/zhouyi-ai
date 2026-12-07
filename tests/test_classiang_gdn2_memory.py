@@ -132,24 +132,51 @@ class GDN2MemoryTests(unittest.TestCase):
     def test_projection_modules_have_finite_gradients_and_paper_gates(self):
         torch.manual_seed(227)
         for model_type in (CausalGDN2Memory, CausalIntegralGDN2Memory):
-            model = model_type(12, heads=2, key_dim=3, value_dim=4)
-            inputs = torch.randn(2, 6, 12, requires_grad=True)
-            output, state = model(inputs)
-            loss = output.square().mean()
-            if isinstance(state, IntegralGDN2MemoryState):
-                loss = loss + state.integral.square().mean() * 1e-3
-                raw = model.integration_projection(inputs)
-                lam = 1.0 - torch.exp(-torch.nn.functional.softplus(raw))
-                gamma_raw = model.read_projection(inputs)
-                gamma = torch.exp(-torch.nn.functional.softplus(gamma_raw))
-                self.assertAlmostEqual(float(lam.mean()), 1.0 / 1024.0, delta=1e-6)
-                self.assertAlmostEqual(float(gamma.mean()), 1.0 - 1.0 / 1024.0, delta=1e-6)
-            loss.backward()
-            self.assertTrue(torch.isfinite(loss))
-            self.assertTrue(torch.isfinite(inputs.grad).all())
-            for name, parameter in model.named_parameters():
-                self.assertIsNotNone(parameter.grad, name)
-                self.assertTrue(torch.isfinite(parameter.grad).all(), name)
+            for decay_style in ("uniform", "fla_lowrank"):
+                model = model_type(
+                    12, heads=2, key_dim=3, value_dim=4, decay_style=decay_style,
+                )
+                inputs = torch.randn(2, 6, 12, requires_grad=True)
+                output, state = model(inputs)
+                loss = output.square().mean()
+                if isinstance(state, IntegralGDN2MemoryState):
+                    loss = loss + state.integral.square().mean() * 1e-3
+                    raw = model.integration_projection(inputs)
+                    lam = 1.0 - torch.exp(-torch.nn.functional.softplus(raw))
+                    gamma_raw = model.read_projection(inputs)
+                    gamma = torch.exp(-torch.nn.functional.softplus(gamma_raw))
+                    self.assertAlmostEqual(float(lam.mean()), 1.0 / 1024.0, delta=1e-6)
+                    self.assertAlmostEqual(float(gamma.mean()), 1.0 - 1.0 / 1024.0, delta=1e-6)
+                loss.backward()
+                self.assertTrue(torch.isfinite(loss))
+                self.assertTrue(torch.isfinite(inputs.grad).all())
+                for name, parameter in model.named_parameters():
+                    self.assertIsNotNone(parameter.grad, name)
+                    self.assertTrue(torch.isfinite(parameter.grad).all(), name)
+
+    def test_fla_lowrank_decay_parameterization_is_channelwise_and_bounded(self):
+        torch.manual_seed(231)
+        model = CausalGDN2Memory(
+            12, heads=2, key_dim=4, value_dim=3, decay_style="fla_lowrank",
+        )
+        self.assertEqual(tuple(model.A_log.shape), (2,))
+        self.assertEqual(tuple(model.dt_bias.shape), (2, 4))
+        rate = torch.nn.functional.softplus(model.dt_bias.detach())
+        self.assertTrue(bool(torch.all(rate >= 0.001 - 1e-6)))
+        self.assertTrue(bool(torch.all(rate <= 0.1 + 1e-6)))
+        head_rate = torch.exp(model.A_log.detach())
+        self.assertTrue(bool(torch.all(head_rate >= 1.0)))
+        self.assertTrue(bool(torch.all(head_rate <= 16.0)))
+        inputs = torch.randn(2, 5, 12)
+        projected = model._project_inputs(inputs)
+        decay = projected[3]
+        self.assertEqual(tuple(decay.shape), (2, 5, 2, 4))
+        self.assertTrue(bool(torch.isfinite(decay).all()))
+        self.assertGreater(float(decay.amax() - decay.amin()), 1e-6)
+
+    def test_unknown_decay_style_rejected(self):
+        with self.assertRaisesRegex(ValueError, "decay_style"):
+            CausalGDN2Memory(12, decay_style="unknown")
 
 
 if __name__ == "__main__":

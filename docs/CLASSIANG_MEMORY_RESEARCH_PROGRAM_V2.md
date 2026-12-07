@@ -377,3 +377,16 @@ The five-seed recall run shows a bimodal training outcome for GDN-2 and Integral
 Added `prototype/benchmark_classiang_gdn2_optimizer_sensitivity.py` to compare AdamW learning rates 0.003, 0.0015 and 0.00075 over five seeds and both recall scenarios. For each seed/model/scenario, all learning rates receive the same initialization seed and identical generated training/evaluation episodes. The report includes per-seed accuracy, early/late training loss, wall time, and aggregate mean/sample standard deviation.
 
 This is a targeted optimizer-sensitivity experiment, not a full hyperparameter search. It does not vary gate biases, initialization scale, optimizer family or schedule. Do not rank GDN-2 or Integral-GDN2 until seed stability is reported alongside mean accuracy. The experiment is attached to the focused memory CI and does not change any default model or checkpoint.
+
+
+## 18. 2026-12-07 FLA-inspired decay-gate initialization ablation
+
+The learning-rate sweep artifact (`16048470697`, code head `1957b886d43382ae004aee8305cfa1aba3ac6066`) shows that reducing AdamW LR from 0.003 to 0.0015 or 0.00075 sharply worsens convergence within 300 steps. At LR 0.003, some seeds still converge while others remain near chance. This makes decay-gate parameterization a more informative next variable than further reducing LR.
+
+Added optional `decay_style="fla_lowrank"` to GDN-2 and Integral-GDN2 projection wrappers. It changes only the decay path:
+- low-rank projection through `value_dim`;
+- per-head `A_log = log(U(1,16))`;
+- per-key-channel `dt) sampled log-uniformly in [0.001,0.1] and stored as inverse-softplus `dt_bias`;
+- decay `exp(-exp(A_log) * softplus(f_proj(x)+dt_bias))`.
+
+The recurrence and query/key/value, erase/write and output projections remain the repository's implementation. This is a FLA-inspired decay-gate ablation, not a full FLA layer or kernel port. The new five-seed experiment holds LR at 0.003 and reuses each seed's training/evaluation batches across `uniform` and `fla_lowrank` styles, for both GDN-2 and Integral-GDN2. Parameter counts are reported because the low-rank decay projection changes the parameter budget. The default `uniform` path remains unchanged.

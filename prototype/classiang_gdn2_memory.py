@@ -227,6 +227,7 @@ class _GDN2ProjectionBase(nn.Module):
         key_dim: int,
         value_dim: int,
         initial_decay: float,
+        decay_style: str,
     ) -> None:
         super().__init__()
         if any(
@@ -238,24 +239,47 @@ class _GDN2ProjectionBase(nn.Module):
             raise ValueError("initial_decay must be finite and in (0,1)")
         if not math.isfinite(initial_decay) or not 0.0 < initial_decay < 1.0:
             raise ValueError("initial_decay must be finite and in (0,1)")
+        if decay_style not in ("uniform", "fla_lowrank"):
+            raise ValueError("decay_style must be 'uniform' or 'fla_lowrank'")
         self.d_model = d_model
         self.heads = heads
         self.key_dim = key_dim
         self.value_dim = value_dim
+        self.decay_style = decay_style
 
         self.query_projection = nn.Linear(d_model, heads * key_dim)
         self.key_projection = nn.Linear(d_model, heads * key_dim)
         self.value_projection = nn.Linear(d_model, heads * value_dim)
-        self.decay_projection = nn.Linear(d_model, heads * key_dim)
-        self.decay_log_scale = nn.Parameter(torch.zeros(heads, key_dim))
+        if decay_style == "uniform":
+            self.decay_projection = nn.Linear(d_model, heads * key_dim)
+            self.decay_log_scale = nn.Parameter(torch.zeros(heads, key_dim))
+        else:
+            # FLA-inspired KDA/GDN-2 decay path: low-rank projection through
+            # value_dim, per-head A_log and per-key-channel log-uniform dt.
+            self.decay_projection = nn.Sequential(
+                nn.Linear(d_model, value_dim, bias=False),
+                nn.Linear(value_dim, heads * key_dim, bias=False),
+            )
+            self.A_log = nn.Parameter(
+                torch.log(torch.empty(heads, dtype=torch.float32).uniform_(1.0, 16.0))
+            )
+            dt = torch.exp(
+                torch.rand(heads, key_dim, dtype=torch.float32)
+                * (math.log(0.1) - math.log(0.001))
+                + math.log(0.001)
+            )
+            inverse_dt = dt + torch.log(-torch.expm1(-dt))
+            self.dt_bias = nn.Parameter(inverse_dt)
+
         self.erase_projection = nn.Linear(d_model, heads * key_dim)
         self.write_projection = nn.Linear(d_model, heads * value_dim)
         self.output_projection = nn.Linear(heads * value_dim, d_model)
         self.output_gate = nn.Linear(d_model, d_model)
 
-        inverse_softplus = math.log(math.expm1(-math.log(initial_decay)))
-        nn.init.zeros_(self.decay_projection.weight)
-        nn.init.constant_(self.decay_projection.bias, inverse_softplus)
+        if decay_style == "uniform":
+            inverse_softplus = math.log(math.expm1(-math.log(initial_decay)))
+            nn.init.zeros_(self.decay_projection.weight)
+            nn.init.constant_(self.decay_projection.bias, inverse_softplus)
 
     def _project_inputs(self, inputs: Tensor) -> tuple[Tensor, ...]:
         if not torch.is_tensor(inputs) or inputs.ndim != 3:
@@ -279,10 +303,18 @@ class _GDN2ProjectionBase(nn.Module):
         raw_decay = self.decay_projection(inputs).view(
             batch, time, self.heads, self.key_dim
         )
-        decay = torch.exp(
-            -torch.exp(self.decay_log_scale).view(1, 1, self.heads, self.key_dim)
-            * F.softplus(raw_decay)
-        )
+        if self.decay_style == "uniform":
+            decay = torch.exp(
+                -torch.exp(self.decay_log_scale).view(1, 1, self.heads, self.key_dim)
+                * F.softplus(raw_decay)
+            )
+        else:
+            decay = torch.exp(
+                -torch.exp(self.A_log).view(1, 1, self.heads, 1)
+                * F.softplus(
+                    raw_decay + self.dt_bias.view(1, 1, self.heads, self.key_dim)
+                )
+            )
         erase_gate = torch.sigmoid(
             self.erase_projection(inputs).view(batch, time, self.heads, self.key_dim)
         )
@@ -312,10 +344,11 @@ class CausalGDN2Memory(_GDN2ProjectionBase):
         key_dim: int = 16,
         value_dim: int = 8,
         initial_decay: float = 0.99,
+        decay_style: str = "uniform",
     ) -> None:
         super().__init__(
             d_model, heads=heads, key_dim=key_dim, value_dim=value_dim,
-            initial_decay=initial_decay,
+            initial_decay=initial_decay, decay_style=decay_style,
         )
 
     def forward(
@@ -341,10 +374,11 @@ class CausalIntegralGDN2Memory(_GDN2ProjectionBase):
         key_dim: int = 16,
         value_dim: int = 8,
         initial_decay: float = 0.99,
+        decay_style: str = "uniform",
     ) -> None:
         super().__init__(
             d_model, heads=heads, key_dim=key_dim, value_dim=value_dim,
-            initial_decay=initial_decay,
+            initial_decay=initial_decay, decay_style=decay_style,
         )
         self.integration_projection = nn.Linear(d_model, heads * key_dim)
         self.read_projection = nn.Linear(d_model, heads * key_dim)
