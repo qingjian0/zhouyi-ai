@@ -28,6 +28,7 @@ def causal_delta_rule_scan(
     write_gate: Tensor,
     *,
     state: DeltaRuleMemoryState | None = None,
+    write_mask: Tensor | None = None,
     epsilon: float = 1e-6,
 ) -> tuple[Tensor, DeltaRuleMemoryState]:
     """Sequential normalized-key delta-rule writes and causal reads.
@@ -75,6 +76,14 @@ def causal_delta_rule_scan(
     value_dim = value.shape[-1]
     if min(batch, time, heads, key_dim, value_dim) < 1:
         raise ValueError("all memory dimensions must be positive")
+    if write_mask is None:
+        active_writes = torch.ones((batch, time), dtype=torch.bool, device=query.device)
+    else:
+        if not torch.is_tensor(write_mask) or write_mask.dtype != torch.bool:
+            raise TypeError("write_mask must be a boolean tensor")
+        if write_mask.shape != (batch, time) or write_mask.device != query.device:
+            raise ValueError("write_mask must have [batch,time] shape on the input device")
+        active_writes = write_mask
 
     if state is None:
         memory = query.new_zeros((batch, heads, key_dim, value_dim))
@@ -95,8 +104,13 @@ def causal_delta_rule_scan(
     for position in range(time):
         current_key = key[:, position]
         current_value = value[:, position]
-        current_decay = decay[:, position].unsqueeze(-1).unsqueeze(-1)
-        current_write = write_gate[:, position].unsqueeze(-1).unsqueeze(-1)
+        current_active = active_writes[:, position].view(batch, 1, 1)
+        current_decay = torch.where(
+            current_active, decay[:, position], torch.ones_like(decay[:, position]),
+        ).unsqueeze(-1).unsqueeze(-1)
+        current_write = (
+            write_gate[:, position] * current_active.squeeze(-1).to(write_gate.dtype)
+        ).unsqueeze(-1).unsqueeze(-1)
         memory = memory * current_decay
 
         prior_at_key = torch.einsum("bhk,bhkv->bhv", current_key, memory)
@@ -176,6 +190,7 @@ class CausalDeltaRuleMemory(nn.Module):
         self,
         inputs: Tensor,
         state: DeltaRuleMemoryState | None = None,
+        write_mask: Tensor | None = None,
     ) -> tuple[Tensor, DeltaRuleMemoryState]:
         if not torch.is_tensor(inputs) or inputs.ndim != 3:
             raise ValueError("inputs must have [batch,time,d_model] shape")
@@ -206,7 +221,8 @@ class CausalDeltaRuleMemory(nn.Module):
         write_gate = torch.sigmoid(self.write_projection(inputs))
 
         retrieved, next_state = causal_delta_rule_scan(
-            query, key, value, decay, write_gate, state=state, epsilon=self.epsilon,
+            query, key, value, decay, write_gate, state=state,
+            write_mask=write_mask, epsilon=self.epsilon,
         )
         flattened = retrieved.reshape(batch, time, self.heads * self.value_dim)
         context = torch.tanh(self.output_projection(flattened))
