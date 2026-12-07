@@ -74,6 +74,9 @@
 - LongBench, ACL 2024：中英文多任务长文本基准，覆盖单/多文档 QA、摘要、few-shot、合成任务和代码。https://aclanthology.org/2024.acl-long.172/
 - LongBench v2：真实复杂任务，长度从 8K 到 2M words，强调深层理解与推理。https://arxiv.org/abs/2412.15204
 - UTILMEM (2026)：关注分散证据整合、隐式相关记忆、任务型综合和语义干扰；说明检索到证据不等于正确使用。https://arxiv.org/abs/2608.30508
+- MemoryArena, ICML 2026：多会话、任务相互依赖的 agent-memory-environment 闭环；评估记忆是否能帮助后续行动，而不是只测问答回忆。https://proceedings.mlr.press/v306/he26am.html
+- WorldMemArena (2026)：多模态行动-世界交互记忆，显式诊断写入、维护、检索和使用四阶段。即使当前先做文本，也可借鉴其生命周期诊断。https://arxiv.org/abs/2605.29341
+- RULER, COLM 2024：可控长度与复杂度，覆盖多 needle、multi-hop tracing 和 aggregation；适合作为长上下文压力测试，但论文也指出合成代理任务不能替代真实任务。https://arxiv.org/abs/2404.06654
 
 ## 4. 候选总体架构：分层记忆，而非单一大矩阵
 
@@ -130,6 +133,7 @@ Observe → Ground/Extract → Candidate Write → Provenance Check → Index �
 - 相似但不同实体、同名实体、近义关系、反事实干扰。
 - 相关证据密集度、错误证据比例、证据顺序打乱。
 - 语义检索与精确标识符检索分别统计。
+- 位置深度扫描（开头/中间/末尾），防止只测单一查询位置；多 needle、multi-hop tracing 与 aggregation 按 RULER 思路扩展。
 
 ### C. 时间与冲突
 - 事件时间 vs 记录时间（valid time / transaction time）。
