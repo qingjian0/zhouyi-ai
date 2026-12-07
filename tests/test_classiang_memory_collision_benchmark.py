@@ -9,7 +9,7 @@ except ModuleNotFoundError as exc:
     torch = None
 
 if torch is not None:
-    from prototype.benchmark_classiang_memory_collision import make_keys, run_episode
+    from prototype.benchmark_classiang_memory_collision import make_keys, run_episode, run_gate_sweep
 
 
 @unittest.skipIf(torch is None, "PyTorch is installed by the focused model workflow")
@@ -26,9 +26,18 @@ class MemoryCollisionBenchmarkTests(unittest.TestCase):
             self.assertTrue(bool(torch.isfinite(keys).all()))
             torch.testing.assert_close(keys.norm(dim=-1), torch.ones(16, dtype=keys.dtype))
 
+    def test_gate_sweep_records_both_integral_mechanisms(self):
+        result = run_gate_sweep((8,), (0.25,), (17,), (0.05, 0.1), (0.5, 0.8))
+        self.assertEqual(len(result["runs"]), 8)
+        self.assertEqual({row["model"] for row in result["runs"]}, {"integral_delta", "integral_gdn2"})
+        for row in result["runs"]:
+            self.assertTrue(all(math.isfinite(row[key]) for key in (
+                "pre_overwrite_mse", "post_overwrite_target_mse", "collateral_drift_mse",
+            )))
+
     def test_episode_compares_all_four_memory_mechanisms(self):
         result = run_episode(8, 0.25, 17)
-        self.assertEqual(set(result), {"additive", "delta", "dual_fixed_0_5", "integral_delta"})
+        self.assertEqual(set(result), {"additive", "delta", "dual_fixed_0_5", "integral_delta", "gdn2", "integral_gdn2"})
         for metrics in result.values():
             self.assertEqual(set(metrics), {"pre_overwrite_mse", "post_overwrite_target_mse", "collateral_drift_mse"})
             self.assertTrue(all(math.isfinite(value) and value >= 0 for value in metrics.values()))
