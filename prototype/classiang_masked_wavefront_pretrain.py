@@ -15,7 +15,7 @@ from prototype.classiang_native_language import (
     BOS_ID, BYTE_OFFSET, EOS_ID, PAD_ID, NativeLanguageConfig,
     encode_utf8_bytes,
 )
-from prototype.classiang_native_masked_wavefront import (
+from prototype.classiang_masked_wavefront import (
     NativeMaskedSuffixDenoiser,
     generate_masked_wavefront,
     mask_suffix_after_prefix,
