@@ -1,0 +1,337 @@
+"""Diagnose UNK-target and prompt-conditioning collapse in a trained prefix model."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import random
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import torch
+import torch.nn.functional as F
+
+from prototype.classiang_native_language import BOS_ID, EOS_ID, PAD_ID
+from prototype.classiang_native_text_pretrain import load_source_text_seed
+from prototype.classiang_unicode_local_context import NativeUnicodeLocalContextDenoiser
+from prototype.classiang_unicode_prefix_next_token import _bounded_examples, _examples, _make_batch
+from prototype.classiang_unicode_wavefront import UNICODE_UNK_ID, UnicodeCharacterVocabulary
+from prototype.classiang_unicode_wavefront_pretrain import _windows
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def longest_known_span(text: str, vocabulary: UnicodeCharacterVocabulary,
+                        *, max_chars: int = 8, min_chars: int = 2) -> str | None:
+    """Return the earliest longest contiguous span made entirely of known codepoints."""
+    if not isinstance(text, str):
+        raise TypeError("text must be a string")
+    if isinstance(max_chars, bool) or not isinstance(max_chars, int) or max_chars < 1:
+        raise ValueError("max_chars must be a positive integer")
+    if isinstance(min_chars, bool) or not isinstance(min_chars, int) or not 1 <= min_chars <= max_chars:
+        raise ValueError("min_chars must be in [1, max_chars]")
+    lookup = vocabulary.char_to_id
+    best = ""
+    for start in range(len(text)):
+        span = []
+        for char in text[start:start + max_chars]:
+            if char not in lookup:
+                break
+            span.append(char)
+        candidate = "".join(span)
+        if len(candidate) > len(best):
+            best = candidate
+        if len(best) == max_chars:
+            break
+    return best if len(best) >= min_chars else None
+
+
+def _label(token_id: int, vocabulary: UnicodeCharacterVocabulary) -> str:
+    if token_id == PAD_ID:
+        return "<PAD>"
+    if token_id == BOS_ID:
+        return "<BOS>"
+    if token_id == EOS_ID:
+        return "<EOS>"
+    if token_id == UNICODE_UNK_ID:
+        return "<UNK>"
+    return vocabulary.characters[token_id - 4]
+
+
+def _jsd(p: torch.Tensor, q: torch.Tensor) -> float:
+    midpoint = (p + q) * 0.5
+    left = 0.5 * torch.sum(p * (torch.log(p.clamp_min(1e-12)) - torch.log(midpoint.clamp_min(1e-12))))
+    right = 0.5 * torch.sum(q * (torch.log(q.clamp_min(1e-12)) - torch.log(midpoint.clamp_min(1e-12))))
+    return float((left + right).item())
+
+
+def _target_group_eval(model, examples, *, batch_size: int, noise_level: float) -> dict[str, Any]:
+    groups = {
+        "known_codepoint": {"loss": [0.0] * model.max_depth, "correct": [0] * model.max_depth, "pred_unk": [0] * model.max_depth, "count": 0},
+        "unk_target": {"loss": [0.0] * model.max_depth, "correct": [0] * model.max_depth, "pred_unk": [0] * model.max_depth, "count": 0},
+    }
+    model.eval()
+    with torch.no_grad():
+        for start in range(0, len(examples), batch_size):
+            inputs, noise, targets, positions = _make_batch(
+                examples, start=start, batch_size=batch_size,
+                max_seq_len=model.config.max_seq_len,
+                mask_token_id=model.mask_token_id, noise_level=noise_level,
+            )
+            output = model(inputs, mask_ratio=noise, depths=tuple(range(1, model.max_depth + 1)))
+            row_indices = torch.arange(len(targets))
+            masks = {
+                "known_codepoint": targets.ge(4),
+                "unk_target": targets.eq(UNICODE_UNK_ID),
+            }
+            for name, mask in masks.items():
+                if not bool(mask.any()):
+                    continue
+                group = groups[name]
+                selected_targets = targets[mask]
+                selected_positions = positions[mask]
+                selected_rows = row_indices[mask]
+                group["count"] += int(mask.sum().item())
+                for depth, logits in enumerate(output["logits_by_depth"]):
+                    selected_logits = logits[selected_rows, selected_positions].float()
+                    losses = F.cross_entropy(selected_logits, selected_targets, reduction="none")
+                    predictions = selected_logits.argmax(dim=-1)
+                    group["loss"][depth] += float(losses.sum().item()) / math.log(2.0)
+                    group["correct"][depth] += int((predictions == selected_targets).sum().item())
+                    group["pred_unk"][depth] += int(predictions.eq(UNICODE_UNK_ID).sum().item())
+    result = {}
+    for name, group in groups.items():
+        count = group["count"]
+        result[name] = {
+            "examples": count,
+            "nll_bits_by_depth": {str(i + 1): group["loss"][i] / max(1, count) for i in range(model.max_depth)},
+            "top1_accuracy_by_depth": {str(i + 1): group["correct"][i] / max(1, count) for i in range(model.max_depth)},
+            "predicted_unk_rate_by_depth": {str(i + 1): group["pred_unk"][i] / max(1, count) for i in range(model.max_depth)},
+        }
+    result["total_examples"] = sum(g["count"] for g in groups.values())
+    return result
+
+
+def _prompt_eval(model, vocabulary, prompts, *, depth: int, generation_tokens: int) -> dict[str, Any]:
+    records = []
+    distributions: dict[str, list[torch.Tensor]] = {"raw": [], "known_only": []}
+    generated: dict[str, dict[str, list[dict]]] = {
+        "raw": {"allow_unk": [], "suppress_unk": []},
+        "known_only": {"allow_unk": [], "suppress_unk": []},
+    }
+
+    @torch.no_grad()
+    def next_logits(prefix: torch.Tensor) -> torch.Tensor:
+        mask = torch.full((1, 1), model.mask_token_id, dtype=torch.long)
+        ids = torch.cat((prefix, mask), dim=1)
+        noise = torch.zeros_like(ids, dtype=torch.float32)
+        noise[:, -1] = 1.0
+        logits = model(ids, mask_ratio=noise, depths=(depth,))["logits_by_depth"][0][0, -1].float()
+        logits[[PAD_ID, BOS_ID, EOS_ID]] = -torch.inf
+        return logits
+
+    @torch.no_grad()
+    def generate(prefix: torch.Tensor, suppress_unk: bool) -> tuple[str, int]:
+        seq = prefix.clone()
+        for _ in range(generation_tokens):
+            mask = torch.full((1, 1), model.mask_token_id, dtype=torch.long)
+            ids = torch.cat((seq, mask), dim=1)
+            noise = torch.zeros_like(ids, dtype=torch.float32)
+            noise[:, -1] = 1.0
+            logits = model(ids, mask_ratio=noise, depths=(depth,))["logits_by_depth"][0][0, -1].float()
+            logits[[PAD_ID, BOS_ID, EOS_ID]] = -torch.inf
+            if suppress_unk:
+                logits[UNICODE_UNK_ID] = -torch.inf
+            token = logits.argmax().view(1, 1)
+            seq = torch.cat((seq, token), dim=1)
+        return vocabulary.decode(seq[0, prefix.shape[1]:].tolist())
+
+    was_training = model.training
+    model.eval()
+    try:
+        for item in prompts:
+            payload, unknown = vocabulary.encode(item["text"], add_special_tokens=False)
+            prefix = torch.tensor([[BOS_ID, *payload]], dtype=torch.long)
+            logits = next_logits(prefix)
+            raw = torch.softmax(logits, dim=-1)
+            known_logits = logits.clone()
+            known_logits[UNICODE_UNK_ID] = -torch.inf
+            known = torch.softmax(known_logits, dim=-1)
+            distributions[item["kind"]].append(raw)
+            top_raw = int(raw.argmax().item())
+            top_known = int(known.argmax().item())
+            records.append({
+                "kind": item["kind"],
+                "prompt": item["text"],
+                "prompt_unknown_codepoints": unknown,
+                "top1_allow_unk": _label(top_raw, vocabulary),
+                "top1_suppress_unk": _label(top_known, vocabulary),
+                "unk_probability": float(raw[UNICODE_UNK_ID].item()),
+                "top5_allow_unk": [
+                    {"token": _label(int(k), vocabulary), "probability": float(raw[int(k)].item())}
+                    for k in torch.topk(raw, 5).indices.tolist()
+                ],
+            })
+            for mode, suppress in (("allow_unk", False), ("suppress_unk", True)):
+                text_out, unknown_out = generate(prefix, suppress)
+                generated[item["kind"]][mode].append({
+                    "prompt": item["text"],
+                    "generated": text_out,
+                    "output_unknown_codepoints": unknown_out,
+                })
+    finally:
+        model.train(was_training)
+
+    summary = {}
+    for kind, mode_results in generated.items():
+        summary[kind] = {}
+        for mode, rows in mode_results.items():
+            summary[kind][mode] = {
+                "prompt_count": len(rows),
+                "distinct_output_count": len({x["generated"] for x in rows}),
+                "mean_unknown_codepoints": sum(x["output_unknown_codepoints"] for x in rows) / max(1, len(rows)),
+                "rows": rows,
+            }
+
+    def mean_jsd(values: list[torch.Tensor]) -> float:
+        pairs = [(i, j) for i in range(len(values)) for j in range(i + 1, len(values))]
+        return sum(_jsd(values[i], values[j]) for i, j in pairs) / max(1, len(pairs))
+
+    return {
+        "raw_prompt_count": len(distributions["raw"]),
+        "known_only_prompt_count": len(distributions["known_only"]),
+        "raw_distinct_top1_count": len({int(p.argmax().item()) for p in distributions["raw"]}),
+        "known_only_distinct_top1_count": len({int(p.argmax().item()) for p in distributions["known_only"]}),
+        "raw_mean_pairwise_jsd_nats": mean_jsd(distributions["raw"]),
+        "known_only_mean_pairwise_jsd_nats": mean_jsd(distributions["known_only"]),
+        "mean_unk_probability": sum(x["unk_probability"] for x in records) / max(1, len(records)),
+        "rows": records,
+        "generation": summary,
+    }
+
+
+def diagnose_prefix_checkpoint(corpus_dir: str | Path, checkpoint_path: str | Path,
+                               *, max_dev_examples: int = 4096, seed: int = 17,
+                               batch_size: int = 64, generation_tokens: int = 16) -> dict[str, Any]:
+    for value, name in ((max_dev_examples, "max_dev_examples"), (batch_size, "batch_size"), (generation_tokens, "generation_tokens")):
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    snapshot, train_raw, dev_raw = load_source_text_seed(corpus_dir, license_cohort="CC0-1.0")
+    train_rows, dev_rows = list(train_raw), list(dev_raw)
+    random.Random(seed).shuffle(train_rows)
+    random.Random(seed + 1).shuffle(dev_rows)
+
+    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    vocabulary = UnicodeCharacterVocabulary.fit([row["text"] for row in train_rows], max_chars=1024)
+    if tuple(checkpoint["vocabulary"]) != vocabulary.characters:
+        raise ValueError("checkpoint vocabulary differs from exact admitted train-only vocabulary")
+    config = checkpoint["model_config"]
+    model = NativeUnicodeLocalContextDenoiser(
+        vocabulary, dimension=config["dimension"], slots=config["slots"],
+        max_seq_len=config["max_seq_len"], max_depth=config["max_depth"],
+        local_kernel_size=config["local_kernel_size"],
+    )
+    model.load_state_dict(checkpoint["state_dict"], strict=True)
+    model.eval()
+
+    train_windows = _windows(train_rows, vocabulary, model.config.max_seq_len)
+    dev_windows = _windows(dev_rows, vocabulary, model.config.max_seq_len)
+    train_available = _examples(train_windows, seed=seed, all_positions=False)
+    train_selected = _bounded_examples(train_available, max_examples=min(4096, len(train_available)), seed=seed + 17)
+    dev_available = _examples(dev_windows, seed=seed + 1, all_positions=True)
+    dev_selected = _bounded_examples(dev_available, max_examples=min(max_dev_examples, len(dev_available)), seed=seed + 29)
+
+    def coverage(rows: list[dict]) -> dict[str, Any]:
+        total = unknown = 0
+        unseen = Counter()
+        for row in rows:
+            for char in row["text"]:
+                total += 1
+                if char not in vocabulary.char_to_id:
+                    unknown += 1
+                    unseen[char] += 1
+        return {
+            "codepoints": total,
+            "unknown_codepoints": unknown,
+            "unknown_rate": unknown / max(1, total),
+            "unique_unknown_codepoints": len(unseen),
+            "top_unknown_characters": [{"character": c, "count": n} for c, n in unseen.most_common(20)],
+        }
+
+    def target_unk_rate(rows: list[tuple[list[int], int]]) -> float:
+        return sum(target == UNICODE_UNK_ID for _, target in rows) / max(1, len(rows))
+
+    prompts = []
+    for row in dev_rows[:12]:
+        raw = row["text"][:min(8, max(1, len(row["text"]) // 4))]
+        if raw:
+            prompts.append({"kind": "raw", "text": raw})
+        known = longest_known_span(row["text"][:512], vocabulary, max_chars=min(8, generation_tokens), min_chars=2)
+        if known:
+            prompts.append({"kind": "known_only", "text": known})
+
+    return {
+        "benchmark_id": "zhouyi-ai.unicode-prefix-unk-conditioning-diagnostic-v1",
+        "source_seed_manifest_sha256": snapshot["manifest"].get("unsupervised_pretraining_admission", {}).get("source_seed_manifest_sha256"),
+        "checkpoint_sha256": _sha256(Path(checkpoint_path)),
+        "checkpoint_parameter_count": model.parameter_count(),
+        "protocol": {
+            "seed": seed, "train_records": len(train_rows), "dev_records": len(dev_rows),
+            "train_windows": len(train_windows), "dev_windows": len(dev_windows),
+            "train_examples_available": len(train_available), "train_examples_selected": len(train_selected),
+            "train_selected_unknown_target_rate": target_unk_rate(train_selected),
+            "dev_examples_available": len(dev_available), "dev_examples_selected": len(dev_selected),
+            "dev_selected_unknown_target_rate": target_unk_rate(dev_selected),
+            "full_train_codepoint_coverage": coverage(train_rows),
+            "full_dev_codepoint_coverage": coverage(dev_rows),
+            "locked_test_opened": False, "query_labels_used_for_selection": False,
+        },
+        "dev_target_group_evaluation": _target_group_eval(model, dev_selected, batch_size=batch_size, noise_level=1.0),
+        "prompt_conditioning": _prompt_eval(model, vocabulary, prompts, depth=model.max_depth, generation_tokens=generation_tokens),
+        "claim_boundary": (
+            "Development-only diagnostic of a fixed prefix checkpoint. It separates "
+            "known-codepoint and UNK target behavior and compares raw versus known-only "
+            "prompts and UNK-suppressed decoding. It does not alter checkpoint weights, "
+            "open locked test data, or establish semantic language competence."
+        ),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--corpus-dir", required=True)
+    parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--max-dev-examples", type=int, default=4096)
+    parser.add_argument("--seed", type=int, default=17)
+    parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--generation-tokens", type=int, default=16)
+    args = parser.parse_args()
+    report = diagnose_prefix_checkpoint(
+        args.corpus_dir, args.checkpoint, max_dev_examples=args.max_dev_examples,
+        seed=args.seed, batch_size=args.batch_size, generation_tokens=args.generation_tokens,
+    )
+    destination = Path(args.output)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({
+        "protocol": report["protocol"],
+        "dev_target_group_evaluation": report["dev_target_group_evaluation"],
+        "prompt_conditioning_summary": {
+            k: v for k, v in report["prompt_conditioning"].items() if k not in ("rows", "generation")
+        },
+        "generation": report["prompt_conditioning"]["generation"],
+        "checkpoint_sha256": report["checkpoint_sha256"],
+    }, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
