@@ -71,7 +71,10 @@ class NoisySupportCompositionalGrammarTests(unittest.TestCase):
         noisy, _ = apply_support_label_noise(protocol, noise_rate=0.1, seed=20261215)
         changed = copy.deepcopy(noisy)
         for query_record in changed["evaluator_view"]["test_query_targets"]:
-            query_record["query_targets"] = [1 - bit for bit in query_record["query_targets"]]
+            query_record["query_targets"] = [
+                [1 - bit for bit in target_vector]
+                for target_vector in query_record["query_targets"]
+            ]
         candidates = enumerate_compositional_candidates(6)
         masks = tuple(_truth_mask(rule, 6) for rule in candidates)
         left = evaluate_protocol_views(corpus, noisy, candidates, masks, 6)
