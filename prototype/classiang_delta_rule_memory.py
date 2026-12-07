@@ -89,6 +89,7 @@ def causal_delta_rule_scan(
             raise ValueError("memory state must share input device and dtype")
         if not bool(torch.isfinite(state.memory).all()):
             raise ValueError("memory state must contain only finite values")
+        memory = state.memory
 
     outputs = []
     for position in range(time):
