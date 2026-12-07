@@ -15,7 +15,7 @@ if torch is not None:
     from prototype.classiang_unicode_wavefront import UnicodeCharacterVocabulary
     from prototype.classiang_unicode_prefix_next_token import (
         _bounded_examples, _examples, _make_batch,
-        _weighted_target_cross_entropy,
+        _mask_non_target_logits, _weighted_target_cross_entropy,
     )
     from prototype.classiang_unicode_wavefront import UNICODE_UNK_ID
 
@@ -54,6 +54,16 @@ class UnicodePrefixNextTokenTests(unittest.TestCase):
         self.assertEqual(_bounded_examples(source, max_examples=0, seed=1), source)
         with self.assertRaises(ValueError):
             _bounded_examples(source, max_examples=-1, seed=1)
+
+    def test_structural_special_tokens_are_excluded_from_output_distribution(self):
+        logits = torch.tensor([[100.0, 90.0, 80.0, 0.0, 2.0, 1.0]])
+        masked = _mask_non_target_logits(logits)
+        self.assertTrue(torch.isneginf(masked[0, PAD_ID]))
+        self.assertTrue(torch.isneginf(masked[0, BOS_ID]))
+        self.assertTrue(torch.isneginf(masked[0, EOS_ID]))
+        self.assertEqual(int(masked.argmax(dim=-1).item()), 4)
+        self.assertEqual(float(torch.softmax(masked, dim=-1)[0, 4].item()),
+                         float(torch.softmax(torch.tensor([[0.0, 2.0, 1.0]]), dim=-1)[0, 1].item()))
 
     def test_unk_target_weight_one_matches_unweighted_cross_entropy(self):
         logits = torch.tensor(

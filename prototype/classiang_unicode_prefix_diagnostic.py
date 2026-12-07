@@ -294,7 +294,9 @@ def _representation_summary(hidden: torch.Tensor, logits: torch.Tensor,
         centered_norm_sq_sum = float(centered_group.square().sum().item())
         centered_pair_sum += (centered_norm_sum - centered_norm_sq_sum) / 2.0
         centered_pair_count += count * (count - 1) // 2
-    probabilities = torch.softmax(logits.float(), dim=-1)
+    from prototype.classiang_unicode_prefix_next_token import _mask_non_target_logits
+    logits = _mask_non_target_logits(logits.float())
+    probabilities = torch.softmax(logits, dim=-1)
     entropy = -(probabilities * probabilities.clamp_min(1e-12).log2()).sum(dim=-1)
     result = {
         "examples": int(hidden.shape[0]),
@@ -537,6 +539,8 @@ def _gate_intervention_audit(model, examples, *, batch_size: int, noise_level: f
             rows_result = {}
             for depth, chunks in enumerate(logits_by_depth):
                 logits = torch.cat(chunks)
+                from prototype.classiang_unicode_prefix_next_token import _mask_non_target_logits
+                logits = _mask_non_target_logits(logits)
                 prediction = logits.argmax(dim=-1)
                 known = targets.ge(4)
                 rows_result[str(depth + 1)] = {

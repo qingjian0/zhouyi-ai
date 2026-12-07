@@ -83,6 +83,14 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
         self.assertTrue(all(item["source_position"] >= 2 for item in first))
         self.assertTrue(all(all(char in self.vocabulary.char_to_id for char in item["text"]) for item in first))
 
+    def test_representation_summary_ignores_structural_special_logits(self):
+        hidden = torch.tensor([[1.0, 0.0], [0.0, 1.0]])
+        logits = torch.tensor([[100.0, 90.0, 80.0, 0.0, 2.0, 1.0],
+                               [100.0, 90.0, 80.0, 0.0, 2.0, 1.0]])
+        summary = _representation_summary(hidden, logits, torch.tensor([2, 2]))
+        self.assertEqual(summary["distinct_top1_count"], 1)
+        self.assertLess(summary["mean_predictive_entropy_bits"], 2.0)
+
     def test_representation_summary_detects_same_position_collapse(self):
         hidden = torch.tensor([[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
         logits = torch.tensor([[3.0, 0.0, -1.0, 0.0], [3.0, 0.0, -1.0, 0.0], [0.0, 3.0, -1.0, 0.0]])

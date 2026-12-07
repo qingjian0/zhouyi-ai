@@ -153,6 +153,15 @@ def _baseline_metrics(examples, unigram, bigram, context, vocab_size):
     }
 
 
+def _mask_non_target_logits(logits: torch.Tensor) -> torch.Tensor:
+    """Exclude structural PAD/BOS/EOS IDs from next-codepoint predictions."""
+    if logits.ndim != 2 or logits.shape[1] <= max(PAD_ID, BOS_ID, EOS_ID):
+        raise ValueError("logits must be [batch,vocab] and include reserved token IDs")
+    result = logits.clone()
+    result[:, [PAD_ID, BOS_ID, EOS_ID]] = -torch.inf
+    return result
+
+
 def _weighted_target_cross_entropy(
     logits: torch.Tensor,
     targets: torch.Tensor,
@@ -170,6 +179,7 @@ def _weighted_target_cross_entropy(
         raise ValueError("unk_target_weight must be finite and in [0, 1]")
     if logits.ndim != 2 or targets.ndim != 1 or logits.shape[0] != targets.shape[0]:
         raise ValueError("logits must be [batch,vocab] and targets must be [batch]")
+    logits = _mask_non_target_logits(logits)
     losses = F.cross_entropy(logits, targets, reduction="none")
     weights = torch.where(
         targets.eq(UNICODE_UNK_ID),
@@ -197,7 +207,7 @@ def _evaluate(model, examples, *, batch_size, noise_level):
         output = model(inputs, mask_ratio=noise, depths=tuple(range(1, model.max_depth + 1)))
         rows = torch.arange(len(targets))
         for depth, logits in enumerate(output["logits_by_depth"]):
-            selected = logits[rows, positions].float()
+            selected = _mask_non_target_logits(logits[rows, positions].float())
             depth_sums[depth] += float(F.cross_entropy(selected, targets, reduction="sum").item())
             depth_correct[depth] += int((selected.argmax(dim=-1) == targets).sum().item())
         count += len(targets)
