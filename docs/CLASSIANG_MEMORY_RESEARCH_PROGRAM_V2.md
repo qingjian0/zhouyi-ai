@@ -252,3 +252,54 @@ P2：
 ## 11. 执行约束
 
 当前研究 PR 栈 #719 → #736 → #748 均为 Draft。不得单独合并 #748，不得修改 dev/main 默认路径，不得触碰 locked-test 数据或正式 Gold 状态。每个实验必须记录代码 SHA、数据 SHA、参数配置、随机种子、硬件、命令、日志、artifact 和指标复算脚本。
+
+
+## 12. 2026-12-07 execution addendum: query-write isolation and Integral DeltaNet
+
+### 12.1 Query-write isolation: implementation and verified result
+
+- Code head: `c296a9ffb09ba0edd9fc89584f7a8a3d4c7aecf1`.
+- `write_mask` is implemented in additive, delta-rule and dual-timescale scans. False positions preserve state exactly (no write and no decay) while still producing a read from the existing state.
+- The recall benchmark now derives the mask from its explicit write marker and passes it to all three memory models. The query marker is read-only. This fixes a benchmark validity gap: earlier benchmark runs had not actually exercised the mask, so their metrics must not be treated as query-write-isolated results.
+- Focused CI run: https://github.com/qingjian0/zhouyi-ai/actions/runs/47783082693 — 29 unit tests passed, prototype compilation passed, and the six-model/two-scenario/three-seed benchmark completed successfully. Artifact: https://github.com/qingjian0/zhouyi-ai/actions/runs/47783082693/artifacts/16043866068 . Full research-branch validation is a separate run and must be checked independently.
+
+Corrected benchmark (percent accuracy; 16 keys, 8 values; train writes 2–6, eval writes 2/4/6/8/10/12; 3 seeds):
+
+| Model | Parameters | State scalars | Unique all / 8–12 | Repeated all / 8–12 |
+|---|---:|---:|---:|---:|
+| Query-only | 216 | 0 | 12.33 / 12.11 | 12.75 / 12.60 |
+| Diagonal scan | 3,024 | 26 | 36.06 / 28.50 | 38.07 / 31.08 |
+| Vanilla GRU | 4,428 | 26 | 36.37 / 28.20 | 37.85 / 30.71 |
+| Additive memory | 2,286 | 144 | 71.48 / 56.98 | 69.69 / 55.58 |
+| Delta-rule memory | 2,286 | 128 | 67.48 / 55.10 | 72.09 / 61.66 |
+| Shared-QKV dual timescale | 2,383 | 272 | 77.51 / 65.39 | 76.60 / 65.87 |
+
+The corrected run still supports dual-timescale as the strongest candidate among these six on this narrow synthetic task. It does not establish natural-language memory or reasoning quality. Optimizer steps/examples are matched, not FLOPs, state bytes, or wall-clock compute; do not claim a compute-matched win.
+
+### 12.2 New high-priority alternative: Integral DeltaNet
+
+The November 2026 paper *Integral DeltaNet: Improved Linear Attention with Adaptive Memory Integration* (arXiv:2611.32063) and its MIT-licensed author implementation introduce a materially different slow-memory design. Instead of writing incoming key/value pairs independently into a second additive memory, it first updates a fast KDA/Gated-DeltaNet-2 state \(S_t\), then integrates the *updated fast state* into a slow state \(X_t\) with per-channel integration gates. Readout uses per-channel gates to combine the current fast state and the accumulated history. The paper derives a chunkwise-parallel training formulation and reports 340M/1.3B parameter experiments on 15B/100B tokens.
+
+References:
+- Paper: https://arxiv.org/abs/2611.32063
+- Official implementation: https://github.com/junsoo424/Integral-DeltaNet
+- Gated DeltaNet official implementation: https://github.com/NVlabs/GatedDeltaNet
+- Gated DeltaNet-2 official implementation: https://github.com/NVlabs/GatedDeltaNet-2
+
+Why this matters to ZhouyiAI: the current shared-QKV dual-timescale prototype has a fast delta state plus a slow additive trace of incoming writes, fused with a per-head scalar mixer. Integral DeltaNet instead preserves a learned, channel-wise history of the *evolving fast state* and uses channel-wise readout. These are not equivalent. It is a strong next ablation because it directly tests whether preserving overwritten fast-state information reduces collision/forgetting better than an independent slow KV accumulator.
+
+Required controlled comparison:
+1. Keep the current dual-timescale model as a fixed baseline.
+2. Add a small recurrent Integral-Delta reference using the published recurrence, first with the current delta rule, then with a GDN-2/KDA-style channel-wise fast update if implementation scope allows.
+3. Add a chunkwise reference only after recurrent correctness is established; compare outputs, both states, gradients, chunk continuation and masked query positions.
+4. Match hidden width, head count, parameter budget, state bytes and training examples in separate controlled comparisons; report FLOPs, wall time and peak memory rather than only optimizer steps.
+5. Stress collisions, overwrites, delayed queries, no-answer and long write histories. Test whether the integral state rescues useful old associations without preserving distractors or stale facts.
+
+The upstream paper's large-model results are external evidence for a promising architecture family, not evidence that a small ZhouyiAI reproduction will inherit those gains. No upstream code has been copied or integrated in this addendum.
+
+### 12.3 Updated next actions
+
+- P0 mask implementation and benchmark wiring: implemented at the code head above; focused tests/compile/benchmark passed.
+- P0 full research-branch validation: still pending at time of this addendum; inspect the exact-head run before promotion.
+- P1: add Integral DeltaNet as a distinct baseline; reproduce chunkwise Gated DeltaNet/GDN-2 reference; add collision/distractor/no-answer/deletion/temporal task families; compare with state/compute budgets.
+- Keep PR #748 Draft and stacked. No merge, default model change, locked-test access or dev/main modification is authorized by these experiments.
