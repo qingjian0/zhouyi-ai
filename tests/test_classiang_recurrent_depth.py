@@ -6,7 +6,7 @@ except ImportError:
     torch = None
 
 if torch is not None:
-    from prototype.classiang_native_language import NativeLanguageConfig
+    from prototype.classiang_native_language import BYTE_OFFSET, EOS_ID, NativeLanguageConfig
     from prototype.classiang_recurrent_depth import (
         NativeRecurrentDepthClassiangLM,
         generate_greedy_at_depth,
@@ -101,7 +101,28 @@ class NativeRecurrentDepthTests(unittest.TestCase):
         )
         self.assertEqual(generated.shape[1], prompt.shape[1] + 3)
         self.assertTrue(torch.equal(generated[:, :prompt.shape[1]], prompt))
+        suffix = generated[0, prompt.shape[1]:].tolist()
+        self.assertNotIn(0, suffix)  # PAD is never emitted by constrained generation.
+        self.assertNotIn(1, suffix)  # BOS is never emitted after a prompt.
+        raw = bytes(token - BYTE_OFFSET for token in suffix
+                    if BYTE_OFFSET <= token < BYTE_OFFSET + 256)
+        raw.decode("utf-8", errors="strict")
         self.assertTrue(model.training)
+
+    def test_utf8_constrained_generation_completes_pending_codepoint(self):
+        torch.manual_seed(41)
+        model = NativeRecurrentDepthClassiangLM(self.config(), max_depth=2).eval()
+        # 0xE5 is the first byte of a three-byte UTF-8 codepoint. The DFA must
+        # force two legal continuation bytes before any new character can begin.
+        prompt = torch.tensor([[1, BYTE_OFFSET + 0xE5]], dtype=torch.long)
+        generated = generate_greedy_at_depth(
+            model, prompt, max_new_tokens=3, depth=1, constrain_utf8=True,
+        )
+        suffix = generated[0, prompt.shape[1]:].tolist()
+        raw = bytes(token - BYTE_OFFSET for token in suffix
+                    if BYTE_OFFSET <= token < BYTE_OFFSET + 256)
+        raw.decode("utf-8", errors="strict")
+        self.assertEqual(len(suffix), 3)
 
     def test_invalid_depths_and_loss_weights_are_rejected(self):
         model = NativeRecurrentDepthClassiangLM(self.config(), max_depth=3)
