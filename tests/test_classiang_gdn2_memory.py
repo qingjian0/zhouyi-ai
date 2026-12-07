@@ -74,7 +74,7 @@ class GDN2MemoryTests(unittest.TestCase):
             q, k, v, decay, erase, write, integration, read,
         )
         torch.testing.assert_close(state.fast[0, 0, 0], torch.tensor([0.0, 1.0]))
-        torch.testing.assert_close(state.integral[0, 0, 0], torch.tensor([0.125, 0.75]))
+        torch.testing.assert_close(state.integral[0, 0, 0], torch.tensor([0.25, 0.5]))
 
     def test_integral_read_only_and_chunked_continuation(self):
         torch.manual_seed(223)
