@@ -87,7 +87,7 @@ jobs:
           budget=int(os.environ["TRAIN_BUDGET"])
           vocab=int(os.environ["VOCAB_CHARS"])
           assert protocol["max_vocab_chars"] == vocab
-          assert protocol["vocabulary_size"] == vocab + 3
+          assert protocol["vocabulary_size"] == vocab + 4
           assert protocol["train_examples_per_epoch"] == budget
           assert protocol["train_examples_available_per_epoch"] >= budget
           assert protocol["dev_next_token_examples"] == 4096
