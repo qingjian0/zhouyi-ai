@@ -21,6 +21,10 @@ from prototype.classiang_native_language import (
     PAD_ID,
     NativeLanguageConfig,
     ClassiangSlotWorkspace,
+    _advance_utf8_states,
+    _force_eos_for_finished_rows,
+    _select_generation_tokens,
+    _utf8_states_from_prompt,
 )
 from prototype.classiang_parallel_scan import CausalParallelScanMixer
 
@@ -237,6 +241,7 @@ def generate_greedy_at_depth(
     max_new_tokens: int,
     depth: int,
     eos_token_id: int = EOS_ID,
+    constrain_utf8: bool = True,
 ) -> Tensor:
     """Greedy AR reference at a fixed latent-refinement depth.
 
@@ -253,16 +258,44 @@ def generate_greedy_at_depth(
         raise ValueError("prompt_ids must have [batch, non-empty time] shape")
     if prompt_ids.shape[1] + max_new_tokens > model.config.max_seq_len:
         raise ValueError("prompt plus generation exceeds max_seq_len")
+    if not isinstance(constrain_utf8, bool):
+        raise ValueError("constrain_utf8 must be a boolean")
+    if constrain_utf8 and eos_token_id != EOS_ID:
+        raise ValueError("UTF-8 constrained generation requires the canonical EOS token")
     was_training = model.training
     model.eval()
     try:
         generated = prompt_ids
-        for _ in range(max_new_tokens):
+        utf8_states = (
+            _utf8_states_from_prompt(prompt_ids, chunk_size=model.config.max_seq_len)
+            if constrain_utf8 else None
+        )
+        finished_rows = (False,) * prompt_ids.shape[0]
+        for step in range(max_new_tokens):
             result = model(generated, depths=(depth,))
             logits = result["logits_by_depth"][0][:, -1, :]
-            next_token = logits.argmax(dim=-1, keepdim=True)
-            generated = torch.cat((generated, next_token), dim=1)
-            if bool(torch.all(next_token.eq(eos_token_id))):
+            if constrain_utf8:
+                next_token = _select_generation_tokens(
+                    logits,
+                    temperature=1.0,
+                    do_sample=False,
+                    utf8_states=utf8_states,
+                    remaining_steps_after=max_new_tokens - step - 1,
+                )
+                next_token = _force_eos_for_finished_rows(
+                    next_token, finished_rows, eos_token_id,
+                )
+                utf8_states = _advance_utf8_states(
+                    utf8_states, next_token.unsqueeze(1), strict=True,
+                )
+            else:
+                next_token = logits.argmax(dim=-1)
+            generated = torch.cat((generated, next_token.unsqueeze(1)), dim=1)
+            finished_rows = tuple(
+                previous or bool(token.eq(eos_token_id).item())
+                for previous, token in zip(finished_rows, next_token)
+            )
+            if all(finished_rows):
                 break
         return generated
     finally:
