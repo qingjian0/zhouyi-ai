@@ -27,6 +27,19 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
                 budget,
             )
 
+    def test_legacy_checkpoint_infers_exact_stored_vocabulary_length(self):
+        self.assertEqual(
+            _checkpoint_max_vocab_chars({"vocabulary": ["甲", "乙", "丙"]}),
+            3,
+        )
+        self.assertEqual(
+            _checkpoint_max_vocab_chars({
+                "training_config": {},
+                "vocabulary": ["甲", "乙"],
+            }),
+            2,
+        )
+
     def test_checkpoint_vocabulary_budget_must_be_explicit_and_positive(self):
         for checkpoint in (
             {},
