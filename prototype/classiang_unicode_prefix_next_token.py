@@ -19,7 +19,7 @@ import torch.nn.functional as F
 from prototype.classiang_native_text_pretrain import load_source_text_seed
 from prototype.classiang_unicode_local_context import NativeUnicodeLocalContextDenoiser
 from prototype.classiang_unicode_wavefront import (
-    BOS_ID, EOS_ID, PAD_ID, UnicodeCharacterVocabulary,
+    BOS_ID, EOS_ID, PAD_ID, UNICODE_UNK_ID, UnicodeCharacterVocabulary,
     generate_unicode_left_to_right_reference,
 )
 from prototype.classiang_unicode_wavefront_pretrain import _windows
@@ -153,6 +153,35 @@ def _baseline_metrics(examples, unigram, bigram, context, vocab_size):
     }
 
 
+def _weighted_target_cross_entropy(
+    logits: torch.Tensor,
+    targets: torch.Tensor,
+    *,
+    unk_target_weight: float,
+) -> torch.Tensor:
+    """Normalize per-example CE while downweighting only UNK target rows.
+
+    UNK remains a valid input/context token. A zero weight removes UNK-target
+    examples from the objective but keeps their gradients exactly zero.
+    """
+    if isinstance(unk_target_weight, bool) or not isinstance(unk_target_weight, (int, float)):
+        raise ValueError("unk_target_weight must be finite and in [0, 1]")
+    if not math.isfinite(unk_target_weight) or not 0.0 <= unk_target_weight <= 1.0:
+        raise ValueError("unk_target_weight must be finite and in [0, 1]")
+    if logits.ndim != 2 or targets.ndim != 1 or logits.shape[0] != targets.shape[0]:
+        raise ValueError("logits must be [batch,vocab] and targets must be [batch]")
+    losses = F.cross_entropy(logits, targets, reduction="none")
+    weights = torch.where(
+        targets.eq(UNICODE_UNK_ID),
+        torch.as_tensor(float(unk_target_weight), device=losses.device, dtype=losses.dtype),
+        torch.ones((), device=losses.device, dtype=losses.dtype),
+    )
+    denominator = weights.sum()
+    if float(denominator.detach().item()) == 0.0:
+        return logits.sum() * 0.0
+    return (losses * weights).sum() / denominator
+
+
 @torch.no_grad()
 def _evaluate(model, examples, *, batch_size, noise_level):
     model.eval()
@@ -196,7 +225,15 @@ def train_experiment(
     generation_tokens: int = 16,
     max_train_examples: int = 0,
     max_dev_examples: int = 0,
+    unk_target_weight: float = 1.0,
 ):
+    if (
+        isinstance(unk_target_weight, bool)
+        or not isinstance(unk_target_weight, (int, float))
+        or not math.isfinite(unk_target_weight)
+        or not 0.0 <= unk_target_weight <= 1.0
+    ):
+        raise ValueError("unk_target_weight must be finite and in [0, 1]")
     for value, name in (
         (max_train_examples, "max_train_examples"),
         (max_dev_examples, "max_dev_examples"),
@@ -267,7 +304,9 @@ def train_experiment(
             losses = []
             for logits in output["logits_by_depth"]:
                 selected = logits[rows, positions].float()
-                losses.append(F.cross_entropy(selected, targets))
+                losses.append(_weighted_target_cross_entropy(
+                    selected, targets, unk_target_weight=unk_target_weight,
+                ))
             loss = torch.stack(losses).mean()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -282,6 +321,9 @@ def train_experiment(
             "epoch": epoch + 1,
             "train_examples": seen,
             "train_nll_nats": loss_sum / max(1, seen),
+            "train_unk_target_count": sum(target == UNICODE_UNK_ID for _, target in examples),
+            "train_known_target_count": sum(target >= 4 for _, target in examples),
+            "unk_target_weight": float(unk_target_weight),
             "dev_next_token": eval_rows,
         })
 
@@ -346,6 +388,12 @@ def train_experiment(
             "dimension": dimension, "slots": slots, "max_seq_len": max_seq_len,
             "max_depth": max_depth, "local_kernel_size": local_kernel_size,
         },
+        "training_config": {
+            "epochs": epochs, "batch_size": batch_size, "learning_rate": learning_rate,
+            "seed": seed, "max_train_examples": max_train_examples,
+            "max_dev_examples": max_dev_examples,
+            "unk_target_weight": float(unk_target_weight),
+        },
         "state_dict": model.state_dict(),
     }, checkpoint_path)
     report = {
@@ -360,6 +408,8 @@ def train_experiment(
             "dev_next_token_examples_available": len(dev_examples_available),
             "max_dev_next_token_examples": max_dev_examples or None,
             "epochs": epochs, "seed": seed, "noise_levels": list(NOISE_LEVELS),
+            "unk_target_weight": float(unk_target_weight),
+            "objective": "per-example cross entropy with optional UNK-target weight; UNK remains an allowed input/context token",
             "locked_test_opened": False,
             "future_context_visible": False,
             "target_policy": "one next Unicode codepoint after a visible prefix; no future codepoints or EOS targets",
@@ -405,6 +455,7 @@ def main():
     parser.add_argument("--generation-tokens", type=int, default=16)
     parser.add_argument("--max-train-examples", type=int, default=0)
     parser.add_argument("--max-dev-examples", type=int, default=0)
+    parser.add_argument("--unk-target-weight", type=float, default=1.0)
     args = parser.parse_args()
     train_experiment(
         args.corpus_dir, args.output_dir,
@@ -416,6 +467,7 @@ def main():
         generation_tokens=args.generation_tokens,
         max_train_examples=args.max_train_examples,
         max_dev_examples=args.max_dev_examples,
+        unk_target_weight=args.unk_target_weight,
     )
 
 

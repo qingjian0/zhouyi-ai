@@ -15,7 +15,9 @@ if torch is not None:
     from prototype.classiang_unicode_wavefront import UnicodeCharacterVocabulary
     from prototype.classiang_unicode_prefix_next_token import (
         _bounded_examples, _examples, _make_batch,
+        _weighted_target_cross_entropy,
     )
+    from prototype.classiang_unicode_wavefront import UNICODE_UNK_ID
 
 
 @unittest.skipIf(torch is None, "PyTorch is installed by the focused Unicode model workflow")
@@ -47,6 +49,54 @@ class UnicodePrefixNextTokenTests(unittest.TestCase):
         self.assertEqual(_bounded_examples(source, max_examples=0, seed=1), source)
         with self.assertRaises(ValueError):
             _bounded_examples(source, max_examples=-1, seed=1)
+
+    def test_unk_target_weight_one_matches_unweighted_cross_entropy(self):
+        logits = torch.tensor(
+            [[0.1, 0.2, 0.3, 0.4, 1.2, -0.2],
+             [0.1, 0.2, 0.3, 0.4, -0.1, 1.1]],
+            dtype=torch.float32,
+            requires_grad=True,
+        )
+        targets = torch.tensor([4, 5], dtype=torch.long)
+        actual = _weighted_target_cross_entropy(
+            logits, targets, unk_target_weight=1.0,
+        )
+        expected = F.cross_entropy(logits, targets)
+        self.assertTrue(torch.allclose(actual, expected, atol=1e-7, rtol=1e-7))
+
+    def test_zero_unk_target_weight_suppresses_only_unk_example_gradient(self):
+        logits = torch.tensor(
+            [[0.1, 0.2, 0.3, 1.4, -0.2, 0.4],
+             [0.1, 0.2, 0.3, 0.4, 1.2, -0.2]],
+            dtype=torch.float32,
+            requires_grad=True,
+        )
+        targets = torch.tensor([UNICODE_UNK_ID, 4], dtype=torch.long)
+        loss = _weighted_target_cross_entropy(
+            logits, targets, unk_target_weight=0.0,
+        )
+        loss.backward()
+        self.assertTrue(torch.isfinite(loss))
+        self.assertTrue(torch.equal(logits.grad[0], torch.zeros_like(logits.grad[0])))
+        self.assertGreater(float(logits.grad[1].abs().sum()), 0.0)
+
+    def test_zero_weight_all_unk_batch_is_differentiable_finite_zero(self):
+        logits = torch.randn(3, 8, dtype=torch.float32, requires_grad=True)
+        targets = torch.full((3,), UNICODE_UNK_ID, dtype=torch.long)
+        loss = _weighted_target_cross_entropy(
+            logits, targets, unk_target_weight=0.0,
+        )
+        self.assertEqual(float(loss.item()), 0.0)
+        loss.backward()
+        self.assertTrue(torch.isfinite(logits.grad).all())
+        self.assertTrue(torch.equal(logits.grad, torch.zeros_like(logits.grad)))
+
+    def test_invalid_unk_target_weights_are_rejected(self):
+        logits = torch.randn(2, 8)
+        targets = torch.tensor([UNICODE_UNK_ID, 4])
+        for weight in (-0.1, 1.1, float("nan"), float("inf"), True):
+            with self.assertRaises(ValueError):
+                _weighted_target_cross_entropy(logits, targets, unk_target_weight=weight)
 
     def test_batch_has_exactly_one_terminal_mask_and_no_future_tokens(self):
         examples = [([BOS_ID, 4], 5), ([BOS_ID, 5, 4], 5)]
