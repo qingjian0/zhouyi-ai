@@ -10,6 +10,7 @@ except ImportError:
     torch=None
 
 if torch is not None:
+    from prototype.classiang_native_language import BOS_ID
     from prototype.classiang_unicode_wavefront import (
         NativeUnicodeMaskedSuffixDenoiser,
         UnicodeCharacterVocabulary,
@@ -68,8 +69,8 @@ class UnicodeWavefrontTests(unittest.TestCase):
         model=NativeUnicodeMaskedSuffixDenoiser(
             vocab,dimension=16,slots=4,max_seq_len=32,max_depth=2,
         ).train()
-        prompt_ids,_=vocab.encode("天地")
-        prompt=torch.tensor([prompt_ids],dtype=torch.long)
+        prompt_payload,_=vocab.encode("天地",add_special_tokens=False)
+        prompt=torch.tensor([[BOS_ID,*prompt_payload]],dtype=torch.long)
         out,trace=generate_unicode_wavefront(
             model,prompt,max_new_tokens=8,denoising_steps=4,depth=2,
         )
@@ -87,8 +88,8 @@ class UnicodeWavefrontTests(unittest.TestCase):
         model=NativeUnicodeMaskedSuffixDenoiser(
             vocab,dimension=16,slots=4,max_seq_len=32,max_depth=2,
         ).train()
-        prompt_ids,_=vocab.encode("天地")
-        prompt=torch.tensor([prompt_ids],dtype=torch.long)
+        prompt_payload,_=vocab.encode("天地",add_special_tokens=False)
+        prompt=torch.tensor([[BOS_ID,*prompt_payload]],dtype=torch.long)
         generated=generate_unicode_left_to_right_reference(
             model,prompt,max_new_tokens=4,depth=2,
         )
