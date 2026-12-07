@@ -85,6 +85,17 @@ jobs:
             --fusion-preactivation-scale ${{ matrix.fusion_scale }} \
             --depth-gate-mode ${{ matrix.gate_mode }}
 
+      - name: Audit trained context path on fixed development cohort
+        run: |
+          python -m prototype.classiang_unicode_prefix_diagnostic \
+            --corpus-dir .cache/context-path-ablation \
+            --checkpoint artifacts/context-path-ablation/unicode-prefix-next-token.pt \
+            --output artifacts/context-path-ablation/context-path-diagnostic.json \
+            --max-dev-examples 4096 \
+            --seed 17 \
+            --batch-size 64 \
+            --generation-tokens 16
+
       - name: Verify checkpoint configuration and provenance
         run: |
           python - <<'PY'
@@ -98,6 +109,7 @@ jobs:
           checkpoint_path = root / "unicode-prefix-next-token.pt"
           digest = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
           checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+          diagnostic = json.loads((root / "context-path-diagnostic.json").read_text(encoding="utf-8"))
           expected_scale = float("${{ matrix.fusion_scale }}")
           expected_gate = "${{ matrix.gate_mode }}"
           assert report["checkpoint_sha256"] == digest
@@ -108,6 +120,11 @@ jobs:
           assert checkpoint["model_config"]["fusion_preactivation_scale"] == expected_scale
           assert checkpoint["model_config"]["depth_gate_mode"] == expected_gate
           assert checkpoint["training_config"]["unk_target_weight"] == 0.25
+          assert diagnostic["checkpoint_sha256"] == digest
+          assert diagnostic["protocol"]["fusion_preactivation_scale"] == expected_scale
+          assert diagnostic["protocol"]["depth_gate_mode"] == expected_gate
+          assert diagnostic["protocol"]["locked_test_opened"] is False
+          assert diagnostic["gate_intervention_audit"]["configured_mode"] == expected_gate
           print(json.dumps({
               "variant": "${{ matrix.name }}",
               "checkpoint_sha256": digest,
