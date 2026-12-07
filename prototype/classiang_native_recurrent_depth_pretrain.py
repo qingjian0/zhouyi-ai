@@ -19,7 +19,7 @@ from prototype.classiang_native_language import (
     NativeLanguageConfig,
     encode_utf8_bytes,
 )
-from prototype.classiang_native_recurrent_depth import (
+from prototype.classiang_recurrent_depth import (
     NativeRecurrentDepthClassiangLM,
     generate_greedy_at_depth,
     multidepth_next_token_loss,
