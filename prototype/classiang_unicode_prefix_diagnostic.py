@@ -16,7 +16,9 @@ import torch.nn.functional as F
 from prototype.classiang_native_language import BOS_ID, EOS_ID, PAD_ID
 from prototype.classiang_native_text_pretrain import load_source_text_seed
 from prototype.classiang_unicode_local_context import NativeUnicodeLocalContextDenoiser
-from prototype.classiang_unicode_prefix_next_token import _bounded_examples, _examples, _make_batch
+from prototype.classiang_unicode_prefix_next_token import (
+    _bounded_examples, _examples, _make_batch, _mask_non_target_logits,
+)
 from prototype.classiang_unicode_wavefront import UNICODE_UNK_ID, UnicodeCharacterVocabulary
 from prototype.classiang_unicode_wavefront_pretrain import _windows
 
@@ -144,6 +146,9 @@ def _target_group_eval(model, examples, *, batch_size: int, noise_level: float) 
                 group["count"] += int(mask.sum().item())
                 for depth, logits in enumerate(output["logits_by_depth"]):
                     selected_logits = logits[selected_rows, selected_positions].float()
+                    # Keep diagnostic target-group metrics on the same valid
+                    # next-codepoint output vocabulary as training and decoding.
+                    selected_logits = _mask_non_target_logits(selected_logits)
                     losses = F.cross_entropy(selected_logits, selected_targets, reduction="none")
                     predictions = selected_logits.argmax(dim=-1)
                     group["loss"][depth] += float(losses.sum().item()) / math.log(2.0)
