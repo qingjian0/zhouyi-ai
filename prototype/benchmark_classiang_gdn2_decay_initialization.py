@@ -34,6 +34,68 @@ class _GDN2DecayRecallModel(nn.Module):
         return self.classifier(outputs[:, -1])
 
 
+_COMMON_MEMORY_MODULES = (
+    "query_projection", "key_projection", "value_projection",
+    "erase_projection", "write_projection", "output_projection", "output_gate",
+)
+
+
+def _capture_common_initialization(model: _GDN2DecayRecallModel) -> dict:
+    """Clone every non-decay parameter that exists in both decay styles."""
+    state = {
+        "memory": {
+            name: {
+                key: value.detach().clone()
+                for key, value in getattr(model.memory, name).state_dict().items()
+            }
+            for name in _COMMON_MEMORY_MODULES
+        },
+        "classifier": {
+            key: value.detach().clone()
+            for key, value in model.classifier.state_dict().items()
+        },
+    }
+    if isinstance(model.memory, CausalIntegralGDN2Memory):
+        state["memory"]["integration_projection"] = {
+            key: value.detach().clone()
+            for key, value in model.memory.integration_projection.state_dict().items()
+        }
+        state["memory"]["read_projection"] = {
+            key: value.detach().clone()
+            for key, value in model.memory.read_projection.state_dict().items()
+        }
+    return state
+
+
+def _apply_common_initialization(
+    model: _GDN2DecayRecallModel,
+    state: dict,
+) -> None:
+    """Pair all shared weights while deliberately leaving decay parameters free."""
+    for name, module_state in state["memory"].items():
+        getattr(model.memory, name).load_state_dict(module_state, strict=True)
+    model.classifier.load_state_dict(state["classifier"], strict=True)
+
+
+def _assert_common_initialization_equal(
+    reference: _GDN2DecayRecallModel,
+    candidate: _GDN2DecayRecallModel,
+) -> None:
+    state = _capture_common_initialization(reference)
+    _apply_common_initialization(candidate, state)
+    for name in state["memory"]:
+        left = getattr(reference.memory, name).state_dict()
+        right = getattr(candidate.memory, name).state_dict()
+        for key in left:
+            torch.testing.assert_close(left[key], right[key], rtol=0.0, atol=0.0)
+    left_classifier = reference.classifier.state_dict()
+    right_classifier = candidate.classifier.state_dict()
+    for key in left_classifier:
+        torch.testing.assert_close(
+            left_classifier[key], right_classifier[key], rtol=0.0, atol=0.0,
+        )
+
+
 @dataclass(frozen=True)
 class ProjectionAblationConfig:
     steps: int = 300
@@ -69,6 +131,16 @@ def run_projection_ablation(config: ProjectionAblationConfig) -> dict:
     if len(set(config.decay_styles)) != len(config.decay_styles):
         raise ValueError("decay_styles must be unique")
 
+    # Create one canonical reference initialization per seed/model type. Every
+    # decay variant then receives exactly the same non-decay weights; only the
+    # decay parameterization and its own parameters are allowed to differ.
+    reference_initializations = {}
+    for seed in config.seeds:
+        for model_name, integral in (("gdn2", False), ("integral_gdn2", True)):
+            torch.manual_seed(seed)
+            reference = _GDN2DecayRecallModel("uniform", integral=integral)
+            reference_initializations[(seed, model_name)] = _capture_common_initialization(reference)
+
     rows = []
     for decay_style in config.decay_styles:
         for seed in config.seeds:
@@ -77,6 +149,9 @@ def run_projection_ablation(config: ProjectionAblationConfig) -> dict:
                 for model_name, integral in (("gdn2", False), ("integral_gdn2", True)):
                     torch.manual_seed(seed)
                     model = _GDN2DecayRecallModel(decay_style, integral=integral)
+                    _apply_common_initialization(
+                        model, reference_initializations[(seed, model_name)],
+                    )
                     optimizer = torch.optim.AdamW(
                         model.parameters(), lr=float(config.learning_rate), weight_decay=0.0,
                     )
@@ -181,7 +256,13 @@ def run_projection_ablation(config: ProjectionAblationConfig) -> dict:
         "schema": "zhouyi-ai.classiang-gdn2-decay-initialization-ablation-v1",
         "task": "synthetic one-hot associative recall, same protocol as benchmark v2",
         "config": asdict(config),
-        "same_seed_initialization_and_batches_across_decay_styles": True,
+        "shared_non_decay_parameters_identical_across_styles": True,
+        "initialization_control": (
+            "Per seed/model, all non-decay memory modules and the classifier are cloned "
+            "from the uniform reference into each candidate before training; only decay "
+            "projection parameters differ. Training/evaluation batches are regenerated "
+            "from the same dedicated seed per candidate."
+        ),
         "optimizer": "AdamW(weight_decay=0), lr=0.003, global gradient norm clipping=1.0",
         "decay_style_notes": {
             "uniform": "current native single projection with uniform 0.99 initial retention",
@@ -195,7 +276,7 @@ def run_projection_ablation(config: ProjectionAblationConfig) -> dict:
         "runs": rows,
         "interpretation_limit": (
             "Ablates only the decay-gate parameterization and initialization style. "
-            "It is not a full FLA layer reproduction, not FLOP/parameter matched, "
+            "It is not a full FLA layer reproduction, not parameter/FLOP matched, "
             "and not a language-model or reasoning evaluation."
         ),
     }

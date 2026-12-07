@@ -390,3 +390,17 @@ Added optional `decay_style="fla_lowrank"` to GDN-2 and Integral-GDN2 projection
 - decay `exp(-exp(A_log) * softplus(f_proj(x)+dt_bias))`.
 
 The recurrence and query/key/value, erase/write and output projections remain the repository's implementation. This is a FLA-inspired decay-gate ablation, not a full FLA layer or kernel port. The new five-seed experiment holds LR at 0.003 and reuses each seed's training/evaluation batches across `uniform` and `fla_lowrank` styles, for both GDN-2 and Integral-GDN2. Parameter counts are reported because the low-rank decay projection changes the parameter budget. The default `uniform` path remains unchanged.
+
+
+## 19. 2026-12-07 paired-initialization correction for decay ablation
+
+The first `fla_lowrank` ablation artifact (`16048587845`, head `4e9c41ba6f75b846b53fe51581b01aa8a796e0ca`) is exploratory only. Equal PRNG seeds did not guarantee equal initialization of non-decay modules because the uniform and low-rank decay modules consume different random tensor shapes during construction.
+
+The corrected ablation now creates one canonical uniform reference per seed and model type, snapshots all shared non-decay module weights, and loads those exact tensors into every decay-style candidate before training:
+- query, key and value projections;
+- key-axis erase and value-axis write projections;
+- output projection and output gate;
+- Integral integration and read projections (when applicable);
+- classifier head.
+
+Only the decay parameterization/parameters remain different. A regression test checks bit-exact equality of every shared state-dict tensor before the paired experiment. The same dedicated training and evaluation generators are reset per candidate. The prior FLA low-rank metrics must not be used for architecture ranking; the corrected experiment is a fresh run with a new report artifact.
