@@ -1,12 +1,6 @@
 name: Native Classiang content-addressable memory
 
 on:
-  push:
-    branches: [research/classiang-content-addressable-memory-20261207]
-    paths:
-      - 'prototype/classiang_content_addressable_memory.py'
-      - 'tests/test_classiang_content_addressable_memory.py'
-      - '.github/workflows/native-classiang-content-addressable-memory.yml'
   pull_request:
     branches: [research/native-parallel-scan-state-20261207]
     paths:
@@ -18,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-classiang-content-addressable-memory
+  group: native-classiang-content-addressable-memory-pr
   cancel-in-progress: true
 
 jobs:
