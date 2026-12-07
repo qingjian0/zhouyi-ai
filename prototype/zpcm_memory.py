@@ -37,6 +37,24 @@ class ZPCMMemory:
             scope TEXT NOT NULL,
             FOREIGN KEY(event_id) REFERENCES memory_events(event_id)
         );
+        CREATE TABLE IF NOT EXISTS e12a6_native_prediction_receipt_consumptions(
+            receipt_id TEXT PRIMARY KEY,
+            nonce TEXT UNIQUE NOT NULL,
+            event_id TEXT UNIQUE NOT NULL,
+            scope TEXT NOT NULL,
+            candidate_id TEXT NOT NULL,
+            candidate_version INTEGER NOT NULL CHECK(candidate_version >= 1),
+            candidate_digest TEXT NOT NULL,
+            input_digest TEXT NOT NULL,
+            split TEXT NOT NULL,
+            FOREIGN KEY(event_id) REFERENCES memory_events(event_id)
+        );
+        CREATE INDEX IF NOT EXISTS e12a6_native_receipt_scope_candidate
+            ON e12a6_native_prediction_receipt_consumptions(scope,candidate_id,candidate_version);
+        CREATE TABLE IF NOT EXISTS e12a6_native_prediction_receipt_checkpoints(
+            scope TEXT PRIMARY KEY,
+            checkpoint_sequence INTEGER NOT NULL CHECK(checkpoint_sequence >= 0)
+        );
         CREATE TABLE IF NOT EXISTS e12a6_authorization_consumption_checkpoints(
             scope TEXT PRIMARY KEY,
             checkpoint_sequence INTEGER NOT NULL CHECK(checkpoint_sequence >= 0)
@@ -103,6 +121,7 @@ class ZPCMMemory:
         END;
         """)
         self._rebuild_authorization_consumption_index()
+        self._rebuild_native_prediction_receipt_index()
         self._ensure_e12a6_candidate_history_projection()
         self._ensure_e12a6_current_state_projection()
 
@@ -1292,6 +1311,97 @@ class ZPCMMemory:
             self.db.execute("ROLLBACK")
             raise
 
+    def _validate_native_prediction_consumption_batch(self, normalized, receipt_use):
+        receipt_id, nonce, receipt_event_id, body = receipt_use
+        candidates = [(eid,p.get("body",{}).get("candidate")) for eid,p in normalized if p.get("kind")=="candidate_registered"]
+        evidence = [(eid,p.get("body",{}).get("evidence")) for eid,p in normalized if p.get("kind")=="evidence_registered"]
+        if len(candidates) != 1 or not evidence:
+            raise ZPCMError("native receipt consumption requires one candidate and evidence in the same atomic bundle")
+        candidate_event_id, candidate = candidates[0]
+        if (not isinstance(candidate,dict) or candidate.get("candidate_id") != body["candidate_id"]
+                or candidate.get("version") != body["candidate_version"]
+                or candidate.get("state") != "observed"):
+            raise ZPCMError("native receipt candidate identity/state mismatch")
+        if candidate_event_id != f"e12a6:candidate:{body['candidate_id']}@{body['candidate_version']}":
+            raise ZPCMError("native receipt candidate event ID mismatch")
+        expression = candidate.get("canonical_expression")
+        if not isinstance(expression,str) or hashlib.sha256(expression.encode("utf-8")).hexdigest() != body["candidate_digest"]:
+            raise ZPCMError("native receipt candidate digest mismatch")
+        try:
+            definition = json.loads(expression)
+        except (TypeError, ValueError) as exc:
+            raise ZPCMError("native receipt candidate definition is not valid JSON") from exc
+        if (not isinstance(definition, dict)
+                or definition.get("schema") != "cpg-ei-native-prediction@1"
+                or definition.get("semantic_status") != "HYPOTHESIS_ONLY"
+                or definition.get("scope") != body["scope"]
+                or definition.get("input_digest") != body["input_digest"]
+                or definition.get("track_id") != candidate.get("proposer_family")):
+            raise ZPCMError("native receipt candidate scope, track, or input digest mismatch")
+        ids = candidate.get("evidence_ids")
+        if (not isinstance(ids,list) or not ids or len(ids) != len(set(ids))
+                or definition.get("reveal_event_ids") != sorted(ids)):
+            raise ZPCMError("native receipt candidate evidence IDs are invalid or unbound")
+        expected_role = {"SUPPORT":"train","GATE_DEV":"gate_dev","GATE_FINAL":"gate_final","LOCKED_TEST":"locked_test"}[body["split"]]
+        actual = {}
+        for eid,item in evidence:
+            if not isinstance(item,dict) or not isinstance(item.get("evidence_id"),str):
+                raise ZPCMError("native receipt evidence DTO is malformed")
+            key = item["evidence_id"]
+            if eid != f"e12a6:evidence:{key}" or key in actual or item.get("split_role") != expected_role:
+                raise ZPCMError("native receipt evidence identity or split mismatch")
+            actual[key] = item
+        if set(actual) != set(ids) or normalized[-1][0] != receipt_event_id:
+            raise ZPCMError("native receipt must bind exact evidence and be consumed last")
+
+    def _advance_native_prediction_receipt_checkpoint(self, scope: str, sequence: int) -> None:
+        self.db.execute(
+            "INSERT INTO e12a6_native_prediction_receipt_checkpoints(scope,checkpoint_sequence) VALUES(?,?) "
+            "ON CONFLICT(scope) DO UPDATE SET checkpoint_sequence=MAX(checkpoint_sequence,excluded.checkpoint_sequence)",
+            (scope,sequence),
+        )
+
+    def _rebuild_native_prediction_receipt_index(self, *, force: bool = False):
+        if not isinstance(force,bool):
+            raise ZPCMError("force must be boolean")
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            if force:
+                self.db.execute("DELETE FROM e12a6_native_prediction_receipt_consumptions")
+                self.db.execute("DELETE FROM e12a6_native_prediction_receipt_checkpoints")
+            scopes=self.db.execute("SELECT DISTINCT scope FROM memory_events WHERE event_type='e12a6_lifecycle'").fetchall()
+            for row in scopes:
+                scope=row["scope"]
+                high=int(self.db.execute("SELECT COALESCE(MAX(seq),0) FROM memory_events WHERE event_type='e12a6_lifecycle' AND scope=?",(scope,)).fetchone()[0])
+                cp=self.db.execute("SELECT checkpoint_sequence FROM e12a6_native_prediction_receipt_checkpoints WHERE scope=?",(scope,)).fetchone()
+                cursor=0 if cp is None else cp["checkpoint_sequence"]
+                if type(cursor) is not int or cursor<0 or cursor>high:
+                    raise ZPCMError("native receipt checkpoint is invalid or ahead of history")
+                last=cursor
+                if cursor<high:
+                    for event in self.iter_domain_events(event_type="e12a6_lifecycle",scope=scope,after_sequence=cursor):
+                        payload=event["payload"]
+                        if payload.get("kind")=="native_prediction_receipt_consumed":
+                            b=payload.get("body",{})
+                            values=(b.get("receipt_id"),b.get("nonce"),event["event_id"],scope,b.get("candidate_id"),b.get("candidate_version"),b.get("candidate_digest"),b.get("input_digest"),b.get("split"))
+                            if (not all(isinstance(values[k],str) and values[k].strip() for k in (0,1,2,3,4,6,7,8))
+                                or type(values[5]) is not int or values[5]<1
+                                or values[2] != f"e12a6:native-prediction-receipt-consumed:{values[0]}"):
+                                raise ZPCMError("native receipt history projection is malformed")
+                            prior=self.db.execute("SELECT receipt_id,nonce,event_id,scope,candidate_id,candidate_version,candidate_digest,input_digest,split FROM e12a6_native_prediction_receipt_consumptions WHERE receipt_id=? OR nonce=? OR event_id=?",(values[0],values[1],values[2])).fetchone()
+                            if prior is not None:
+                                actual=tuple(prior[k] for k in ("receipt_id","nonce","event_id","scope","candidate_id","candidate_version","candidate_digest","input_digest","split"))
+                                if actual != values: raise ZPCMError("native receipt replay uniqueness conflict")
+                            else:
+                                self.db.execute("INSERT INTO e12a6_native_prediction_receipt_consumptions VALUES(?,?,?,?,?,?,?,?,?)",values)
+                        last=event["sequence"]
+                if last != high: raise ZPCMError("native receipt checkpoint replay did not reach high-water mark")
+                self.db.execute("INSERT INTO e12a6_native_prediction_receipt_checkpoints VALUES(?,?) ON CONFLICT(scope) DO UPDATE SET checkpoint_sequence=excluded.checkpoint_sequence",(scope,high))
+            self.db.execute("COMMIT")
+        except Exception:
+            self.db.execute("ROLLBACK")
+            raise
+
     def _append(self,event_id,event_type,scope,payload):
         if not all(isinstance(x,str) and x.strip() for x in (event_id,event_type,scope)):raise ZPCMError("event identifiers/type/scope required")
         raw=canonical(payload)
@@ -2197,8 +2307,30 @@ class ZPCMMemory:
                 nonces.add(nonce)
                 authorization_uses.append((receipt_id, nonce, event_id, scope))
             normalized.append((event_id, payload))
+        native_uses = []
+        for event_id, payload in normalized:
+            if payload.get("kind") == "native_prediction_receipt_consumed":
+                body = payload.get("body")
+                required = {"receipt_id","nonce","scope","candidate_id","candidate_version","candidate_digest","input_digest","split"}
+                if not isinstance(body, dict) or set(body) != required:
+                    raise ZPCMError("native prediction receipt consumption schema mismatch")
+                rid, nonce = body["receipt_id"], body["nonce"]
+                if (not isinstance(rid,str) or not rid.strip() or not isinstance(nonce,str) or not nonce.strip()
+                    or body["scope"] != scope or event_id != f"e12a6:native-prediction-receipt-consumed:{rid}"
+                    or not isinstance(body["candidate_id"],str) or not body["candidate_id"].strip()
+                    or type(body["candidate_version"]) is not int or body["candidate_version"] < 1
+                    or any(not isinstance(body[k],str) or len(body[k]) != 64 or any(ch not in "0123456789abcdef" for ch in body[k]) for k in ("candidate_digest","input_digest"))
+                    or body["split"] not in {"SUPPORT","GATE_DEV","GATE_FINAL","LOCKED_TEST"}):
+                    raise ZPCMError("native prediction receipt consumption fields are invalid")
+                if any(row[0] == rid or row[1] == nonce for row in native_uses):
+                    raise ZPCMError("duplicate native receipt ID or nonce in lifecycle batch")
+                native_uses.append((rid,nonce,event_id,body))
+        if len(native_uses) > 1 or (native_uses and authorization_uses):
+            raise ZPCMError("native and branch-merge receipt consumption domains cannot be combined")
         if authorization_uses:
             self._validate_authorization_consumption_batch(normalized, scope, authorization_uses)
+        if native_uses:
+            self._validate_native_prediction_consumption_batch(normalized, native_uses[0])
         with self.lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
@@ -2240,7 +2372,17 @@ class ZPCMMemory:
                             "VALUES(?,?,?,?)",
                             (body["receipt_id"], body["nonce"], event_id, scope),
                         )
+                    if payload.get("kind") == "native_prediction_receipt_consumed" and not replay:
+                        body = payload["body"]
+                        self.db.execute(
+                            "INSERT INTO e12a6_native_prediction_receipt_consumptions("
+                            "receipt_id,nonce,event_id,scope,candidate_id,candidate_version,candidate_digest,input_digest,split) "
+                            "VALUES(?,?,?,?,?,?,?,?,?)",
+                            (body["receipt_id"],body["nonce"],event_id,scope,body["candidate_id"],
+                             body["candidate_version"],body["candidate_digest"],body["input_digest"],body["split"]),
+                        )
                     self._advance_authorization_consumption_checkpoint(scope, seq)
+                    self._advance_native_prediction_receipt_checkpoint(scope, seq)
                     receipts.append({
                         "event_id": event_id, "sequence": seq,
                         "payload_digest": digest(payload), "replayed": replay,

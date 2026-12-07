@@ -1,16 +1,24 @@
 import hashlib
 import json
 import os
+import pwd
+import grp
+import select
+import shutil
 import socket
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
 
 from prototype.e09_authority_runtime import E09AuthorityRuntime, E09AuthorityRuntimeError
+from prototype.e09_authority_ipc import E09AuthorityIPCClient
 from prototype.e09_authority_services import E09AuthenticatedWorkload, StaticE09LearnerBindingResolver
 from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
+from prototype.shared_evidence_protocol import digest_payload
 
 
 class Authenticator:
@@ -69,7 +77,9 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def runtime(self, uid=None, learner_binding_resolver=None, authenticator=None, uid_to_credential=None):
+    def runtime(self, uid=None, learner_binding_resolver=None, authenticator=None, uid_to_credential=None,
+                native_ipc=False, native_receipt_verifier=None, native_receipt_uids=frozenset(),
+                health_probe_uids=frozenset()):
         uid = os.getuid() if uid is None else uid
         # Simulate a distinct service UID only for constructor policy validation.
         # The UDS tests still run as this process UID and do not claim OS isolation.
@@ -83,6 +93,10 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
                 uid_to_credential={uid: "observer-cert"} if uid_to_credential is None else uid_to_credential,
                 socket_gid=os.getgid(),
                 learner_binding_resolver=learner_binding_resolver,
+                native_ipc=native_ipc,
+                native_receipt_verifier=native_receipt_verifier,
+                native_receipt_uids=native_receipt_uids,
+                health_probe_uids=health_probe_uids,
             )
 
     def test_same_uid_client_is_rejected_without_runtime_bypass(self):
@@ -110,6 +124,48 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
                 "scope": self.scope, "split": "SUPPORT",
             },
         }
+
+    def test_native_ipc_runtime_starts_versioned_authority_access_server(self):
+        client = E09AuthorityIPCClient(self.socket_path)
+        episode = "native-runtime-episode"
+        event_id = f"{episode}:observation:1"
+        payload = {
+            "observation_id": "native-runtime-observation",
+            "query_id": "native-runtime-query",
+            "scope": self.scope,
+            "split": "SUPPORT",
+        }
+        with self.runtime(native_ipc=True) as runtime:
+            receipt = client.append_observation(
+                episode_id=episode, event_id=event_id,
+                idempotency_key=event_id, payload=payload,
+            )
+            replay = client.append_observation(
+                episode_id=episode, event_id=event_id,
+                idempotency_key=event_id, payload=payload,
+            )
+            self.assertEqual(receipt.event_id, event_id)
+            self.assertFalse(receipt.replayed)
+            self.assertTrue(replay.replayed)
+            self.assertIsNotNone(runtime._reader)
+            self.assertEqual(len(runtime._store.replay_episode(episode)), 1)
+
+    def test_health_probe_uid_requires_native_mode_and_separate_service_identity(self):
+        business_uid = os.getuid()
+        health_uid = os.getuid() + 100000
+        with self.assertRaisesRegex(ValueError, "health probe UIDs require native_ipc"):
+            self.runtime(health_probe_uids={health_uid})
+        with self.assertRaisesRegex(ValueError, "separate from business client UIDs"):
+            self.runtime(native_ipc=True, health_probe_uids={business_uid})
+        with self.assertRaisesRegex(E09AuthorityRuntimeError, "distinct from the Authority service UID"):
+            self.runtime(
+                native_ipc=True,
+                health_probe_uids={business_uid + 1},
+            )
+
+    def test_native_receipt_configuration_requires_native_ipc(self):
+        with self.assertRaisesRegex(ValueError, "require native_ipc=True"):
+            self.runtime(native_receipt_uids={os.getuid()})
 
     def test_private_database_and_peer_authenticated_socket(self):
         with self.runtime() as runtime:
@@ -172,11 +228,15 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
             episode = "ipc-structure-revision"
             observation_id = "obs-lineage"
             observation_event_id = f"{episode}:observation:{observation_id}"
+            input_payload = {"query": observation_id}
+            input_digest = digest_payload(input_payload)
+            runtime._store.put_payload(input_digest, input_payload)
             authority.append_observation(
                 "observer-cert", episode_id=episode, event_id=observation_event_id,
                 idempotency_key=observation_event_id,
                 payload={"observation_id": observation_id, "query_id": observation_id,
-                         "scope": self.scope, "split": "SUPPORT"},
+                         "scope": self.scope, "split": "SUPPORT",
+                         "payload_ref": input_digest, "feature_schema_version": "test-input-v1"},
             )
             prediction_id = "prediction-lineage"
             commit_event_id = f"{episode}:prediction:{prediction_id}"
@@ -188,7 +248,8 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
                          "model_version": "model-v1", "learner_track": "track-a",
                          "decision_status": "PREDICT", "query_id": observation_id,
                          "scope": self.scope, "split": "SUPPORT",
-                         "interop_commit_digest": semantic_digest},
+                         "input_digest": input_digest,
+                          "interop_commit_digest": semantic_digest},
             )
             reveal_event_id = f"{episode}:reveal:{prediction_id}"
             authority.append_evidence_reveal(
@@ -293,6 +354,254 @@ class E09AuthorityRuntimeTests(unittest.TestCase):
             self.assertFalse(response["ok"])
             self.assertEqual(runtime._store.replay_episode("ipc-episode"), [])
 
+    def test_native_authority_runtime_is_owned_by_a_distinct_os_service_process(self):
+        sudo = shutil.which("sudo")
+        if sudo is None or not hasattr(socket, "SO_PEERCRED"):
+            self.skipTest("sudo and Linux SO_PEERCRED are required for service-owner isolation")
+        if not Path("/proc").is_dir():
+            self.skipTest("Linux procfs is required for the service-process integration test")
+        try:
+            service_user = pwd.getpwnam("daemon")
+            client_user = pwd.getpwnam("nobody")
+            socket_group = grp.getgrnam("nogroup")
+        except KeyError:
+            self.skipTest("daemon, nobody and nogroup test identities are required")
+        if service_user.pw_uid == client_user.pw_uid:
+            self.skipTest("Authority service and observer client UIDs must be distinct")
+        if os.geteuid() == service_user.pw_uid:
+            self.skipTest("test controller must not run as the Authority service UID")
+
+        temp = tempfile.TemporaryDirectory(prefix="e09-native-service-owner-")
+        root = Path(temp.name)
+        staging_root = root / "runtime-code"
+        staging_root.mkdir()
+        shutil.copytree(
+            Path.cwd() / "prototype",
+            staging_root / "prototype",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
+        for staged_path in staging_root.rglob("*"):
+            os.chmod(staged_path, 0o755 if staged_path.is_dir() else 0o644)
+        os.chmod(staging_root, 0o755)
+
+        def cleanup_temp():
+            subprocess.run(
+                [sudo, "-n", "rm", "-rf", str(root)],
+                capture_output=True, text=True, timeout=10,
+            )
+            temp.cleanup()
+
+        self.addCleanup(cleanup_temp)
+        # Use an independently readable staging copy: hosted runner workspaces
+        # may intentionally be private to the checkout owner. Do not relax those
+        # workspace permissions just to launch the service under another UID.
+        # The database and socket directories below retain their own strict modes.
+        os.chmod(root, 0o711)
+        database_dir = root / "private-db"
+        socket_dir = root / "client-ipc"
+        database_path = database_dir / "e09.sqlite"
+        socket_path = socket_dir / "authority.sock"
+        setup = subprocess.run(
+            [
+                sudo, "-n", "install", "-d",
+                "-o", str(service_user.pw_uid), "-g", str(socket_group.gr_gid),
+                "-m", "0700", str(database_dir),
+            ],
+            capture_output=True, text=True, timeout=5,
+        )
+        self.assertEqual(setup.returncode, 0, setup.stderr)
+        setup = subprocess.run(
+            [
+                sudo, "-n", "install", "-d",
+                "-o", str(service_user.pw_uid), "-g", str(socket_group.gr_gid),
+                "-m", "2710", str(socket_dir),
+            ],
+            capture_output=True, text=True, timeout=5,
+        )
+        self.assertEqual(setup.returncode, 0, setup.stderr)
+
+        scope = "world/native-service-owner"
+        service_script = r'''
+import hashlib
+import os
+import sys
+import traceback
+repo_root, database_path, socket_path, observer_uid, socket_gid, scope = sys.argv[1:]
+sys.path.insert(0, repo_root)
+from prototype.e09_authority_runtime import E09AuthorityRuntime
+from prototype.e09_authority_services import E09AuthenticatedWorkload
+from prototype.e09_domain_registry import E09DomainBinding, StaticE09DomainRegistry
+
+identity = E09AuthenticatedWorkload(
+    workload_id="spiffe://integration/observer",
+    issuer_id="issuer:integration-observer",
+    roles=frozenset({"observer"}),
+    scopes=frozenset({scope}),
+    identity_provider="integration-test",
+    authentication_method="test-credential",
+    credential_fingerprint=hashlib.sha256(b"observer").hexdigest(),
+)
+class Authenticator:
+    def authenticate(self, credential):
+        if credential != "observer-test-cert":
+            raise ValueError("unknown test credential")
+        return identity
+class Signer:
+    def sign(self, issuer_id, message):
+        return "integration-test-signature"
+
+runtime = E09AuthorityRuntime(
+    database_path=database_path,
+    socket_path=socket_path,
+    authenticator=Authenticator(),
+    signer=Signer(),
+    domain_registry=StaticE09DomainRegistry({
+        scope: E09DomainBinding("domain:integration", "family:integration",
+                                "registry:integration", "v1"),
+    }),
+    uid_to_credential={int(observer_uid): "observer-test-cert"},
+    socket_gid=int(socket_gid),
+    socket_parent_mode=0o2710,
+    native_ipc=True,
+)
+try:
+    runtime.start()
+    print("READY " + str(os.geteuid()), flush=True)
+    sys.stdin.readline()
+    runtime.close()
+    print("STOPPED", flush=True)
+except BaseException:
+    traceback.print_exc()
+    raise
+'''
+        client_script = r'''
+import json
+import sys
+repo_root, socket_path, scope, episode, event_id = sys.argv[1:]
+sys.path.insert(0, repo_root)
+from prototype.e09_authority_ipc import E09AuthorityIPCClient
+client = E09AuthorityIPCClient(socket_path, timeout=5)
+receipt = client.append_observation(
+    episode_id=episode,
+    event_id=event_id,
+    idempotency_key=event_id,
+    payload={
+        "observation_id": "observation:service-owner",
+        "query_id": "query:service-owner",
+        "scope": scope,
+        "split": "SUPPORT",
+    },
+)
+print(json.dumps({
+    "episode_id": receipt.episode_id,
+    "event_id": receipt.event_id,
+    "sequence_no": receipt.sequence_no,
+    "payload_digest": receipt.payload_digest,
+    "replayed": receipt.replayed,
+}, separators=(",", ":")))
+'''
+        database_probe = "import sys; open(sys.argv[1], 'rb').read(1)"
+        def start_service():
+            process = subprocess.Popen(
+                [
+                    sudo, "-n", "-u", service_user.pw_name, "--",
+                    sys.executable, "-c", service_script,
+                    str(staging_root), str(database_path), str(socket_path),
+                    str(client_user.pw_uid), str(socket_group.gr_gid), scope,
+                ],
+                cwd=str(staging_root), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, text=True,
+            )
+            ready, _, _ = select.select([process.stdout], [], [], 15)
+            if not ready:
+                process.kill()
+                out, err = process.communicate()
+                self.fail(f"Authority service process did not become ready; stdout={out!r}; stderr={err!r}")
+            line = process.stdout.readline().strip()
+            if line != f"READY {service_user.pw_uid}":
+                if process.poll() is None:
+                    process.kill()
+                out, err = process.communicate()
+                self.fail(
+                    "Authority service must run as its own UID; "
+                    f"got line={line!r}, stdout={out!r}, stderr={err!r}"
+                )
+            return process
+
+        def stop_service(process):
+            out, err = process.communicate(input="\n", timeout=15)
+            self.assertEqual(process.returncode, 0, err)
+            self.assertIn("STOPPED", out)
+            return out, err
+
+        def run_client():
+            result = subprocess.run(
+                [
+                    sudo, "-n", "-u", client_user.pw_name, "--",
+                    sys.executable, "-c", client_script,
+                    str(staging_root), str(socket_path), scope, "episode:service-owner",
+                    "episode:service-owner:observation:1",
+                ],
+                cwd=str(staging_root), capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+
+        process = None
+        try:
+            process = start_service()
+            first = run_client()
+            self.assertEqual(first["event_id"], "episode:service-owner:observation:1")
+            self.assertEqual(first["sequence_no"], 1)
+            self.assertFalse(first["replayed"])
+
+            # The service owns a private 0700 directory and 0600 DB. Even a
+            # valid IPC client cannot bypass that boundary with a direct open.
+            probe = subprocess.run(
+                [
+                    sudo, "-n", "-u", client_user.pw_name, "--",
+                    sys.executable, "-c", database_probe, str(database_path),
+                ],
+                capture_output=True, text=True, timeout=5,
+            )
+            self.assertNotEqual(probe.returncode, 0)
+            self.assertIn("PermissionError", probe.stderr)
+
+            socket_meta = subprocess.run(
+                [sudo, "-n", "stat", "-c", "%u %g %a", str(socket_path)],
+                capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual(socket_meta.returncode, 0, socket_meta.stderr)
+            owner_uid, owner_gid, mode = map(int, socket_meta.stdout.split())
+            self.assertEqual(owner_uid, service_user.pw_uid)
+            self.assertEqual(owner_gid, socket_group.gr_gid)
+            self.assertEqual(mode, 660)
+
+            stop_service(process)
+            process = None
+            gone = subprocess.run(
+                [sudo, "-n", "test", "!", "-S", str(socket_path)],
+                capture_output=True, text=True, timeout=5,
+            )
+            self.assertEqual(gone.returncode, 0, "Authority shutdown must remove its socket")
+
+            # Restart the actual service owner against the same private DB.
+            # The stable event identity must replay instead of appending twice.
+            process = start_service()
+            replay = run_client()
+            self.assertEqual(replay["sequence_no"], 1)
+            self.assertEqual(replay["payload_digest"], first["payload_digest"])
+            self.assertTrue(replay["replayed"])
+            stop_service(process)
+            process = None
+        finally:
+            if process is not None and process.poll() is None:
+                try:
+                    process.communicate(input="\n", timeout=10)
+                except Exception:
+                    process.kill()
+                    process.wait(timeout=5)
+ 
     def test_client_cannot_share_database_owner_uid_in_production_mode(self):
         with self.assertRaisesRegex(E09AuthorityRuntimeError, "client UIDs must be distinct"):
             E09AuthorityRuntime(

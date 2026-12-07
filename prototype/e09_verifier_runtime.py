@@ -7,7 +7,9 @@ is granted only to explicitly allowlisted kernel peer UIDs and scopes.
 """
 from __future__ import annotations
 
+import json
 import os
+import socket
 import stat
 from datetime import timedelta
 from pathlib import Path
@@ -46,6 +48,7 @@ class E09VerifierRuntime:
         socket_gid: int,
         receipt_ttl: timedelta = timedelta(minutes=1),
         clock: E09Clock | None = None,
+        health_probe_uids: set[int] | frozenset[int] = frozenset(),
     ) -> None:
         self.snapshot_database_path = Path(snapshot_database_path)
         self.socket_path = Path(socket_path)
@@ -70,8 +73,17 @@ class E09VerifierRuntime:
             raise ValueError("socket_gid must be a non-negative integer")
         if os.geteuid() in normalized:
             raise E09VerifierRuntimeError("verifier clients must use UIDs distinct from the verifier")
+        if not isinstance(health_probe_uids, (set, frozenset)):
+            raise TypeError("health_probe_uids must be a set or frozenset")
+        if any(type(uid) is not int or uid < 0 for uid in health_probe_uids):
+            raise ValueError("health probe UIDs must be non-negative integers")
+        if set(health_probe_uids) & set(normalized):
+            raise E09VerifierRuntimeError("health probe UIDs must be separate from receipt-authorized clients")
+        if os.geteuid() in health_probe_uids:
+            raise E09VerifierRuntimeError("health probe UIDs must be distinct from the Verifier service UID")
         if snapshot_gid not in set(os.getgroups()) | {os.getegid()}:
             raise E09VerifierRuntimeError("verifier process is not a member of the snapshot reader group")
+        self._health_probe_uids = frozenset(health_probe_uids)
         self._uid_to_scopes = normalized
         self._snapshot_gid = snapshot_gid
         self._socket_gid = socket_gid
@@ -125,6 +137,18 @@ class E09VerifierRuntime:
         return {key: value for key, value in request.items() if key != "operation"}
 
     def _dispatch(self, peer: E12A6PeerCredentials, request: dict[str, Any]) -> dict[str, Any]:
+        if request == {"operation": "health@1"}:
+            if peer.uid not in self._health_probe_uids:
+                raise E09VerifierRuntimeError("peer UID is not authorized for verifier readiness probes")
+            if self._store is None:
+                raise E09VerifierRuntimeError("E09 verifier is not started")
+            try:
+                self._store.health_check()
+            except Exception as exc:
+                raise E09VerifierRuntimeError("E09 verifier snapshot is not ready") from exc
+            return {"service": "e09-verifier", "status": "ready", "protocol_version": "e09-verifier-ipc@1"}
+        if peer.uid in self._health_probe_uids:
+            raise E09VerifierRuntimeError("health-only peer UID cannot issue verifier receipts")
         scopes = self._uid_to_scopes.get(peer.uid)
         if scopes is None:
             raise E09VerifierRuntimeError("peer UID has no verifier workload binding")
@@ -165,7 +189,7 @@ class E09VerifierRuntime:
             )
             self._server = E12A6UnixSocketServer(
                 self.socket_path, self._dispatch,
-                allowed_uids=frozenset(self._uid_to_scopes),
+                allowed_uids=frozenset(set(self._uid_to_scopes) | set(self._health_probe_uids)),
                 parent_mode=0o710, socket_mode=0o660, socket_gid=self._socket_gid,
             ).start()
             return self
@@ -187,3 +211,51 @@ class E09VerifierRuntime:
 
     def __exit__(self, exc_type, exc, traceback) -> None:
         self.close()
+
+
+class E09VerifierIPCClient:
+    """Bounded read-only readiness client for the E09 Verifier service."""
+
+    def __init__(self, socket_path: str | Path, *, timeout: float = 1.0) -> None:
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0 < timeout <= 5:
+            raise ValueError("verifier health timeout must be in (0, 5] seconds")
+        self.socket_path = str(socket_path)
+        self.timeout = float(timeout)
+
+    def health(self) -> bool:
+        request = json.dumps(
+            {"operation": "health@1"}, separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8") + b"\n"
+        response = bytearray()
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(self.timeout)
+                client.connect(self.socket_path)
+                client.sendall(request)
+                while b"\n" not in response:
+                    chunk = client.recv(4096 - len(response))
+                    if not chunk:
+                        raise E09VerifierRuntimeError("verifier closed before readiness response")
+                    response.extend(chunk)
+                    if len(response) > 4096:
+                        raise E09VerifierRuntimeError("verifier readiness response exceeds limit")
+        except OSError as exc:
+            raise E09VerifierRuntimeError("E09 verifier readiness probe failed or timed out") from exc
+        line, trailing = bytes(response).split(b"\n", 1)
+        if trailing:
+            raise E09VerifierRuntimeError("verifier returned multiple readiness frames")
+        try:
+            envelope = json.loads(line.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise E09VerifierRuntimeError("verifier readiness response is invalid JSON") from exc
+        expected = {
+            "ok": True,
+            "result": {
+                "service": "e09-verifier",
+                "status": "ready",
+                "protocol_version": "e09-verifier-ipc@1",
+            },
+        }
+        if envelope != expected:
+            raise E09VerifierRuntimeError("verifier readiness response schema is invalid")
+        return True

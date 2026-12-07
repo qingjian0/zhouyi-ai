@@ -7,6 +7,9 @@ to learner processes.
 """
 from __future__ import annotations
 
+import hashlib
+import json
+import math
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -181,6 +184,13 @@ class E09AuthorityService:
         ):
             raise TypeError("learner_binding_resolver must implement resolve")
         self._learner_binding_resolver = learner_binding_resolver
+
+    def health_check(self) -> None:
+        """Perform a bounded, read-only storage probe without exposing store details."""
+        try:
+            self._store.health_check()
+        except Exception as exc:
+            raise E09AuthenticationError("E09 Authority storage is not ready") from exc
 
     def _principal(self, credential: object, *, role: str, scope: str) -> E09AuthenticatedWorkload:
         if not isinstance(scope, str) or not scope.strip():
@@ -575,7 +585,8 @@ class E09AuthorityService:
         """Append a learner commit while copying domain provenance from its observation."""
         required = {
             "prediction_id", "observation_id", "model_version", "learner_track",
-            "decision_status", "query_id", "scope", "split", "interop_commit_digest",
+            "decision_status", "query_id", "scope", "split", "input_digest",
+            "interop_commit_digest",
         }
         if not isinstance(payload, dict) or set(payload) != required:
             raise E09AuthorizationError("prediction commit request must use the exact v0.4 caller schema")
@@ -598,6 +609,13 @@ class E09AuthorityService:
         if observation.get("event_id") not in causation_refs:
             raise E09AuthorizationError("prediction commit must cite its observation event")
         observed = observation["payload"]
+        input_digest = payload["input_digest"]
+        if (not isinstance(input_digest, str) or len(input_digest) != 64
+                or any(char not in "0123456789abcdef" for char in input_digest)
+                or observed.get("payload_ref") != input_digest):
+            raise E09AuthorizationError(
+                "prediction input_digest must exactly match the prior Observation payload_ref"
+            )
         if self._learner_binding_resolver is not None:
             assigned = self._learner_binding_resolver.resolve(
                 episode_id=episode_id, scope=payload["scope"],
@@ -630,10 +648,147 @@ class E09AuthorityService:
             actor_role="learner",
             causation_refs=causation_refs,
             integrity_metadata=_identity_metadata(principal),
-            payload_schema="prediction_commit@4",
+            payload_schema="prediction_commit@5",
             expected_sequence=expected_sequence,
             protocol_version=DOMAIN_BOUND_PROTOCOL_VERSION,
         )
+
+    def read_committed_execution_plan(
+        self,
+        credential: object,
+        *,
+        episode_id: str,
+        observation_event_id: str,
+        prediction_event_id: str,
+        scope: str,
+        learner_track: str,
+    ) -> dict[str, Any]:
+        """Expose only a sealed, committed tool plan to the dedicated executor role.
+
+        The caller must be an exclusively assigned tool_executor workload. The
+        plan is read from the immutable observation payload vault only after a
+        matching learner PredictionCommit has been durably appended.
+        """
+        for field, value in (
+            ("episode_id", episode_id),
+            ("observation_event_id", observation_event_id),
+            ("prediction_event_id", prediction_event_id),
+            ("scope", scope),
+            ("learner_track", learner_track),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise E09AuthorizationError(f"{field} must be non-empty text")
+        principal = self._principal(credential, role="tool_executor", scope=scope)
+        if principal.roles != frozenset({"tool_executor"}):
+            raise E09AuthorizationError("tool executor workload must have exactly the tool_executor role")
+
+        events = self._store.replay_episode(episode_id)
+        observations = [
+            event for event in events
+            if event.get("event_id") == observation_event_id
+            and event.get("event_type") == "observation"
+        ]
+        commits = [
+            event for event in events
+            if event.get("event_id") == prediction_event_id
+            and event.get("event_type") == "prediction_commit"
+        ]
+        if len(observations) != 1 or len(commits) != 1:
+            raise E09AuthorizationError("execution plan requires one exact Observation and PredictionCommit")
+        observation, commit = observations[0], commits[0]
+        if (
+            observation.get("actor_role") != "observer"
+            or commit.get("actor_role") != "learner"
+            or observation.get("protocol_version") != DOMAIN_BOUND_PROTOCOL_VERSION
+            or commit.get("protocol_version") != DOMAIN_BOUND_PROTOCOL_VERSION
+            or commit.get("payload_schema") != "prediction_commit@5"
+            or observation.get("sequence_no", 0) >= commit.get("sequence_no", 0)
+        ):
+            raise E09AuthorizationError("execution plan requires a valid ordered v0.4 event chain")
+        observed = observation.get("payload", {})
+        committed = commit.get("payload", {})
+        if (
+            observation_event_id not in commit.get("causation_refs", [])
+            or committed.get("observation_id") != observed.get("observation_id")
+            or committed.get("query_id") != observed.get("query_id")
+            or committed.get("scope") != scope
+            or observed.get("scope") != scope
+            or committed.get("learner_track") != learner_track
+            or observed.get("learner_track") != learner_track
+            or committed.get("split") != observed.get("split")
+            or committed.get("decision_status") != "PREDICT"
+        ):
+            raise E09AuthorizationError("PredictionCommit does not authorize this exact execution plan")
+        current_domain = self._domain_payload(self._trusted_domain(scope))
+        if current_domain != {
+            field: observed.get(field) for field in current_domain
+        } or current_domain != {
+            field: committed.get(field) for field in current_domain
+        }:
+            raise E09AuthorizationError("execution plan domain provenance is no longer trusted")
+
+        payload_ref = observed.get("payload_ref")
+        input_digest = committed.get("input_digest")
+        if (
+            not isinstance(payload_ref, str)
+            or len(payload_ref) != 64
+            or any(char not in "0123456789abcdef" for char in payload_ref)
+            or input_digest != payload_ref
+            or not isinstance(observed.get("feature_schema_version"), str)
+            or not observed["feature_schema_version"].strip()
+        ):
+            raise E09AuthorizationError("execution plan is not bound to an immutable input payload")
+        try:
+            input_payload = self._store.get_payload(payload_ref)
+        except Exception as exc:
+            raise E09AuthorizationError("committed execution input is unavailable or corrupt") from exc
+        if not isinstance(input_payload, dict):
+            raise E09AuthorizationError("committed execution input must be an object")
+        plan = input_payload.get("execution_plan")
+        required_plan_fields = {
+            "schema", "plan_id", "tool_id", "arguments", "expected_output_schema", "budget",
+        }
+        if not isinstance(plan, dict) or set(plan) != required_plan_fields:
+            raise E09AuthorizationError("committed input does not contain an exact execution plan")
+        if plan.get("schema") != "cpg-ei-execution-plan@1":
+            raise E09AuthorizationError("unsupported CPG-EI execution plan version")
+        for field in ("plan_id", "tool_id"):
+            value = plan.get(field)
+            if (
+                not isinstance(value, str) or not value or len(value) > 128
+                or not value.isascii()
+                or any(not (char.isalnum() or char in "._-:") for char in value)
+            ):
+                raise E09AuthorizationError(f"execution plan {field} is invalid")
+        if not plan["plan_id"][0].isalnum() or not plan["tool_id"][0].isalpha():
+            raise E09AuthorizationError("execution plan IDs must begin with safe identifier characters")
+        if not isinstance(plan.get("arguments"), dict) or not isinstance(
+            plan.get("expected_output_schema"), dict
+        ):
+            raise E09AuthorizationError("execution plan arguments and output schema must be objects")
+        budget = plan.get("budget")
+        if not isinstance(budget, dict) or set(budget) != {
+            "max_output_bytes", "timeout_ms", "max_calls",
+        }:
+            raise E09AuthorizationError("execution plan budget must use the exact bounded schema")
+        for field, maximum in (
+            ("max_output_bytes", 1_048_576),
+            ("timeout_ms", 60_000),
+            ("max_calls", 1),
+        ):
+            value = budget.get(field)
+            if type(value) is not int or not 1 <= value <= maximum:
+                raise E09AuthorizationError(f"execution plan budget {field} is outside policy bounds")
+        try:
+            canonical_json(plan)
+        except Exception as exc:
+            raise E09AuthorizationError("execution plan must be finite canonical JSON data") from exc
+        return {
+            "plan": plan,
+            "plan_digest": digest_payload(plan),
+            "input_digest": input_digest,
+            "prediction_event_id": prediction_event_id,
+        }
 
     def append_evidence_reveal(
         self,
@@ -1069,5 +1224,299 @@ class E09VerifierService:
         )
         if not isinstance(signature, str) or not signature.strip():
             raise E09AuthenticationError("verifier receipt signer returned an invalid signature")
+        receipt["signature"] = signature
+        return receipt
+
+
+    def issue_native_prediction_receipt(
+        self,
+        *,
+        episode_id: str,
+        prediction_event_id: str,
+        candidate_id: str,
+        candidate_version: int,
+        candidate_canonical_expression: str,
+        scope: str,
+        learner_track: str,
+    ) -> dict[str, Any]:
+        """Verify one native prediction/reveal chain and sign its E12-A6 bundle.
+
+        Unlike issue_verification_receipt(), this operation does not consume a
+        branch-merge grant and cannot mint a branch-merge authorization. All
+        event identity, split, input, model, and evaluator lineage is derived
+        from the immutable E09 event chain.
+        """
+        if self._receipt_signer is None:
+            raise E09AuthorizationError("native prediction receipt signer is not configured")
+        if self._domain_registry is None:
+            raise E09AuthorizationError("trusted E09 domain registry is required for native receipts")
+        for name, value in (
+            ("episode_id", episode_id), ("prediction_event_id", prediction_event_id),
+            ("candidate_id", candidate_id), ("scope", scope), ("learner_track", learner_track),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise E09AuthorizationError(f"{name} must be a non-empty string")
+        if (isinstance(candidate_version, bool) or not isinstance(candidate_version, int)
+                or candidate_version < 1):
+            raise E09AuthorizationError("candidate_version must be a positive integer")
+        if not isinstance(candidate_canonical_expression, str) or not candidate_canonical_expression:
+            raise E09AuthorizationError("candidate canonical expression must be non-empty text")
+
+        try:
+            definition = json.loads(candidate_canonical_expression)
+        except (TypeError, ValueError) as exc:
+            raise E09AuthorizationError("native candidate expression is invalid JSON") from exc
+        if canonical_json(definition) != candidate_canonical_expression:
+            raise E09AuthorizationError("native candidate expression must be canonical JSON")
+        if (not isinstance(definition, dict)
+                or definition.get("schema") != "cpg-ei-native-prediction@1"
+                or definition.get("semantic_status") != "HYPOTHESIS_ONLY"
+                or definition.get("scope") != scope
+                or not isinstance(definition.get("track_id"), str)
+                or not definition.get("track_id").strip()):
+            raise E09AuthorizationError("candidate is not a scoped HYPOTHESIS_ONLY native prediction")
+
+        source_refs = definition.get("source_evidence_refs")
+        reveal_ids = definition.get("reveal_event_ids")
+        if (not isinstance(source_refs, list) or not source_refs
+                or any(not isinstance(item, str) or not item.strip() for item in source_refs)
+                or len(source_refs) != len(set(source_refs))):
+            raise E09AuthorizationError("native candidate source evidence refs must be unique and non-empty")
+        if (not isinstance(reveal_ids, list) or len(reveal_ids) != 1
+                or any(not isinstance(item, str) or not item.strip() for item in reveal_ids)):
+            raise E09AuthorizationError("native prediction must bind exactly one evaluator reveal")
+        input_digest = definition.get("input_digest")
+        interop_digest = definition.get("interop_commit_digest")
+        for name, value in (("input_digest", input_digest), ("interop_commit_digest", interop_digest)):
+            if (not isinstance(value, str) or len(value) != 64
+                    or any(char not in "0123456789abcdef" for char in value)):
+                raise E09AuthorizationError(f"native candidate {name} must be lowercase SHA-256")
+
+        try:
+            events = self._store.replay_episode(episode_id)
+        except Exception as exc:
+            raise E09AuthenticationError("native E09 event replay failed") from exc
+        predictions = [event for event in events if event.get("event_id") == prediction_event_id]
+        if len(predictions) != 1:
+            raise E09AuthorizationError("prediction_event_id must identify exactly one E09 event")
+        prediction = predictions[0]
+        prediction_schema = prediction.get("payload_schema")
+        if (prediction.get("event_type") != "prediction_commit"
+                or prediction.get("actor_role") != "learner"
+                or prediction.get("protocol_version") != DOMAIN_BOUND_PROTOCOL_VERSION
+                or prediction_schema not in {"prediction_commit@4", "prediction_commit@5"}):
+            raise E09AuthorizationError("native receipt requires a closed v0.4 learner prediction commit")
+        prediction_payload = prediction.get("payload")
+        if not isinstance(prediction_payload, dict):
+            raise E09AuthorizationError("native prediction commit payload is malformed")
+        expected_event_digest = digest_payload({
+            "event_type": prediction.get("event_type"),
+            "protocol_version": prediction.get("protocol_version"),
+            "payload_schema": prediction.get("payload_schema"),
+            "payload": prediction_payload,
+            "actor_role": prediction.get("actor_role"),
+            "causation_refs": prediction.get("causation_refs"),
+            "integrity_metadata": prediction.get("integrity_metadata"),
+        })
+        if expected_event_digest != prediction.get("payload_digest"):
+            raise E09AuthenticationError("native prediction commit envelope digest verification failed")
+        if prediction_schema == "prediction_commit@5":
+            committed_input_digest = prediction_payload.get("input_digest")
+            observations = [
+                event for event in events
+                if event.get("event_type") == "observation"
+                and event.get("payload", {}).get("observation_id") == prediction_payload.get("observation_id")
+            ]
+            if (
+                len(observations) != 1
+                or not isinstance(committed_input_digest, str)
+                or len(committed_input_digest) != 64
+                or any(char not in "0123456789abcdef" for char in committed_input_digest)
+                or committed_input_digest != observations[0].get("payload", {}).get("payload_ref")
+            ):
+                raise E09AuthorizationError("native @5 receipt must bind the exact immutable observation input")
+        if (prediction_payload.get("scope") != scope
+                or prediction_payload.get("learner_track") != learner_track
+                or prediction_payload.get("interop_commit_digest") != interop_digest):
+            raise E09AuthorizationError("native candidate does not match committed prediction scope/track/digest")
+        prediction_id = prediction_payload.get("prediction_id")
+        expected_candidate_identity = (
+            prediction_id.removeprefix("cpg-ei-native-")
+            if isinstance(prediction_id, str) and prediction_id.startswith("cpg-ei-native-")
+            else None
+        )
+        if (prediction_event_id != f"{episode_id}:prediction:{prediction_id}"
+                or expected_candidate_identity is None
+                or candidate_id != f"cpg-ei-native-prediction:{expected_candidate_identity}"
+                or candidate_version != 1):
+            raise E09AuthorizationError("native candidate identity/version is not derived from the committed prediction")
+
+        observation_id = prediction_payload.get("observation_id")
+        observations = [
+            event for event in events
+            if event.get("event_type") == "observation"
+            and event.get("payload", {}).get("observation_id") == observation_id
+        ]
+        if len(observations) != 1:
+            raise E09AuthorizationError("native prediction must bind exactly one observation")
+        observation = observations[0]
+        observation_payload = observation.get("payload")
+        if (not isinstance(observation_payload, dict)
+                or observation_payload.get("scope") != scope
+                or observation_payload.get("learner_track") != learner_track
+                or observation_payload.get("payload_ref") != input_digest
+                or observation.get("event_id") not in prediction.get("causation_refs", [])):
+            raise E09AuthorizationError("native candidate input digest is not bound to its observation")
+        try:
+            self._store.get_payload(input_digest)
+        except Exception as exc:
+            raise E09AuthenticationError("native observation payload vault verification failed") from exc
+
+        reveal_event_id = reveal_ids[0]
+        reveals = [event for event in events if event.get("event_id") == reveal_event_id]
+        if len(reveals) != 1:
+            raise E09AuthorizationError("native candidate must identify exactly one persisted reveal")
+        reveal = reveals[0]
+        reveal_payload = reveal.get("payload")
+        if (reveal.get("event_type") != "evidence_reveal"
+                or reveal.get("actor_role") != "evaluator"
+                or not isinstance(reveal_payload, dict)
+                or prediction_event_id not in reveal.get("causation_refs", [])):
+            raise E09AuthorizationError("native reveal must be evaluator-authored and causally bound to prediction")
+        feedback = reveal_payload.get("target_or_feedback")
+        if (not isinstance(feedback, dict)
+                or feedback.get("source_evidence_refs") != source_refs):
+            raise E09AuthorizationError("native reveal source evidence lineage differs from candidate")
+        measurement_costs = feedback.get("measurement_cost_by_evidence_ref", {})
+        if (not isinstance(measurement_costs, dict)
+                or set(measurement_costs) - set(source_refs)):
+            raise E09AuthorizationError("native reveal measurement costs reference unknown source evidence")
+        for value in measurement_costs.values():
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not math.isfinite(float(value)) or value < 0):
+                raise E09AuthorizationError("native reveal measurement costs must be finite and non-negative")
+        total_measurement_cost = math.fsum(float(value) for value in measurement_costs.values())
+        if not math.isfinite(total_measurement_cost):
+            raise E09AuthorizationError("native reveal total measurement cost must be finite")
+        if (reveal_payload.get("prediction_id") != prediction_payload.get("prediction_id")
+                or reveal_payload.get("scope") != scope
+                or reveal_payload.get("learner_track") != learner_track
+                or reveal_payload.get("split") != prediction_payload.get("split")
+                or reveal_payload.get("commit_digest") != interop_digest
+                or reveal_payload.get("event_digest") != prediction.get("payload_digest")):
+            raise E09AuthorizationError("native evaluator reveal does not bind exact prediction commit")
+
+        try:
+            redacted = resolve_e09_reveal(
+                self._store,
+                episode_id=episode_id,
+                evidence_ref=reveal_event_id,
+                scope=scope,
+                learner_track=learner_track,
+                measurement_cost=total_measurement_cost,
+                domain_registry=self._domain_registry,
+            )
+        except Exception as exc:
+            raise E09AuthorizationError("native evaluator reveal failed E09 evidence verification") from exc
+        if (redacted.model_version != prediction_payload.get("model_version")
+                or redacted.split_role.value != {
+                    "SUPPORT": "train", "GATE_DEV": "gate_dev",
+                    "GATE_FINAL": "gate_final", "LOCKED_TEST": "locked_test",
+                }.get(prediction_payload.get("split"))):
+            raise E09AuthorizationError("native redacted evidence differs from prediction model/split")
+
+        identity = prediction.get("integrity_metadata", {}).get("authenticated_workload", {})
+        issuer_id = identity.get("issuer_id") if isinstance(identity, dict) else None
+        if not isinstance(issuer_id, str) or not issuer_id.strip():
+            raise E09AuthenticationError("native prediction commit has no authenticated issuer identity")
+        current = self._clock.now()
+        if not isinstance(current, datetime) or current.tzinfo is None:
+            raise E09AuthenticationError("native verifier clock must return a timezone-aware datetime")
+        current = current.astimezone(timezone.utc)
+        expires_at = current + self._receipt_ttl
+        candidate_digest = hashlib.sha256(candidate_canonical_expression.encode("utf-8")).hexdigest()
+        # A receipt is an authorization for one immutable prediction bundle.
+        # Reissuing the exact same binding must reuse its consumption identity:
+        # the Writer may have committed successfully while the response/ACK was
+        # lost. Different event, reveal, candidate, scope, or model bindings
+        # produce a different ID and nonce.
+        receipt_binding = {
+            "schema_version": "e09_native_prediction_receipt@1",
+            "verifier_id": self.verifier_id,
+            "audience": "e12a6-native-prediction-writer",
+            "episode_id": episode_id,
+            "scope": scope,
+            "learner_track": learner_track,
+            "split": prediction_payload["split"],
+            "prediction_event_id": prediction_event_id,
+            "prediction_event_digest": prediction["payload_digest"],
+            "reveal_event_id": reveal_event_id,
+            "reveal_event_digest": reveal["payload_digest"],
+            "interop_commit_digest": interop_digest,
+            "source_evidence_refs": sorted(source_refs),
+            "candidate_id": candidate_id,
+            "candidate_version": candidate_version,
+            "candidate_digest": candidate_digest,
+            "input_digest": input_digest,
+            "model_version": prediction_payload["model_version"],
+            "issuer_id": issuer_id,
+        }
+        receipt_binding_digest = hashlib.sha256(
+            canonical_json(receipt_binding).encode("utf-8")
+        ).hexdigest()
+        receipt_id = "e09-native-" + receipt_binding_digest[:32]
+        nonce = "e09-native-nonce-" + receipt_binding_digest
+        receipt = {
+            "schema_version": "e09_native_prediction_receipt@1",
+            "receipt_id": receipt_id,
+            "nonce": nonce,
+            "audience": "e12a6-native-prediction-writer",
+            "verifier_id": self.verifier_id,
+            "episode_id": episode_id,
+            "scope": scope,
+            "learner_track": learner_track,
+            "split": prediction_payload["split"],
+            "prediction_event_id": prediction_event_id,
+            "prediction_event_digest": prediction["payload_digest"],
+            "interop_commit_digest": interop_digest,
+            "reveal_events": [{
+                "event_id": reveal_event_id,
+                "payload_digest": reveal["payload_digest"],
+            }],
+            "source_evidence_refs": sorted(source_refs),
+            "candidate_id": candidate_id,
+            "candidate_version": candidate_version,
+            "candidate_digest": candidate_digest,
+            "input_digest": input_digest,
+            "model_version": prediction_payload["model_version"],
+            "issuer_id": issuer_id,
+            "issued_at": current.isoformat(),
+            "expires_at": expires_at.isoformat(),
+            "evidence": [{
+                "evidence_id": redacted.evidence_id,
+                "episode_id": redacted.episode_id,
+                "world_family": redacted.world_family,
+                "split_role": redacted.split_role.value,
+                "observation_id": redacted.observation_id,
+                "outcome": redacted.outcome,
+                "model_version": redacted.model_version,
+                "measurement_cost": redacted.measurement_cost,
+                "prediction_commit_step": redacted.prediction_commit_step,
+                "label_visibility_step": redacted.label_visibility_step,
+                "provenance": redacted.provenance,
+                "domain_id": redacted.domain_id,
+                "domain_registry_id": redacted.domain_registry_id,
+                "domain_registry_version": redacted.domain_registry_version,
+            }],
+            "signature_algorithm": "Ed25519",
+            "signature": "",
+        }
+        from prototype.e09_native_prediction_receipt import native_prediction_receipt_signing_bytes
+
+        signature = self._receipt_signer.sign(
+            self.verifier_id, native_prediction_receipt_signing_bytes(receipt),
+        )
+        if not isinstance(signature, str) or not signature.strip():
+            raise E09AuthenticationError("native prediction receipt signer returned an invalid signature")
         receipt["signature"] = signature
         return receipt

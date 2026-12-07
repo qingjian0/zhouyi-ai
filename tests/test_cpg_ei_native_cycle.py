@@ -5,7 +5,7 @@ from prototype.classiang_native import EvidenceRef, Relation as NativeRelation, 
 from prototype.classiang_native_parallel import MODEL_TYPE, ParallelSparseHyperedgeModel
 from prototype.classiang_native_context import yixiang_state_context, yixiang_transition_context
 from prototype.cpg_ei_native_cycle import run_cpg_ei_native_cycle
-from prototype.cpg_ei_native_lifecycle import NativeLifecycleServices
+from prototype.cpg_ei_native_lifecycle import NativeLifecycleInProcessTestServices
 from prototype.cpg_interop import EvidenceSplit
 from prototype.csg_gcr_coordinator import GlobalConstraints
 from prototype.srok0_kernel import Node as SrokNode
@@ -105,10 +105,10 @@ class CpgEiNativeCycleTests(unittest.TestCase):
                 item.exchange.inference.evidence_refs,
             )
 
-    @patch("prototype.cpg_ei_native_cycle.persist_native_interop_exchange")
+    @patch("prototype.cpg_ei_native_cycle.persist_native_interop_exchange_in_process_for_tests")
     def test_cycle_automatically_persists_each_candidate_when_services_are_supplied(self, persist):
         graph, nodes, relation, transform = fixture()
-        services = NativeLifecycleServices(
+        services = NativeLifecycleInProcessTestServices(
             authority=object(), e09_store=object(), ledger=object(),
             domain_registry=object(), observer_credential=object(),
             learner_credential=object(), evaluator_credential=object(),
@@ -128,7 +128,7 @@ class CpgEiNativeCycleTests(unittest.TestCase):
             query_id="query:cycle-persist", scope="worldline:cycle-test",
             episode_id="episode:cycle", learner_track="classiang-native",
             split=EvidenceSplit.SUPPORT,
-            lifecycle_services=services,
+            in_process_test_services=services,
             constraints=GlobalConstraints(result_limit=3), srok_limit=3,
         )
         self.assertEqual(result.lifecycle_status, "PERSISTED")
@@ -143,13 +143,13 @@ class CpgEiNativeCycleTests(unittest.TestCase):
 
     def test_cycle_rejects_incomplete_evaluator_feedback_before_any_persistence(self):
         graph, nodes, relation, transform = fixture()
-        services = NativeLifecycleServices(
+        services = NativeLifecycleInProcessTestServices(
             authority=object(), e09_store=object(), ledger=object(),
             domain_registry=object(), observer_credential=object(),
             learner_credential=object(), evaluator_credential=object(),
             feedback_by_evidence_id={},
         )
-        with patch("prototype.cpg_ei_native_cycle.persist_native_interop_exchange") as persist:
+        with patch("prototype.cpg_ei_native_cycle.persist_native_interop_exchange_in_process_for_tests") as persist:
             with self.assertRaisesRegex(ValueError, "cover exactly the cycle evidence"):
                 run_cpg_ei_native_cycle(
                     relation, transform, nodes, graph, FakeNativeModel(),
@@ -158,7 +158,7 @@ class CpgEiNativeCycleTests(unittest.TestCase):
                     query_id="query:cycle-feedback-gap", scope="worldline:cycle-test",
                     episode_id="episode:cycle", learner_track="classiang-native",
                     split=EvidenceSplit.SUPPORT,
-                    lifecycle_services=services,
+                    in_process_test_services=services,
                     constraints=GlobalConstraints(result_limit=2), srok_limit=2,
                 )
             persist.assert_not_called()

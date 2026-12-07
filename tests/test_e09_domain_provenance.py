@@ -11,7 +11,7 @@ from prototype.e09_e12a6_evidence_bridge import (
     E09EvidenceBindingError, resolve_e09_reveal,
 )
 from prototype.shared_evidence_protocol import (
-    DOMAIN_BOUND_PROTOCOL_VERSION, ProtocolError, SQLiteEvidenceStore,
+    DOMAIN_BOUND_PROTOCOL_VERSION, ProtocolError, SQLiteEvidenceStore, digest_payload,
 )
 
 
@@ -72,12 +72,16 @@ class E09DomainProvenanceTests(unittest.TestCase):
 
     def append_observation(self):
         event_id = f"{self.episode}:observation:obs-1"
+        input_payload = {"query": "query-1", "episode_id": self.episode}
+        input_digest = digest_payload(input_payload)
+        self.store.put_payload(input_digest, input_payload)
         receipt = self.authority.append_observation(
             "observer", episode_id=self.episode, event_id=event_id,
             idempotency_key=event_id,
             payload={
                 "observation_id": "obs-1", "query_id": "query-1",
                 "scope": self.scope, "split": "SUPPORT",
+                "payload_ref": input_digest, "feature_schema_version": "test-input-v1",
             },
         )
         return event_id, receipt
@@ -94,6 +98,7 @@ class E09DomainProvenanceTests(unittest.TestCase):
                 "model_version": "model-1", "learner_track": "track-1",
                 "decision_status": "PREDICT", "query_id": "query-1",
                 "scope": self.scope, "split": "SUPPORT",
+                "input_digest": self.store.replay_episode(self.episode)[0]["payload"]["payload_ref"],
                 "interop_commit_digest": digest,
             },
         )
@@ -118,7 +123,7 @@ class E09DomainProvenanceTests(unittest.TestCase):
         event_id, _ = self.append_observation()
         event = next(e for e in self.store.replay_episode(self.episode) if e["event_id"] == event_id)
         self.assertEqual(event["protocol_version"], DOMAIN_BOUND_PROTOCOL_VERSION)
-        self.assertEqual(event["payload_schema"], "observation@4")
+        self.assertEqual(event["payload_schema"], "observation@6")
         self.assertEqual(event["actor_role"], "observer")
         self.assertEqual(event["payload"]["domain_id"], "domain:trusted-a")
         self.assertEqual(event["payload"]["world_family"], "family:trusted-a")
@@ -156,8 +161,54 @@ class E09DomainProvenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(E09AuthorizationError, "missing or revoked"):
             self.append_observation()
 
+    def test_prediction_commit_v04_closed_schema_remains_compatible(self):
+        observation_event, _ = self.append_observation()
+        binding = self.registry.resolve(self.scope)
+        commit_payload = {
+            "prediction_id": "pred-legacy-v04",
+            "observation_id": "obs-1",
+            "model_version": "model-legacy",
+            "learner_track": "track-1",
+            "decision_status": "PREDICT",
+            "query_id": "query-1",
+            "scope": self.scope,
+            "split": "SUPPORT",
+            "interop_commit_digest": hashlib.sha256(b"pred-legacy-v04").hexdigest(),
+            "domain_id": binding.domain_id,
+            "world_family": binding.world_family,
+            "domain_registry_id": binding.registry_id,
+            "domain_registry_version": binding.registry_version,
+        }
+        metadata = {"authenticated_workload": {
+            "workload_id": "spiffe://test/learner", "issuer_id": "issuer:learner",
+            "identity_provider": "test-spiffe", "authentication_method": "mTLS",
+            "credential_fingerprint": hashlib.sha256(b"learner").hexdigest(),
+        }}
+        receipt = self.store.append_event(
+            episode_id=self.episode,
+            event_id=f"{self.episode}:prediction:legacy-v04",
+            event_type="prediction_commit",
+            idempotency_key="legacy-v04",
+            payload=commit_payload,
+            actor_role="learner",
+            causation_refs=[observation_event],
+            integrity_metadata=metadata,
+            payload_schema="prediction_commit@4",
+            protocol_version=DOMAIN_BOUND_PROTOCOL_VERSION,
+        )
+        stored = next(
+            event for event in self.store.replay_episode(self.episode)
+            if event["event_id"] == receipt.event_id
+        )
+        self.assertEqual(stored["payload_schema"], "prediction_commit@4")
+        self.assertNotIn("input_digest", stored["payload"])
+
     def test_commit_cannot_relabel_observation_domain(self):
         observation_event, _ = self.append_observation()
+        observation_payload = next(
+            event["payload"] for event in self.store.replay_episode(self.episode)
+            if event["event_id"] == observation_event
+        )
         binding = self.registry.resolve(self.scope)
         metadata = {"authenticated_workload": {
             "workload_id": "spiffe://test/learner", "issuer_id": "issuer:learner",
@@ -169,6 +220,7 @@ class E09DomainProvenanceTests(unittest.TestCase):
             "model_version": "model-1", "learner_track": "track-1",
             "decision_status": "PREDICT", "query_id": "query-1",
             "scope": self.scope, "split": "SUPPORT",
+            "input_digest": observation_payload["payload_ref"],
             "interop_commit_digest": hashlib.sha256(b"pred-bad").hexdigest(),
             "domain_id": "domain:attacker", "world_family": "family:attacker",
             "domain_registry_id": binding.registry_id,
@@ -180,7 +232,7 @@ class E09DomainProvenanceTests(unittest.TestCase):
                 event_type="prediction_commit", idempotency_key="commit-bad",
                 payload=payload, actor_role="learner",
                 causation_refs=[observation_event], integrity_metadata=metadata,
-                payload_schema="prediction_commit@4",
+                payload_schema="prediction_commit@5",
                 protocol_version=DOMAIN_BOUND_PROTOCOL_VERSION,
             )
 

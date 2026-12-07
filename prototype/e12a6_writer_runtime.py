@@ -9,7 +9,7 @@ import fcntl
 import os
 import stat
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from prototype.e09_authority_services import E09Clock
 from prototype.e12a6_writer_service import (
@@ -111,6 +111,7 @@ class E12A6WriterRuntime:
         trusted_verifier_id: str,
         scope: str,
         clock: E09Clock | None = None,
+        native_receipt_issuer: Any | None = None,
     ) -> None:
         self.database_path = Path(database_path)
         self._lock = E12A6WriterProcessLock(
@@ -134,6 +135,7 @@ class E12A6WriterRuntime:
                 receipt_signature_verifier=receipt_signature_verifier,
                 trusted_verifier_id=trusted_verifier_id,
                 clock=clock,
+                native_receipt_issuer=native_receipt_issuer,
             )
         except Exception:
             try:
@@ -146,6 +148,18 @@ class E12A6WriterRuntime:
                 finally:
                     self._lock.release()
             raise
+
+    def health_check(self) -> None:
+        """Perform a read-only SQLite liveness check without exposing writer state."""
+        memory = self._memory
+        if memory is None or self.service is None:
+            raise E12A6WriterRuntimeError("E12-A6 writer runtime is not ready")
+        try:
+            row = memory.db.execute("SELECT 1").fetchone()
+        except Exception as exc:
+            raise E12A6WriterRuntimeError("E12-A6 writer storage is not ready") from exc
+        if row is None or row[0] != 1:
+            raise E12A6WriterRuntimeError("E12-A6 writer storage is not ready")
 
     def close(self) -> None:
         memory, self._memory = self._memory, None

@@ -1,3 +1,4 @@
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -6,6 +7,7 @@ from prototype.e12a6_unix_socket import E12A6IPCError, E12A6PeerCredentials
 from prototype.e12a6_uds_writer_application import (
     E12A6UDSProtocolError,
     E12A6UDSWriterApplication,
+    E12A6UDSWriterClient,
     decode_submit_request,
 )
 
@@ -110,6 +112,106 @@ class E12A6UDSWriterApplicationTests(unittest.TestCase):
         with self.assertRaises(E12A6IPCError):
             app._dispatch(E12A6PeerCredentials(pid=100, uid=1202, gid=1202), {})
         self.assertEqual(service.calls, [])
+
+    def test_native_request_asks_writer_to_obtain_receipt_from_e09(self):
+        from prototype.e12a6_uds_writer_application import decode_native_submit_request
+
+        request = {
+            "version": 1,
+            "operation": "submit_native_prediction_bundle",
+            "scope": "world/native",
+            "episode_id": "episode",
+            "prediction_event_id": "episode:prediction:p1",
+            "learner_track": "learner-track",
+            "candidate": {
+                "candidate_id": "candidate-1", "version": 1,
+                "canonical_expression": "{\"schema\":\"cpg-ei-native-prediction@1\"}",
+                "proposer_family": "operator-track", "supporting_families": ["operator-track"],
+                "input_types": ["native_composition_query"], "operator": "CPG_EI_NATIVE_PREDICTION",
+                "conditions": [], "uncertainty": 1.0, "complexity": 1,
+                "proposal_cost": 0.0, "parent_refs": [], "evidence_ids": ["episode:reveal:p1"],
+                "state": "observed",
+            },
+        }
+        decoded = decode_native_submit_request(request)
+        self.assertEqual(decoded["prediction_event_id"], "episode:prediction:p1")
+        self.assertEqual(decoded["learner_track"], "learner-track")
+        self.assertNotIn("receipt", decoded)
+        request["receipt"] = {"forged": True}
+        with self.assertRaises(E12A6UDSProtocolError):
+            decode_native_submit_request(request)
+
+    def test_health_probe_is_separate_from_writer_submitter_identity(self):
+        health_uid, writer_uid, gid = 1203, 1201, 1201
+        app = E12A6UDSWriterApplication.__new__(E12A6UDSWriterApplication)
+        app._health_probe_uids = frozenset({health_uid})
+        app._mapping = {(writer_uid, gid): object()}
+        app._runtime = SimpleNamespace(
+            service=object(),
+            health_check=lambda: None,
+        )
+        health_peer = E12A6PeerCredentials(pid=100, uid=health_uid, gid=gid)
+        self.assertEqual(
+            app._dispatch(health_peer, {"version": 1, "operation": "health"}),
+            {"service": "e12a6-writer", "status": "ready", "version": 1},
+        )
+        with self.assertRaisesRegex(E12A6IPCError, "no configured workload binding"):
+            app._dispatch(
+                health_peer,
+                {"version": 1, "operation": "submit_authorized_merge_candidate"},
+            )
+        writer_peer = E12A6PeerCredentials(pid=101, uid=writer_uid, gid=gid)
+        with self.assertRaisesRegex(E12A6IPCError, "not authorized for writer readiness"):
+            app._dispatch(writer_peer, {"version": 1, "operation": "health"})
+
+    def test_writer_health_client_uses_bounded_deadline_and_closed_response(self):
+        response = (
+            json.dumps({
+                "ok": True,
+                "result": {
+                    "service": "e12a6-writer",
+                    "status": "ready",
+                    "version": 1,
+                },
+            }, separators=(",", ":")) + "\n"
+        ).encode()
+
+        class FakeSocket:
+            def __init__(self, payload):
+                self.payload = payload
+                self.sent = b""
+                self.timeout = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, traceback):
+                return False
+
+            def settimeout(self, value):
+                self.timeout = value
+
+            def connect(self, path):
+                self.path = path
+
+            def sendall(self, payload):
+                self.sent = payload
+
+            def recv(self, size):
+                payload, self.payload = self.payload, b""
+                return payload
+
+        fake = FakeSocket(response)
+        client = E12A6UDSWriterClient("/tmp/writer-health.sock", timeout=4.0)
+        with patch("prototype.e12a6_uds_writer_application.socket.socket", return_value=fake):
+            self.assertTrue(client.health())
+        self.assertEqual(fake.timeout, 1.0)
+        self.assertEqual(json.loads(fake.sent), {"version": 1, "operation": "health"})
+
+        malformed = FakeSocket(b'{"ok":true,"result":{"status":"ready"}}\n')
+        with patch("prototype.e12a6_uds_writer_application.socket.socket", return_value=malformed):
+            with self.assertRaisesRegex(E12A6IPCError, "response schema"):
+                client.health()
 
     def test_shutdown_keeps_writer_runtime_open_until_server_drains(self):
         class Server:

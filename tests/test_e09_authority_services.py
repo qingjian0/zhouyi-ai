@@ -160,11 +160,15 @@ class E09AuthorityServiceTests(unittest.TestCase):
     def _prior_prediction(self):
         observation_id = "obs-1"
         observation_event = f"{self.episode}:observation:{observation_id}"
+        input_payload = {"query": observation_id}
+        input_digest = digest_payload(input_payload)
+        self.store.put_payload(input_digest, input_payload)
         self.authority.append_observation(
             "observer-cert", episode_id=self.episode, event_id=observation_event,
             idempotency_key=observation_event,
             payload={"observation_id": observation_id, "query_id": observation_id,
-                     "scope": self.scope, "split": "SUPPORT"},
+                     "scope": self.scope, "split": "SUPPORT",
+                     "payload_ref": input_digest, "feature_schema_version": "test-input-v1"},
         )
         prediction_id = "prediction-1"
         commit_event = f"{self.episode}:prediction:{prediction_id}"
@@ -175,7 +179,8 @@ class E09AuthorityServiceTests(unittest.TestCase):
             payload={"prediction_id": prediction_id, "observation_id": observation_id,
                      "query_id": observation_id, "scope": self.scope, "split": "SUPPORT",
                      "model_version": "model-1", "learner_track": self.track,
-                     "decision_status": "PREDICT", "interop_commit_digest": semantic_digest},
+                     "decision_status": "PREDICT", "input_digest": input_digest,
+                     "interop_commit_digest": semantic_digest},
         )
         reveal_ref = f"{self.episode}:reveal:{prediction_id}"
         self.authority.append_evidence_reveal(
@@ -452,11 +457,17 @@ class E09AuthorityServiceTests(unittest.TestCase):
             learner_binding_resolver=resolver,
         )
         observation_event = f"{self.episode}:bound-observation"
+        uploaded = authority.put_observation_input(
+            "observer-cert", episode_id=self.episode, scope=self.scope,
+            learner_track=self.track, feature_schema_version="test-input-v1",
+            payload={"query": "bound-query"},
+        )
         authority.append_observation(
             "observer-cert", episode_id=self.episode, event_id=observation_event,
             idempotency_key=observation_event,
             payload={"observation_id": "bound-obs", "query_id": "bound-query",
-                     "scope": self.scope, "split": "SUPPORT", "learner_track": self.track},
+                     "scope": self.scope, "split": "SUPPORT", "learner_track": self.track,
+                     **uploaded},
         )
         stored = self.store.replay_episode(self.episode)[0]["payload"]
         self.assertEqual(stored["learner_track"], self.track)
@@ -467,6 +478,7 @@ class E09AuthorityServiceTests(unittest.TestCase):
             "query_id": "bound-query", "scope": self.scope, "split": "SUPPORT",
             "model_version": "model-1", "learner_track": self.track,
             "decision_status": "PREDICT",
+            "input_digest": uploaded["payload_ref"],
             "interop_commit_digest": hashlib.sha256(b"bound-prediction").hexdigest(),
         }
         authority.append_prediction_commit(
@@ -525,6 +537,7 @@ class E09AuthorityServiceTests(unittest.TestCase):
                 "query_id": "bridge-query", "scope": self.scope, "split": "SUPPORT",
                 "model_version": model_version,
                 "learner_track": self.track, "decision_status": "PREDICT",
+                "input_digest": uploaded["payload_ref"],
                 "interop_commit_digest": commit_digest,
             },
         )

@@ -165,8 +165,13 @@ def resolve_e09_reveal(
     cp = commit.get("payload")
     if commit.get("protocol_version") != protocol_version:
         raise E09EvidenceBindingError("prediction commit protocol version differs from reveal")
-    if protocol_version == DOMAIN_BOUND_PROTOCOL_VERSION and commit.get("payload_schema") != "prediction_commit@4":
-        raise E09EvidenceBindingError("v0.4 commit requires the closed prediction_commit@4 schema")
+    commit_schema = commit.get("payload_schema")
+    if protocol_version == DOMAIN_BOUND_PROTOCOL_VERSION and commit_schema not in {
+        "prediction_commit@4", "prediction_commit@5",
+    }:
+        raise E09EvidenceBindingError(
+            "v0.4 commit requires closed prediction_commit@4 or prediction_commit@5 schema"
+        )
     if commit.get("sequence_no", 0) >= reveal.get("sequence_no", 0):
         raise E09EvidenceBindingError("prediction commit must precede evidence reveal")
     if cp.get("scope") != scope or cp.get("split") != split:
@@ -231,6 +236,16 @@ def resolve_e09_reveal(
     # immutable digest-verified input before their reveal can enter E12-A6.
     if observation_schema in ("observation@6", "observation@7"):
         payload_ref = op.get("payload_ref")
+        if commit_schema == "prediction_commit@5":
+            input_digest = cp.get("input_digest")
+            if (
+                not isinstance(input_digest, str) or len(input_digest) != 64
+                or any(char not in "0123456789abcdef" for char in input_digest)
+                or input_digest != payload_ref
+            ):
+                raise E09EvidenceBindingError(
+                    "prediction_commit@5 input_digest does not match the immutable observation payload_ref"
+                )
         feature_schema = op.get("feature_schema_version")
         if not isinstance(payload_ref, str) or not isinstance(feature_schema, str) or not feature_schema:
             raise E09EvidenceBindingError("payload-vault observation binding is incomplete")
