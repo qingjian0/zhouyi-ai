@@ -73,3 +73,18 @@
 ### 2026-12-04 GPT-6 对既有 M19 候选复用建议的文本预审
 
 `classical_existing_claims_gpt6_text_only_review_2026-12-04.json` 复用 M19 队列 artifact 15501282259 中的 16 条既有候选建议，并对照对应 M1 绑定文本及其上下文执行 GPT-6 单模型语义预审：11 条保留为候选、4 条建议修订后再复用、1 条因《墨经》句读/术语问题暂缓。该报告不是两名独立审阅者或独立仲裁结果，不修改 M19 状态、来源认证、权利回执、M2 Gold spans 或训练资格；Gold 与训练资格仍为 0。
+
+
+## Core-16 批量原文定位（2026-12-06）
+
+- `classical_core16_batch_inventory_v1.jsonl`：645 条来源记录索引，固定 11 个未排除来源候选的 commit/blob；另 5 部明确四库本只保留排除记录。
+- `classical_core16_text_unit_inventory_v1.jsonl`：2,880 条文本单元定位记录，分别用 JSONL 行字段或 JSON Pointer 回链原始文本；不复制原文，不自动分层，不赋予 Gold/训练资格。
+- 汇总报告：`classical_core16_batch_inventory_report_v1.json`、`classical_core16_text_unit_inventory_report_v1.json`。分类口径明确区分 4 部非四库来源描述已识别、1 部谱系待解析、6 部来源/底本未决、5 部四库排除。
+
+
+### 《周易》ECT-KRP 经传结构候选
+
+- `zhouyi_ect_source_record_structure_v1.jsonl`：固定 KR1a0001 上游文件 69 条记录的结构索引；按源文本符号序列识别 64 个卦条目候选和 5 个十翼篇章候选。
+- `zhouyi_ect_explicit_marker_segments_v1.jsonl`：按“彖曰 / 象曰 / 文言曰”显式标记拆出的 578 个 UTF-8 解码字段候选区间。
+- 第 18、29、39 条的多余前置卦符异常原样保留；没有改写原文。偏移只在解码后的 text 字段内，不是 JSONL 文件字节偏移。全部非 Gold、非训练资格。
+- 结构复算器：`../prototype/zhouyi_ect_record_segmenter.py`；Schema：`../schemas/zhouyi-ect-record-structure.schema.json`、`../schemas/zhouyi-ect-marker-segment.schema.json`。

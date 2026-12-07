@@ -1,0 +1,495 @@
+{
+  "schema_version": "yixiang-supplement-source-candidates-v1",
+  "audit_date": "2026-12-05",
+  "repository": "qingjian0/zhouyi-ai",
+  "policy": {
+    "exclude_siku_quanshu": true,
+    "separate_work_edition_witness_facsimile_digital_transcription": true,
+    "repository_license_is_not_item_level_training_authorization": true,
+    "gold_admission_requires_existing_pipeline": true,
+    "training_eligible_count": 0
+  },
+  "candidates": [
+    {
+      "work_id": "tai_xuan_jing",
+      "title": "太玄經",
+      "priority": "P0",
+      "status": "non_siku_git_candidate_metadata_reviewed",
+      "source": {
+        "repository": "kanripo/KR3g0001",
+        "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+        "path": "KR3g0001_001.txt",
+        "blob_sha1": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+        "base_edition": "SBCK",
+        "witness": "SBCK",
+        "source_header": "SB03n0075-001太玄經-卷第一"
+      },
+      "catalog_witness": {
+        "institution": "National Central Library Taiwan",
+        "record_id": "06407",
+        "edition": "明嘉靖三年郝梁萬玉堂覆刊宋兩浙茶鹽司本",
+        "extent": "十卷，附說玄一卷、釋文一卷",
+        "record_url": "https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=3ddac57ef1864085a091cc3b74036ca6fDcyNjUy0.d_DyKMyoukL1DmYl3s5ODMqZeFRoX1qQVF1I0P8Ma74_&page="
+      },
+      "notes": [
+        "Git file header explicitly identifies SBCK base edition and witness.",
+        "Text contains commentary/explanatory layers; separate Yang Xiong base text, Fan Wang explanations, Lin Yü's Shuo Xuan and other layers.",
+        "CText library describes the Sibu Congkan first edition as a facsimile of the Ming Wanyu Tang reprint of a Song Zhejiang Tea-and-Salt司 edition; exact identity should be checked against the NCL catalog copy before treating as same physical witness."
+      ],
+      "rights_status": "not_reviewed",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "work_id": "jing_shi_yi_zhuan",
+      "title": "京氏易傳",
+      "priority": "P0",
+      "status": "non_siku_git_candidate_metadata_reviewed",
+      "source": {
+        "repository": "kanripo/KR3g0030",
+        "commit": "42da545025dbfb453cc7503a5e9793d3a3a09377",
+        "path": "KR3g0030_001.txt",
+        "blob_sha1": "ff4248cb466664e9ba2c166be4226f4144e44167",
+        "base_edition": "SBCK",
+        "witness": "SBCK",
+        "source_header": "SB01n0001-001京氏易傳-卷上"
+      },
+      "catalog_witness": {
+        "catalog": "Chinese Text Project library",
+        "edition": "四部叢刊初編第43冊，景上海涵芬樓藏明天一閣刊本，三卷",
+        "record_url": "https://ctext.org/library.pl?if=gb&node=47093"
+      },
+      "additional_witness": {
+        "institution": "National Central Library Taiwan",
+        "record_id": "15242-0007",
+        "edition": "明嘉靖間四明范氏刊配補清刊本，三卷",
+        "record_url": "https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=8f6da1d26ecd4f2bb68873d51e70161cfDUzNjkw0.F2ScApcqQA7VoWP_iw6V9wL6jBpr7iYiwKqNhZLPqOA_&page=96"
+      },
+      "notes": [
+        "Git file header explicitly identifies SBCK base edition and witness.",
+        "CText catalog identifies the Sibu Congkan source as a facsimile of a Ming Tianyi Ge edition; the NCL Fan-family copy is a separate mixed Ming/Qing witness and must not be assumed identical.",
+        "Separate Jing Fang text from Lu Ji commentary and record the textual status of appendices."
+      ],
+      "rights_status": "not_reviewed",
+      "gold_admitted": false,
+      "training_eligible": false
+    },
+    {
+      "work_id": "huang_ji_jing_shi",
+      "title": "皇極經世",
+      "priority": "P0",
+      "status": "non_siku_candidate_source_metadata_conflict",
+      "source": {
+        "repository": "kanripo/KR5d0063",
+        "commit": "d2b078b9a28767f69c1cd22c03e5fa00b0cf0c76",
+        "path": "KR5d0063_001.txt",
+        "blob_sha1": "967818a271c683797dd6dfc079d9d35b83b42fbd",
+        "base_edition": "HFL",
+        "witness": "HFL",
+        "readme_label": "正統道藏・涵芬樓版",
+        "source_header": "正統道藏，三家本，1988，23—1 十二卷 太玄部"
+      },
+      "catalog_witness": {
+        "institution": "National Central Library Taiwan",
+        "record_id": "06424",
+        "edition": "明萬曆九年臨武劉堯晦刊《皇極經世全書》十六卷",
+        "record_url": "https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=2322a8d6da0143bc9527bbc7cf1cf4b1fDcyNjcw0.l8jFTAHsq9uQS1YRQIsctPmaiVo_CkVPmjcq7_WqpA8_&page="
+      },
+      "notes": [
+        "Kanripo Readme distinguishes HFL (ZhengTong Daozang Hanfenlou edition) from ZTDZ (ZhengTong Daozang Sanjia edition).",
+        "The file SOURCE metadata names the 1988 Sanjia edition while BASEEDITION/WITNESS are HFL; resolve this mismatch before treating the transcription lineage as established.",
+        "The 1581 Ming edition is an independent cataloged witness, not yet proven identical to the Kanripo transcription.",
+        "Preserve tables, diagrams, chronological structures and the separate Guanwu chapters; do not flatten them into prose.",
+        "Cross-check: the official KR-Catalog KR3g0005 entry explicitly identifies the separate 14-juan Wenyuange Siku Quanshu edition (WYG). This does not by itself identify KR5d0063, but it cannot support a non-Siku claim for KR5d0063; keep the latter blocked until its HFL/ZTDZ metadata conflict is resolved.",
+        "A direct scan witness is now located: NCL catalog 06424 (1581 Liu Yaohui edition) is represented by two Commons PDFs totaling 1,457 PDF pages and 112,389,516 bytes. Commons applies PDM 1.0 / PD-scan labels to the mechanical scans, but this is not treated as a project-level training rights receipt. The two PDF page sequences still require mapping to the 25 physical fascicles and printed folios.",
+        "Bibliographic structure from Xie Hui (2024): 50 main chapters in 10 juan; Guanwunei 12 chapters in 1 juan; Guanwuwai Yanyi 3 juan (each upper/middle/lower); Yuqiao Wendui 1 juan; appendix 1 juan. Liu Yaohui's preface reports checking the Daozang and later acquiring a good copy said to match it; this is a provenance claim in the preface, not yet verified by collation. Preserve the five textual strata separately and map them against scan fascicles before transcription."
+      ],
+      "rights_status": "not_reviewed",
+      "gold_admitted": false,
+      "training_eligible": false,
+      "excluded_catalog_witness": {
+        "repository": "kanripo/KR-Catalog",
+        "path": "KR/KR3g.txt",
+        "catalog_id": "KR3g0005",
+        "edition": "四庫全書文淵閣版",
+        "source": "四庫全書 文淵閣版, V803.5, p291",
+        "extent": "14卷",
+        "version": "WYG",
+        "exclusion_reason": "This is a distinct catalog entry explicitly identifying the Wenyuange Siku Quanshu edition; do not use it as a non-Siku witness or conflate it with KR5d0063.",
+        "must_not_use_as_non_siku": true,
+        "record_url": "https://github.com/kanripo/KR-Catalog/blob/master/KR/KR3g.txt"
+      },
+      "scan_witness": {
+        "provider": "Wikimedia Commons; source institution National Central Library Taiwan",
+        "source_catalog_record_id": "06424",
+        "source_catalog_url": "https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=2322a8d6da0143bc9527bbc7cf1cf4b1fDcyNjcw0.l8jFTAHsq9uQS1YRQIsctPmaiVo_CkVPmjcq7_WqpA8_&page=",
+        "edition": "明萬曆辛巳九年（1581）臨武劉堯晦刊本《皇極經世全書》",
+        "extent": "十六卷；館藏25冊；線裝",
+        "files": [
+          {
+            "file": "NCL-06424 1 皇極經世全書.pdf",
+            "url": "https://commons.wikimedia.org/wiki/File:NCL-06424_1_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96%E5%85%A8%E6%9B%B8.pdf",
+            "pages": 1000,
+            "size_bytes": 73253580,
+            "dimensions_px": "1754×1835",
+            "rights_assertion": "Commons PDM 1.0 / PD-scan (PD-old)",
+            "sha1": null
+          },
+          {
+            "file": "NCL-06424 2 皇極經世全書.pdf",
+            "url": "https://commons.wikimedia.org/wiki/File:NCL-06424_2_%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96%E5%85%A8%E6%9B%B8.pdf",
+            "pages": 457,
+            "size_bytes": 39135936,
+            "dimensions_px": "1754×1247",
+            "rights_assertion": "Commons PDM 1.0 / PD-scan (PD-old)",
+            "sha1": "fcf8b4af8405e439be4ebaece518ee1c738e8dff"
+          }
+        ],
+        "total_pages": 1457,
+        "total_size_bytes": 112389516,
+        "scan_rights_status": "Commons marks the mechanical scans PDM/PD-scan; project-level jurisdictional and training-use review remains pending",
+        "item_level_training_authorization": false,
+        "transcription_match_status": "not_transcribed_or_aligned",
+        "note": "Two Commons PDFs are separate scan parts of the same cataloged NCL holding; do not assume their PDF page numbers equal printed folios or fascicle sequence until collation.",
+        "scholarship": {
+          "source_title": "谢辉：《邵雍〈皇极经世〉版本考略》",
+          "publication": "《天一阁文丛》第21辑，浙江古籍出版社，2024年4月；网络刊载注明据Word文档，文字略有改动",
+          "url": "https://www.sohu.com/a/803263949_121124384",
+          "bibliographic_structure": {
+            "main_text": "《皇极经世》五十篇十卷",
+            "inner": "《观物内篇》十二篇一卷",
+            "outer": "《观物外篇衍义》三卷（每卷分上、中、下）",
+            "dialogue": "《渔樵问对》一卷",
+            "appendix": "附集一卷，含《洛阳怀古赋》《无名公传》《击壤集序》《劝学》《诫子孙》《太玄论》《文中子赞》"
+          },
+          "lineage_note": "刘尧诲序称其曾于武当山检读《道藏》，出山后于衡郡购得善本，并称与道藏本无异；这是序文所述的版本关系线索，不等于已完成逐字校勘。",
+          "scholarly_caution": "研究指出刘尧诲1581本与徐必达1606本并非相因袭；刘本不可简单视为道藏本的机械翻刻，也不能在未逐叶对勘前称其为完全独立的文本谱系。",
+          "structure_verified_against_scan": false,
+          "additional_findings": {
+            "article_date": "2024-08-26",
+            "article_url": "https://www.sohu.com/a/803599385_523187",
+            "dao_zang_structure": "12卷；前十卷为前五十篇表格，卷十一为观物篇五十一至六十二，卷十二为观物外篇上下；其中卷十一篇号存在误标。",
+            "1581_liu_textual_relationship": "谢辉指出刘尧诲本前五十篇表格部分与《道藏》本文字出入较多；《观物内篇》分段与文字更接近《性理大全》本。",
+            "preface_claim_vs_collation": "刘尧诲序称与《道藏》本无异，但这只是序文自述，不能替代实际校勘。",
+            "implication": "将刘本登记为独立见证；按表格锚点、篇名、文本异文及版心叶码进行分层对勘，不得预设其等同于《道藏》本或《性理大全》本。",
+            "verified_against_scan": false
+          }
+        },
+        "alignment_plan": {
+          "path": "data/huangji_1581_scan_alignment_plan_v1.json",
+          "status": "mapping_not_started",
+          "page_index_convention": "zero-based within each PDF part",
+          "physical_fascicle_slots": 25,
+          "mapped_pages": 0,
+          "verified_fascicle_boundaries": 0,
+          "verified_printed_folio_ranges": 0
+        },
+        "related_parallel_witness": {
+          "witness_id": "NLC-13799-MING-WANLI-FRAGMENT",
+          "institution": "National Library of China",
+          "catalog_number": "13799",
+          "digital_collection_id": "NLC data_892,411999023276",
+          "description": "明萬曆刻本《皇極經世》存十卷（卷一至卷十）、二十冊；Commons目录列出20份逐册PDF，共1125页。第1册与第9册文件页已核对元数据和SHA-1。",
+          "scholarly_relation": "谢辉（2024）指出馆藏号13799的明万历刻本实际为刘尧诲本的零种；尚需以题名页、序跋、版心、刻工和正文异文复核。",
+          "scan_plan_path": "data/huangji_1581_scan_alignment_plan_v1.json",
+          "status": "parallel_fragment_candidate_not_collated",
+          "identity_confidence": "medium",
+          "do_not_merge_with_ncl_06424_25_fascicle_scan": true,
+          "commons_category_url": "https://commons.wikimedia.org/wiki/Category:%E7%9A%87%E6%A5%B5%E7%B6%93%E4%B8%96",
+          "file_metadata_audit": {
+            "commons_file_pages_checked": 2,
+            "fascicle_1": {
+              "file": "NLC892-411999023276-105119 皇極經世 第1冊.pdf",
+              "pages": 58,
+              "size_bytes": 18291603,
+              "sha1": "1df99ef698ab32d20829fd41195ad9dedd210807",
+              "dimensions_px": "4789×7762",
+              "description": "卷首；馆藏说明存卷一至卷十"
+            },
+            "fascicle_9": {
+              "file": "NLC892-411999023276-105224 皇極經世 第9冊.pdf",
+              "pages": 59,
+              "size_bytes": 18602505,
+              "sha1": "2a8eb467b701efa1e5bfb77a4954cee5a6410f2e",
+              "dimensions_px": "4862×7814"
+            },
+            "audit_status": "metadata_only_not_page_image_examined"
+          }
+        }
+      }
+    },
+    {
+      "work_id": "jiao_shi_yi_lin",
+      "title": "焦氏易林",
+      "priority": "P0",
+      "status": "non_siku_scan_candidate_text_not_located",
+      "source": {
+        "repository": "kanripo/KR3g0029",
+        "commit": "764e995ce74aa249081918ca1b0c23bbca62bec8",
+        "path": "KR3g0029_001.txt",
+        "blob_sha1": "b09d27cb682bb5f7b625b6ba445f946bbcec274c",
+        "base_edition": "WYG",
+        "witness": "WYG"
+      },
+      "excluded_source": {
+        "reason": "Explicit WYG (Wenyuange Siku Quanshu) edition; the file begins with 欽定四庫全書.",
+        "must_not_use": true
+      },
+      "catalog_witness": {
+        "institution": "National Central Library Taiwan",
+        "record_id": "06544",
+        "edition": "明嘉靖四年（1525）武功知縣姜恩刊本，二卷",
+        "record_url": "https://rbook.ncl.edu.tw/NCLSearch/Search/SearchDetail?HasImage=&SourceID=1&item=74115e22bca54ec08a7cb9cb4f4b1f80fDcyNzcy0.8V6vbUML_J8pHvOY_IaJOS4nyJiXzTD6SQjizqXCaAc_&page="
+      },
+      "scan": {
+        "provider": "Wikimedia Commons",
+        "uri": "https://commons.wikimedia.org/wiki/File:NCL-06544_%E7%84%A6%E6%B0%8F%E6%98%93%E6%9E%97.pdf",
+        "page_count": 206,
+        "rights_status": "not_reviewed"
+      },
+      "notes": [
+        "Do not use the Kanripo WYG text as a substitute for the Ming 1525 scan witness.",
+        "A project-owned transcription from the Ming scan or another rights-cleared edition is still needed; no matching pinned Git text has been verified.",
+        "A second digitized copy NCL-15286-0002 is described as a late-Ming Wulin He print supplemented by Qing leaves; see https://commons.wikimedia.org/wiki/File:NCL-15286-0002_%E7%84%A6%E6%B0%8F%E6%98%93%E6%9E%97.pdf. Keep it as a mixed witness, not a clean single-edition source."
+      ],
+      "rights_status": "not_reviewed",
+      "gold_admitted": false,
+      "training_eligible": false
+    }
+  ],
+  "global_status": {
+    "fixed_git_text_candidates": 3,
+    "source_metadata_conflict_count": 1,
+    "non_siku_scan_witness_candidates": 4,
+    "explicit_siku_exclusions": 2,
+    "rights_receipts": 0,
+    "gold_admitted": 0,
+    "training_eligible": 0,
+    "fixed_git_text_file_count": 39,
+    "fixed_git_text_total_bytes": 1524434,
+    "scan_alignment_plans": 1,
+    "mapped_1581_scan_pages": 0,
+    "related_huangji_parallel_scan_witnesses": 1
+  },
+  "repository_manifests": [
+    {
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "text_file_count": 11,
+      "total_bytes": 260437,
+      "files": [
+        {
+          "path": "KR3g0001_000.txt",
+          "blob_sha1": "8cdd3903febe4308d24c7c8dd33a522db3f4b6eb",
+          "size_bytes": 4426
+        },
+        {
+          "path": "KR3g0001_001.txt",
+          "blob_sha1": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+          "size_bytes": 49870
+        },
+        {
+          "path": "KR3g0001_002.txt",
+          "blob_sha1": "a302df134c56c0cda6e77c1e9967623858c93da5",
+          "size_bytes": 22623
+        },
+        {
+          "path": "KR3g0001_003.txt",
+          "blob_sha1": "07ffd0f35221c5c9aaab991e82031c884b604769",
+          "size_bytes": 24312
+        },
+        {
+          "path": "KR3g0001_004.txt",
+          "blob_sha1": "8249c7fab86fafacd34376f094036058b70dbfc8",
+          "size_bytes": 23500
+        },
+        {
+          "path": "KR3g0001_005.txt",
+          "blob_sha1": "8e8432d2728055b902a76742fce6fe52cafd74cf",
+          "size_bytes": 22825
+        },
+        {
+          "path": "KR3g0001_006.txt",
+          "blob_sha1": "ebda26245bd94f67695e9b6eee59036f305b6e88",
+          "size_bytes": 25979
+        },
+        {
+          "path": "KR3g0001_007.txt",
+          "blob_sha1": "3a9d15abd164e498d547ef28b9bd50f09203be8a",
+          "size_bytes": 24760
+        },
+        {
+          "path": "KR3g0001_008.txt",
+          "blob_sha1": "6d1d4175287852a1810712700982e7747f11bdb1",
+          "size_bytes": 25395
+        },
+        {
+          "path": "KR3g0001_009.txt",
+          "blob_sha1": "cb12e7f5fbc711718a266045c17b58b6ca1a7cc7",
+          "size_bytes": 15930
+        },
+        {
+          "path": "KR3g0001_010.txt",
+          "blob_sha1": "e106c0ed2884a4e12459bc432d4ee48ea44f746f",
+          "size_bytes": 20817
+        }
+      ]
+    },
+    {
+      "repository": "kanripo/KR3g0030",
+      "commit": "42da545025dbfb453cc7503a5e9793d3a3a09377",
+      "text_file_count": 4,
+      "total_bytes": 73030,
+      "files": [
+        {
+          "path": "KR3g0030_000.txt",
+          "blob_sha1": "6a34878c77d819a2cc0a72a95d675ea93b517865",
+          "size_bytes": 772
+        },
+        {
+          "path": "KR3g0030_001.txt",
+          "blob_sha1": "ff4248cb466664e9ba2c166be4226f4144e44167",
+          "size_bytes": 29461
+        },
+        {
+          "path": "KR3g0030_002.txt",
+          "blob_sha1": "7d2f7dbc02ac14eb0b4790f998c8c2ea0b3e211a",
+          "size_bytes": 32323
+        },
+        {
+          "path": "KR3g0030_003.txt",
+          "blob_sha1": "10b72d409af702601d43d418dbaa2530fec9835f",
+          "size_bytes": 10474
+        }
+      ]
+    },
+    {
+      "repository": "kanripo/KR5d0063",
+      "commit": "d2b078b9a28767f69c1cd22c03e5fa00b0cf0c76",
+      "text_file_count": 24,
+      "total_bytes": 1190967,
+      "files": [
+        {
+          "path": "KR5d0063_000.txt",
+          "blob_sha1": "7132ec8181ca1b53cd02a4f69361a86dc085c1df",
+          "size_bytes": 245
+        },
+        {
+          "path": "KR5d0063_001.txt",
+          "blob_sha1": "967818a271c683797dd6dfc079d9d35b83b42fbd",
+          "size_bytes": 40888
+        },
+        {
+          "path": "KR5d0063_002.txt",
+          "blob_sha1": "54fc40c9c9af7160a9d1fbc8991ffc00ac45c0d1",
+          "size_bytes": 41728
+        },
+        {
+          "path": "KR5d0063_003.txt",
+          "blob_sha1": "a49f5bc5fa9094b16b7556f2646aebab9f7b88de",
+          "size_bytes": 46984
+        },
+        {
+          "path": "KR5d0063_004.txt",
+          "blob_sha1": "2d4f069e3389b650c7d29ac63692a4ed8f5c401e",
+          "size_bytes": 48295
+        },
+        {
+          "path": "KR5d0063_005.txt",
+          "blob_sha1": "4b6c17cb574aba7afa0eae71765a45099dbd19f1",
+          "size_bytes": 45082
+        },
+        {
+          "path": "KR5d0063_006.txt",
+          "blob_sha1": "6e188a6b7913ab467277f094a380fe72c111627f",
+          "size_bytes": 42925
+        },
+        {
+          "path": "KR5d0063_007.txt",
+          "blob_sha1": "efa2c31558ae71fbc8add1dfe749d152ed79e279",
+          "size_bytes": 11203
+        },
+        {
+          "path": "KR5d0063_008.txt",
+          "blob_sha1": "12999101239be4380928a2bc826d9f62ccc5a796",
+          "size_bytes": 14967
+        },
+        {
+          "path": "KR5d0063_009.txt",
+          "blob_sha1": "37ae018722778b4b1a5d5e0b582d5a071fa3c2ce",
+          "size_bytes": 14592
+        },
+        {
+          "path": "KR5d0063_010.txt",
+          "blob_sha1": "e52d9e8f0155567367dc84834acabee6190d8f20",
+          "size_bytes": 34614
+        },
+        {
+          "path": "KR5d0063_011.txt",
+          "blob_sha1": "7bac5d48d40535259c76d2ba5e2eae4ae3e37227",
+          "size_bytes": 21168
+        },
+        {
+          "path": "KR5d0063_012.txt",
+          "blob_sha1": "5c286c45e35ca5e0554c9a995f978f4091d627c0",
+          "size_bytes": 23701
+        },
+        {
+          "path": "KR5d0063_013.txt",
+          "blob_sha1": "3f5524cf473eb4d08910e8221185625439d71a30",
+          "size_bytes": 18796
+        },
+        {
+          "path": "KR5d0063_014.txt",
+          "blob_sha1": "06915bf0e9eff08a467ba273ed4079a1a4dd3978",
+          "size_bytes": 15126
+        },
+        {
+          "path": "KR5d0063_015.txt",
+          "blob_sha1": "3f5f9358eb59247d4b1676f7c6b8b1bdf8f990d7",
+          "size_bytes": 30724
+        },
+        {
+          "path": "KR5d0063_016.txt",
+          "blob_sha1": "4ee4154b5a5ccb9c7225db3188c85883a6d09973",
+          "size_bytes": 47256
+        },
+        {
+          "path": "KR5d0063_017.txt",
+          "blob_sha1": "70cc3074e272e7c06bd52d4e1ef43791cebb0e85",
+          "size_bytes": 61308
+        },
+        {
+          "path": "KR5d0063_018.txt",
+          "blob_sha1": "ada860d35b69266bb724f8538c7c54d235a75ea9",
+          "size_bytes": 50650
+        },
+        {
+          "path": "KR5d0063_019.txt",
+          "blob_sha1": "62173faea74be5987f51243b20413ce4478a2598",
+          "size_bytes": 199410
+        },
+        {
+          "path": "KR5d0063_020.txt",
+          "blob_sha1": "1671695f04fa5cfaaf7557e2540dc02a641a3340",
+          "size_bytes": 297362
+        },
+        {
+          "path": "KR5d0063_021.txt",
+          "blob_sha1": "7c37f0c2589bc196a6cd1bbd4e440aa2955ec1a8",
+          "size_bytes": 19545
+        },
+        {
+          "path": "KR5d0063_022.txt",
+          "blob_sha1": "84371aed686df75981dd47bda825dae813ba8f19",
+          "size_bytes": 37082
+        },
+        {
+          "path": "KR5d0063_023.txt",
+          "blob_sha1": "69d09e5d151238b49adbc1186a25dbfe7a65efb9",
+          "size_bytes": 27316
+        }
+      ]
+    }
+  ]
+}

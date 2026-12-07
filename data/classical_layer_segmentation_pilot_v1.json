@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.0.0",
+  "report_id": "zhouyi-ai.classical-layer-segmentation-pilot-v1",
+  "audit_date": "2026-12-06",
+  "purpose": "Pilot the boundary policy for mixed classical texts without altering source bytes or falsely claiming full layer segmentation.",
+  "policy": {
+    "source_text_immutable": true,
+    "line_ranges_are_coarse_anchors_only": true,
+    "inline_mixed_layers_require_subline_or_byte_spans": true,
+    "ambiguous_attribution_must_remain_uncertain": true,
+    "no_gold_or_training_admission_from_this_pilot": true
+  },
+  "witnesses": [
+    {
+      "work_id": "taixuan_jing",
+      "title": "太玄經",
+      "repository": "kanripo/KR3g0001",
+      "commit": "1f76013f7d277f3273c994f4ef34bde1cdad8fb3",
+      "path": "KR3g0001_001.txt",
+      "blob_sha": "5b73a9d90b36735cc4e04d6e95637146c56c6205",
+      "observations": [
+        {
+          "lines": [
+            10,
+            11
+          ],
+          "provisional_layer": "commentary_attribution_and_heading",
+          "evidence": "卷第一題名 followed by 晉范望字叔明解賛 attribution.",
+          "segmentation_status": "coarse_anchor_only"
+        },
+        {
+          "lines": [
+            12,
+            35
+          ],
+          "provisional_layer": "commentary_preface",
+          "attribution": "范望",
+          "evidence": "自述宋衷、陸績注本的整理、取捨與合卷方式。",
+          "segmentation_status": "coarse_anchor_only"
+        },
+        {
+          "lines": [
+            37,
+            40
+          ],
+          "provisional_layer": "editorial_or_variant_note",
+          "attribution": "uncertain",
+          "evidence": "括注讨论杨氏旧本、宋陆注本、侯芭虞翻注本及范望定制的异同，并明确称未知孰是故两存。",
+          "segmentation_status": "coarse_anchor_only"
+        },
+        {
+          "lines": [
+            41,
+            55
+          ],
+          "provisional_layer": "mixed_base_text_and_commentary",
+          "attribution": "mixed_or_uncertain",
+          "evidence": "玄首都序、玄测都序正文与逐句训释、篇章层级说明交错；括注中还出现宋陆旧注与范望注归属辨析。",
+          "segmentation_status": "requires_subline_or_byte_spans"
+        }
+      ],
+      "unresolved": [
+        "不得把括号一律视为同一注家；文本明确区分宋陆旧注与范望注。",
+        "需要在保留原始行的前提下建立子行/字节偏移，分离正文、训释、旧注及编者说明。",
+        "当前只审计卷一开头锚点，不代表全十卷分层完成。"
+      ],
+      "admission": {
+        "source_text_modified": false,
+        "layer_segmentation_complete": false,
+        "gold_admitted": false,
+        "training_eligible": false
+      }
+    },
+    {
+      "work_id": "jing_shi_yi_zhuan",
+      "title": "京氏易傳",
+      "repository": "kanripo/KR3g0030",
+      "commit": "42da545025dbfb453cc7503a5e9793d3a3a09377",
+      "path": "KR3g0030_001.txt",
+      "blob_sha": "ff4248cb466664e9ba2c166be4226f4144e44167",
+      "observations": [
+        {
+          "lines": [
+            10,
+            29
+          ],
+          "provisional_layer": "mixed_base_text_and_commentary",
+          "attribution": "uncertain",
+          "evidence": "卷上开头乾卦论述将卦象、爻位、五行、纳甲/六亲、节气推算及括号内解释并排；括注既有配属说明，也有解释性补充。",
+          "segmentation_status": "requires_subline_or_byte_spans"
+        },
+        {
+          "lines": [
+            26,
+            29
+          ],
+          "provisional_layer": "hexagram_entry_anchor",
+          "attribution": "base_text_with_inline_glosses",
+          "evidence": "姤卦符号、上下卦标识、卦义说明与飞伏/世应信息可作为结构锚点，但同一行仍夹有括注。",
+          "segmentation_status": "coarse_anchor_only"
+        }
+      ],
+      "unresolved": [
+        "不得把所有括注直接归为陆绩注；需结合卷首署名、版本题记及注释语气逐项判断。",
+        "卦象符号、卦名、卦义、飞伏、世应、五行、节气、积筭应作为结构字段分别标注，不应压成单一散文段。",
+        "当前只审计卷上开头，不代表中卷、下卷和附表已完成分层。"
+      ],
+      "admission": {
+        "source_text_modified": false,
+        "layer_segmentation_complete": false,
+        "gold_admitted": false,
+        "training_eligible": false
+      }
+    }
+  ],
+  "next_gate": [
+    "Implement immutable subline/UTF-8 byte-span extraction against the exact pinned blobs.",
+    "Manually review attribution for each annotation layer before assigning commentator identities.",
+    "Extend the pilot across all Taixuan juan files and all three Jing Shi Yi juan files.",
+    "Add schema validation and source-hash checks before producing Gold candidates."
+  ]
+}

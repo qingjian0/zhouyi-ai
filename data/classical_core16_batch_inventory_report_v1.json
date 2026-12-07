@@ -1,0 +1,240 @@
+{
+  "schema_version": "1.0.0",
+  "report_id": "zhouyi-ai.classical-core16-batch-inventory-v1",
+  "generated_from": "data/classical_core16_source_map_v1.json",
+  "generated_at": "2026-12-06",
+  "method": "Pinned source files fetched by exact commit; JSONL line or JSON Pointer locators; metadata index only, no candidate text copied or normalized.",
+  "scope": {
+    "core16_works": 16,
+    "excluded_siku_works_not_ingested": 5,
+    "source_records_indexed": 645,
+    "source_blobs_verified": 11,
+    "source_blobs_expected": 11,
+    "non_excluded_source_candidate_works_indexed": 11
+  },
+  "summary": {
+    "records_indexed": 645,
+    "text_units": 2880,
+    "text_codepoints": 526537,
+    "gold_admitted": 0,
+    "training_eligible": 0
+  },
+  "excluded_works": [
+    {
+      "work_id": "mozi",
+      "title": "墨子",
+      "path": "jsonl/KR3j0002.jsonl",
+      "reason": "catalog explicitly identifies Siku Quanshu Wen Yuan Ge edition"
+    },
+    {
+      "work_id": "xunzi",
+      "title": "荀子",
+      "path": "jsonl/KR3a0002.jsonl",
+      "reason": "catalog explicitly identifies Siku Quanshu Wen Yuan Ge edition"
+    },
+    {
+      "work_id": "hanfeizi",
+      "title": "韩非子",
+      "path": "jsonl/KR3c0005.jsonl",
+      "reason": "catalog explicitly identifies Siku Quanshu Wen Yuan Ge edition"
+    },
+    {
+      "work_id": "sunzi",
+      "title": "孙子兵法",
+      "path": "jsonl/KR3b0003.jsonl",
+      "reason": "catalog explicitly identifies Siku Quanshu Wen Yuan Ge edition"
+    },
+    {
+      "work_id": "huainanzi",
+      "title": "淮南子",
+      "path": "jsonl/KR3j0010.jsonl",
+      "reason": "catalog explicitly identifies Siku Quanshu Wen Yuan Ge edition"
+    }
+  ],
+  "works": [
+    {
+      "work_id": "zhouyi_jing",
+      "title": "周易",
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR1a0001.jsonl",
+      "blob_sha": "f21bd5ab1edadc61ab4a9eb1c6b2953c99e1bece",
+      "catalog_status": "edition_unresolved",
+      "records_indexed": 69,
+      "text_units": 69,
+      "text_codepoints": 21342,
+      "admission_status": "candidate_index_only_not_gold_not_training"
+    },
+    {
+      "work_id": "laozi",
+      "title": "道德经（老子）",
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR5c0057.jsonl",
+      "blob_sha": "14650e9bb1eda1fcf4d17d3e0c49012cab78b5a5",
+      "catalog_status": "candidate_non_siku_lineage_unverified",
+      "records_indexed": 81,
+      "text_units": 81,
+      "text_codepoints": 5572,
+      "admission_status": "candidate_index_only_not_gold_not_training"
+    },
+    {
+      "work_id": "daxue",
+      "title": "大学",
+      "repository": "chinese-poetry/chinese-poetry",
+      "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+      "path": "四书五经/daxue.json",
+      "blob_sha": "14cbc1ef8fbab503703b3f6d6edf019abb8b1ff0",
+      "catalog_status": "source_unverified",
+      "records_indexed": 1,
+      "text_units": 16,
+      "text_codepoints": 2209,
+      "admission_status": "candidate_index_only_not_gold_not_training"
+    },
+    {
+      "work_id": "zhongyong",
+      "title": "中庸",
+      "repository": "chinese-poetry/chinese-poetry",
+      "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+      "path": "四书五经/zhongyong.json",
+      "blob_sha": "9ef84a1c656f313308cefcbc14dea15d694996e4",
+      "catalog_status": "source_unverified",
+      "records_indexed": 1,
+      "text_units": 39,
+      "text_codepoints": 4456,
+      "admission_status": "candidate_index_only_not_gold_not_training"
+    },
+    {
+      "work_id": "lunyu",
+      "title": "论语",
+      "repository": "chinese-poetry/chinese-poetry",
+      "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+      "path": "论语/lunyu.json",
+      "blob_sha": "5b45b298f4e42917b94a2687399fa8307b044ffc",
+      "catalog_status": "non_siku_source_identified",
+      "records_indexed": 20,
+      "text_units": 512,
+      "text_codepoints": 21480,
+      "admission_status": "candidate_index_only_not_gold_not_training"
+    },
+    {
+      "work_id": "mengzi",
+      "title": "孟子",
+      "repository": "chinese-poetry/chinese-poetry",
+      "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+      "path": "四书五经/mengzi.json",
+      "blob_sha": "8a19e260abadf2c8a0ce274c22c9a2b59c136749",
+      "catalog_status": "non_siku_source_identified",
+      "records_indexed": 14,
+      "text_units": 690,
+      "text_codepoints": 44869,
+      "admission_status": "candidate_index_only_not_gold_not_training"
+    },
+    {
+      "work_id": "shijing",
+      "title": "诗经",
+      "repository": "chinese-poetry/chinese-poetry",
+      "commit": "b8594f81a89752241442f2ce267d6f66f96704ee",
+      "path": "诗经/shijing.json",
+      "blob_sha": "78d1eb2638411b2ed0821db21348bd4a727ba8fa",
+      "catalog_status": "edition_unresolved",
+      "records_indexed": 305,
+      "text_units": 1319,
+      "text_codepoints": 36941,
+      "admission_status": "candidate_index_only_not_gold_not_training"
+    },
+    {
+      "work_id": "shangshu",
+      "title": "尚书",
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR1b0001.jsonl",
+      "blob_sha": "c87353e383da33802b12f0c30e7ce0ddc668aa14",
+      "catalog_status": "edition_unresolved",
+      "records_indexed": 59,
+      "text_units": 59,
+      "text_codepoints": 28121,
+      "admission_status": "candidate_index_only_not_gold_not_training"
+    },
+    {
+      "work_id": "liji",
+      "title": "礼记",
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR1d0052.jsonl",
+      "blob_sha": "54c30c776fae479fb952912fc0c58743e15de128",
+      "catalog_status": "non_siku_source_identified",
+      "records_indexed": 50,
+      "text_units": 50,
+      "text_codepoints": 98010,
+      "admission_status": "candidate_index_only_not_gold_not_training"
+    },
+    {
+      "work_id": "chunqiu",
+      "title": "春秋",
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR1e0001.jsonl",
+      "blob_sha": "d827472ff298945e9fac0a8eb653740fc482f805",
+      "catalog_status": "non_siku_source_identified",
+      "records_indexed": 12,
+      "text_units": 12,
+      "text_codepoints": 198267,
+      "admission_status": "candidate_index_only_not_gold_not_training"
+    },
+    {
+      "work_id": "zhuangzi",
+      "title": "庄子",
+      "repository": "direct-phonology/ect-krp",
+      "commit": "b28fab8f54b0e3ec3ca97cc2baa8caecfe71259f",
+      "path": "jsonl/KR5c0126.jsonl",
+      "blob_sha": "ea70fcd27279219d14e68c41a83aa2a6455f7141",
+      "catalog_status": "edition_unresolved",
+      "records_indexed": 33,
+      "text_units": 33,
+      "text_codepoints": 65270,
+      "admission_status": "candidate_index_only_not_gold_not_training"
+    }
+  ],
+  "policy": {
+    "original_source_immutable": true,
+    "no_text_copy_or_rewrite": true,
+    "no_siku_quanshu_ingestion": true,
+    "record_locator_only": true,
+    "record_index_is_not_corpus_admission": true,
+    "training_eligible": false,
+    "gold_admitted": false
+  },
+  "provenance_status_counts": {
+    "non_siku_source_identified": 4,
+    "non_siku_lineage_candidate_unverified": 1,
+    "edition_or_source_unresolved": 6,
+    "excluded_siku_quanshu": 5
+  },
+  "provenance_status_notes": {
+    "non_siku_source_identified": [
+      "lunyu",
+      "mengzi",
+      "liji",
+      "chunqiu"
+    ],
+    "non_siku_lineage_candidate_unverified": [
+      "laozi"
+    ],
+    "edition_or_source_unresolved": [
+      "zhouyi_jing",
+      "daxue",
+      "zhongyong",
+      "shijing",
+      "shangshu",
+      "zhuangzi"
+    ],
+    "excluded_siku_quanshu": [
+      "mozi",
+      "xunzi",
+      "hanfeizi",
+      "sunzi",
+      "huainanzi"
+    ]
+  }
+}
