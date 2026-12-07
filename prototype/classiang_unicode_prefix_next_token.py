@@ -179,6 +179,7 @@ def _weighted_target_cross_entropy(
         raise ValueError("unk_target_weight must be finite and in [0, 1]")
     if logits.ndim != 2 or targets.ndim != 1 or logits.shape[0] != targets.shape[0]:
         raise ValueError("logits must be [batch,vocab] and targets must be [batch]")
+    unmasked_logits = logits
     logits = _mask_non_target_logits(logits)
     losses = F.cross_entropy(logits, targets, reduction="none")
     weights = torch.where(
@@ -188,7 +189,7 @@ def _weighted_target_cross_entropy(
     )
     denominator = weights.sum()
     if float(denominator.detach().item()) == 0.0:
-        return losses.sum() * 0.0
+        return unmasked_logits.sum() * 0.0
     return (losses * weights).sum() / denominator
 
 
