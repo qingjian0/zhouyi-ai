@@ -178,5 +178,18 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
             longest_known_span("甲", self.vocabulary, max_chars=0)
 
 
+    def test_open_gate_variant_marks_learned_gate_intervention_not_applicable(self):
+        model = NativeUnicodeLocalContextDenoiser(
+            self.vocabulary, dimension=8, slots=2,
+            max_seq_len=16, max_depth=2, depth_gate_mode="open",
+        )
+        report = _gate_intervention_audit(
+            model, [], batch_size=2, noise_level=1.0,
+        )
+        self.assertEqual(report["configured_mode"], "open")
+        self.assertEqual(report["interventions"], {})
+        self.assertIn("not applicable", report["skipped_reason"])
+
+
 if __name__ == "__main__":
     unittest.main()
