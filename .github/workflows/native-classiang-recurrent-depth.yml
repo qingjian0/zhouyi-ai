@@ -5,8 +5,10 @@ on:
     branches: [research/native-parallel-scan-state-20261207]
     paths:
       - 'prototype/classiang_recurrent_depth.py'
+      - 'prototype/classiang_recurrent_depth_pretrain.py'
       - 'prototype/classiang_parallel_scan.py'
       - 'tests/test_classiang_recurrent_depth.py'
+      - 'tests/test_classiang_recurrent_depth_pretrain.py'
       - '.github/workflows/native-classiang-recurrent-depth.yml'
 
 permissions:
@@ -26,6 +28,49 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install CPU model runtime
-        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
       - name: Test shared recurrent depth and multi-depth supervision
-        run: python -m unittest tests.test_classiang_recurrent_depth -v
+        run: python -m unittest tests.test_classiang_recurrent_depth tests.test_classiang_recurrent_depth_pretrain -v
+      - name: Download exact admitted 619-row source corpus
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          path: .cache/native-depth-corpus
+          repository: ${{ github.repository }}
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run real admitted-data recurrent-depth training pilot
+        run: |
+          python -m prototype.classiang_native_recurrent_depth_pretrain             --corpus-dir .cache/native-depth-corpus/admitted_seed             --license-cohort CC0-1.0             --checkpoint artifacts/native-recurrent-depth-cc0.pt             --report artifacts/native-recurrent-depth-cc0-report.json             --dimension 16 --slots 4 --max-seq-len 128 --max-depth 3             --batch-size 8 --epochs 1 --max-train-records 32             --max-dev-records 16 --generation-tokens 8 --seed 17
+      - name: Verify recurrent-depth provenance and checkpoint
+        run: |
+          python - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          checkpoint=Path("artifacts/native-recurrent-depth-cc0.pt")
+          report=json.loads(Path("artifacts/native-recurrent-depth-cc0-report.json").read_text(encoding="utf-8"))
+          assert checkpoint.is_file()
+          assert report["license_cohort"]=="CC0-1.0"
+          assert report["train_record_count"]==32 and report["dev_record_count"]==16
+          assert report["locked_test_opened"] is False and report["semantic_gold_used"] is False
+          assert report["source_seed_manifest_sha256"] and report["pretraining_admission_ledger_sha256"]
+          assert set(report["validation"]["per_depth"])=={"1","2","3"}
+          assert set(report["generation"])=={"1","2","3"}
+          assert report["parameter_count"]>0
+          print(json.dumps({"checkpoint_sha256":hashlib.sha256(checkpoint.read_bytes()).hexdigest(),
+                            "parameters":report["parameter_count"],
+                            "validation":report["validation"],
+                            "generation":{k:{x:v[x] for x in ("distinct_output_count","utf8_valid_output_count","mean_unique_character_ratio","mean_bigram_repeat_rate","mean_trigram_repeat_rate")} for k,v in report["generation"].items()},
+                            "locked_test_opened":False},ensure_ascii=False,indent=2))
+          PY
+      - name: Upload recurrent-depth pilot checkpoint and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-classiang-recurrent-depth-pilot
+          path: |
+            artifacts/native-recurrent-depth-cc0.pt
+            artifacts/native-recurrent-depth-cc0-report.json
+          if-no-files-found: error
+          retention-days: 30
