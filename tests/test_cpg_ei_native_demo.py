@@ -16,8 +16,9 @@ class CpgEiNativeDemoTests(unittest.TestCase):
         self.assertEqual(first["coordination_status"], "COMPLETE")
         for candidate in first["candidates"]:
             self.assertEqual(candidate["semantic_status"], "HYPOTHESIS_ONLY")
-            self.assertEqual(candidate["inference_status"], "identified")
+            self.assertEqual(candidate["inference_status"], "abstained")
             self.assertTrue(candidate["evidence_refs"])
+            self.assertTrue(candidate["commit_digest"])
             self.assertEqual(
                 candidate["prediction"]["gold_status"], "not_gold",
             )
