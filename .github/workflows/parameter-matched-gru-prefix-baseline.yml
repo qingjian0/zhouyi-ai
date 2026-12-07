@@ -1,0 +1,103 @@
+name: Parameter-matched GRU prefix baseline
+
+on:
+  push:
+    branches: [research/parameter-matched-gru-prefix-baseline-20261208]
+    paths:
+      - ".github/workflows/parameter-matched-gru-prefix-baseline.yml"
+      - "prototype/classiang_unicode_prefix_gru_baseline.py"
+      - "tests/test_classiang_unicode_prefix_gru_baseline.py"
+  pull_request:
+    branches:
+      - research/unicode-prefix-next-token-objective-20261207
+    paths:
+      - ".github/workflows/parameter-matched-gru-prefix-baseline.yml"
+      - "prototype/classiang_unicode_prefix_gru_baseline.py"
+      - "tests/test_classiang_unicode_prefix_gru_baseline.py"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  train-parameter-matched-gru:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install CPU model runtime and admission dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+          python -m pip install "cryptography>=42,<47" "numpy>=1.26,<3"
+
+      - name: Test GRU model contracts
+        run: python -m unittest tests.test_classiang_unicode_prefix_gru_baseline -v
+
+      - name: Download exact admitted CC0 source seed
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          path: .cache/admitted-source
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: \${{ github.token }}
+
+      - name: Train exact-exposure matched GRU baseline
+        run: |
+          python -m prototype.classiang_unicode_prefix_gru_baseline \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir artifacts/gru-prefix \
+            --epochs 10 \
+            --batch-size 32 \
+            --seed 17 \
+            --max-train-examples 8062 \
+            --max-dev-examples 4096 \
+            --max-vocab-chars 1024 \
+            --dimension 32 \
+            --hidden-size 36 \
+            --max-seq-len 128 \
+            --generation-tokens 16 \
+            --unk-target-weight 0.25 \
+            --learning-rate 0.0002
+
+      - name: Verify exact training and parameter-matching protocol
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          root = Path("artifacts/gru-prefix")
+          report = json.loads((root / "gru-prefix-seed-17-report.json").read_text(encoding="utf-8"))
+          checkpoint = root / "gru-prefix-seed-17.pt"
+          digest = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+          assert report["checkpoint_sha256"] == digest
+          assert report["protocol"]["locked_test_opened"] is False
+          assert report["protocol"]["future_context_visible"] is False
+          assert report["protocol"]["total_training_target_exposures"] == 80620
+          assert abs(report["parameter_delta"]) / report["classiang_reference_parameter_count"] < 0.01
+          assert report["known_only_prompt_conditioning"]["prompt_count"] > 0
+          print(json.dumps({
+              "parameters": report["parameter_count"],
+              "classiang_reference_parameters": report["classiang_reference_parameter_count"],
+              "depth3_noise1": report["final_dev_by_noise"]["1.0"]["3"],
+              "full_corpus_bigram": report["full_corpus_baseline"],
+              "exposure_matched_bigram": report["training_exposure_matched_baseline"],
+              "known_only_prompt_conditioning": {
+                  key: value for key, value in report["known_only_prompt_conditioning"].items()
+                  if key != "rows"
+              },
+              "checkpoint_sha256": digest,
+          }, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload parameter-matched GRU checkpoint and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: parameter-matched-gru-prefix-seed17-v1
+          path: artifacts/gru-prefix/
+          if-no-files-found: error
+          retention-days: 30
