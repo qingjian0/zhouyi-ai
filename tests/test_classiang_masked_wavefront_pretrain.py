@@ -39,7 +39,7 @@ class NativeMaskedWavefrontPretrainingTests(unittest.TestCase):
             ):
                 report=train_masked_wavefront(
                     root,checkpoint,report_path,
-                    dimension=8,slots=2,max_seq_len=16,max_depth=2,
+                    dimension=8,slots=2,max_seq_len=64,max_depth=2,
                     batch_size=2,epochs=1,max_train_records=0,max_dev_records=0,
                     generation_tokens=4,wavefront_steps=2,seed=29,
                 )
