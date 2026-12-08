@@ -108,7 +108,7 @@ jobs:
               "epochs_per_seed": 10,
               "training_targets_per_seed": 8062 * 10,
               "exact_parity_all_seeds": True,
-              "training_targets_per_seed": 8062,
+              "training_targets_per_epoch": 8062,
               "parameters": 63028,
               "locked_test_opened": False,
               "results": rows,
