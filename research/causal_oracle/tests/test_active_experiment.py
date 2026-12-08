@@ -11,7 +11,7 @@ def direct():
     })
 
 
-def inverted():
+def flat():
     return FiniteBooleanSCM((), {
         "X": Equation((), (), (False,)),
         "Y": Equation(("X",), (), (False, False)),
@@ -20,7 +20,7 @@ def inverted():
 
 class ActiveExperimentTests(unittest.TestCase):
     def setUp(self):
-        self.models = {"direct": direct(), "inverted": inverted()}
+        self.models = {"direct": direct(), "flat": flat()}
 
     def test_intervention_separates_competing_mechanisms(self):
         experiment = Experiment.create({"X": True}, "Y")
@@ -29,7 +29,7 @@ class ActiveExperimentTests(unittest.TestCase):
         self.assertEqual(score.worst_case_eliminated, 1)
         self.assertEqual(score.pairwise_survivors, 0)
         self.assertEqual(dict(score.outcome_support), {
-            False: ("inverted",), True: ("direct",)
+            False: ("flat",), True: ("direct",)
         })
 
     def test_minimax_selector_prefers_informative_experiment(self):
