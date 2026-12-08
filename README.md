@@ -77,6 +77,7 @@ Zhouyi-AI 的主体是 **CPG-EI（组合并行生成与易象启发式认知架�
 - [并行稀疏超边 CPU 推理基准](benchmarks/benchmark_classiang_parallel.py)
 
 - [研究总纲与问题定义](docs/RESEARCH_CHARTER.md)
+- [AGI 原生智能与因果逻辑研究纲领 v1](docs/AGI_NATIVE_ARCHITECTURE_AND_CAUSAL_LOGIC_RESEARCH_V1.md)
 - [数学理论 v0.3](docs/THEORY_v0.3.md)
 - [架构设计](docs/ARCHITECTURE.md)
 - [易象模块：可检验化设计](docs/YIXIANG_MODULE.md)
