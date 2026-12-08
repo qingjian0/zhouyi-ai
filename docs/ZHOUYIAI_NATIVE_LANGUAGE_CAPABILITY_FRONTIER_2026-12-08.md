@@ -327,3 +327,94 @@ The strongest evidence-based position is:
 - CPG-EI/SCM and memory experiments remain valuable bounded reasoning components, but their current synthetic results cannot be promoted to general language reasoning.
 
 The path to a stronger ZhouyiAI is therefore a measurable learning core first, then grounded memory and structured cognition, then verified autonomous improvement—not architecture accumulation.
+
+
+## 9. Research update — 2026-12-08: recurrent limits, byte efficiency, and low-resource caution
+
+This update incorporates additional 2026 evidence and sharpens the experimental decision rules. These papers are not evidence that ZhouyiAI already has the reported capabilities; they inform hypotheses and evaluation design.
+
+### 9.1 Recurrent models can learn useful syntax without learning robust semantics
+
+The Second BabyLM Workshop 2026 proceedings include StateHead, a gated recurrent language model with no attention or positional embeddings. Its 9.97M-parameter model reports 68.2 on BLiMP after 1.1 hours of laptop training, above the cited 98.4M GPT-2 baseline's 65.2 on that suite. However, the same report says StateHead is weaker on reading-time prediction and near or below chance on several semantic and entity-tracking evaluations. It also reports that an apparent entity-tracking gain disappears on revised items whose answer is "nothing".
+
+Reference: https://aclanthology.org/volumes/2026.babylm-main/
+
+Implications:
+- A recurrent backbone remains a serious low-compute candidate; do not reject GRU solely because it lacks attention.
+- Syntax/grammatical discrimination, semantic composition, discourse state, and entity tracking must be separate evaluation axes.
+- Add controlled state-reset versus state-carry experiments across chunks. Verify that gains survive source-family holdout and revised adversarial items.
+- Do not interpret a compact hidden state as a general-purpose long-term memory.
+
+### 9.2 Raw-byte flexibility has a measurable efficiency tax
+
+Lee et al., *The Efficiency Gap in Byte Modeling* (ICML 2026), compare byte-level modeling and masked diffusion under compute-matched scaling. Their results report a larger scaling overhead for byte-level masked diffusion than for autoregressive byte modeling, with context fragility as a proposed explanation: stable causal history helps recover local subword-like structure, whereas arbitrary masked contexts can destroy local contiguity.
+
+Reference: https://proceedings.mlr.press/v306/lee26bh.html
+
+Implications:
+- Keep causal autoregressive byte/character prediction as the first raw-byte baseline.
+- Do not combine raw-byte modeling with masked diffusion in the first architecture comparison; that would confound representation and objective.
+- If testing masked or denoising objectives, run them as a separate ablation with equal FLOPs and context-contiguity controls.
+- Count byte sequence length and boundary/patch costs in compute reports.
+
+### 9.3 Dynamic byte patches are not automatically optimal in low-resource regimes
+
+The EMNLP 2026 study *Equity with Efficiency: An Empirical Study of Tokenizers for Multilingual Large Language Models* evaluates tokenizer choices across 11 Southeast Asian languages with controlled 1.5B-parameter training. It reports parity-aware BPE on the efficiency-equity Pareto frontier, Morphology-Driven Byte Encoding with stronger semantic reasoning at higher computational expense, and BLT underperforming on downstream tasks in that low-resource setup.
+
+Reference: https://aclanthology.org/2026.emnlp-main.1783/
+
+Implications:
+- Dynamic patching is a candidate, not a presumed upgrade.
+- For Chinese and mixed-script corpora, compare character+byte fallback, parity-aware BPE, raw UTF-8 bytes, and learned patches.
+- Report per-script compression, unknown rate, bytes per step, boundary quality, semantic-task performance, and end-to-end FLOPs.
+- Ensure evaluation splits include low-frequency characters and mixed-script inputs.
+
+### 9.4 Small-model selection must be task- and energy-aware
+
+The IJCAI 2026 study *Mapping the Efficiency Landscape of Small Language Models* compares more than 70 small models across five task-specific benchmarks and energy measurements. It reports a performance-energy Pareto frontier, non-monotonic gains from size and diminishing returns near the frontier.
+
+Reference: https://ijcai.org/proceedings/2026/627
+
+Implications:
+- ZhouyiAI should maintain task-specific Pareto frontiers rather than a single opaque "intelligence score".
+- Measure CPU wall time, peak memory, throughput, and energy where hardware telemetry is available.
+- A candidate may be preferred for Chinese character understanding or edge inference without being the best general model.
+
+### 9.5 Revised decision matrix for ZhouyiAI
+
+| Candidate | Primary hypothesis | Mandatory counter-test |
+|---|---|---|
+| Causal GRU / gated recurrent state | Efficient sequential context learning | Long-range dependency, entity tracking, state reset/carry, semantic OOD |
+| Small causal Transformer | Attention improves retrieval of distant context | Equal parameter and FLOP budgets; CPU latency and memory |
+| Character model + byte fallback | Preserve readable Unicode units while reducing OOV collapse | Rare-script and unseen-character evaluation |
+| Raw UTF-8 autoregressive model | Open vocabulary and character-level generalization | Byte-normalized NLL, sequence-length and throughput tax |
+| Dynamic latent byte patches | Allocate compute by local complexity | Boundary errors, patch overhead, low-resource underperformance |
+| Teacher-assisted byteification | Transfer mature language structure to byte/patch student | Teacher-free retention, provenance/license, contamination and source dependence |
+
+### 9.6 Additional acceptance requirements
+
+For every candidate, record:
+- parameter count and checkpoint hash;
+- exact target exposures and unique context-target pairs;
+- optimizer updates and effective targets per update;
+- non-padding and padded input positions processed;
+- estimated MACs/FLOPs with the estimation formula and assumptions;
+- wall-clock training and evaluation time, peak memory, throughput;
+- per-seed results and confidence intervals;
+- codepoint- and UTF-8-byte-normalized loss where applicable;
+- syntax, semantic composition, discourse/entity tracking, long-context, OOD and generation quality as separate outcomes.
+
+The candidate must not be promoted based on optimizer-step count alone. Target exposures, gradient batch structure, FLOPs, sequence length, and wall time are distinct budget dimensions.
+
+### 9.7 Immediate revised order
+
+1. Finish #754's corrected seed-17 smoke run; retain the initial 13.1899-NLL run as a negative control.
+2. Audit exact update count, effective targets per update, context-length distribution, input positions processed, and compute estimate before interpreting the new result.
+3. If the corrected run improves but remains below exposure-matched bigram, tune only through predeclared validation ablations: learning-rate schedule, gradient batch structure, and chunk length.
+4. Add a parameter-matched small causal Transformer using the same source artifact and causal evaluation.
+5. Run five seeds for the strongest recurrent/Transformer candidates.
+6. Start character+byte-fallback and raw-byte experiments only after the sequence-model baseline is stable.
+7. Prototype dynamic patches only with measured boundary and compute overhead; treat pretrained byteification as a separate teacher-assisted track.
+8. Integrate cognitive modules only after the language backbone demonstrates robust held-out conditional prediction and semantic transfer.
+
+Current conclusion remains unchanged: no candidate has yet demonstrated reliable language ability beyond the exposure-matched bigram baseline. This update expands the hypothesis space without weakening that acceptance standard.
