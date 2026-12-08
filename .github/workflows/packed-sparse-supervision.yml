@@ -11,11 +11,12 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   contract:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -25,5 +26,85 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
-      - name: Run packed sparse contract tests
+          python -m pip install "numpy>=1.26,<3" "cryptography>=42,<47"
+      - name: Run packed sparse contract and synthetic smoke tests
         run: python -m unittest tests.test_classiang_unicode_packed_sparse_supervision -v
+      - name: Download the pinned admitted CC0 train/dev source artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .cache/admitted-source
+      - name: Train matched full-sequence control (one epoch)
+        run: |
+          python -m prototype.classiang_unicode_full_sequence_gru \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir artifacts/full-control \
+            --epochs 1 --batch-size 8 --max-targets-per-update 128 \
+            --seed 17 --max-train-targets-per-epoch 8062 \
+            --max-dev-examples 4096 --max-vocab-chars 1024 \
+            --dimension 32 --hidden-size 36 --max-seq-len 128 \
+            --generation-tokens 16 --unk-target-weight 0.25 \
+            --learning-rate 0.0002
+      - name: Train packed sparse arm on identical exposures (one epoch)
+        run: |
+          python -m prototype.classiang_unicode_packed_sparse_train \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir artifacts/packed-control \
+            --epochs 1 --batch-size 8 \
+            --seed 17 --max-train-targets-per-epoch 8062 \
+            --max-dev-examples 4096 --max-vocab-chars 1024 \
+            --dimension 32 --hidden-size 36 --max-seq-len 128 \
+            --generation-tokens 16 --unk-target-weight 0.25 \
+            --learning-rate 0.0002
+      - name: Assert exact exposure, update, and checkpoint parity
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import torch
+          full_root = Path("artifacts/full-control")
+          packed_root = Path("artifacts/packed-control")
+          full = json.loads((full_root / "full-sequence-gru-seed-17-report.json").read_text())
+          packed = json.loads((packed_root / "packed-sparse-gru-seed-17-report.json").read_text())
+          assert full["protocol"]["locked_test_opened"] is False
+          assert packed["protocol"]["locked_test_opened"] is False
+          assert full["protocol"]["future_context_visible"] is False
+          assert packed["protocol"]["future_context_visible"] is False
+          assert full["protocol"]["total_training_target_exposures"] == 8062
+          assert packed["protocol"]["total_training_target_exposures"] == 8062
+          assert full["protocol"]["training_exposure_sha256"] == packed["protocol"]["training_exposure_sha256"]
+          assert full["protocol"]["optimizer_steps"] == packed["protocol"]["optimizer_steps"]
+          assert full["parameter_count"] == packed["parameter_count"] == 63028
+          assert full["input_position_accounting"]["padded_positions_processed"] == packed["input_position_accounting"]["padded_positions_processed"]
+          assert full["input_position_accounting"]["nonpadding_positions_processed"] == packed["input_position_accounting"]["nonpadding_positions_processed"]
+          for depth in ("1", "2", "3"):
+              a, b = full["final_dev"][depth], packed["final_dev"][depth]
+              assert abs(a["nll_bits_per_codepoint"] - b["nll_bits_per_codepoint"]) < 1e-8, (depth, a, b)
+              assert a["top1_accuracy"] == b["top1_accuracy"], (depth, a, b)
+          full_state = torch.load(full_root / "full-sequence-gru-seed-17.pt", map_location="cpu")["state_dict"]
+          packed_state = torch.load(packed_root / "packed-sparse-gru-seed-17.pt", map_location="cpu")["state_dict"]
+          assert full_state.keys() == packed_state.keys()
+          assert all(torch.equal(full_state[key], packed_state[key]) for key in full_state)
+          assert packed["profiler_one_step"] is not None
+          print(json.dumps({
+              "exact_exposure_match": True,
+              "optimizer_steps": packed["protocol"]["optimizer_steps"],
+              "training_targets": packed["protocol"]["total_training_target_exposures"],
+              "parameter_count": packed["parameter_count"],
+              "checkpoint_state_identical": True,
+              "full_dev": full["final_dev"],
+              "packed_dev": packed["final_dev"],
+              "locked_test_opened": False,
+          }, ensure_ascii=False, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packed-sparse-real-corpus-parity-smoke
+          path: |
+            artifacts/full-control/**
+            artifacts/packed-control/**
+          if-no-files-found: error
+          retention-days: 30
