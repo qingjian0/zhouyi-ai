@@ -565,3 +565,57 @@ Compute accounting must include:
 Do not compare this model with a 10M–127M parameter BabyLM entry as if they were scale-matched. Those papers provide hypotheses and evaluation practices, not a direct leaderboard target for a 63k-parameter model.
 
 The first Transformer experiment should use the same pinned CC0 cohort and exact selected prefix-target pairs as the GRU controls. Report both fixed-target-exposure and fixed-compute frontiers. If the Transformer wins only at higher compute, that is a deployment trade-off, not an unqualified architecture win.
+
+
+## 10.11 New external evidence and adversarial implications (2026-12-08)
+
+The 2026 BabyLM proceedings sharpen the next experiments. These results are not scale-matched to ZhouyiAI's 63k-parameter character model; they are hypothesis generators and methodological warnings.
+
+### Findings worth transferring
+
+1. **Architecture and objective need controlled evaluation.** A controlled study covering 432 runs reports autoregressive Transformers as the strongest public-evaluation family across its tested 10M/100M-word scales. Gated DeltaNet improves Entity Tracking but loses grammar and broad transfer; masked LM is the strongest non-autoregressive baseline. This argues for implementing the already specified small causal Transformer as a control, not for assuming that any recurrent or novel objective is superior. Source: https://aclanthology.org/2026.babylm-main.7/
+
+2. **Training loss can keep improving after capability saturates.** A 33M-parameter BabyLM model reportedly saturates on downstream evaluation around 70M words seen while training loss continues to fall. Their post-training preference method recovers useful task performance from a saturation checkpoint. ZhouyiAI must therefore retain per-epoch checkpoints and plot independent behavior metrics, rather than treating lower train/dev NLL as proof of learning. The exact 70M-word threshold is not transferable to this much smaller corpus/model. Source: https://aclanthology.org/2026.babylm-main.52/
+
+3. **Update count and learning-rate trajectory are coupled confounds.** A small recurrent-LM study reports late-training degradation and improvement from halving CLM weight updates, while explicitly noting that this simultaneously changes update count and the learning-rate decay trajectory. This motivates a controlled schedule ablation: same examples, same optimizer-step count where possible, and separately controlled LR-by-update and LR-by-token schedules. Do not attribute a gain to fewer updates alone. Source: https://aclanthology.org/2026.babylm-main/
+
+4. **Hard-wired copying is a plausible small-data inductive bias.** A 3-layer attention-free model with an explicit recent-match continuation-copy operator reports faster learning and competitive grammar performance at roughly 12M parameters. The transferable idea is not its absolute result, but an ablation for ZhouyiAI: measure whether exact repeated-prefix continuation is a major fraction of next-codepoint predictability, then compare a parameter-free exact-match/copy path against learned GRU/Transformer context mixing. It must be evaluated on held-out source families and on examples where copying cannot solve the task. Source: https://aclanthology.org/2026.babylm-main.3/
+
+5. **Auxiliary representation learning may not change behavior.** Sentence-level foresight work finds that an auxiliary future signal can be learned, yet its apparent generation gains are mostly matched by generic reranking and training-free controls. For ZhouyiAI, any auxiliary loss must be evaluated through causal interventions and behavioral metrics, not only probe accuracy or representation separation. Source: https://aclanthology.org/2026.babylm-main.2/
+
+6. **Corpus selection changes the skill profile.** Paired small-model comparisons report different corpora favoring grammatical acceptability versus entity tracking. A single held-out family and a single aggregate score cannot establish general language ability. Source: https://arxiv.org/abs/2611.07812
+
+### Updated interim evidence: five-seed matrix
+
+The existing PR #755 matrix run (Actions run 47982189097) has four completed seed jobs (17, 23, 37, 53); seed 71 was still in progress at the latest check. Artifacts for the four completed seeds were downloaded and the JSON reports inspected directly.
+
+| Seed | Prefix GRU depth-3 NLL | Full-sequence GRU depth-3 NLL | Full − Prefix |
+|---:|---:|---:|---:|
+| 17 | 7.84846 | 7.98129 | +0.13283 |
+| 23 | 8.00896 | 8.02491 | +0.01595 |
+| 37 | 7.89399 | 7.98671 | +0.09272 |
+| 53 | 7.82582 | 7.93206 | +0.10624 |
+| **Mean (4 seeds)** | **7.89431** | **7.98125** | **+0.08694** |
+
+Positive paired differences mean the full-sequence recipe has worse NLL. Across all four completed seeds, the exposure-matched Bigram baseline also beats both neural arms on depth-3 NLL. This is strong interim negative evidence against the current full-sequence GRU recipe, but it is not a final five-seed result: seed 71 remains incomplete, and the comparison is target-exposure-matched, not FLOP-matched. Prefix and full-sequence recipes also differ in MASK/noise objective and gradient grouping.
+
+The full-sequence exact-exposure/accounting workflow on PR #756 completed successfully (run 47983267979). Its seed-17 report confirms 63,028 parameters, 80,620 target exposures, 2,595 optimizer steps, no future-context visibility, and no locked-test access. It processed 199,564 non-padding positions and estimated approximately 149.72B training FLOPs using the documented 3x-forward / 2-FLOPs-per-MAC approximation. This is analytic accounting, not a hardware profiler measurement.
+
+The revised sparse-causal-prefix smoke workflow completed successfully (run 47983482448). Its one-epoch/256-target smoke confirms zero MASK, noise=0, exact sampler-based exposure selection, and reports both padded and non-padding positions. It is only a contract/smoke check: the 16.46-bit depth-3 NLL is severely undertrained and must not be interpreted as a capability result. The smoke observed 48.99% padding, which makes length bucketing worth a separate efficiency ablation, not an unannounced change to the controlled training recipe.
+
+### Self-critique and revised priority
+
+- **Do not declare a GRU architecture winner.** Four seeds show the full-sequence recipe behind Prefix and Bigram, but the fifth seed is unfinished and the recipes are not FLOP-matched.
+- **Do not use the one-family dev set as a generalization claim.** Current data evidence is 386 train records from four source families and 12 dev records from one held-out family. The effective independent sample size is much closer to source families than to the 4,096 sampled windows. Build at least three independent held-out family folds and report per-family metrics plus family-cluster bootstrap intervals.
+- **Do not optimize generation diversity in isolation.** More unique suffixes can be random noise. Pair diversity with human/automatic continuation quality, grammatical minimal pairs, long-range dependency probes, and calibration.
+- **Do not add a large auxiliary objective stack yet.** First prove the core next-token model can beat a frequency/Bigram baseline on multiple source families and seeds. Add only one auxiliary at a time with matched controls.
+- **Do not compare wall-clock time as compute fairness.** Different padding, sequence lengths, batch grouping, and kernels make wall time non-causal. Keep analytic MAC estimates and add profiler-backed measurements on a fixed device before any compute-matched claim.
+
+Next execution order:
+1. Finish seed 71 and publish the complete five-seed paired summary.
+2. Run the five-seed Sparse Causal Prefix control using PR #756's exact per-seed/per-epoch exposure reuse; reuse existing Prefix/Full artifacts and do not resample baselines.
+3. Implement the 63,716-parameter causal Transformer control with strict causal/PAD masks, future-token perturbation tests, tied embeddings, and exact parameter accounting.
+4. Add a copy/induction-path ablation only after the baseline comparison is complete; include copy-disabled and shuffled-match controls.
+5. Add independent held-out source-family folds, then evaluate early stopping and learning-rate/update-count schedules against downstream behavior, not training loss alone.
+
+No model is promoted, no PR is merged, and no locked-test data is opened by this addendum.
