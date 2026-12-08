@@ -785,3 +785,95 @@ Deb et al., *Active Causal Discovery Benchmark: Evaluating LLM Agents Under Budg
 - `ROBUST_DISCRIMINATION_AVAILABLE`：至少一个动作在所有可能结果下都能排除部分候选。
 
 最后两种状态尤其重要：最坏情况信息增益为零，不等于每个可能结果都没有信息；而当前动作集不能区分候选，也不等于全局 NOT_IDENTIFIABLE。停止标签只描述当前候选模型、当前候选动作和当前预算，不得外推成真实世界的不可识别证明。
+
+
+## 24. 轮次 O：世界模型、语言模型、记忆与状态计算的架构再审查
+
+### O1. 自我反驳：显式 SCM 不能承担全部世界建模
+
+V-JEPA 2（Assran et al., 2025）展示了从大规模视频观察学习潜在世界状态，并在少量机器人轨迹后训练 action-conditioned world model，用于未见环境中的物理规划。它的意义不是证明 latent world model 已解决通用因果推理，而是说明高维感知、状态预测和动作规划不必全部先压成离散 SCM 变量。
+
+反过来，潜在世界模型也不能替代显式因果语义：潜在状态可预测并不意味着因果变量可识别；潜在空间的干预方向可能不唯一；高预测准确率也不保证反事实个体一致性或因果解释正确。
+
+**架构决策：** Zhouyi-AI 不应把“所有知识都必须先转成符号因果图”设为硬约束，也不应把 latent prediction 等同于因果理解。需要双层世界表示：
+- Latent dynamics：处理高维、连续、感知驱动的状态和动作后果预测；
+- Typed causal model：处理可命名变量、机制假设、干预语义、识别状态和可验证反事实；
+- Alignment/grounding：把 latent state 的可观测证据映射到带来源的结构变量；映射不确定时保留多个绑定；
+- Cross-check：用可执行机制约束潜在模型预测，用新观测和预测误差反过来修订机制候选。
+
+### O2. 自我反驳：单一 recurrent state 不能代表全部记忆
+
+Titans（NeurIPS 2025）把 attention 视为短期精确依赖建模，把可学习神经记忆作为长期记忆，并将任务相关的 persistent memory 参数单独区分。其结果支持研究“测试时学习如何记忆”，但并不意味着一个神经记忆模块可以无损保存所有类型的信息。
+
+**架构决策：** Zhouyi-AI 的记忆至少分为：
+1. Working context：当前任务的精确、短期上下文；
+2. Episodic memory：事件、行动、结果、时间和来源；
+3. Semantic memory：可迁移概念、关系和知识；
+4. Causal/mechanism memory：版本化 SCM、适用域、识别假设和反例；
+5. Procedural memory：技能、程序、工具调用和经验证的策略；
+6. Persistent task memory：跨会话稳定的目标、约束和系统级知识。
+
+各类记忆可共享索引、压缩和检索基础设施，但必须有不同的写入门槛、遗忘策略、冲突解决和验证规则。对因果机制记忆，不能仅因高频共现就写入长期知识；对情景记忆，必须保留“谁在什么环境下观察/执行了什么”的 provenance。
+
+### O3. 自我反驳：SSM 与 Transformer 不是完全独立的理论阵营
+
+Dao & Gu 的 State Space Duality（ICML 2024）建立了 SSM 与 attention 变体之间的结构联系，并提出 Mamba-2 的硬件友好计算形式。由此可见，单纯把 GRU、SSM、attention 当作互斥世界观，会错过它们在矩阵分解、状态更新和硬件映射上的统一视角。
+
+**架构决策：** 架构比较必须拆成三个层面：
+- 表示假设：显式状态、内容寻址、动态选择、局部/全局依赖；
+- 计算算法：递归、卷积、scan、块矩阵、attention；
+- 硬件实现：融合内核、内存访问、并行度、缓存和批处理。
+
+#736 的 associative scan 只覆盖其中一类仿射递推。后续应把数学上可并行的形式和真实设备上的有效吞吐分开报告；不能用 O(log T) scan depth 代替实测 token/s。
+
+### O4. 当前更合理的系统假设：多表征、共享契约、可替换计算核心
+
+研究一个可替换的认知运行时，而不是预设单体 backbone：
+
+```text
+Perception / Language Inputs
+          |
+   Grounded Shared State
+          |
+   +------+-----------------------+
+   |                              |
+Latent World Model          Typed Knowledge State
+   |                              |
+Action-conditioned          Analogy / Composition
+Prediction                  / Logic / Causal SCM
+   |                              |
+   +---------- Cross-check -------+
+                  |
+       Active Experiment / Planner
+                  |
+          Environment / Tools
+                  |
+       Observation + Evidence
+                  |
+       Memory / Belief Revision
+                  |
+       Language / Action Output
+```
+
+共享契约必须规定变量、事件、时间、来源、动作、状态转移、机制假设、不确定性和资源预算；具体表示可包含连续 latent、稀疏图/超图、可执行程序和自然语言。系统应允许一个任务同时使用多种表示，而不是强迫所有任务通过单一符号化瓶颈。
+
+### O5. 可证伪架构实验
+
+新增以下实验，不因新论文结果直接替换现有主干：
+
+- W1 Latent-only vs explicit-SCM vs hybrid：比较观察预测、干预预测、反事实一致性和 OOD 机制迁移；
+- W2 Action-free pretraining vs action-conditioned post-training：测量动作后果预测是否真正改善，控制交互数据量；
+- W3 Single-state vs hierarchical memory：测量精确召回、跨会话目标保持、机制更新和旧知识遗忘；
+- W4 GRU vs scan vs selective SSM vs attention/SSM hybrid：同时匹配参数、训练 FLOPs 和推理 FLOPs，测量真实设备延迟与吞吐；
+- W5 Shared state contract ablation：移除 provenance、typed relations、uncertainty 或 mechanism versioning，检查错误传播；
+- W6 Cross-representation consistency：同一任务分别以文本、结构图、latent observation 和动作轨迹输入，检查预测与机制结论是否一致。
+
+每项实验必须报告模型参数、训练样本曝光、训练/推理 FLOPs、数据来源、设备、延迟、内存、准确率、校准、失败案例和多随机种子区间。
+
+### O6. 参考来源
+
+- Assran et al. (2025), *V-JEPA 2: Self-Supervised Video Models Enable Understanding, Prediction and Planning*. https://arxiv.org/abs/2506.09985
+- Behrouz et al. (NeurIPS 2025), *Titans: Learning to Memorize at Test Time*. https://proceedings.neurips.cc/paper_files/paper/2025/hash/a4ca07aa108036f80cbb5b82285fd4b1-Abstract-Conference.html
+- Dao & Gu (ICML 2024), *Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality*. https://proceedings.mlr.press/v235/dao24a.html
+
+这些研究分别提供世界模型、测试时记忆和状态空间计算的候选机制；都不能单独证明 Zhouyi-AI 的整体架构正确。
