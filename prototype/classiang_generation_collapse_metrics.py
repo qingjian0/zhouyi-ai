@@ -89,13 +89,16 @@ def continuation_metrics(
     text_all = "".join(texts)
     repeats = {}
     for size in ngram_sizes:
-        grams = [
-            tuple(int(token) for token in seq[i:i + size])
-            for seq in token_sequences for i in range(max(0, len(seq) - size + 1))
-        ]
-        counts = Counter(grams)
-        total = len(grams)
-        excess = sum(count - 1 for count in counts.values() if count > 1)
+        total = 0
+        excess = 0
+        for sequence in token_sequences:
+            grams = [
+                tuple(int(token) for token in sequence[i:i + size])
+                for i in range(max(0, len(sequence) - size + 1))
+            ]
+            counts = Counter(grams)
+            total += len(grams)
+            excess += sum(count - 1 for count in counts.values() if count > 1)
         repeats[str(size)] = excess / total if total else 0.0
 
     longest = 0
