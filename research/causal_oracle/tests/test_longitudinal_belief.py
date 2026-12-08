@@ -197,6 +197,28 @@ class LongitudinalBeliefTests(unittest.TestCase):
         with self.assertRaises(SCMError):
             belief.update(record("same", "unit-a", 1, False))
 
+    def test_counterfactual_constraints_do_not_become_prior_temporal_state(self):
+        def latent(record, stable, process, prior):
+            if record.kind == "counterfactual":
+                return True
+            if record.time == 0:
+                return False
+            return "cf-label" not in prior
+
+        model = candidate("no-hypothetical-state-leak", latent=latent)
+        belief = LongitudinalBelief.from_models({"no-hypothetical-state-leak": model})
+        belief = belief.update(record("factual", "unit-a", 0, False))
+        belief = belief.update(record(
+            "cf-label", "unit-a", 0, True,
+            kind="counterfactual",
+            intervention={"X": True},
+            reference_ids=("factual",),
+        ))
+        belief = belief.update(record("future", "unit-a", 1, True))
+        self.assertEqual(
+            belief.model_names, ("no-hypothetical-state-leak",)
+        )
+
     def test_no_probability_is_inferred_from_assignment_counts(self):
         model = candidate("constant")
         belief = LongitudinalBelief.from_models({"constant": model})
