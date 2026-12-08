@@ -23,19 +23,15 @@ from prototype.classiang_unicode_prefix_gru_baseline import (
     _baseline_metrics,
     _baseline_counts,
     _exposure_matched_counts,
-    _evaluate,
-    _prompt_conditioning,
 )
 from prototype.classiang_unicode_prefix_next_token import (
-    NOISE_LEVELS,
-    _baseline_metrics as _unused_baseline_metrics,
     _bounded_examples,
     _examples,
     _mask_non_target_logits,
     _weighted_target_cross_entropy,
 )
 from prototype.classiang_unicode_wavefront import (
-    BOS_ID, EOS_ID, PAD_ID, UNICODE_UNK_ID, UnicodeCharacterVocabulary,
+    BOS_ID, PAD_ID, UNICODE_UNK_ID, UnicodeCharacterVocabulary,
 )
 from prototype.classiang_unicode_wavefront_pretrain import _windows
 
@@ -108,6 +104,100 @@ def collate_full_sequences(rows, *, max_seq_len: int):
         inputs[index, :len(source)] = torch.tensor(source, dtype=torch.long)
         targets[index, :len(target)] = torch.tensor(target, dtype=torch.long)
     return inputs, targets
+
+
+@torch.no_grad()
+def evaluate_causal(model, examples, *, batch_size: int) -> dict:
+    """Evaluate next-codepoint predictions from real prefixes, never a MASK token."""
+    model.eval()
+    sums = [0.0] * model.max_depth
+    correct = [0] * model.max_depth
+    count = 0
+    for start in range(0, len(examples), batch_size):
+        rows = examples[start:start + batch_size]
+        width = max(len(prefix) for prefix, _ in rows)
+        inputs = torch.full((len(rows), width), PAD_ID, dtype=torch.long)
+        positions, targets = [], []
+        for row_index, (prefix, target) in enumerate(rows):
+            if not prefix:
+                raise ValueError("causal evaluation requires a non-empty prefix")
+            inputs[row_index, :len(prefix)] = torch.tensor(prefix, dtype=torch.long)
+            positions.append(len(prefix) - 1)
+            targets.append(int(target))
+        output = model(inputs, mask_ratio=0.0, depths=tuple(range(1, model.max_depth + 1)))
+        row_ids = torch.arange(len(rows))
+        pos_ids = torch.tensor(positions, dtype=torch.long)
+        target_ids = torch.tensor(targets, dtype=torch.long)
+        for depth, logits in enumerate(output["logits_by_depth"]):
+            selected = _mask_non_target_logits(logits[row_ids, pos_ids].float())
+            sums[depth] += float(torch.nn.functional.cross_entropy(
+                selected, target_ids, reduction="sum",
+            ).item())
+            correct[depth] += int((selected.argmax(dim=-1) == target_ids).sum().item())
+        count += len(rows)
+    return {
+        str(depth + 1): {
+            "nll_bits_per_codepoint": sums[depth] / max(1, count) / math.log(2.0),
+            "top1_accuracy": correct[depth] / max(1, count),
+        }
+        for depth in range(model.max_depth)
+    }
+
+
+@torch.no_grad()
+def prompt_conditioning_causal(model, vocabulary, prompts, *, generation_tokens: int) -> dict:
+    """Generate from the last real prefix token; MASK is never used at inference."""
+    distributions, generated_texts, top1_ids, rows = [], [], [], []
+    for item in prompts:
+        payload, unknown = vocabulary.encode(item["text"], add_special_tokens=False)
+        prefix = [BOS_ID, *payload]
+        if len(prefix) + generation_tokens > model.config.max_seq_len:
+            continue
+        ids = torch.tensor([prefix], dtype=torch.long)
+        logits = model(ids, mask_ratio=0.0, depths=(model.max_depth,))["logits_by_depth"][-1][0, -1].float()
+        logits = _mask_non_target_logits(logits.unsqueeze(0))[0]
+        probabilities = torch.softmax(logits, dim=-1)
+        distributions.append(probabilities)
+        top1_ids.append(int(probabilities.argmax().item()))
+
+        generated = list(prefix)
+        for _ in range(generation_tokens):
+            current = torch.tensor([generated], dtype=torch.long)
+            step_logits = model(current, mask_ratio=0.0, depths=(model.max_depth,))["logits_by_depth"][-1][0, -1].float()
+            step_logits = _mask_non_target_logits(step_logits.unsqueeze(0))[0]
+            generated.append(int(step_logits.argmax().item()))
+        suffix_text, unknown_output = vocabulary.decode(generated[len(prefix):])
+        generated_texts.append(suffix_text)
+        rows.append({
+            "prompt": item["text"],
+            "prompt_unknown_codepoints": unknown,
+            "next_token_top1_id": top1_ids[-1],
+            "generated_suffix": suffix_text,
+            "generated_unknown_codepoints": unknown_output,
+        })
+
+    jsd_values = []
+    for left in range(len(distributions)):
+        for right in range(left + 1, len(distributions)):
+            p, q = distributions[left], distributions[right]
+            midpoint = 0.5 * (p + q)
+            jsd = 0.5 * torch.sum(p * (
+                torch.log(p.clamp_min(1e-12)) - torch.log(midpoint.clamp_min(1e-12))
+            ))
+            jsd += 0.5 * torch.sum(q * (
+                torch.log(q.clamp_min(1e-12)) - torch.log(midpoint.clamp_min(1e-12))
+            ))
+            jsd_values.append(float(jsd.item()))
+    return {
+        "prompt_count": len(rows),
+        "distinct_next_token_top1_count": len(set(top1_ids)),
+        "mean_pairwise_next_token_jsd_nats": sum(jsd_values) / max(1, len(jsd_values)),
+        "distinct_generated_suffix_count": len(set(generated_texts)),
+        "mean_generated_unknown_codepoints": (
+            sum(row["generated_unknown_codepoints"] for row in rows) / max(1, len(rows))
+        ),
+        "rows": rows,
+    }
 
 
 def train_experiment(
@@ -210,8 +300,8 @@ def train_experiment(
             "epoch": epoch + 1,
             "training_targets": seen,
             "train_loss_nats_per_target": loss_sum / max(1, seen),
-            "dev_noise_1_0": _evaluate(
-                model, dev_examples, batch_size=batch_size, noise_level=1.0,
+            "dev_causal": evaluate_causal(
+                model, dev_examples, batch_size=batch_size,
             ),
         })
 
@@ -224,14 +314,14 @@ def train_experiment(
         dev_examples, *_exposure_matched_counts(all_exposures),
         vocabulary.vocab_size,
     )
-    final_eval = _evaluate(model, dev_examples, batch_size=batch_size, noise_level=1.0)
+    final_eval = evaluate_causal(model, dev_examples, batch_size=batch_size)
     prompts = []
     for row in dev_rows[:24]:
         text = row["text"]
         prompt = text[:min(8, max(1, len(text) // 4))]
         if prompt:
             prompts.append({"text": prompt})
-    prompt_report = _prompt_conditioning(
+    prompt_report = prompt_conditioning_causal(
         model, vocabulary, prompts, generation_tokens=generation_tokens,
     )
 
