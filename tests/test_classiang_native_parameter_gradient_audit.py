@@ -17,6 +17,8 @@ class NativeLanguageParameterGradientAuditTests(unittest.TestCase):
         self.assertIn("structure_projection.weight", unused)
         self.assertIn("shared_structure_classifier.weight", unused)
         self.assertIn("shared_structure_classifier.bias", unused)
+        self.assertEqual(report["parameter_count"], 223119)
+        self.assertEqual(report["parameter_count"] - report["parameters_with_gradient"], 4291)
         self.assertEqual(report["nonfinite_gradient_parameter_names"], [])
         self.assertGreater(report["module_summary"]["blocks"]["nonzero_grad"], 0)
         self.assertGreater(report["module_summary"]["parallel_token_heads"]["nonzero_grad"], 0)
