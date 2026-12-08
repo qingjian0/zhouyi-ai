@@ -1,0 +1,211 @@
+name: Native language three-arm paired frontier
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/native-language-three-arm-frontier.yml"
+      - "prototype/classiang_unicode_sparse_causal_prefix_gru.py"
+      - "prototype/classiang_unicode_full_sequence_gru.py"
+      - "prototype/classiang_unicode_prefix_gru_baseline.py"
+      - "tests/test_classiang_unicode_sparse_causal_prefix_gru.py"
+      - "tests/test_classiang_unicode_full_sequence_gru.py"
+  workflow_dispatch:
+
+concurrency:
+  group: native-language-three-arm-\${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  train-seeds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        seed: [17, 23, 37, 53, 71]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install CPU model runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "numpy>=1.26,<3" "cryptography>=42,<47"
+      - name: Run sparse and full-sequence contract tests
+        run: |
+          python -m unittest tests.test_classiang_unicode_sparse_causal_prefix_gru -v
+          python -m unittest tests.test_classiang_unicode_full_sequence_gru -v
+      - name: Download admitted CC0 source artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          path: .cache/admitted-source
+      - name: Download paired prefix and full-sequence results
+        uses: actions/download-artifact@v4
+        with:
+          name: frontier-seed-\${{ matrix.seed }}
+          repository: qingjian0/zhouyi-ai
+          run-id: 47982189097
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          path: .cache/prior
+      - name: Train sparse real-prefix causal GRU
+        env:
+          SEED: \${{ matrix.seed }}
+        run: |
+          python -m prototype.classiang_unicode_sparse_causal_prefix_gru \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir artifacts/three-arm/seed-\${SEED}/sparse \
+            --epochs 10 --batch-size 32 --seed "\${SEED}" \
+            --max-train-examples 8062 --max-dev-examples 4096 \
+            --max-vocab-chars 1024 --dimension 32 --hidden-size 36 \
+            --max-seq-len 128 --generation-tokens 16 \
+            --unk-target-weight 0.25 --learning-rate 0.0002
+      - name: Verify exact paired exposures and protocol
+        env:
+          SEED: \${{ matrix.seed }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          seed = int(os.environ["SEED"])
+          prior = Path(f".cache/prior/seed-{seed}")
+          prefix = json.loads((prior / "prefix" / f"gru-prefix-seed-{seed}-report.json").read_text())
+          full = json.loads((prior / "full" / f"full-sequence-gru-seed-{seed}-report.json").read_text())
+          sparse = json.loads(Path(f"artifacts/three-arm/seed-{seed}/sparse/sparse-causal-prefix-gru-seed-{seed}-report.json").read_text())
+          for report in (prefix, full, sparse):
+              assert report["protocol"]["locked_test_opened"] is False
+              assert report["protocol"]["future_context_visible"] is False
+              assert report["protocol"]["total_training_target_exposures"] == 80620
+              assert report["parameter_count"] == 63028
+          assert sparse["protocol"]["mask_tokens_used"] == 0
+          assert sparse["protocol"]["noise_level"] == 0.0
+          assert sparse["protocol"]["training_exposure_sha256"] == full["protocol"]["training_exposure_sha256"], "sparse and dense arms must use identical ordered prefix-target exposures"
+          assert sparse["source_seed_manifest_sha256"] == full["source_seed_manifest_sha256"]
+          assert sparse["input_position_accounting"]["compute_estimate"]["padded_positions"]["approx_training_flops"] > 0
+          print(json.dumps({
+              "seed": seed,
+              "prefix": prefix["final_dev_by_noise"]["1.0"]["3"],
+              "full_sequence": full["final_dev"]["3"],
+              "sparse_causal_prefix": sparse["final_dev"]["3"],
+              "exact_sparse_full_exposure_match": True,
+              "sparse_exposure_sha256": sparse["protocol"]["training_exposure_sha256"],
+              "sparse_compute": sparse["input_position_accounting"]["compute_estimate"],
+          }, indent=2))
+          PY
+      - name: Preserve three-arm seed evidence
+        env:
+          SEED: \${{ matrix.seed }}
+        run: |
+          mkdir -p artifacts/upload
+          cp -a .cache/prior/seed-"\${SEED}" artifacts/upload/
+          mkdir -p artifacts/upload/seed-"\${SEED}"/sparse
+          cp -a artifacts/three-arm/seed-"\${SEED}"/sparse/. artifacts/upload/seed-"\${SEED}"/sparse/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: three-arm-seed-\${{ matrix.seed }}
+          path: artifacts/upload/
+          if-no-files-found: error
+          retention-days: 30
+
+  aggregate:
+    needs: train-seeds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: three-arm-seed-*
+          path: artifacts/three-arm
+          merge-multiple: true
+      - name: Aggregate paired three-arm results
+        run: |
+          python - <<'PY'
+          import json, statistics
+          from pathlib import Path
+          root = Path("artifacts/three-arm")
+          rows = []
+          for seed_dir in sorted(root.glob("seed-*")):
+              seed = int(seed_dir.name.split("-")[1])
+              prefix = json.loads((seed_dir / "prefix" / f"gru-prefix-seed-{seed}-report.json").read_text())
+              full = json.loads((seed_dir / "full" / f"full-sequence-gru-seed-{seed}-report.json").read_text())
+              sparse = json.loads((seed_dir / "sparse" / f"sparse-causal-prefix-gru-seed-{seed}-report.json").read_text())
+              assert sparse["protocol"]["training_exposure_sha256"] == full["protocol"]["training_exposure_sha256"]
+              p = prefix["final_dev_by_noise"]["1.0"]["3"]
+              f = full["final_dev"]["3"]
+              s = sparse["final_dev"]["3"]
+              rows.append({
+                  "seed": seed,
+                  "prefix_nll": p["nll_bits_per_codepoint"],
+                  "prefix_top1": p["top1_accuracy"],
+                  "full_nll": f["nll_bits_per_codepoint"],
+                  "full_top1": f["top1_accuracy"],
+                  "sparse_nll": s["nll_bits_per_codepoint"],
+                  "sparse_top1": s["top1_accuracy"],
+                  "matched_bigram_nll": sparse["training_exposure_matched_baseline"]["previous_codepoint_bigram_nll_bits"],
+                  "matched_bigram_top1": sparse["training_exposure_matched_baseline"]["previous_codepoint_bigram_top1_accuracy"],
+                  "prefix_seconds": prefix["fit_wall_seconds_including_epoch_dev_evaluation"],
+                  "full_seconds": full["fit_wall_seconds_including_epoch_dev_evaluation"],
+                  "sparse_seconds": sparse["fit_wall_seconds_including_epoch_dev_evaluation"],
+                  "full_minus_sparse_nll": f["nll_bits_per_codepoint"] - s["nll_bits_per_codepoint"],
+                  "sparse_minus_prefix_nll": s["nll_bits_per_codepoint"] - p["nll_bits_per_codepoint"],
+                  "sparse_vs_full_exposure_sha256": sparse["protocol"]["training_exposure_sha256"],
+                  "full_approx_training_flops": full["input_position_accounting"]["compute_estimate"]["padded_positions"]["approx_training_flops"],
+                  "sparse_approx_training_flops": sparse["input_position_accounting"]["compute_estimate"]["padded_positions"]["approx_training_flops"],
+                  "full_nonpadding_positions": full["input_position_accounting"]["nonpadding_positions_processed"],
+                  "sparse_nonpadding_positions": sparse["input_position_accounting"]["nonpadding_positions_processed"],
+              })
+          assert len(rows) == 5, f"expected five paired seeds, got {len(rows)}"
+          def stats(key):
+              values = [row[key] for row in rows]
+              return {"mean": statistics.mean(values), "sample_sd": statistics.stdev(values)}
+          keys = (
+              "prefix_nll", "prefix_top1", "full_nll", "full_top1",
+              "sparse_nll", "sparse_top1", "matched_bigram_nll",
+              "matched_bigram_top1", "prefix_seconds", "full_seconds",
+              "sparse_seconds", "full_minus_sparse_nll",
+              "sparse_minus_prefix_nll", "full_approx_training_flops",
+              "sparse_approx_training_flops", "full_nonpadding_positions",
+              "sparse_nonpadding_positions"
+          )
+          summary = {
+              "seed_count": len(rows),
+              "seeds": rows,
+              "summary": {key: stats(key) for key in keys},
+              "protocol": {
+                  "source_run_id": 47982189097,
+                  "source_workflow": "Native language multi-seed frontier",
+                  "target_exposures_per_arm": 80620,
+                  "parameter_count_per_arm": 63028,
+                  "seeds": [17, 23, 37, 53, 71],
+                  "sparse_vs_full": "same ordered prefix-target exposure hash; no MASK; zero noise; sparse vs dense supervision",
+                  "prefix_vs_other_arms": "historical MASK/noise recipe; not an exact objective match",
+                  "compute": "analytic dense-GRU MAC/FLOP estimate, not profiler-backed; compare as diagnostic only",
+                  "locked_test_opened": False,
+                  "future_context_visible": False
+              },
+              "claim_boundary": "Three-arm five-seed diagnostic. Sparse-vs-full isolates supervision density on exactly paired selected prefix-target examples, but optimizer update grouping and analytic compute differ. Prefix arm retains its historical MASK/noise recipe. No semantic/OOD superiority or AGI claim."
+          }
+          out = Path("artifacts/three-arm/three-arm-summary.json")
+          out.write_text(json.dumps(summary, indent=2) + "\n")
+          print(json.dumps(summary, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-language-three-arm-summary
+          path: artifacts/three-arm/three-arm-summary.json
+          if-no-files-found: error
+          retention-days: 30
