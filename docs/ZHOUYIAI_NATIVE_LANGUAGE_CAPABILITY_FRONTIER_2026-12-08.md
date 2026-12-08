@@ -642,3 +642,32 @@ The current admitted source cohort has 386 training records across four source f
 7. Integrate language, analogy, causal world modelling, memory and active learning only after each component demonstrates independent behavioral value and a measurable interaction benefit.
 
 No production model is promoted, no PR is merged, no main or dev content is changed, and no locked-test data is opened by this addendum.
+
+
+## 10.12 Adversarial literature update: do not overgeneralize architecture results
+
+A second pass over the 2026 BabyLM primary proceedings found important counterevidence to simplistic conclusions:
+
+- A controlled 432-run study finds autoregressive Transformers strongest on its public-evaluation suite across the tested 10M/100M-word scales. This is a strong reason to include a small causal Transformer baseline, but it is not a proof that Transformer is best at ZhouyiAI's 63k-parameter character-level scale. Source: https://aclanthology.org/2026.babylm-main.7/
+- A separate BabyLM submission reports a compact recurrent StateHead outperforming the much larger GPT-2 reference on BLiMP grammatical discrimination, while being weaker on reading-time prediction and near/below chance on several semantic/entity-tracking tests. Another recurrent HRM-derived system reports advantages in some scarce-data grammatical tasks but exposes benchmark validity problems. This means recurrence can be a useful inductive bias for selected competencies, not a general language-intelligence guarantee. Sources: https://aclanthology.org/2026.babylm-main/ and https://aclanthology.org/2026.babylm-main.9/
+- The explicit induction/copy operator paper gives stronger causal evidence than a mere leaderboard result: targeted interventions show predictions travel along the copy links, the links are necessary, and stacked layers compose two-step retrieval. This motivates a minimal exact-match/copy path with link-ablation and shuffled-match controls. It does not establish that copying alone solves semantic generalization. Source: https://aclanthology.org/2026.babylm-main.3/
+- A 2026 optimization report finds optimizer selection and learning-rate tuning produce the largest gains in its GPT-BERT baselines, while tested curriculum, synthetic data, teacher supervision and corpus mixing fail to improve aggregate scores. Thus, before introducing new training objectives, ZhouyiAI should tune its current optimizer/LR with a clean baseline grid. Source: https://aclanthology.org/2026.babylm-main.63/
+- A recurrent-LM report finds late-training degradation and partial mitigation by reducing weight updates, but explicitly admits that update count and learning-rate decay trajectory are coupled. ZhouyiAI must separate LR-vs-token, LR-vs-update, and number-of-updates effects instead of copying a “skip every other update” recipe. Source: https://aclanthology.org/2026.babylm-main.1/
+- A saturation study finds downstream capability can plateau while training loss continues to improve; the reported saturation point is specific to a 33M model and cannot be transplanted to a 63k character model. We should detect saturation empirically from capability curves and checkpoint selection. Source: https://aclanthology.org/2026.babylm-main.52/
+
+### Revised experiment order
+
+1. Complete the new PR #757 three-arm paired matrix first. It now has all five seed jobs and a five-seed aggregate gate; sparse/full exposure hashes must match per seed. The matrix compares historical MASK/noise Prefix, dense causal Full, and sparse real-prefix Causal Sparse.
+2. The aggregation report now distinguishes the Prefix arm's own exposure-matched Bigram baseline from the shared Full/Sparse exposure-matched Bigram baseline. This prevents incorrectly treating a Bigram trained on the sparse/full exposure set as a perfectly matched baseline for the historical Prefix arm.
+3. Run a small optimizer/LR grid on the best-performing objective only after the three-arm diagnostic is complete. Keep training target exposures fixed; separately vary optimizer family, peak LR, warmup, and decay horizon. Record both update count and target tokens.
+4. Add an induction/copy module as a standalone optional branch, with exact-match links, no-match fallback, link ablation, shuffled-link negative control, and long-range retrieval/compositional tests.
+5. Build independent source-family evaluation folds and task-specific skill profiles: local syntax, long-distance syntax, exact repetition, compositional generalization, entity tracking, calibration, and free generation. Never collapse these into one scalar score.
+6. Keep the parameter-matched causal Transformer as a competing control, not a presumed winner. Also compare a small recurrent model with more recurrent steps only if inference compute is reported separately.
+
+### Claims and interpretation boundaries
+
+- A lower next-codepoint NLL is evidence of better predictive compression on the measured distribution, not by itself proof of semantic understanding.
+- A copy operator can improve repeated-pattern retrieval while leaving novel composition, causal inference, and meaning unresolved.
+- A recurrent model can outperform a Transformer on one linguistic skill and lose on another; capability profiles are required.
+- Optimizer gains are not architecture gains. Data-cleaning gains are not reasoning gains.
+- No universal “beats all AI” claim is scientifically testable with this project's current size and evaluation coverage. The valid objective is measurable, reproducible improvements on declared capability suites and resource budgets.
