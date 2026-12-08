@@ -45,8 +45,28 @@ class ExperimentScore:
     outcome_support: tuple[tuple[bool, tuple[str, ...]], ...]
 
     @property
+    def candidate_count(self) -> int:
+        return len({name for _, names in self.outcome_support for name in names})
+
+    @property
     def worst_case_eliminated(self) -> int:
-        return len({name for _, names in self.outcome_support for name in names}) - self.worst_case_remaining
+        return self.candidate_count - self.worst_case_remaining
+
+    @property
+    def best_case_remaining(self) -> int:
+        return min((len(names) for _, names in self.outcome_support), default=0)
+
+    @property
+    def best_case_eliminated(self) -> int:
+        return self.candidate_count - self.best_case_remaining
+
+    @property
+    def is_potentially_discriminating(self) -> bool:
+        return self.best_case_eliminated > 0
+
+    @property
+    def is_robustly_discriminating(self) -> bool:
+        return self.worst_case_eliminated > 0
 
     @property
     def elimination_per_cost(self) -> float:
