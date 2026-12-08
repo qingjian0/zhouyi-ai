@@ -92,6 +92,10 @@ class FiniteBooleanSCM:
                 raise SCMError(f"Unknown variable in equation for {target}")
             if target in eq.parents or target in eq.noise:
                 raise SCMError(f"Self-dependence is not supported for {target}")
+            if any(name not in self.exogenous for name in eq.noise):
+                raise SCMError(
+                    "Noise variables must be exogenous; endogenous dependencies belong in parents"
+                )
         self.order = self._topological_order()
 
     def _topological_order(self) -> tuple[str, ...]:
