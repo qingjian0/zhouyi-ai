@@ -23,7 +23,7 @@ CC0 and CC BY-SA 4.0 are audited separately. The workflow downloads the pinned v
 
 Source package: Actions run `47710920998`, artifact `classiang-source-text-pretraining-admitted-expanded-seed-v2`.
 
-Audit CI: Actions run `47989784558` passed for both license cohorts. The upgraded report adds work-level and boundary-pressure diagnostics.
+Audit CI: the initial expanded-v2 run `47989784558` passed for both cohorts; the extended work/boundary audit `47990185350` also passed, with the upgraded schema and tests.
 
 | Cohort | Train rows / families | Train byte HHI / effective families | Top-5 byte share | Dev rows / families | Dev byte HHI / effective families | Train duplicate records |
 |---|---:|---:|---:|---:|---:|---:|
@@ -34,9 +34,9 @@ There are zero exact or normalized train/dev record matches and zero source-fami
 
 ### A hidden imbalance: work records are not equal units
 
-CC0 work-level record HHI is **0.66865**, equivalent to only **1.50 equally sized works** by record count; the top five works account for **90.45%** of records. Shuowen Jiezi alone contributes **7,886 of 9,666 rows (81.59%)**, but only about **0.71%** of training bytes. Conversely, Zizhi Tongjian contributes about **31.17%** of training bytes through 292 rows.
+CC0 work-level record HHI is **0.66865**, equivalent to only **1.50 equally sized works** by record count; the top five works account for **90.45%** of records. Shuowen Jiezi alone contributes **7,886 of 9,666 rows (81.59%)**, but only about **0.71%** of training bytes. CC0 work-level record HHI is **0.66865** (only **1.50** equally sized works); the top five works account for **90.45%** of records. Conversely, Zizhi Tongjian contributes about **31.17%** of training bytes through 292 rows.
 
-This difference matters because the current stream trainer encodes every record with BOS and EOS. The estimated boundary-token rate is about **49.2 BOS/EOS tokens per 1,000 content bytes** for Shuowen Jiezi, versus **0.042 per 1,000 bytes** for Zizhi Tongjian. Byte-based source-family balancing does not remove this within-family record-boundary imbalance.
+This difference matters because the current stream trainer encodes every record with BOS and EOS. The estimated boundary-token rate is about **49.2 BOS/EOS tokens per 1,000 content bytes** for Shuowen Jiezi, versus **0.042 per 1,000 bytes** for Zizhi Tongjian. This is a roughly 1,180× within-cohort difference. It is a potential sampling/objective confound, not proof of the cause of poor generation. Byte-based source-family balancing does not remove this within-family record-boundary imbalance.
 
 CC BY-SA is much more even by record count: work record HHI **0.04850**, equivalent to **20.62** equally sized works; the top five works account for **35.83%** of records. It is still not perfectly balanced.
 
