@@ -589,22 +589,25 @@ The 2026 BabyLM proceedings sharpen the next experiments. These results are not 
 
 The five-seed paired workflow for PR #755 completed successfully on Actions run 47982189097; all five seed jobs and the aggregate job succeeded. This supersedes the earlier four-seed interim table above.
 
-| Metric | Prefix GRU mean ± sample SD | Full-sequence GRU mean ± sample SD | Exposure-matched Bigram mean ± sample SD |
-|---|---:|---:|---:|
-| NLL (bits/codepoint) | 7.88337 ± 0.07805 | 7.96651 ± 0.04663 | **7.61590 ± 0.03794** |
-| Top-1 accuracy | 11.694% ± 0.173% | 11.299% ± 0.825% | **18.516% ± 0.381%** |
-| Training wall time (s) | 289.74 ± 45.04 | 171.33 ± 22.70 | — |
+The two neural training arms use different sampled exposures, so each must be compared with its own exposure-matched Bigram. The aggregate in the original PR #755 workflow reported the full-sequence baseline; the per-arm values below were independently recovered from each seed's training logs. PR #757 now preserves the two baselines separately.
 
-The paired full-minus-prefix NLL difference is **+0.08314 ± 0.04708 bits/codepoint**. Positive values mean the full-sequence recipe is worse. Across the five seeds, the exposure-matched Bigram baseline beats both neural arms on both NLL and Top-1.
+| Arm / baseline | NLL (bits/codepoint), mean ± sample SD | Top-1, mean ± sample SD |
+|---|---:|---:|
+| Prefix GRU | 7.88337 ± 0.07805 | 11.694% ± 0.173% |
+| Prefix exposure-matched Bigram | **7.60918 ± 0.03589** | **18.853% ± 0.263%** |
+| Full-sequence GRU | 7.96651 ± 0.04663 | 11.299% ± 0.825% |
+| Full-sequence exposure-matched Bigram | **7.61590 ± 0.03794** | **18.516% ± 0.381%** |
+
+The paired full-minus-prefix NLL difference is **+0.08314 ± 0.04708 bits/codepoint**. Positive values mean the full-sequence recipe is worse. Each neural arm is also behind its own exposure-matched Bigram on both NLL and Top-1.
 
 Interpretation is deliberately narrow:
 - The current full-sequence GRU recipe is not supported by this result.
-- The current prefix GRU is better than the full-sequence recipe on this cohort, but remains behind the simple Bigram baseline.
-- Full-sequence training uses less wall time in this run, but the comparison is not FLOP-matched and does not isolate wall-time causality.
+- The current prefix GRU is better than the full-sequence recipe on this cohort, but remains behind its own simple Bigram baseline.
+- Full-sequence training uses less wall time in this run (171.33 ± 22.70 s vs 289.74 ± 45.04 s), but the comparison is not FLOP-matched and does not isolate wall-time causality.
 - This does not establish general language competence, semantic reasoning, or an architecture ranking outside this small source cohort.
 
 The report remains a same-source / same-target-exposure five-seed comparison. It is not a FLOP-matched comparison; optimizer update grouping, padding and sequence-processing costs differ.
-
+ 
 ### Sparse causal-prefix control and next architecture runs
 
 PR #756 implements the missing real-prefix sparse control: no MASK, zero noise, and exact reuse of the same ordered prefix-target exposure pairs selected by the full-sequence sampler. Its one-epoch smoke and protocol checks passed, but the smoke loss is undertrained and is not a capability result.
