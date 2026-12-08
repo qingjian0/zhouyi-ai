@@ -460,3 +460,164 @@ P2：
 - Calibration：对未知、不可识别和超预算任务正确拒绝。
 
 AGI 评测应采用多任务环境和持续任务组合，不以单轮问答分数代替。语言能力仍重要，但它只是系统能力向量的一部分。
+
+
+## 17. 轮次 I：2026 年末因果推理新证据，修正评测设计
+
+本轮补充检索到 2026 年 10 月至 12 月的新工作。它们揭示了此前评测设计遗漏的关键问题：因果能力不能只按“答对/答错”聚合；模型可能会预测状态，却不会在新证据到来后正确更新信念；模型可能能处理显式规则，却无法从自然叙事中恢复同一机制；流畅反事实解释也可能掩盖因果拓扑断裂。
+
+### I1. CausalPrism：因果推理必须拆成可定位的原语
+
+Feng & Rudzicz, *CausalPrism: Component-Level Evaluation of Intervention-Based Causal Reasoning in Large Language Models*, Findings of EMNLP 2026，提出四个评测原语：
+- Causal Prior：基于已有知识/先验判断因果结构；
+- Forward State Tracing：沿给定机制追踪干预后的状态；
+- Belief Updating：在新证据出现后修正对因果状态的信念；
+- Agency Sensitivity：识别行动者/主动干预语义变化，避免把被动事件与主动干预混淆。
+
+其 14 个模型评测中，Belief Updating 是主要瓶颈；最优模型在该项也只有 0.613 accuracy，GPT-5.2 为 0.531、GPT-5-mini 为 0.517。该结果说明单一“因果推理总分”会掩盖不同机制的失效位置。
+
+**对 Zhouyi-AI 的修正：** C1-C10 需要拆分原语分数，至少独立报告 prior、state tracing、belief updating、agency sensitivity；每个机制分别做错误归因。尤其要增加“证据更新”任务：模型先对机制作出概率判断，再接收新观测/干预证据，评估 posterior update 的方向、幅度和校准，而不是只检查最终答案。
+
+### I2. WhatIfBench：反事实解释需要评估过程图，而非只比最终文本
+
+Wang et al., *The Illusion of What If: Evaluating the Breakdown of Counterfactual Reasoning in LLMs*, Findings of EMNLP 2026，提出 WhatIfBench：220 个跨 STEM、人文社科和混合领域的开放式长程反事实问题，并把回答转换为事件、状态和机制组成的语义因果图，再同时评价图过程有效性和解释充分性。其六个前沿模型中最高最终分数为 64.62%；错误包括因果缺口、前提漂移和拓扑碎片化。
+
+**对 Zhouyi-AI 的修正：**
+1. 评测对象必须包括完整事件/机制图及其来源，不只评分最终自然语言。
+2. 每条因果边都要能追溯到前提、观测或明确假设。
+3. 对长程推理检查中间变量是否丢失、机制是否被替换、因果方向是否漂移。
+4. 把“前提漂移”和“拓扑碎片化”作为独立失败标签。
+5. 对开放式回答允许多个合理结果，但要求其机制图满足约束。
+
+### I3. CausalNarrative：规则理解不等于自然叙事中的因果理解
+
+Deng et al., *CausalNarrative: Benchmarking Counterfactual Reasoning in Large Language Models with Corresponding Rules and Narratives*（2026-12-04 arXiv 预印本），构造 1,000 个 SCM 问题，每个问题包含显式规则和对应叙事表达。报告中，受测模型在显式规则形式的平均准确率为 97.38%，而对应叙事只有 32.46%；扩展规则文本则达到 97.01%。
+
+这揭示了一个极其重要的表示鸿沟：模型可能已经掌握规则执行，却无法从自然语言叙事中稳定抽取同一规则；也可能在叙事理解时把“可能原因”“已观察事实”“反事实假设”混成一个状态。
+
+**对 Zhouyi-AI 的修正：** 建立 paired representation benchmark。同一 SCM 生成：
+- 结构方程/规则表示；
+- 简洁自然语言；
+- 长叙事；
+- 含干扰信息的叙事；
+- 多主体行动叙事；
+- 有冲突证据和未知变量的叙事。
+
+要求模型在所有表示下恢复等价机制，并报告 Rule-to-Graph、Narrative-to-Graph、Graph-to-Counterfactual 三段误差。不能只训练模型读标准化因果图，否则会得到脆弱的“形式化输入专用系统”。
+
+### I4. InterveneBench：因果推理还包含研究设计能力
+
+InterveneBench 基于 744 篇同行评审社会科学研究，要求模型面对真实政策干预场景，判断识别假设、设计研究和处理上下文，而不是给定 SCM 后直接计算。
+
+**对 Zhouyi-AI 的修正：** 增加真实研究设计层：定义目标总体、处理变量、结果变量、混杂、选择偏差、识别策略、估计量、稳健性与外部有效性。真实世界证据和合成 oracle 评测必须分开；对缺少数据支持的因果主张应明确报告“无法识别”，不能从常识补齐。
+
+### I5. 新的因果能力分解矩阵
+
+| 原语/阶段 | 输入 | 必须输出 | 典型失败 |
+|---|---|---|---|
+| Causal Prior | 领域知识、上下文 | 候选机制及置信度 | 先验偏见、过度拒绝 |
+| Narrative Grounding | 叙事、时间线、行动者 | 带来源的变量/事件/关系 | 前提漂移、角色混淆 |
+| Forward State Tracing | SCM + do(X) | 干预后状态 | 状态传播错误 |
+| Belief Updating | 先验 + 新证据 | 后验机制/概率更新 | 不更新、过度更新 |
+| Agency Sensitivity | 被动事件/主动行动对照 | 行动者与干预语义 | 把观察当干预 |
+| Abduction | 事实观测 | 外生因素后验 | 忽略共同原因 |
+| Counterfactual Action | 事实 + 替代干预 | 修改后的机制模型 | 错误替换方程 |
+| Counterfactual Prediction | 修改模型 + 保持外生状态 | 反事实结果分布 | 重采样外生因素 |
+| Causal Composition | 局部效应/路径 | 全局因果量 | 组合不一致 |
+| Research Design | 真实研究问题 | 识别策略与假设 | 无识别条件仍给点估计 |
+
+### I6. 关键实验设计修订
+
+每个合成 SCM 必须自动生成语义等价的规则、图和叙事版本，并用精确枚举器作为 oracle。测试集按生成器种子、机制族和叙事模板家族隔离，避免模板泄漏。
+
+报告以下分数：
+- Rule SCM recovery；
+- Narrative SCM recovery；
+- Intervention state-tracing；
+- Evidence-conditioned belief update；
+- Abduction accuracy；
+- Counterfactual individual outcome；
+- Counterfactual distribution calibration；
+- Long-horizon topology preservation；
+- Agency sensitivity；
+- Cross-domain mechanism transfer。
+
+关键消融：
+1. 去掉类象映射；
+2. 去掉 CPG 候选组合；
+3. 去掉显式 SCM 执行；
+4. 去掉逻辑验证；
+5. 去掉证据来源追踪；
+6. 去掉主动实验规划；
+7. 只给规则、不提供叙事；
+8. 只给叙事、不提供规则。
+
+这将直接回答：Zhouyi-AI 的优势来自类象、组合、因果执行、语言抽取还是额外计算预算，而不是把所有改进都归功于整个架构。
+
+## 18. 轮次 J：把“统一认知”转成最小可运行的计算契约
+
+为避免继续停留在宏观架构图，规定一个最小可运行因果认知循环。每一步必须有机器可检查的输入、输出和失败状态：
+
+1. Parse：从文本/观测抽取事件、变量、行动者、时间、证据跨度。
+2. Ground：把自然语言实体绑定到变量，不确定时保留多个绑定。
+3. Build candidates：生成多个候选机制图，显式标记来源是文本、先验、数据还是模型假设。
+4. Type-check：区分 OBSERVATION、ACTION、INTERVENTION、COUNTERFACTUAL、CAUSAL_MECHANISM 和 LOGICAL_CONSTRAINT。
+5. Identify：检查目标因果量是否可识别，给出假设和不可识别原因。
+6. Execute：在可执行 SCM 上运行观察、干预或反事实查询。
+7. Update：接收新证据后更新候选模型权重，不能静默覆写旧模型。
+8. Verify：使用独立枚举器/求解器检查数值、图一致性和反事实语义。
+9. Explain：生成结论、适用域、识别状态、证据来源和未解决问题。
+10. Learn：仅把通过外部验证的机制/错误案例送入训练或记忆晋级流程。
+
+### 18.1 统一任务记录字段
+
+每条任务记录至少包含：
+- task_id、generator_version、seed；
+- input_representation 与 source_spans；
+- variables、events、agents、time_order；
+- candidate_models、model_provenance；
+- query_type（OBSERVE / INTERVENE / COUNTERFACTUAL）；
+- identification_status、assumptions；
+- predicted_distribution、oracle_distribution；
+- evidence_update_before_after；
+- causal_graph_before_after；
+- verifier_result、failure_tags；
+- compute_budget、latency、model_checkpoint。
+
+### 18.2 不允许的捷径
+
+- 不能把文本中的“导致”字样直接转成 CAUSAL 边；
+- 不能把时间先后直接转成因果；
+- 不能把模型自报的 confidence 当成校准概率；
+- 不能把模拟 do(X) 说成现实世界已执行的实验；
+- 不能在反事实世界重新独立采样外生变量来冒充同一个体反事实；
+- 不能只比较最终答案而忽略机制图和中间状态；
+- 不能用规则格式高分掩盖自然叙事解析失败；
+- 不能把新证据后的答案变化一概视为进步，必须检查更新方向和校准。
+
+## 19. 轮次 K：当前最优研发顺序的再次修正
+
+根据上述新证据，因果研发不应先写一个完整的“因果推理模块”，而应先做最小闭环，并按错误传播顺序逐层验证：
+
+P0-A：Narrative Grounding。解决自然语言叙事到事件/变量/行动者/时间结构的忠实抽取；先以 paired rule/narrative 任务测量表示鸿沟。
+
+P0-B：Exact SCM Executor。实现无歧义的观察、干预、反事实三类语义及精确枚举 oracle。执行器先作为独立可信计算内核，不要求神经模型先学会所有数学运算。
+
+P0-C：Belief Update + Identifiability。候选模型集合、证据更新、可识别状态与主动区分实验。这是 CausalPrism 指出的关键短板。
+
+P0-D：Counterfactual Provenance。反事实计算必须保留事实世界中的外生因素后验，并检查事件图是否漂移。
+
+P1：将类象映射与 CPG 组合候选接入上述接口，开展消融和预算匹配实验。
+
+P2：接入行动环境、真实研究设计和自主进化。任何真实行动都必须记录权限、执行回执和环境结果。
+
+当前结论：**最优先的原生因果突破点不是增加更多因果标签，而是把“叙事忠实落地 → 竞争机制保留 → 证据更新 → 可识别性判断 → 精确干预/反事实执行 → 独立验证”做成一个端到端闭环。**
+
+## 20. 本轮新增参考研究
+
+1. Feng & Rudzicz (2026), *CausalPrism: Component-Level Evaluation of Intervention-Based Causal Reasoning in Large Language Models*, Findings of EMNLP 2026. https://aclanthology.org/2026.findings-emnlp.1294/
+2. Wang et al. (2026), *The Illusion of What If: Evaluating the Breakdown of Counterfactual Reasoning in LLMs*, Findings of EMNLP 2026. https://aclanthology.org/2026.findings-emnlp.807/
+3. Deng, Yang & Li (2026-12-04), *CausalNarrative: Benchmarking Counterfactual Reasoning in Large Language Models with Corresponding Rules and Narratives*, arXiv:2612.07472. https://arxiv.org/abs/2612.07472
+4. Shi et al. (2026), *InterveneBench: Benchmarking LLMs for Intervention Reasoning and Causal Study Design in Real Social Systems*, arXiv:2603.15542. https://arxiv.org/abs/2603.15542
+5. Maasch et al. (ICML 2025), *Compositional Causal Reasoning Evaluation in Language Models*. https://proceedings.mlr.press/v267/maasch25a.html
+6. Vashishtha et al. (ICLR 2026), *Executable Counterfactuals: Improving LLMs' Causal Reasoning Through Code*. https://openreview.net/pdf?id=Lm46gJA0q8
