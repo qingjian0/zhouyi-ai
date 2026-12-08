@@ -170,8 +170,10 @@ jobs:
                   "full_top1": f["top1_accuracy"],
                   "sparse_nll": s["nll_bits_per_codepoint"],
                   "sparse_top1": s["top1_accuracy"],
-                  "matched_bigram_nll": sparse["training_exposure_matched_baseline"]["previous_codepoint_bigram_nll_bits"],
-                  "matched_bigram_top1": sparse["training_exposure_matched_baseline"]["previous_codepoint_bigram_top1_accuracy"],
+                  "prefix_matched_bigram_nll": prefix["training_exposure_matched_baseline"]["previous_codepoint_bigram_nll_bits"],
+                  "prefix_matched_bigram_top1": prefix["training_exposure_matched_baseline"]["previous_codepoint_bigram_top1_accuracy"],
+                  "full_sparse_matched_bigram_nll": sparse["training_exposure_matched_baseline"]["previous_codepoint_bigram_nll_bits"],
+                  "full_sparse_matched_bigram_top1": sparse["training_exposure_matched_baseline"]["previous_codepoint_bigram_top1_accuracy"],
                   "prefix_seconds": prefix["fit_wall_seconds_including_epoch_dev_evaluation"],
                   "full_seconds": full["fit_wall_seconds_including_epoch_dev_evaluation"],
                   "sparse_seconds": sparse["fit_wall_seconds_including_epoch_dev_evaluation"],
@@ -189,8 +191,9 @@ jobs:
               return {"mean": statistics.mean(values), "sample_sd": statistics.stdev(values)}
           keys = (
               "prefix_nll", "prefix_top1", "full_nll", "full_top1",
-              "sparse_nll", "sparse_top1", "matched_bigram_nll",
-              "matched_bigram_top1", "prefix_seconds", "full_seconds",
+              "sparse_nll", "sparse_top1", "prefix_matched_bigram_nll",
+              "prefix_matched_bigram_top1", "full_sparse_matched_bigram_nll",
+              "full_sparse_matched_bigram_top1", "prefix_seconds", "full_seconds",
               "sparse_seconds", "full_minus_sparse_nll",
               "sparse_minus_prefix_nll", "full_approx_training_flops",
               "sparse_approx_training_flops", "full_nonpadding_positions",
@@ -208,6 +211,7 @@ jobs:
                   "seeds": [17, 23, 37, 53, 71],
                   "sparse_vs_full": "same ordered prefix-target exposure hash; no MASK; zero noise; sparse vs dense supervision",
                   "prefix_vs_other_arms": "historical MASK/noise recipe; not an exact objective match",
+                  "bigram_baselines": "prefix arm uses its own exposure-matched Bigram; full and sparse share the same exposure-matched Bigram because their ordered exposure hashes are identical",
                   "compute": "analytic dense-GRU MAC/FLOP estimate, not profiler-backed; compare as diagnostic only",
                   "locked_test_opened": False,
                   "future_context_visible": False
