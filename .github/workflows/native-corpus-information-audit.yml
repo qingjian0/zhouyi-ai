@@ -54,10 +54,10 @@ jobs:
       - name: Audit CC0 and CC BY-SA cohorts separately
         run: |
           python -m prototype.classiang_native_corpus_information_audit \
-            --corpus-dir .cache/admitted-source/admitted_seed --license-cohort CC0-1.0 \
+            --corpus-dir .cache/admitted-source/expanded_admitted_seed --license-cohort CC0-1.0 \
             --output artifacts/native-corpus-information-cc0.json
           python -m prototype.classiang_native_corpus_information_audit \
-            --corpus-dir .cache/admitted-source/admitted_seed --license-cohort CC-BY-SA-4.0 \
+            --corpus-dir .cache/admitted-source/expanded_admitted_seed --license-cohort CC-BY-SA-4.0 \
             --output artifacts/native-corpus-information-cc-by-sa.json
       - name: Enforce provenance and locked-test boundary
         run: |
