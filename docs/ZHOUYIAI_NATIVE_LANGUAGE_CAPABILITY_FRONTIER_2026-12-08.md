@@ -671,3 +671,25 @@ A second pass over the 2026 BabyLM primary proceedings found important counterev
 - A recurrent model can outperform a Transformer on one linguistic skill and lose on another; capability profiles are required.
 - Optimizer gains are not architecture gains. Data-cleaning gains are not reasoning gains.
 - No universal “beats all AI” claim is scientifically testable with this project's current size and evaluation coverage. The valid objective is measurable, reproducible improvements on declared capability suites and resource budgets.
+
+
+## 10.13 Final five-seed #755 audit and baseline correction
+
+The five-seed workflow run 47982189097 is now fully complete: all five seed jobs and the aggregate job succeeded. I downloaded the aggregate artifact and independently downloaded/read all five seed ZIP reports. The aggregate summary's Bigram baseline was sourced from the Full arm, so I recomputed and checked each arm's own exposure-matched Bigram baseline directly from its report.
+
+| Seed | Prefix NLL | Prefix-matched Bigram | Full NLL | Full-matched Bigram |
+|---:|---:|---:|---:|---:|
+| 17 | 7.84581 | 7.60833 | 7.98129 | 7.64315 |
+| 23 | 8.01459 | 7.64061 | 8.02491 | 7.64826 |
+| 37 | 7.89490 | 7.63023 | 7.98671 | 7.61113 |
+| 53 | 7.82459 | 7.54881 | 7.93206 | 7.55355 |
+| 71 | 7.83698 | 7.61793 | 7.90759 | 7.62342 |
+| **Mean** | **7.88337** | **7.60918** | **7.96651** | **7.61590** |
+
+Lower NLL is better. Each neural arm is worse than its own exposure-matched Bigram baseline in all five seeds. Mean paired NLL disadvantage is 0.27419 bits/codepoint for Prefix and 0.35061 for Full. The Full arm is worse than Prefix in all five paired seeds; mean Full-minus-Prefix difference is +0.08314 bits/codepoint (sample SD 0.04708). A simple paired-t interval over five seeds is approximately [+0.0247, +0.1416] bits/codepoint; interpret cautiously because seeds share the same corpus/dev family and do not represent independent data sources.
+
+Important correction to earlier shorthand: the #755 aggregate artifact's single `matched_bigram_nll` was computed from the Full arm's exposure set. It is not the correct matched Bigram for the historical Prefix arm. The direct report audit above uses Prefix's own `training_exposure_matched_baseline` for Prefix, and Full's own baseline for Full. PR #757's revised summary now explicitly reports Prefix's Bigram separately from the shared Full/Sparse Bigram (Sparse and Full must have identical ordered exposure hashes).
+
+The five-seed result is decisive for this specific recipe and dataset split, not for GRUs in general: both current GRU objectives fail to beat a one-step statistical baseline. The correct next action is not to add more GRU depth. First inspect data/label alignment, baseline construction, train/dev source-family distribution, vocabulary/OOV treatment, and evaluation granularity; then test optimizer/LR and copy/induction mechanisms against the same exposure-matched baselines.
+
+The #757 three-arm workflow (run 47986412594) was triggered by the revised PR head. At the last check, seeds 17 and 23 were in progress and seeds 37, 53, 71 were queued. No #757 results were available yet.
