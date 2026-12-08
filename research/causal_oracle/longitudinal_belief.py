@@ -25,7 +25,12 @@ MeasurementFunction = Callable[["EvidenceRecord", bool, Assignment], bool]
 
 @dataclass(frozen=True)
 class EvidenceRecord:
-    """One unit/time evidence item; process_context controls shared process noise."""
+    """One unit/time constraint; counterfactual records are oracle-labelled only.
+
+    A counterfactual record is a synthetic/evaluator-provided constraint, not a
+    directly observed real-world outcome. Do not use it as ordinary evidence
+    unless an independent environment oracle supplies the counterfactual label.
+    """
 
     record_id: str
     unit_id: str
@@ -217,8 +222,10 @@ class LongitudinalBelief:
                 raise SCMError(f"Unknown counterfactual reference: {reference_id}")
             if referenced.unit_id != record.unit_id:
                 raise SCMError("Counterfactual references must belong to the same unit")
-            if referenced.kind == "counterfactual":
-                raise SCMError("Counterfactual references must point to factual evidence")
+            if referenced.kind != "observation":
+                raise SCMError("Counterfactual references must point to factual observations")
+            if referenced.time > record.time:
+                raise SCMError("Counterfactual references cannot point to future observations")
 
         new_history = self.history + (record,)
         by_unit: dict[str, list[EvidenceRecord]] = {}
