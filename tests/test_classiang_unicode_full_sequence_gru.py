@@ -1,0 +1,71 @@
+import unittest
+
+import torch
+
+from prototype.classiang_unicode_prefix_gru_baseline import ParameterMatchedGRUPrefixModel
+from prototype.classiang_unicode_wavefront import BOS_ID, UNICODE_UNK_ID, UnicodeCharacterVocabulary
+from prototype.classiang_unicode_full_sequence_gru import (
+    collate_full_sequences,
+    select_full_sequence_windows,
+)
+
+
+class FullSequenceCausalGRUTests(unittest.TestCase):
+    def setUp(self):
+        self.vocab = UnicodeCharacterVocabulary(("甲", "乙", "丙", "丁"))
+
+    def test_target_budget_is_exact_and_all_positions_are_exposed(self):
+        windows = [
+            [BOS_ID, 4, 5, 6, 7, 2],
+            [BOS_ID, 5, 6, 7, 4, 2],
+        ]
+        rows, exposures = select_full_sequence_windows(
+            windows, target_budget=6, vocab_size=self.vocab.vocab_size, seed=3,
+        )
+        self.assertEqual(len(exposures), 6)
+        self.assertEqual(sum(len(target) for _, target in rows), 6)
+        self.assertTrue(all(len(inputs) == len(targets) for inputs, targets in rows))
+        self.assertTrue(all(target >= UNICODE_UNK_ID for _, target in exposures))
+
+    def test_budget_fails_closed_when_not_enough_targets(self):
+        with self.assertRaises(ValueError):
+            select_full_sequence_windows(
+                [[BOS_ID, 4, 2]], target_budget=2,
+                vocab_size=self.vocab.vocab_size, seed=1,
+            )
+
+    def test_collation_right_pads_inputs_and_targets(self):
+        inputs, targets = collate_full_sequences(
+            [([BOS_ID, 4], [4, 5]), ([BOS_ID], [5])], max_seq_len=4,
+        )
+        self.assertEqual(inputs.tolist(), [[BOS_ID, 4], [BOS_ID, 0]])
+        self.assertEqual(targets.tolist(), [[4, 5], [5, 0]])
+
+    def test_future_token_mutation_cannot_change_earlier_logits(self):
+        model = ParameterMatchedGRUPrefixModel(
+            self.vocab, dimension=8, hidden_size=8, max_seq_len=8,
+        ).eval()
+        left = torch.tensor([[BOS_ID, 4, 5, 6]], dtype=torch.long)
+        right = torch.tensor([[BOS_ID, 4, 7, 6]], dtype=torch.long)
+        with torch.no_grad():
+            a = model(left, mask_ratio=0.0, depths=(3,))["logits_by_depth"][0]
+            b = model(right, mask_ratio=0.0, depths=(3,))["logits_by_depth"][0]
+        self.assertTrue(torch.equal(a[:, :2], b[:, :2]))
+
+    def test_full_sequence_loss_has_finite_gradients(self):
+        model = ParameterMatchedGRUPrefixModel(
+            self.vocab, dimension=8, hidden_size=8, max_seq_len=8,
+        )
+        inputs = torch.tensor([[BOS_ID, 4, 5]], dtype=torch.long)
+        targets = torch.tensor([[4, 5, 6]], dtype=torch.long)
+        output = model(inputs, mask_ratio=0.0, depths=(1, 2, 3))
+        losses = [torch.nn.functional.cross_entropy(logits.reshape(-1, logits.shape[-1]), targets.reshape(-1))
+                  for logits in output["logits_by_depth"]]
+        loss = torch.stack(losses).mean()
+        loss.backward()
+        self.assertTrue(torch.isfinite(loss))
+        self.assertTrue(all(p.grad is None or torch.isfinite(p.grad).all() for p in model.parameters()))
+
+
+if __name__ == "__main__":
+    unittest.main()
