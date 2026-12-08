@@ -19,7 +19,7 @@ except ImportError:
 
 EvidenceKind = Literal["observation", "intervention", "counterfactual"]
 Assignment = Mapping[str, bool]
-LatentFunction = Callable[["EvidenceRecord", Assignment, Assignment], bool]
+LatentFunction = Callable[["EvidenceRecord", Assignment, Assignment, Mapping[str, bool]], bool]
 MeasurementFunction = Callable[["EvidenceRecord", bool, Assignment], bool]
 
 
@@ -100,10 +100,10 @@ class EvidenceRecord:
 class FiniteDynamicCandidate:
     """A candidate mechanism with separate stable, process, and measurement noise.
 
-    latent_fn must apply the record's intervention semantics. The same stable
-    assignment is reused across all records for one unit. Process noise is
-    shared by records with the same (unit, process_key), and measurement noise
-    is independently enumerated for each record.
+    latent_fn must apply intervention semantics and may use prior latent values
+    keyed by record_id. The same stable assignment is reused across all records
+    for one unit. Process noise is shared by records with the same (unit,
+    process_key), and measurement noise is independently enumerated per record.
     """
 
     name: str
@@ -137,16 +137,10 @@ class FiniteDynamicCandidate:
             for bits in product((False, True), repeat=len(names))
         )
 
-    def _record_compatible(
-        self,
-        record: EvidenceRecord,
-        stable: Assignment,
-        process: Assignment,
+    def _measurement_compatible(
+        self, record: EvidenceRecord, latent: bool
     ) -> bool:
         for measurement in self._assignments(self.measurement_variables):
-            latent = self.latent_fn(record, stable, process)
-            if type(latent) is not bool:
-                raise SCMError("Latent mechanism must return bool")
             observed = self.measurement_fn(record, latent, measurement)
             if type(observed) is not bool:
                 raise SCMError("Measurement mechanism must return bool")
@@ -155,29 +149,38 @@ class FiniteDynamicCandidate:
         return False
 
     def supports_unit_history(self, records: tuple[EvidenceRecord, ...]) -> bool:
-        """Jointly test one unit's complete history, preserving shared stable state."""
+        """Jointly test a unit history with stable, process, and measurement noise."""
         if not records:
             return True
-        contexts: dict[str, list[EvidenceRecord]] = {}
-        for record in records:
-            contexts.setdefault(record.process_key, []).append(record)
+        ordered = tuple(sorted(records, key=lambda item: (item.time, item.record_id)))
+        contexts = tuple(dict.fromkeys(item.process_key for item in ordered))
+        process_options = self._assignments(self.process_variables)
 
+        # One stable assignment per unit; one process assignment per context.
+        # Measurement assignments are independent for each record.
         for stable in self._assignments(self.stable_variables):
-            all_contexts_supported = True
-            for context_records in contexts.values():
-                context_supported = False
-                for process in self._assignments(self.process_variables):
-                    if all(
-                        self._record_compatible(record, stable, process)
-                        for record in context_records
-                    ):
-                        context_supported = True
+            for process_choice in product(process_options, repeat=len(contexts)):
+                process_by_context = dict(zip(contexts, process_choice))
+                latent_by_record: dict[str, bool] = {}
+                compatible = True
+                for record in ordered:
+                    prior_latents = {
+                        prior.record_id: latent_by_record[prior.record_id]
+                        for prior in ordered
+                        if prior.time < record.time and prior.record_id in latent_by_record
+                    }
+                    latent = self.latent_fn(
+                        record, stable, process_by_context[record.process_key],
+                        prior_latents,
+                    )
+                    if type(latent) is not bool:
+                        raise SCMError("Latent mechanism must return bool")
+                    if not self._measurement_compatible(record, latent):
+                        compatible = False
                         break
-                if not context_supported:
-                    all_contexts_supported = False
-                    break
-            if all_contexts_supported:
-                return True
+                    latent_by_record[record.record_id] = latent
+                if compatible:
+                    return True
         return False
 
 
