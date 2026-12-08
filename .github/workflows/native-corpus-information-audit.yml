@@ -17,14 +17,14 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: native-corpus-information-audit-\${{ github.event.pull_request.number || github.ref }}
+  group: native-corpus-information-audit-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      SOURCE_RUN_ID: \${{ inputs.source_run_id || '47710920998' }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id || '47710920998' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,9 +38,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: classiang-source-text-pretraining-admitted-seed-v1
-          repository: \${{ github.repository }}
-          run-id: \${{ env.SOURCE_RUN_ID }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ env.SOURCE_RUN_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: .cache/admitted-source
       - name: Verify package without opening locked test
         run: |
