@@ -16,6 +16,8 @@ from pathlib import Path
 
 import torch
 
+from prototype.classiang_generation_collapse_metrics import stratified_generation_report
+
 from prototype.classiang_native_text_pretrain import load_source_text_seed
 from prototype.classiang_unicode_prefix_gru_baseline import (
     CLASSIANG_REFERENCE_PARAMETERS,
@@ -179,9 +181,9 @@ def evaluate_causal(model, examples, *, batch_size: int) -> dict:
 
 @torch.no_grad()
 def prompt_conditioning_causal(model, vocabulary, prompts, *, generation_tokens: int) -> dict:
-    """Generate from the last real prefix token; MASK is never used at inference."""
-    distributions, generated_texts, top1_ids, rows = [], [], [], []
-    for item in prompts:
+    """Generate greedily and report learned distributions separately from decoded suffixes."""
+    distributions, generated_texts, top1_ids, rows, metric_rows = [], [], [], [], []
+    for prompt_index, item in enumerate(prompts):
         payload, unknown = vocabulary.encode(item["text"], add_special_tokens=False)
         prefix = [BOS_ID, *payload]
         if len(prefix) + generation_tokens > model.config.max_seq_len:
@@ -199,15 +201,32 @@ def prompt_conditioning_causal(model, vocabulary, prompts, *, generation_tokens:
             step_logits = model(current, mask_ratio=0.0, depths=(model.max_depth,))["logits_by_depth"][-1][0, -1].float()
             step_logits = _mask_non_target_logits(step_logits.unsqueeze(0))[0]
             generated.append(int(step_logits.argmax().item()))
-        suffix_text, unknown_output = vocabulary.decode(generated[len(prefix):])
+        suffix_ids = generated[len(prefix):]
+        suffix_text, unknown_output = vocabulary.decode(suffix_ids)
         generated_texts.append(suffix_text)
-        rows.append({
+        row = {
             "prompt": item["text"],
             "prompt_unknown_codepoints": unknown,
             "next_token_top1_id": top1_ids[-1],
             "generated_suffix": suffix_text,
             "generated_unknown_codepoints": unknown_output,
-        })
+            "generated_token_ids": suffix_ids,
+            "stratum": item.get("stratum", item.get("kind", "unspecified")),
+            "prompt_id": item.get("prompt_id", f"prompt-{prompt_index}"),
+            "source_family_id": item.get("source_family_id", "unknown"),
+        }
+        rows.append(row)
+        metric_row = {
+            "stratum": row["stratum"],
+            "prompt_id": row["prompt_id"],
+            "source_family_id": row["source_family_id"],
+            "probabilities": probabilities.cpu().tolist(),
+            "generated_token_ids": suffix_ids,
+            "generated_text": suffix_text,
+        }
+        if item.get("target_id") is not None:
+            metric_row["target_id"] = int(item["target_id"])
+        metric_rows.append(metric_row)
 
     jsd_values = []
     for left in range(len(distributions)):
@@ -228,6 +247,9 @@ def prompt_conditioning_causal(model, vocabulary, prompts, *, generation_tokens:
         "distinct_generated_suffix_count": len(set(generated_texts)),
         "mean_generated_unknown_codepoints": (
             sum(row["generated_unknown_codepoints"] for row in rows) / max(1, len(rows))
+        ),
+        "domain_stratified_metrics": stratified_generation_report(
+            metric_rows, unk_token_id=UNICODE_UNK_ID, eos_token_id=EOS_ID,
         ),
         "rows": rows,
     }
