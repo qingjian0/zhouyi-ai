@@ -1,0 +1,173 @@
+name: Native language parameter-matched Transformer control
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/native-language-transformer-control.yml"
+      - "prototype/classiang_unicode_transformer_baseline.py"
+      - "tests/test_classiang_unicode_transformer_baseline.py"
+  workflow_dispatch:
+
+concurrency:
+  group: native-language-transformer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  train-seeds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        seed: [17, 23, 37, 53, 71]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install CPU model runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "numpy>=1.26,<3" "cryptography>=42,<47"
+      - name: Run causal Transformer contract tests
+        run: python -m unittest tests.test_classiang_unicode_transformer_baseline -v
+      - name: Download admitted CC0 source artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .cache/admitted-source
+      - name: Train parameter-matched causal Transformer
+        env:
+          SEED: ${{ matrix.seed }}
+        run: |
+          python -m prototype.classiang_unicode_transformer_baseline \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir artifacts/transformer/seed-${SEED} \
+            --epochs 10 --batch-size 32 --seed "${SEED}" \
+            --max-train-examples 8062 --max-dev-examples 4096 \
+            --max-vocab-chars 1024 --dimension 32 --heads 4 \
+            --feedforward 64 --max-seq-len 128 --generation-tokens 16 \
+            --unk-target-weight 0.25 --learning-rate 0.0002
+      - name: Verify parameter, exposure, and causal contracts
+        env:
+          SEED: ${{ matrix.seed }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          seed = int(os.environ["SEED"])
+          report = json.loads(Path(f"artifacts/transformer/seed-{seed}/causal-transformer-seed-{seed}-report.json").read_text())
+          assert report["parameter_count"] == 63716
+          assert report["protocol"]["total_training_target_exposures"] == 80620
+          assert report["protocol"]["mask_tokens_used"] == 0
+          assert report["protocol"]["noise_level"] == 0.0
+          assert report["protocol"]["future_context_visible"] is False
+          assert report["protocol"]["locked_test_opened"] is False
+          assert report["input_position_accounting"]["compute_estimate"]["padded"]["approx_training_flops"] > 0
+          print(json.dumps({
+              "seed": seed,
+              "parameter_count": report["parameter_count"],
+              "final_dev": report["final_dev"],
+              "matched_bigram": report["training_exposure_matched_baseline"],
+              "training_exposure_sha256": report["protocol"]["training_exposure_sha256"],
+              "compute": report["input_position_accounting"]["compute_estimate"],
+              "prompt_conditioning": {
+                  key: value for key, value in report["known_prompt_conditioning"].items()
+                  if key != "rows"
+              },
+          }, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: transformer-seed-${{ matrix.seed }}
+          path: artifacts/transformer/seed-${{ matrix.seed }}/
+          if-no-files-found: error
+          retention-days: 30
+
+  aggregate:
+    needs: train-seeds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: transformer-seed-*
+          path: artifacts/transformer
+          merge-multiple: true
+      - name: Aggregate five-seed Transformer frontier
+        run: |
+          python - <<'PY'
+          import json, statistics
+          from pathlib import Path
+          root = Path("artifacts/transformer")
+          rows = []
+          for report_path in sorted(root.glob("causal-transformer-seed-*-report.json")):
+              report = json.loads(report_path.read_text())
+              seed = int(report["protocol"]["seed"])
+              metric = report["final_dev"]["3"]
+              baseline = report["training_exposure_matched_baseline"]
+              compute = report["input_position_accounting"]["compute_estimate"]
+              rows.append({
+                  "seed": seed,
+                  "nll": metric["nll_bits_per_codepoint"],
+                  "top1": metric["top1_accuracy"],
+                  "matched_bigram_nll": baseline["previous_codepoint_bigram_nll_bits"],
+                  "matched_bigram_top1": baseline["previous_codepoint_bigram_top1_accuracy"],
+                  "seconds": report["fit_wall_seconds_including_epoch_dev_evaluation"],
+                  "approx_training_flops": compute["padded"]["approx_training_flops"],
+                  "nonpadding_lower_bound_flops": compute["nonpadding_lower_bound"]["approx_training_flops"],
+                  "distinct_next_token_top1_count": report["known_prompt_conditioning"]["distinct_next_token_top1_count"],
+                  "distinct_generated_suffix_count": report["known_prompt_conditioning"]["distinct_generated_suffix_count"],
+                  "training_exposure_sha256": report["protocol"]["training_exposure_sha256"],
+              })
+          assert len(rows) == 5, f"expected five seeds, got {len(rows)}"
+          def stats(key):
+              values = [row[key] for row in rows]
+              return {"mean": statistics.mean(values), "sample_sd": statistics.stdev(values)}
+          keys = (
+              "nll", "top1", "matched_bigram_nll", "matched_bigram_top1",
+              "seconds", "approx_training_flops", "nonpadding_lower_bound_flops",
+              "distinct_next_token_top1_count", "distinct_generated_suffix_count"
+          )
+          summary = {
+              "seed_count": len(rows),
+              "seeds": rows,
+              "summary": {key: stats(key) for key in keys},
+              "protocol": {
+                  "source_corpus_run_id": 47710920998,
+                  "parameter_count": 63716,
+                  "classiang_reference_parameter_count": 62692,
+                  "parameter_delta_percent": 100.0 * (63716 - 62692) / 62692,
+                  "target_exposures_per_seed": 80620,
+                  "seeds": [17, 23, 37, 53, 71],
+                  "objective": "three-depth causal next-codepoint CE on the exact sparse real-prefix sampler",
+                  "architecture": "3-layer, 4-head, d_model=32, FFN=64, tied token/output embeddings, zero dropout",
+                  "locked_test_opened": False,
+                  "future_context_visible": False,
+                  "compute": "analytic dense attention/FFN/vocabulary MAC estimate, not profiler-backed"
+              },
+              "claim_boundary": "Five-seed parameter-matched Transformer control. This does not establish semantic competence, source-family OOD generalization, FLOP parity with GRU, or AGI. Compare exact exposure hashes with the paired sparse/full GRU arms before architecture conclusions."
+          }
+          out = Path("artifacts/transformer/transformer-five-seed-summary.json")
+          out.write_text(json.dumps(summary, indent=2) + "\n")
+          print(json.dumps(summary, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-language-transformer-five-seed-summary
+          path: artifacts/transformer/transformer-five-seed-summary.json
+          if-no-files-found: error
+          retention-days: 30
