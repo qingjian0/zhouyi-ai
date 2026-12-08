@@ -944,3 +944,69 @@ Oh et al., *Discovering state-of-the-art reinforcement learning algorithms*（Na
 Oh et al. (2025), *Discovering state-of-the-art reinforcement learning algorithms*, Nature 648, 312–319. https://www.nature.com/articles/s41586-025-09761-x
 
 该结果支持研究群体经验驱动的学习规则发现，不代表 Zhouyi-AI 已实现自主进化。
+
+
+## 26. 轮次 Q：参数匹配 GRU 实验完成后，修正语言主干诊断（2026-12-08）
+
+本轮读取了 #750 与 #751 的实际 GitHub Actions artifact，而非只根据 PR 说明推断。
+
+### Q1. 曝光预算审计：Bigram 的优势仍然存在
+
+#750 的精确审计确认：
+- 训练样本每轮 8,062 个，10 轮总曝光 80,620；
+- 去重后的 prefix-target 示例为 67,973；
+- 全部可用训练目标位置为 233,405，是总训练曝光的约 2.90 倍；
+- 曝光匹配 Bigram 在 4,096 个开发样本上达到 7.60833 bits/codepoint、18.6768% Top-1；
+- 全语料 Bigram 为 7.24742 bits/codepoint、19.0674% Top-1。
+
+因此，必须区分 full-corpus baseline 与 exposure-matched baseline；但即使采用更严格的曝光匹配，Bigram 仍明显强于本轮神经模型。
+
+### Q2. 参数匹配 GRU：改善 Classiang，但未超过简单基线
+
+#751 的 exact-head Actions run 通过，artifact 为 `parameter-matched-gru-prefix-seed17-v1`。报告绑定 checkpoint SHA-256，并声明未打开 locked test。
+
+| 模型/基线 | 参数量 | 训练目标曝光 | Depth-3 NLL（noise=1.0） | Top-1 |
+|---|---:|---:|---:|---:|
+| Classiang（#750 checkpoint） | 62,692 | 80,620 | 8.29240 | 8.47% |
+| GRU（#751） | 63,028 | 80,620 | 7.84581 | 11.89% |
+| Exposure-matched Bigram | 非神经计数基线 | 80,620 次曝光计数 | 7.60833 | 18.68% |
+
+GRU 参数比 Classiang 多 336 个（约 0.54%），但其 NLL 改善约 0.4466 bits/codepoint、Top-1 提升约 3.42 个百分点。说明在当前实验条件下，Classiang 深层预测头并非最佳时间序列计算器。
+
+然而 GRU 仍比曝光匹配 Bigram 高 0.2375 bits/codepoint，Top-1 低约 6.79 个百分点。故不能据此晋级 GRU，也不能宣称原生语言能力已经成立。
+
+### Q3. 同一 24 个纯词表内提示：GRU 有改善，但生成仍然塌缩
+
+两份报告使用完全相同的 24 个 known-only prompts：
+- Classiang 的平均 pairwise next-token JSD 为 0.000558 nats；
+- GRU 为 0.02325 nats，约为前者的 41.7 倍；
+- 两者跨提示的 Top-1 类别数均为 1；
+- Classiang 的 UNK-suppressed 后缀只有 1 种；
+- GRU 后缀有 5 种，但五种输出均只由标点与空白字符构成，没有形成有效文本续写。
+
+因此，GRU 对提示的分布敏感性有实质改善，但这不等于语义条件化生成。Top-1 不变、JSD 增加、输出多样性增加和语言质量是不同指标，不能混用。
+
+### Q4. 根因判断再次修正
+
+当前证据支持：
+1. UNK 类别塌缩是 Classiang 深层预测头的具体故障，但不是整个项目语言失败的唯一根因。
+2. 在参数量与样本曝光匹配条件下，标准 GRU 优于当前 Classiang checkpoint，说明现有 Classiang slot/depth 组合存在可修复的优化或表示问题。
+3. GRU 仍落后于曝光匹配 Bigram，说明问题还涉及训练目标、语料规模/覆盖、上下文有效利用和输出分布，而不是仅替换 backbone。
+4. 目前单种子 GRU 实验只能作为第一轮诊断；必须进行多种子和训练预算扩展，不能据此做架构最终决策。
+
+### Q5. 下一轮最小判别实验
+
+- L1：在相同曝光预算下比较 2/3/4/5-gram、带平滑 n-gram、GRU、Classiang、轻量 attention/Transformer。
+- L2：固定架构，分别增加训练曝光、训练语料多样性、上下文长度，定位数据与上下文瓶颈。
+- L3：对相同模型做 prefix length 分桶、字符频率分桶、记录来源分桶，检查模型究竟使用了哪些上下文信息。
+- L4：比较 next-token NLL、Top-1、prompt JSD、top-k 覆盖、后缀多样性、字符/词法合法性和人工盲评；不以单一生成多样性替代语言质量。
+- L5：至少 5 个随机种子，报告均值、标准差/置信区间；开发集选择与锁定测试必须分离。
+- L6：在达到 Bigram 以上的稳健语言建模门槛前，不把因果、类象或超图模块的集成作为语言塌缩修复方案。
+
+### Q6. 证据来源
+
+- #750 baseline fairness audit: https://github.com/qingjian0/zhouyi-ai/actions/runs/47906058098
+- #751 parameter-matched GRU baseline: https://github.com/qingjian0/zhouyi-ai/actions/runs/47963408828
+- #744 prefix objective and UNK diagnostic: https://github.com/qingjian0/zhouyi-ai/pull/744
+
+以上结果均为开发集研究结果，不是 locked-test 结果，也不构成语义语言能力证明。
