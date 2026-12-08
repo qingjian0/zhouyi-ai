@@ -51,14 +51,31 @@ jobs:
           run-id: 47710920998
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: .cache/admitted-source
-      - name: Download paired prefix and full-sequence results
-        uses: actions/download-artifact@v4
-        with:
-          name: frontier-seed-${{ matrix.seed }}
-          repository: qingjian0/zhouyi-ai
-          run-id: 47982189097
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: .cache/prior
+      - name: Train historical prefix GRU
+        env:
+          SEED: ${{ matrix.seed }}
+        run: |
+          python -m prototype.classiang_unicode_prefix_gru_baseline \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir artifacts/three-arm/seed-${SEED}/prefix \
+            --epochs 10 --batch-size 32 --seed "${SEED}" \
+            --max-train-examples 8062 --max-dev-examples 4096 \
+            --max-vocab-chars 1024 --dimension 32 --hidden-size 36 \
+            --max-seq-len 128 --generation-tokens 16 \
+            --unk-target-weight 0.25 --learning-rate 0.0002
+      - name: Train chunked full-sequence causal GRU
+        env:
+          SEED: ${{ matrix.seed }}
+        run: |
+          python -m prototype.classiang_unicode_full_sequence_gru \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir artifacts/three-arm/seed-${SEED}/full \
+            --epochs 10 --batch-size 1 --max-targets-per-update 32 \
+            --seed "${SEED}" --max-train-targets-per-epoch 8062 \
+            --max-dev-examples 4096 --max-vocab-chars 1024 \
+            --dimension 32 --hidden-size 36 --max-seq-len 128 \
+            --generation-tokens 16 --unk-target-weight 0.25 \
+            --learning-rate 0.0002
       - name: Train sparse real-prefix causal GRU
         env:
           SEED: ${{ matrix.seed }}
@@ -79,10 +96,10 @@ jobs:
           import json, os
           from pathlib import Path
           seed = int(os.environ["SEED"])
-          prior = Path(f".cache/prior/seed-{seed}")
-          prefix = json.loads((prior / "prefix" / f"gru-prefix-seed-{seed}-report.json").read_text())
-          full = json.loads((prior / "full" / f"full-sequence-gru-seed-{seed}-report.json").read_text())
-          sparse = json.loads(Path(f"artifacts/three-arm/seed-{seed}/sparse/sparse-causal-prefix-gru-seed-{seed}-report.json").read_text())
+          root = Path(f"artifacts/three-arm/seed-{seed}")
+          prefix = json.loads((root / "prefix" / f"gru-prefix-seed-{seed}-report.json").read_text())
+          full = json.loads((root / "full" / f"full-sequence-gru-seed-{seed}-report.json").read_text())
+          sparse = json.loads((root / "sparse" / f"sparse-causal-prefix-gru-seed-{seed}-report.json").read_text())
           for report in (prefix, full, sparse):
               assert report["protocol"]["locked_test_opened"] is False
               assert report["protocol"]["future_context_visible"] is False
@@ -108,9 +125,7 @@ jobs:
           SEED: ${{ matrix.seed }}
         run: |
           mkdir -p artifacts/upload
-          cp -a .cache/prior/seed-"${SEED}" artifacts/upload/
-          mkdir -p artifacts/upload/seed-"${SEED}"/sparse
-          cp -a artifacts/three-arm/seed-"${SEED}"/sparse/. artifacts/upload/seed-"${SEED}"/sparse/
+          cp -a artifacts/three-arm/seed-"${SEED}" artifacts/upload/
       - uses: actions/upload-artifact@v4
         with:
           name: three-arm-seed-${{ matrix.seed }}
