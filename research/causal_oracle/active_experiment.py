@@ -144,3 +144,79 @@ def choose_experiment(
         score.experiment.intervention,
     ))
     return ranked[0]
+
+
+@dataclass(frozen=True)
+class ExperimentSetDiagnosis:
+    """What the currently enumerated action set can and cannot distinguish."""
+
+    status: str
+    feasible_count: int
+    potentially_discriminating_count: int
+    robustly_discriminating_count: int
+    recommended: ExperimentScore | None
+
+
+def diagnose_experiment_set(
+    models: Mapping[str, FiniteBooleanSCM],
+    experiments: Sequence[Experiment],
+    budget: float | None = None,
+) -> ExperimentSetDiagnosis:
+    """Diagnose whether the supplied experiments can distinguish current models.
+
+    Status is scoped to the supplied candidate action set and declared costs:
+    it is not a proof of global causal non-identifiability.
+    """
+    if len(models) < 2:
+        raise SCMError("At least two candidate models are required")
+    if any(not name for name in models):
+        raise SCMError("Candidate model names must be non-empty")
+    if budget is not None and (
+        type(budget) not in (int, float) or not isfinite(budget) or budget <= 0
+    ):
+        raise SCMError("Budget must be a finite positive number")
+    if not experiments:
+        return ExperimentSetDiagnosis("NO_CANDIDATE_EXPERIMENTS", 0, 0, 0, None)
+
+    feasible = [
+        experiment for experiment in experiments
+        if budget is None or experiment.cost <= budget
+    ]
+    if not feasible:
+        return ExperimentSetDiagnosis("NO_FEASIBLE_EXPERIMENT", 0, 0, 0, None)
+
+    scores = [score_experiment(models, experiment) for experiment in feasible]
+    robust = [score for score in scores if score.is_robustly_discriminating]
+    potential = [score for score in scores if score.is_potentially_discriminating]
+
+    if robust:
+        recommended = sorted(robust, key=lambda score: (
+            -score.elimination_per_cost,
+            -score.worst_case_eliminated,
+            score.pairwise_survivors,
+            score.experiment.cost,
+            score.experiment.target,
+            score.experiment.intervention,
+        ))[0]
+        status = "ROBUST_DISCRIMINATION_AVAILABLE"
+    elif potential:
+        recommended = sorted(potential, key=lambda score: (
+            -(score.best_case_eliminated / score.experiment.cost),
+            -score.best_case_eliminated,
+            score.pairwise_survivors,
+            score.experiment.cost,
+            score.experiment.target,
+            score.experiment.intervention,
+        ))[0]
+        status = "OUTCOME_CONDITIONAL_INFORMATION"
+    else:
+        recommended = None
+        status = "NO_DISCRIMINATING_EXPERIMENT"
+
+    return ExperimentSetDiagnosis(
+        status=status,
+        feasible_count=len(feasible),
+        potentially_discriminating_count=len(potential),
+        robustly_discriminating_count=len(robust),
+        recommended=recommended,
+    )
