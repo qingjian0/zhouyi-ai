@@ -102,10 +102,16 @@ jobs:
               "full_sequence_seconds": full["fit_wall_seconds"],
           }, indent=2))
           PY
+      - name: Preserve seed directory in artifact
+        env:
+          SEED: ${{ matrix.seed }}
+        run: |
+          mkdir -p artifacts/upload
+          cp -a artifacts/frontier/seed-"${SEED}" artifacts/upload/
       - uses: actions/upload-artifact@v4
         with:
           name: frontier-seed-${{ matrix.seed }}
-          path: artifacts/frontier/seed-${{ matrix.seed }}/
+          path: artifacts/upload/
           if-no-files-found: error
           retention-days: 30
 
