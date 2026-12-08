@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: native-language-three-arm-\${{ github.event.pull_request.number || github.ref }}
+  group: native-language-three-arm-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -49,31 +49,31 @@ jobs:
           name: classiang-source-text-pretraining-admitted-seed-v1
           repository: qingjian0/zhouyi-ai
           run-id: 47710920998
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: .cache/admitted-source
       - name: Download paired prefix and full-sequence results
         uses: actions/download-artifact@v4
         with:
-          name: frontier-seed-\${{ matrix.seed }}
+          name: frontier-seed-${{ matrix.seed }}
           repository: qingjian0/zhouyi-ai
           run-id: 47982189097
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: .cache/prior
       - name: Train sparse real-prefix causal GRU
         env:
-          SEED: \${{ matrix.seed }}
+          SEED: ${{ matrix.seed }}
         run: |
           python -m prototype.classiang_unicode_sparse_causal_prefix_gru \
             --corpus-dir .cache/admitted-source/admitted_seed \
-            --output-dir artifacts/three-arm/seed-\${SEED}/sparse \
-            --epochs 10 --batch-size 32 --seed "\${SEED}" \
+            --output-dir artifacts/three-arm/seed-${SEED}/sparse \
+            --epochs 10 --batch-size 32 --seed "${SEED}" \
             --max-train-examples 8062 --max-dev-examples 4096 \
             --max-vocab-chars 1024 --dimension 32 --hidden-size 36 \
             --max-seq-len 128 --generation-tokens 16 \
             --unk-target-weight 0.25 --learning-rate 0.0002
       - name: Verify exact paired exposures and protocol
         env:
-          SEED: \${{ matrix.seed }}
+          SEED: ${{ matrix.seed }}
         run: |
           python - <<'PY'
           import json, os
@@ -105,15 +105,15 @@ jobs:
           PY
       - name: Preserve three-arm seed evidence
         env:
-          SEED: \${{ matrix.seed }}
+          SEED: ${{ matrix.seed }}
         run: |
           mkdir -p artifacts/upload
-          cp -a .cache/prior/seed-"\${SEED}" artifacts/upload/
-          mkdir -p artifacts/upload/seed-"\${SEED}"/sparse
-          cp -a artifacts/three-arm/seed-"\${SEED}"/sparse/. artifacts/upload/seed-"\${SEED}"/sparse/
+          cp -a .cache/prior/seed-"${SEED}" artifacts/upload/
+          mkdir -p artifacts/upload/seed-"${SEED}"/sparse
+          cp -a artifacts/three-arm/seed-"${SEED}"/sparse/. artifacts/upload/seed-"${SEED}"/sparse/
       - uses: actions/upload-artifact@v4
         with:
-          name: three-arm-seed-\${{ matrix.seed }}
+          name: three-arm-seed-${{ matrix.seed }}
           path: artifacts/upload/
           if-no-files-found: error
           retention-days: 30
