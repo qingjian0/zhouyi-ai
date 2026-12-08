@@ -77,6 +77,18 @@ class FiniteSCMTests(unittest.TestCase):
         with self.assertRaises(NoCompatibleWorlds):
             scm.abduct({"X": True})
 
+    def test_endogenous_noise_dependency_is_rejected(self):
+        # A noise input is an exogenous disturbance, not a hidden endogenous edge.
+        # Any endogenous dependency must be declared in parents for DAG ordering.
+        with self.assertRaisesRegex(SCMError, "Noise variables must be exogenous"):
+            FiniteBooleanSCM(
+                exogenous=("U",),
+                equations={
+                    "A": Equation((), ("B",), (False, True)),
+                    "B": Equation((), ("U",), (False, True)),
+                },
+            )
+
     def test_cycle_is_rejected(self):
         with self.assertRaises(SCMError):
             FiniteBooleanSCM(
