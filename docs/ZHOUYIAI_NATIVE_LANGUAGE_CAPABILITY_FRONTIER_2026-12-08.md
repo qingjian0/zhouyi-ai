@@ -465,3 +465,17 @@ Interpretation:
 - **Data blind spot:** source-family separation does not guarantee absence of exact or near-duplicate text across partitions. Audit exact hashes and near-duplicate clusters before making generalization claims.
 
 Updated conclusion: the evidence supports a disciplined comparison among recurrent, causal-attention and representation variants—not a claim that any one family is universally superior. ZhouyiAI remains in research-baseline stage; no production model promotion is justified yet.
+
+
+### 10.5 Pinned source split audit — exact and heuristic checks
+
+The exact CC0 source artifact used by the five-seed experiment was inspected directly (artifact `classiang-source-text-pretraining-admitted-seed-v1`, workflow run `47710920998`, SHA-256 `0a78c31bcadad51270f13496f6e719bb0af7f1f009c86af2902a10229fbf8887`). The selected CC0 cohort contains 386 train records from four source families and 12 dev records from one held-out source family; all 398 records are marked as permitted for unsupervised pretraining. The package also contains a separate CC-BY-SA cohort, but those rows are not part of this CC0 train/dev cohort and must not be silently mixed into it.
+
+Audit results on the actual CC0 `train.jsonl` and `dev.jsonl`:
+- Source-family overlap: 0.
+- Exact normalized-text matches (Unicode NFKC, whitespace removed): 0.
+- Exact `source_span_sha256` matches: 0.
+- Cross-split full-text containment matches for texts of at least 100 normalized characters: 0.
+- Character 5-gram Jaccard candidates at threshold 0.15: 0.
+
+A reusable deterministic screening script is now included at `scripts/audit_source_split_duplicates.py`. These checks reduce the risk of literal overlap but do not establish semantic independence: paraphrases, quotations with edits, common classical formulae, and source-level textual dependencies can remain. Future corpus admission should add curated quotation/parallel-text checks and retain the family-level split as the primary protection.
