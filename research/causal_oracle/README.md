@@ -78,3 +78,14 @@ Run the complete suite from this directory:
 ```sh
 python -m unittest discover -s tests -v
 ```
+
+## Same-mechanism YES / NO / UNKNOWN diagnostic triads
+
+`generate_diagnostic_triad(seed, case_index)` creates three counterfactual questions over one identical SCM and factual world:
+
+- YES and NO share all factual observations but use opposite interventions on the first endogenous variable.
+- UNKNOWN uses the YES intervention after removing the target variable's critical factual observation.
+- Each endogenous variable has its own exogenous noise input, so the removed target fact leaves exactly the target noise state unresolved.
+- Every variant carries a solver-derived oracle label, compatible-world counts, and explicit synthetic provenance. No world-count-to-probability conversion is performed.
+
+This is still a controlled Boolean template benchmark. It tests exact answer preservation and evidence sensitivity, not unrestricted narrative comprehension or real-world causal identification.
