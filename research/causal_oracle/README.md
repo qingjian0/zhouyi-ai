@@ -89,3 +89,9 @@ python -m unittest discover -s tests -v
 - Every variant carries a solver-derived oracle label, compatible-world counts, and explicit synthetic provenance. No world-count-to-probability conversion is performed.
 
 This is still a controlled Boolean template benchmark. It tests exact answer preservation and evidence sensitivity, not unrestricted narrative comprehension or real-world causal identification.
+
+## Controlled narrative parser baseline
+
+`controlled_narrative_parser.py` parses only the exact narrow grammar emitted by `narrative_dataset.py`, reconstructs a finite SCM, abducts compatible exogenous assignments, and executes the counterfactual. Unsupported language fails closed. Tests compare the parser's labels and compatible-world counts against the source oracle across paired cases and YES/NO/UNKNOWN triads.
+
+This parser is a deterministic upper-bound/control for the generated template language. It is not an NLP model and provides no evidence of unrestricted narrative comprehension, coreference resolution, implicit-cause extraction, or robust real-world language grounding.
