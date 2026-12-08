@@ -27,7 +27,6 @@ class PackedSparseSupervisionTests(unittest.TestCase):
         self.assertEqual(int(mask.sum()), len(exposures))
         self.assertEqual(inputs.shape, targets.shape)
         self.assertEqual(mask.shape, targets.shape)
-        # One tensor row per selected source window, not one row per prefix.
         self.assertEqual(inputs.shape[0], len(rows))
         self.assertLessEqual(inputs.shape[0], len(exposures))
 
@@ -47,6 +46,16 @@ class PackedSparseSupervisionTests(unittest.TestCase):
                 [([BOS_ID, 4], [4, 5])], [((BOS_ID, 4), 9)],
                 max_seq_len=8,
             )
+
+    def test_rejects_empty_exposures(self):
+        with self.assertRaises(ValueError):
+            collate_packed_sparse_windows(
+                [([BOS_ID, 4], [4, 5])], [], max_seq_len=8,
+            )
+
+    def test_rejects_empty_depth_list(self):
+        with self.assertRaises(ValueError):
+            packed_sparse_loss([], torch.tensor([[4]]), torch.tensor([[True]]))
 
 
 if __name__ == "__main__":
