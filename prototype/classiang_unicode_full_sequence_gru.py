@@ -30,6 +30,7 @@ from prototype.classiang_unicode_prefix_next_token import (
     _mask_non_target_logits,
     _weighted_target_cross_entropy,
 )
+from prototype.classiang_native_language import EOS_ID
 from prototype.classiang_unicode_wavefront import (
     BOS_ID, PAD_ID, UNICODE_UNK_ID, UnicodeCharacterVocabulary,
 )
