@@ -536,3 +536,32 @@ The control's revised-head smoke workflow passed:
 - report and artifact upload.
 
 This is an implementation pass only. The smoke run used 256 targets for one epoch and performed poorly against the Bigram baseline, as expected for such a tiny budget. It is not evidence for or against the architecture. The five-seed sparse-vs-dense comparison remains gated on completion of PR #755 and should consume the same five reference-seed artifacts rather than silently resampling a new target set.
+
+
+### 10.10 Parameter-matched causal Transformer candidate
+
+The next architecture control should not be a generic large Transformer. It should preserve the current 63k parameter regime so that the token mixer is the principal architectural change.
+
+A concrete candidate for the current 1,028-token vocabulary and 128-position context:
+
+| Component | Configuration | Parameters |
+|---|---:|---:|
+| Token embedding | 1,028 × 32, tied to output head | 32,896 |
+| Learned position embedding | 128 × 32 | 4,096 |
+| 3 Transformer blocks | d_model=32, 4 heads, FFN=64, QKV/out projections, two LayerNorms | 25,632 |
+| Final LayerNorm | 32 scale + 32 bias | 64 |
+| Output bias | 1,028 | 1,028 |
+| **Total** | **3 layers, causal, tied vocabulary matrix** | **63,716** |
+
+This is 1.09% above the 63,028-parameter GRU reference and therefore within the existing 2% matching tolerance. Use zero dropout for the first controlled comparison, a strict upper-triangular causal mask, and a right-padding key mask. Add a future-token perturbation test at every position, not just the final token.
+
+Compute accounting must include:
+- Q/K/V and output projections: approximately 4·d² MACs per token per layer;
+- feed-forward projections: approximately 2·d·d_ff MACs per token per layer;
+- attention score and value products: approximately 2·L·d MACs per token per layer (equivalently 2·L²·d per sequence);
+- vocabulary projection at each supervised depth;
+- backward-pass multiplier, padding, actual sequence-length distribution and wall time.
+
+Do not compare this model with a 10M–127M parameter BabyLM entry as if they were scale-matched. Those papers provide hypotheses and evaluation practices, not a direct leaderboard target for a 63k-parameter model.
+
+The first Transformer experiment should use the same pinned CC0 cohort and exact selected prefix-target pairs as the GRU controls. Report both fixed-target-exposure and fixed-compute frontiers. If the Transformer wins only at higher compute, that is a deployment trade-off, not an unqualified architecture win.
