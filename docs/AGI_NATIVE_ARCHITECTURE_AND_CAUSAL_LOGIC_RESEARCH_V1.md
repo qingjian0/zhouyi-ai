@@ -877,3 +877,15 @@ Prediction                  / Logic / Causal SCM
 - Dao & Gu (ICML 2024), *Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality*. https://proceedings.mlr.press/v235/dao24a.html
 
 这些研究分别提供世界模型、测试时记忆和状态空间计算的候选机制；都不能单独证明 Zhouyi-AI 的整体架构正确。
+
+
+### O7. 本地部署约束必须成为架构实验的一等指标
+
+Zhouyi-AI 的目标环境包含个人设备完全本地运行，因此模型能力实验和部署性能实验必须分开，但最终必须同时过门槛。部署报告至少记录：
+- 目标硬件、可用内存/显存、功耗和运行时版本；
+- 模型参数、量化精度、KV/cache/状态记忆占用；
+- batch=1 的首 token 延迟、持续单请求 tokens/s、长上下文衰减；
+- 冷启动与热启动、prefill 与 decode、峰值内存和稳定运行时间；
+- 同等硬件、同等量化、同等上下文和同等质量门槛下的对照。
+
+当前项目提出的部署目标为首 token 延迟不超过 2 秒、持续单请求生成速度不低于 200 tokens/s，并以 DeepSeek V4 作为能力参照。这些是目标门槛，不是当前已实现性能。不得用多请求吞吐、短时峰值或低质量退化换取表面速度。若某架构在服务器上更快、在本地设备上更慢，必须如实保留两套结论。
