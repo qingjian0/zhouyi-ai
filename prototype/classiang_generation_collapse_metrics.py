@@ -179,10 +179,7 @@ def stratified_generation_report(
             predicted_counts = Counter(predicted)
             target_counts = Counter(target for _, target in valid)
             def normalized_count_entropy(counts):
-                if len(valid) <= 1 or len(distribution.get("top1_ids", [])) <= 1:
-                    width = len(valid[0][0])
-                else:
-                    width = len(valid[0][0])
+                width = len(valid[0][0])
                 probabilities = [count / len(valid) for count in counts.values()]
                 return _entropy(probabilities) / math.log(width) if width > 1 else 0.0
             distribution["mean_target_nll_nats"] = sum(
