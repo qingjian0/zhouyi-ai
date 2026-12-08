@@ -36,10 +36,10 @@ def _collate(texts: tuple[str, ...], *, device: str = "cpu") -> torch.Tensor:
 def audit_parameter_gradients(
     *,
     seed: int = 17,
-    dimension: int = 16,
+    dimension: int = 64,
     layers: int = 2,
-    slots: int = 4,
-    max_seq_len: int = 64,
+    slots: int = 16,
+    max_seq_len: int = 128,
     parallel_span_weight: float = 0.25,
 ) -> dict:
     """Run one LM-objective backward pass and report parameter gradient coverage."""
