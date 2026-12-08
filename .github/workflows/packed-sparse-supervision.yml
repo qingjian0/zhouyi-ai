@@ -37,67 +37,79 @@ jobs:
           run-id: 47710920998
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: .cache/admitted-source
-      - name: Train matched full-sequence control (one epoch)
+      - name: Train matched full-sequence and packed controls for five seeds
         run: |
-          python -m prototype.classiang_unicode_full_sequence_gru \
-            --corpus-dir .cache/admitted-source/admitted_seed \
-            --output-dir artifacts/full-control \
-            --epochs 1 --batch-size 8 --max-targets-per-update 128 \
-            --seed 17 --max-train-targets-per-epoch 8062 \
-            --max-dev-examples 4096 --max-vocab-chars 1024 \
-            --dimension 32 --hidden-size 36 --max-seq-len 128 \
-            --generation-tokens 16 --unk-target-weight 0.25 \
-            --learning-rate 0.0002
-      - name: Train packed sparse arm on identical exposures (one epoch)
-        run: |
-          python -m prototype.classiang_unicode_packed_sparse_train \
-            --corpus-dir .cache/admitted-source/admitted_seed \
-            --output-dir artifacts/packed-control \
-            --epochs 1 --batch-size 8 \
-            --seed 17 --max-train-targets-per-epoch 8062 \
-            --max-dev-examples 4096 --max-vocab-chars 1024 \
-            --dimension 32 --hidden-size 36 --max-seq-len 128 \
-            --generation-tokens 16 --unk-target-weight 0.25 \
-            --learning-rate 0.0002
-      - name: Assert exact exposure, update, and checkpoint parity
+          set -euo pipefail
+          for seed in 17 23 37 53 71; do
+            echo "=== matched full-sequence control seed=${seed} ==="
+            python -m prototype.classiang_unicode_full_sequence_gru \
+              --corpus-dir .cache/admitted-source/admitted_seed \
+              --output-dir "artifacts/full-control/seed-${seed}" \
+              --epochs 1 --batch-size 8 --max-targets-per-update 128 \
+              --seed "${seed}" --max-train-targets-per-epoch 8062 \
+              --max-dev-examples 4096 --max-vocab-chars 1024 \
+              --dimension 32 --hidden-size 36 --max-seq-len 128 \
+              --generation-tokens 16 --unk-target-weight 0.25 \
+              --learning-rate 0.0002
+            echo "=== packed sparse arm seed=${seed} ==="
+            python -m prototype.classiang_unicode_packed_sparse_train \
+              --corpus-dir .cache/admitted-source/admitted_seed \
+              --output-dir "artifacts/packed-control/seed-${seed}" \
+              --epochs 1 --batch-size 8 \
+              --seed "${seed}" --max-train-targets-per-epoch 8062 \
+              --max-dev-examples 4096 --max-vocab-chars 1024 \
+              --dimension 32 --hidden-size 36 --max-seq-len 128 \
+              --generation-tokens 16 --unk-target-weight 0.25 \
+              --learning-rate 0.0002
+          done
+      - name: Assert five-seed exposure, update, and checkpoint parity
         run: |
           python - <<'PY'
           import json
           from pathlib import Path
           import torch
-          full_root = Path("artifacts/full-control")
-          packed_root = Path("artifacts/packed-control")
-          full = json.loads((full_root / "full-sequence-gru-seed-17-report.json").read_text())
-          packed = json.loads((packed_root / "packed-sparse-gru-seed-17-report.json").read_text())
-          assert full["protocol"]["locked_test_opened"] is False
-          assert packed["protocol"]["locked_test_opened"] is False
-          assert full["protocol"]["future_context_visible"] is False
-          assert packed["protocol"]["future_context_visible"] is False
-          assert full["protocol"]["total_training_target_exposures"] == 8062
-          assert packed["protocol"]["total_training_target_exposures"] == 8062
-          assert full["protocol"]["training_exposure_sha256"] == packed["protocol"]["training_exposure_sha256"]
-          assert full["protocol"]["optimizer_steps"] == packed["protocol"]["optimizer_steps"]
-          assert full["parameter_count"] == packed["parameter_count"] == 63028
-          assert full["input_position_accounting"]["padded_positions_processed"] == packed["input_position_accounting"]["padded_positions_processed"]
-          assert full["input_position_accounting"]["nonpadding_positions_processed"] == packed["input_position_accounting"]["nonpadding_positions_processed"]
-          for depth in ("1", "2", "3"):
-              a, b = full["final_dev"][depth], packed["final_dev"][depth]
-              assert abs(a["nll_bits_per_codepoint"] - b["nll_bits_per_codepoint"]) < 1e-8, (depth, a, b)
-              assert a["top1_accuracy"] == b["top1_accuracy"], (depth, a, b)
-          full_state = torch.load(full_root / "full-sequence-gru-seed-17.pt", map_location="cpu")["state_dict"]
-          packed_state = torch.load(packed_root / "packed-sparse-gru-seed-17.pt", map_location="cpu")["state_dict"]
-          assert full_state.keys() == packed_state.keys()
-          assert all(torch.equal(full_state[key], packed_state[key]) for key in full_state)
-          assert packed["profiler_one_step"] is not None
+          rows = []
+          for seed in (17, 23, 37, 53, 71):
+              full_root = Path(f"artifacts/full-control/seed-{seed}")
+              packed_root = Path(f"artifacts/packed-control/seed-{seed}")
+              full = json.loads((full_root / f"full-sequence-gru-seed-{seed}-report.json").read_text())
+              packed = json.loads((packed_root / f"packed-sparse-gru-seed-{seed}-report.json").read_text())
+              assert full["protocol"]["locked_test_opened"] is False
+              assert packed["protocol"]["locked_test_opened"] is False
+              assert full["protocol"]["future_context_visible"] is False
+              assert packed["protocol"]["future_context_visible"] is False
+              assert full["protocol"]["total_training_target_exposures"] == 8062
+              assert packed["protocol"]["total_training_target_exposures"] == 8062
+              assert full["protocol"]["training_exposure_sha256"] == packed["protocol"]["training_exposure_sha256"]
+              assert full["protocol"]["optimizer_steps"] == packed["protocol"]["optimizer_steps"]
+              assert full["parameter_count"] == packed["parameter_count"] == 63028
+              assert full["input_position_accounting"]["padded_positions_processed"] == packed["input_position_accounting"]["padded_positions_processed"]
+              assert full["input_position_accounting"]["nonpadding_positions_processed"] == packed["input_position_accounting"]["nonpadding_positions_processed"]
+              for depth in ("1", "2", "3"):
+                  a, b = full["final_dev"][depth], packed["final_dev"][depth]
+                  assert abs(a["nll_bits_per_codepoint"] - b["nll_bits_per_codepoint"]) < 1e-8, (seed, depth, a, b)
+                  assert a["top1_accuracy"] == b["top1_accuracy"], (seed, depth, a, b)
+              full_state = torch.load(full_root / f"full-sequence-gru-seed-{seed}.pt", map_location="cpu")["state_dict"]
+              packed_state = torch.load(packed_root / f"packed-sparse-gru-seed-{seed}.pt", map_location="cpu")["state_dict"]
+              assert full_state.keys() == packed_state.keys()
+              assert all(torch.equal(full_state[key], packed_state[key]) for key in full_state)
+              assert packed["profiler_one_step"] is not None
+              rows.append({
+                  "seed": seed,
+                  "exposure_sha256": packed["protocol"]["training_exposure_sha256"],
+                  "optimizer_steps": packed["protocol"]["optimizer_steps"],
+                  "full_fit_seconds": full["fit_wall_seconds_including_epoch_dev_evaluation"],
+                  "packed_fit_seconds": packed["fit_wall_seconds_including_epoch_dev_evaluation_excluding_profiler"],
+                  "checkpoint_state_identical": True,
+                  "dev": packed["final_dev"],
+              })
           print(json.dumps({
-              "exact_exposure_match": True,
-              "optimizer_steps": packed["protocol"]["optimizer_steps"],
-              "training_targets": packed["protocol"]["total_training_target_exposures"],
-              "parameter_count": packed["parameter_count"],
-              "checkpoint_state_identical": True,
-              "full_dev": full["final_dev"],
-              "packed_dev": packed["final_dev"],
+              "seed_count": len(rows),
+              "exact_parity_all_seeds": True,
+              "training_targets_per_seed": 8062,
+              "parameters": 63028,
               "locked_test_opened": False,
+              "results": rows,
           }, ensure_ascii=False, indent=2))
           PY
       - uses: actions/upload-artifact@v4
