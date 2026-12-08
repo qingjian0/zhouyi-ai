@@ -30,6 +30,23 @@ class NativeCorpusInformationAuditTests(unittest.TestCase):
     def test_malformed_or_empty_split_fails_closed(self):
         for rows in ([],[{"text":"甲乙"}],[{"text":" ","source_family_id":"x"}]):
             with self.assertRaises(ValueError): audit_split(rows,"train")
+    def test_work_and_record_boundary_concentration_are_reported(self):
+        rows=[
+            {"text":"甲","source_family_id":"short-entry","work_id":"dictionary"},
+            {"text":"乙","source_family_id":"short-entry","work_id":"dictionary"},
+            {"text":"天地玄黄宇宙洪荒","source_family_id":"long-work","work_id":"chronicle"},
+        ]
+        report=audit_split(rows,"train")
+        work=report["work_concentration"]
+        self.assertEqual(work["work_count"],2)
+        self.assertGreater(work["record_weighted_hhi"],0.5)
+        families={row["source_family_id"]:row
+                  for row in report["source_family_concentration"]["families"]}
+        self.assertEqual(families["short-entry"]["record_count"],2)
+        self.assertGreater(
+            families["short-entry"]["bos_eos_tokens_per_1k_utf8_bytes"],
+            families["long-work"]["bos_eos_tokens_per_1k_utf8_bytes"],
+        )
     def test_report_disclaims_semantic_measurement(self):
         r=audit_cohort(self.snapshot,[{"text":"甲乙丙丁戊","source_family_id":"a"}],
           [{"text":"己庚辛壬","source_family_id":"b"}],"CC0-1.0")
