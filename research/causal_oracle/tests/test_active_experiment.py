@@ -63,6 +63,11 @@ class ActiveExperimentTests(unittest.TestCase):
             Experiment.create({"X": True}, "Y"),
         )
         self.assertEqual(result.worst_case_remaining, 2)
+        self.assertEqual(result.best_case_remaining, 1)
+        self.assertEqual(result.worst_case_eliminated, 0)
+        self.assertEqual(result.best_case_eliminated, 1)
+        self.assertTrue(result.is_potentially_discriminating)
+        self.assertFalse(result.is_robustly_discriminating)
         self.assertEqual(result.outcome_support, (
             (False, ("uncertain",)),
             (True, ("direct", "uncertain")),
