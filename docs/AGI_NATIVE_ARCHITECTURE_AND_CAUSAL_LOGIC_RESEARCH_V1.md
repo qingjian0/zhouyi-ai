@@ -1044,3 +1044,59 @@ GRU 参数比 Classiang 多 336 个（约 0.54%），但其 NLL 改善约 0.4466
 - 峰值内存、首 token 延迟和持续生成速度。
 
 来源：#736 exact-head run https://github.com/qingjian0/zhouyi-ai/actions/runs/47724067922 ，artifact `native-classiang-parallel-scan-benchmark`。
+
+
+## 28. 轮次 S：记忆架构的真实压力结果与晋级边界
+
+检查了 #748 精确代码头 `56c4746f116133c6cde8bf9a83076cb811d8606c` 的完整 CI：
+- Focused memory workflow #62：成功，17 步全部通过，包含 50 个单元测试、编译、九模型 recall、五种子 optimizer sweep、paired FLA decay、collision/gate stress 与 artifact 上传。
+- Full research validation #892：成功，E01/E02 全部通过。
+- 结果均来自 16 个 one-hot key、8 个 one-hot value 的合成 associative recall，不是自然语言记忆能力。
+
+### S1. 当前小型合成任务上的候选排序
+
+九模型、五随机种子报告中，GDN-2 与 Integral-GDN2 的均值高于此前 dual-timescale；但方差很大：
+
+| 模型 | Unique all / long | Repeated all / long | 参数量 | 状态标量 |
+|---|---:|---:|---:|---:|
+| Dual-timescale | 77.31% / 65.09% | 76.90% / 66.30% | 2,383 | 272 |
+| GDN-2 | 80.10% / 76.67% | 83.95% / 81.69% | 3,328 | 128 |
+| Integral-GDN2 | 86.08% / 83.03% | 85.10% / 83.13% | 4,192 | 256 |
+
+GDN-2 五种子标准差：unique all 27.25 个百分点、unique long 31.99；Integral-GDN2：17.25 和 20.92。高均值不能掩盖明显的 seed bimodality。模型间参数、状态大小也不匹配，训练 steps/examples 匹配不等于 FLOPs、带宽或 wall-clock 匹配。
+
+### S2. 机制压力测试揭示的是 trade-off，不是全面胜出
+
+mean-matched collision 测试固定平均 erase/write gate 为 beta=0.75，只改变通道分配。结果显示，在高相似键下，通道异质性可以略微减少部分 collateral drift，但会提高目标覆盖误差；在更高键数和相似度条件下，这种 collateral 优势还会消失或反转。
+
+因此，GDN-2 的 channel-wise erase/write 不能被简单解释为“更少干扰”。它在保留非目标记忆与精确覆盖目标记忆之间形成可调 trade-off。必须同时评估：
+- pre-overwrite retrieval error；
+- post-overwrite target error；
+- collateral drift on untouched keys；
+- 旧事实失效/撤销后的残留；
+- 无答案和近似键误检。
+
+### S3. 学习率与门控初始化敏感
+
+五种子 AdamW 学习率扫描显示，在 300 steps 的受限训练预算内：
+- LR=0.003 是当前扫描中相对较好的点，但 seed 方差仍高；
+- 降到 0.0015 后 GDN-2 / Integral-GDN2 的 recall 和最后 40 步 loss 均恶化；
+- 降到 0.00075 后进一步接近未学会的状态。
+
+这不是“学习率越小越稳定”的简单情形。FLA-inspired low-rank decay 在 paired initialization 下减少 95 个参数，但没有带来稳定 recall 提升；对 Integral-GDN2 的 unique-key 结果有明显退化。故 uniform decay 保留为当前默认研究对照，low-rank 仅保留可选消融。
+
+### S4. 研发决策
+
+1. 不把 #748 的 dual-timescale、GDN-2 或 Integral-GDN2 直接升为默认语言主干。
+2. 将记忆系统拆成工作态/神经快速态/事件记忆/持久证据/结构知识/程序记忆；快速神经状态不能作为唯一权威事实来源。
+3. 对神经记忆优先扩展连续键碰撞、长写入、删除/撤销、时间冲突、no-answer、语义别名和多跳证据，而不是继续只增加 one-hot key 数量。
+4. 与 ZPCM/M2 的证据持久化、SymbolGraph 的结构关系和 CPG-EI 的组合推理建立清晰接口，避免重复造持久事实库。
+5. 对所有候选分别匹配参数、状态字节、FLOPs 和 wall time；并用多种子区间与 seed-level failure rate 作为晋级条件。
+
+### S5. 证据来源
+
+- #748 focused exact-head CI #62: https://github.com/qingjian0/zhouyi-ai/actions/runs/47795379628
+- #748 full research validation #892: https://github.com/qingjian0/zhouyi-ai/actions/runs/47795379668
+- #748 memory research program: https://github.com/qingjian0/zhouyi-ai/blob/research/classiang-content-addressable-memory-20261207/docs/CLASSIANG_MEMORY_RESEARCH_PROGRAM_V2.md
+
+该结果证明的是一个小型合成记忆任务上若干机制候选的可运行性与相对表现，不证明语义记忆、自然语言理解、因果推理或长期自主学习能力。
