@@ -1,7 +1,7 @@
 import unittest
 
 from finite_scm import Equation, FiniteBooleanSCM, SCMError
-from active_experiment import Experiment, choose_experiment, score_experiment
+from active_experiment import (\n    Experiment, choose_experiment, diagnose_experiment_set, score_experiment\n)
 
 
 def direct():
@@ -87,6 +87,37 @@ class ActiveExperimentTests(unittest.TestCase):
             choose_experiment(
                 self.models, [Experiment.create({"X": True}, "Y")], budget=0
             )
+
+    def test_experiment_set_diagnosis_distinguishes_robust_and_conditional_value(self):
+        robust = diagnose_experiment_set(
+            self.models, [Experiment.create({"X": True}, "Y")]
+        )
+        self.assertEqual(robust.status, "ROBUST_DISCRIMINATION_AVAILABLE")
+        self.assertEqual(robust.robustly_discriminating_count, 1)
+
+        uncertain = FiniteBooleanSCM(("U",), {
+            "X": Equation((), (), (False,)),
+            "Y": Equation(("X", "U"), (), (False, True, True, False)),
+        })
+        conditional = diagnose_experiment_set(
+            {"uncertain": uncertain, "direct": direct()},
+            [Experiment.create({"X": True}, "Y")],
+        )
+        self.assertEqual(conditional.status, "OUTCOME_CONDITIONAL_INFORMATION")
+        self.assertEqual(conditional.recommended.worst_case_eliminated, 0)
+        self.assertEqual(conditional.recommended.best_case_eliminated, 1)
+
+    def test_experiment_set_diagnosis_does_not_overclaim_equivalence(self):
+        no_information = diagnose_experiment_set(
+            self.models, [Experiment.create({"X": False}, "Y")]
+        )
+        self.assertEqual(no_information.status, "NO_DISCRIMINATING_EXPERIMENT")
+        self.assertIsNone(no_information.recommended)
+
+        no_budget = diagnose_experiment_set(
+            self.models, [Experiment.create({"X": True}, "Y", cost=2)], budget=1
+        )
+        self.assertEqual(no_budget.status, "NO_FEASIBLE_EXPERIMENT")
 
     def test_requires_multiple_models_and_nonempty_experiments(self):
         with self.assertRaises(SCMError):
