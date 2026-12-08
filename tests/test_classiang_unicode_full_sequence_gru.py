@@ -6,6 +6,7 @@ from prototype.classiang_unicode_prefix_gru_baseline import ParameterMatchedGRUP
 from prototype.classiang_unicode_wavefront import BOS_ID, UNICODE_UNK_ID, UnicodeCharacterVocabulary
 from prototype.classiang_unicode_full_sequence_gru import (
     collate_full_sequences,
+    chunk_full_sequence_rows,
     select_full_sequence_windows,
     evaluate_causal,
 )
@@ -34,6 +35,19 @@ class FullSequenceCausalGRUTests(unittest.TestCase):
                 [[BOS_ID, 4, 2]], target_budget=2,
                 vocab_size=self.vocab.vocab_size, seed=1,
             )
+
+    def test_chunking_preserves_context_and_supervises_each_target_once(self):
+        chunks = chunk_full_sequence_rows(
+            [([BOS_ID, 4, 5, 6, 7], [4, 5, 6, 7, 8])],
+            max_targets_per_chunk=2,
+        )
+        self.assertEqual(len(chunks), 3)
+        supervised = [token for _, targets in chunks for token in targets if token >= UNICODE_UNK_ID]
+        self.assertEqual(supervised, [4, 5, 6, 7, 8])
+        self.assertEqual(chunks[1][0], [BOS_ID, 4, 5, 6])
+        self.assertEqual(chunks[1][1], [0, 0, 6, 7])
+        self.assertEqual(chunks[2][0], [BOS_ID, 4, 5, 6, 7])
+        self.assertEqual(chunks[2][1], [0, 0, 0, 0, 8])
 
     def test_collation_right_pads_inputs_and_targets(self):
         inputs, targets = collate_full_sequences(
