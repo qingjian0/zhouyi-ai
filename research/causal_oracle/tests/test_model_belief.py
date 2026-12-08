@@ -33,9 +33,9 @@ class ModelBeliefTests(unittest.TestCase):
             "X": Equation((), (), (False,)),
             "Y": Equation(("X", "U"), (), (False, True, True, False)),
         })
-        belief = ModelBelief.from_models({"uncertain": uncertain, "flat": flat()})
+        belief = ModelBelief.from_models({"uncertain": uncertain, "direct": direct()})
         updated = belief.update(Experiment.create({"X": True}, "Y"), True)
-        self.assertEqual(updated.model_names, ("flat", "uncertain"))
+        self.assertEqual(updated.model_names, ("direct", "uncertain"))
 
     def test_contradictory_evidence_fails_closed(self):
         belief = ModelBelief.from_models({"direct": direct(), "flat": flat()})
