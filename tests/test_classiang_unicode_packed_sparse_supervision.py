@@ -9,7 +9,8 @@ from prototype.classiang_unicode_full_sequence_gru import select_full_sequence_w
 from prototype.classiang_unicode_packed_sparse_supervision import (
     collate_packed_sparse_windows, packed_sparse_loss,
 )
-from prototype.classiang_unicode_wavefront import BOS_ID\nfrom prototype.classiang_unicode_packed_sparse_train import group_exposures_by_row
+from prototype.classiang_unicode_wavefront import BOS_ID
+from prototype.classiang_unicode_packed_sparse_train import group_exposures_by_row
 
 
 class PackedSparseSupervisionTests(unittest.TestCase):
@@ -61,7 +62,8 @@ class PackedSparseSupervisionTests(unittest.TestCase):
         rows = [([BOS_ID, 4], [4, 5])]
         with self.assertRaises(ValueError):
             group_exposures_by_row(rows, [((BOS_ID, 4), 5), ((BOS_ID,), 4)], vocab_size=16)
-\n    def test_rejects_empty_exposures(self):
+
+    def test_rejects_empty_exposures(self):
         with self.assertRaises(ValueError):
             collate_packed_sparse_windows(
                 [([BOS_ID, 4], [4, 5])], [], max_seq_len=8,
