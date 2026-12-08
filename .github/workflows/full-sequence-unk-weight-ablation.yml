@@ -57,6 +57,9 @@ jobs:
           seed = ${{ matrix.seed }}
           path = Path(f"artifacts/unk-weight-1.0/seed-{seed}/full-sequence-gru-seed-{seed}-report.json")
           report = json.loads(path.read_text())
+          import torch
+          checkpoint = torch.load(path.with_name(f"full-sequence-gru-seed-{seed}.pt"), map_location="cpu", weights_only=False)
+          assert checkpoint["training_config"]["unk_target_weight"] == 1.0
           protocol = report["protocol"]
           assert protocol["seed"] == seed
           assert protocol["epochs"] == 10
