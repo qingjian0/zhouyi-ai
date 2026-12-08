@@ -122,6 +122,14 @@ class ParameterMatchedCausalTransformer(nn.Module):
             self.vocab_size, dimension, padding_idx=PAD_ID,
         )
         self.position_embedding = nn.Embedding(max_seq_len, dimension)
+        # PyTorch's default nn.Embedding initialization has unit-scale variance.
+        # That is pathological when the token matrix is also the output head:
+        # initial logits saturate the softmax and collapse next-token predictions.
+        # Use the conventional small Transformer initialization and keep PAD fixed.
+        nn.init.normal_(self.token_embedding.weight, mean=0.0, std=0.02)
+        nn.init.normal_(self.position_embedding.weight, mean=0.0, std=0.02)
+        with torch.no_grad():
+            self.token_embedding.weight[PAD_ID].zero_()
         self.blocks = nn.ModuleList([
             CausalTransformerBlock(
                 dimension=dimension,

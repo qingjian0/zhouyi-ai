@@ -25,6 +25,14 @@ class ParameterMatchedCausalTransformerTests(unittest.TestCase):
         self.assertEqual(model.parameter_count(), 63716)
         self.assertLess(abs(model.parameter_count() - 62692) / 62692, 0.02)
 
+    def test_tied_embedding_initialization_is_small_and_padding_row_is_zero(self):
+        self.assertLess(float(self.model.token_embedding.weight.std()), 0.1)
+        self.assertLess(float(self.model.position_embedding.weight.std()), 0.1)
+        torch.testing.assert_close(
+            self.model.token_embedding.weight[PAD_ID],
+            torch.zeros_like(self.model.token_embedding.weight[PAD_ID]),
+        )
+
     def test_future_token_mutation_cannot_change_earlier_logits(self):
         inputs = torch.tensor([[BOS_ID, 4, 5, 6, 7, 8, 9, 10]], dtype=torch.long)
         changed = inputs.clone()
