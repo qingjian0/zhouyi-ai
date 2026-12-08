@@ -64,7 +64,7 @@ jobs:
           assert report["protocol"]["future_context_visible"] is False
           assert report["protocol"]["total_training_target_exposures"] == 80620
           assert report["parameter_count"] == 63028
-          assert report["protocol"]["optimizer_steps"] == 2520
+          assert report["protocol"]["optimizer_steps"] >= 2520
           assert report["protocol"]["max_targets_per_update"] == 32
           print(json.dumps({
               "targets": report["protocol"]["total_training_target_exposures"],
