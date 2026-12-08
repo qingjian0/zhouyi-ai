@@ -31,3 +31,25 @@ The workflow downloads the exact classiang-source-text-pretraining-admitted-seed
 ## Claim boundary
 
 Train/dev-only corpus audit. It does not train a model, change corpus admission, infer license rights, open locked-test data, promote a checkpoint, or establish semantic reasoning or general intelligence.
+
+
+## First pinned-package results (Actions run 47987494148)
+
+The audit passed for both isolated cohorts:
+
+| Cohort | Train rows / families | Train effective family count | Dev rows / families | Exact / normalized duplicate records |
+|---|---:|---:|---:|---:|
+| CC0-1.0 | 386 / 4 | 2.64 | 12 / 1 | 0 / 0 |
+| CC BY-SA 4.0 | 201 / 6 | 4.86 | 20 / 1 | 0 / 0 |
+
+Additional findings:
+- CC0 train normalized-unique content is 96.87% of raw bytes; CC BY-SA train is 100%.
+- Both dev cohorts have source-family HHI = 1.0 because each dev set contains one source family.
+- There are zero exact or normalized dev-to-train record matches, and train/dev source-family IDs are disjoint.
+- The locked-test boundary was preserved.
+
+## Consequence for evaluation
+
+The current admitted corpus is not primarily suffering from obvious exact-record duplication. The more serious limitation exposed here is narrow source-family coverage: only four CC0 training families and six CC BY-SA training families, with one family in each dev split. A large number of windows sampled from one held-out family does not create an equally large number of independent family-level observations.
+
+Therefore, current validation metrics should be treated as within-family/source-pool diagnostics, not robust cross-family generalization evidence. The next data milestone is to admit multiple additional independent source families and reserve at least several families for development, then report family-level bootstrap intervals. Do not weaken source-family isolation to inflate sample counts.
