@@ -585,37 +585,60 @@ The 2026 BabyLM proceedings sharpen the next experiments. These results are not 
 
 6. **Corpus selection changes the skill profile.** Paired small-model comparisons report different corpora favoring grammatical acceptability versus entity tracking. A single held-out family and a single aggregate score cannot establish general language ability. Source: https://arxiv.org/abs/2611.07812
 
-### Updated interim evidence: five-seed matrix
+### Final five-seed matrix — exact run completed
 
-The existing PR #755 matrix run (Actions run 47982189097) has four completed seed jobs (17, 23, 37, 53); seed 71 was still in progress at the latest check. Artifacts for the four completed seeds were downloaded and the JSON reports inspected directly.
+The five-seed paired workflow for PR #755 completed successfully on Actions run 47982189097; all five seed jobs and the aggregate job succeeded. This supersedes the earlier four-seed interim table above.
 
-| Seed | Prefix GRU depth-3 NLL | Full-sequence GRU depth-3 NLL | Full − Prefix |
-|---:|---:|---:|---:|
-| 17 | 7.84846 | 7.98129 | +0.13283 |
-| 23 | 8.00896 | 8.02491 | +0.01595 |
-| 37 | 7.89399 | 7.98671 | +0.09272 |
-| 53 | 7.82582 | 7.93206 | +0.10624 |
-| **Mean (4 seeds)** | **7.89431** | **7.98125** | **+0.08694** |
+| Metric | Prefix GRU mean ± sample SD | Full-sequence GRU mean ± sample SD | Exposure-matched Bigram mean ± sample SD |
+|---|---:|---:|---:|
+| NLL (bits/codepoint) | 7.88337 ± 0.07805 | 7.96651 ± 0.04663 | **7.61590 ± 0.03794** |
+| Top-1 accuracy | 11.694% ± 0.173% | 11.299% ± 0.825% | **18.516% ± 0.381%** |
+| Training wall time (s) | 289.74 ± 45.04 | 171.33 ± 22.70 | — |
 
-Positive paired differences mean the full-sequence recipe has worse NLL. Across all four completed seeds, the exposure-matched Bigram baseline also beats both neural arms on depth-3 NLL. This is strong interim negative evidence against the current full-sequence GRU recipe, but it is not a final five-seed result: seed 71 remains incomplete, and the comparison is target-exposure-matched, not FLOP-matched. Prefix and full-sequence recipes also differ in MASK/noise objective and gradient grouping.
+The paired full-minus-prefix NLL difference is **+0.08314 ± 0.04708 bits/codepoint**. Positive values mean the full-sequence recipe is worse. Across the five seeds, the exposure-matched Bigram baseline beats both neural arms on both NLL and Top-1.
 
-The full-sequence exact-exposure/accounting workflow on PR #756 completed successfully (run 47983267979). Its seed-17 report confirms 63,028 parameters, 80,620 target exposures, 2,595 optimizer steps, no future-context visibility, and no locked-test access. It processed 199,564 non-padding positions and estimated approximately 149.72B training FLOPs using the documented 3x-forward / 2-FLOPs-per-MAC approximation. This is analytic accounting, not a hardware profiler measurement.
+Interpretation is deliberately narrow:
+- The current full-sequence GRU recipe is not supported by this result.
+- The current prefix GRU is better than the full-sequence recipe on this cohort, but remains behind the simple Bigram baseline.
+- Full-sequence training uses less wall time in this run, but the comparison is not FLOP-matched and does not isolate wall-time causality.
+- This does not establish general language competence, semantic reasoning, or an architecture ranking outside this small source cohort.
 
-The revised sparse-causal-prefix smoke workflow completed successfully (run 47983482448). Its one-epoch/256-target smoke confirms zero MASK, noise=0, exact sampler-based exposure selection, and reports both padded and non-padding positions. It is only a contract/smoke check: the 16.46-bit depth-3 NLL is severely undertrained and must not be interpreted as a capability result. The smoke observed 48.99% padding, which makes length bucketing worth a separate efficiency ablation, not an unannounced change to the controlled training recipe.
+The report remains a same-source / same-target-exposure five-seed comparison. It is not a FLOP-matched comparison; optimizer update grouping, padding and sequence-processing costs differ.
 
-### Self-critique and revised priority
+### Sparse causal-prefix control and next architecture runs
 
-- **Do not declare a GRU architecture winner.** Four seeds show the full-sequence recipe behind Prefix and Bigram, but the fifth seed is unfinished and the recipes are not FLOP-matched.
-- **Do not use the one-family dev set as a generalization claim.** Current data evidence is 386 train records from four source families and 12 dev records from one held-out family. The effective independent sample size is much closer to source families than to the 4,096 sampled windows. Build at least three independent held-out family folds and report per-family metrics plus family-cluster bootstrap intervals.
-- **Do not optimize generation diversity in isolation.** More unique suffixes can be random noise. Pair diversity with human/automatic continuation quality, grammatical minimal pairs, long-range dependency probes, and calibration.
-- **Do not add a large auxiliary objective stack yet.** First prove the core next-token model can beat a frequency/Bigram baseline on multiple source families and seeds. Add only one auxiliary at a time with matched controls.
-- **Do not compare wall-clock time as compute fairness.** Different padding, sequence lengths, batch grouping, and kernels make wall time non-causal. Keep analytic MAC estimates and add profiler-backed measurements on a fixed device before any compute-matched claim.
+PR #756 implements the missing real-prefix sparse control: no MASK, zero noise, and exact reuse of the same ordered prefix-target exposure pairs selected by the full-sequence sampler. Its one-epoch smoke and protocol checks passed, but the smoke loss is undertrained and is not a capability result.
 
-Next execution order:
-1. Finish seed 71 and publish the complete five-seed paired summary.
-2. Run the five-seed Sparse Causal Prefix control using PR #756's exact per-seed/per-epoch exposure reuse; reuse existing Prefix/Full artifacts and do not resample baselines.
-3. Implement the 63,716-parameter causal Transformer control with strict causal/PAD masks, future-token perturbation tests, tied embeddings, and exact parameter accounting.
-4. Add a copy/induction-path ablation only after the baseline comparison is complete; include copy-disabled and shuffled-match controls.
-5. Add independent held-out source-family folds, then evaluate early stopping and learning-rate/update-count schedules against downstream behavior, not training loss alone.
+Two follow-up five-seed experiments are now open and running:
+- PR #757, Actions run 47985916658: a self-contained three-arm comparison that retrains historical prefix, full-sequence, and sparse real-prefix GRUs from the same pinned source artifact. It fails closed unless sparse and full-sequence exposure SHA256 values match for each seed. It also reports analytic compute and padding diagnostics.
+- PR #758, Actions run 47986271355: a 63,716-parameter, three-layer causal Transformer control, with 4 heads, d_model=32, FFN=64, tied token/output embeddings, strict causal and right-padding masks, and five seeds using the same sparse real-prefix sampler.
 
-No model is promoted, no PR is merged, and no locked-test data is opened by this addendum.
+At the latest state check, both runs had started their first two seed jobs; remaining seed jobs were queued. No training outcome is claimed yet.
+
+### External research update and adversarial implications
+
+1. **Byte-level language modelling is no longer a reason to accept weak raw-codepoint baselines.** The October 2026 Nature byteification study reports latent byte patches, local mLSTM encoder/decoder components and a global Transformer; byteified 1B–8B models approach their source subword models and improve character-level understanding. This is a strong reason to test learned patching and byteification, but it is not evidence that a from-scratch 63k-parameter codepoint GRU should work, nor that a retrofitted pretrained model is equivalent to a native foundation model. Source: https://www.nature.com/articles/s41586-026-11111-4
+
+2. **Small-data architecture claims require controlled baselines.** A 432-run BabyLM 2026 study found autoregressive Transformers strongest on its tested 10M/100M-word public evaluation tracks; masked language modelling was the strongest non-autoregressive baseline, while Gated DeltaNet had a task-specific Entity Tracking advantage that did not transfer broadly. These models and datasets are not scale-matched to ZhouyiAI, so this supports running the small Transformer control rather than adopting Transformers as doctrine. Source: https://aclanthology.org/2026.babylm-main.7/
+
+3. **Learned structure does not guarantee novel composition.** ACL 2026 work found that structural information emergence correlates with complex reasoning, while test-time compositional generation remains limited. ZhouyiAI must separately test primitive acquisition, held-out relation transfer and genuinely unseen compositions; a structure probe or successful synthetic oracle task is insufficient. Source: https://aclanthology.org/2026.acl-long.65/
+
+4. **Semantic relatedness is not causality.** CLEAR-3K reports that evaluated language models often confuse semantic overlap with causal explanation and that causal explanatory performance remains limited. CPG-EI's analogy and relation mechanisms must not automatically promote similarity or temporal association into causal edges. Source: https://aclanthology.org/2026.findings-eacl.7/
+
+5. **Continual learning is a controlled adaptation problem, not unrestricted self-editing.** Test-time training and discovery methods show that verified feedback can support useful adaptation, but their objectives and reward signals are task-specific. ZhouyiAI should separate episodic memory updates, fast-weight adaptation, offline consolidation and persistent parameter changes, each with rollback and independent evaluation. Source: https://proceedings.mlr.press/v306/yuksekgonul26a.html
+
+### Dataset and benchmark validity — unchanged critical limitation
+
+The current admitted source cohort has 386 training records across four source families and 12 dev records from one held-out family. The 4,096 dev examples are sampled windows, not 4,096 independent sources. Seed replication measures optimization variance; it does not repair source-family uncertainty. Before promoting any architecture, add at least three independent held-out family folds, report per-family metrics, and use family-clustered uncertainty intervals.
+
+### Revised execution order
+
+1. Finish exact-head five-seed three-arm results in #757.
+2. Finish exact-head five-seed causal Transformer results in #758.
+3. Pair all arms by exact exposure hashes; compare quality, analytic FLOPs, padding, wall time and prompt conditioning. Do not call analytic estimates profiler measurements.
+4. Add source-family folds and behavioral evaluations: grammatical minimal pairs, long-range dependency, entity tracking, semantic continuation quality, OOD recombination and counterfactual reasoning.
+5. Only then test a parameter-free induction/copy path with copy-disabled and shuffled-match controls.
+6. Test dynamic byte patches / latent tokenization as a separate front-end ablation; distinguish from byteifying a pretrained model.
+7. Integrate language, analogy, causal world modelling, memory and active learning only after each component demonstrates independent behavioral value and a measurable interaction benefit.
+
+No production model is promoted, no PR is merged, no main or dev content is changed, and no locked-test data is opened by this addendum.
