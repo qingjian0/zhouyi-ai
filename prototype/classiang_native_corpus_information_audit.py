@@ -31,18 +31,25 @@ def audit_split(rows: Iterable[dict],split: str) -> dict:
     rows=_rows(rows,split)
     raw_h,norm_h=Counter(),Counter()
     unique_bytes={}
-    byte_c,char_c,family_b=Counter(),Counter(),Counter()
+    byte_c,char_c,family_b,family_r,work_b,work_r=Counter(),Counter(),Counter(),Counter(),Counter(),Counter()
     lengths=[]; ng_total=Counter(); ng_unique={2:set(),3:set(),4:set()}
     total_bytes=total_chars=0
     for r in rows:
         raw=r["text"].encode("utf-8"); norm=_norm(r["text"]); nb=norm.encode("utf-8")
         rh,nh=_sha(raw),_sha(nb); raw_h[rh]+=1; norm_h[nh]+=1
         unique_bytes.setdefault(nh,len(nb)); total_bytes+=len(raw); lengths.append(len(raw))
-        family_b[r["source_family_id"]]+=len(raw); byte_c.update(raw); char_c.update(norm); total_chars+=len(norm)
+        family_b[r["source_family_id"]]+=len(raw); family_r[r["source_family_id"]]+=1
+        work_id=r.get("work_id")
+        if isinstance(work_id,str) and work_id:
+            work_b[work_id]+=len(raw); work_r[work_id]+=1
+        byte_c.update(raw); char_c.update(norm); total_chars+=len(norm)
         for n in (2,3,4):
             for i in range(max(0,len(norm)-n+1)):
                 ng_unique[n].add(norm[i:i+n]); ng_total[n]+=1
     fam_total=sum(family_b.values()); hhi=sum((x/fam_total)**2 for x in family_b.values()) if fam_total else 0
+    work_record_total=sum(work_r.values()); work_byte_total=sum(work_b.values())
+    work_record_hhi=sum((x/work_record_total)**2 for x in work_r.values()) if work_record_total else 0
+    work_byte_hhi=sum((x/work_byte_total)**2 for x in work_b.values()) if work_byte_total else 0
     unique_b=sum(unique_bytes.values())
     return {
       "split":split,"record_count":len(rows),"source_family_count":len(family_b),
@@ -63,8 +70,21 @@ def audit_split(rows: Iterable[dict],split: str) -> dict:
       "source_family_concentration":{"byte_weighted_hhi":hhi,
         "effective_equal_share_family_count":1/hhi if hhi else 0,
         "top_five_byte_share":sum(sorted(family_b.values(),reverse=True)[:5])/max(1,fam_total),
-        "families":[{"source_family_id":k,"utf8_bytes":v,"byte_share":v/max(1,fam_total)}
-          for k,v in sorted(family_b.items(),key=lambda x:(-x[1],x[0]))]}
+        "families":[{"source_family_id":k,"utf8_bytes":v,"byte_share":v/max(1,fam_total),
+          "record_count":family_r[k],"record_share":family_r[k]/len(rows),
+          "bos_eos_tokens_per_1k_utf8_bytes":2000*family_r[k]/max(1,v)}
+          for k,v in sorted(family_b.items(),key=lambda x:(-x[1],x[0]))]},
+      "work_concentration":{"identified_record_count":work_record_total,
+        "unidentified_record_count":len(rows)-work_record_total,"work_count":len(work_r),
+        "record_weighted_hhi":work_record_hhi,
+        "effective_equal_share_work_count":1/work_record_hhi if work_record_hhi else 0,
+        "top_five_record_share":sum(sorted(work_r.values(),reverse=True)[:5])/max(1,work_record_total),
+        "byte_weighted_hhi":work_byte_hhi,
+        "effective_equal_share_work_count_by_bytes":1/work_byte_hhi if work_byte_hhi else 0,
+        "top_five_byte_share":sum(sorted(work_b.values(),reverse=True)[:5])/max(1,work_byte_total),
+        "works":[{"work_id":k,"record_count":v,"record_share":v/max(1,work_record_total),
+          "utf8_bytes":work_b[k],"byte_share":work_b[k]/max(1,work_byte_total)}
+          for k,v in sorted(work_r.items(),key=lambda x:(-x[1],x[0]))]}
     }
 
 def audit_cohort(snapshot: dict,train_rows: Iterable[dict],dev_rows: Iterable[dict],license_cohort: str) -> dict:
