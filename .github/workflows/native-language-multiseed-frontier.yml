@@ -99,7 +99,7 @@ jobs:
               "prefix_steps": prefix["optimizer_steps"],
               "full_sequence_steps": full["protocol"]["optimizer_steps"],
               "prefix_seconds": prefix["fit_wall_seconds_including_epoch_dev_evaluation"],
-              "full_sequence_seconds": full["fit_wall_seconds"],
+              "full_sequence_seconds": full["fit_wall_seconds_including_epoch_dev_evaluation"],
           }, indent=2))
           PY
       - name: Preserve seed directory in artifact
@@ -152,7 +152,7 @@ jobs:
                   "prefix_steps": prefix["optimizer_steps"],
                   "full_steps": full["protocol"]["optimizer_steps"],
                   "prefix_seconds": prefix["fit_wall_seconds_including_epoch_dev_evaluation"],
-                  "full_seconds": full["fit_wall_seconds"],
+                  "full_seconds": full["fit_wall_seconds_including_epoch_dev_evaluation"],
                   "paired_full_minus_prefix_nll": f["nll_bits_per_codepoint"] - p["nll_bits_per_codepoint"],
               })
           assert len(rows) == 5, f"expected five seeds, got {len(rows)}"
