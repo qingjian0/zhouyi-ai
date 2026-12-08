@@ -174,7 +174,9 @@ class FiniteDynamicCandidate:
                     prior_latents = {
                         prior.record_id: latent_by_record[prior.record_id]
                         for prior in ordered
-                        if prior.time < record.time and prior.record_id in latent_by_record
+                        if prior.time < record.time
+                        and prior.kind != "counterfactual"
+                        and prior.record_id in latent_by_record
                     }
                     latent = self.latent_fn(
                         record, stable, process_by_context[record.process_key],
@@ -185,7 +187,10 @@ class FiniteDynamicCandidate:
                     if not self._measurement_compatible(record, latent):
                         compatible = False
                         break
-                    latent_by_record[record.record_id] = latent
+                    # A counterfactual is an oracle constraint, not an event
+                    # that actually entered the unit's temporal state history.
+                    if record.kind != "counterfactual":
+                        latent_by_record[record.record_id] = latent
                 if compatible:
                     return True
         return False
