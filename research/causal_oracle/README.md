@@ -32,3 +32,22 @@ belief = belief.update(choice.experiment, observed_outcome=True)
 ```
 
 This is a finite, deterministic, Boolean, non-probabilistic hypothesis-set loop. It does not choose experiments under real-world costs, estimate intervention probabilities, discover candidate mechanisms from raw language, or guarantee identifiability. An outcome is treated as possible if at least one enumerated exogenous assignment produces it; enumeration counts are not probabilities.
+
+## Paired rule/narrative benchmark generator
+
+`narrative_dataset.py` generates deterministic finite Boolean SCM tasks and renders each case in two aligned forms:
+
+- `rule_representation`: explicit parity equations, factual observations, and an intervention query.
+- `narrative_representation`: corresponding natural-language mechanism statements, facts, and the same query.
+- `oracle`: exact determinate/underdetermined result and compatible-world counts from the SCM executor.
+- `provenance`: generator version, synthetic-data marker, and explicit indication that no real-world probabilities or interventions are claimed.
+
+Example:
+
+```python
+from narrative_dataset import generate_cases
+
+cases = generate_cases(seed=17, count=100)
+```
+
+This first generator deliberately uses a narrow, compositional language template so semantic equivalence can be checked exactly. It is a controlled test of representation grounding, not a substitute for broad human-written narrative evaluation. Train/dev/test splits should be separated by generator seeds and mechanism/template families; do not randomly split paraphrases of the same underlying SCM across partitions.
