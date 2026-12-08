@@ -1010,3 +1010,37 @@ GRU 参数比 Classiang 多 336 个（约 0.54%），但其 NLL 改善约 0.4466
 - #744 prefix objective and UNK diagnostic: https://github.com/qingjian0/zhouyi-ai/pull/744
 
 以上结果均为开发集研究结果，不是 locked-test 结果，也不构成语义语言能力证明。
+
+
+## 27. 轮次 R：并行 Scan 的实际微基准结果与硬件边界
+
+检查了 #736 的精确 Actions artifact（CPU、PyTorch 2.15.0、单线程、d_model=64、每组 10 次试验）。该结果只覆盖 affine recurrence/scan mixer，不包含完整 Classiang 投影、workspace、语言头和数据加载。
+
+| Batch | Sequence | Prefix scan / sequential recurrence | Scan mixer / GRU |
+|---:|---:|---:|---:|
+| 1 | 32 | 1.25× | 1.57× |
+| 1 | 128 | 2.46× | 3.50× |
+| 1 | 512 | 2.41× | 3.30× |
+| 4 | 32 | 0.84× | 1.36× |
+| 4 | 128 | 0.99× | 1.93× |
+| 4 | 512 | 0.46× | 1.06× |
+
+最大绝对输出误差约 (9.54\times10^{-7})，支持该微基准中 scan 与顺序参考的数值一致性。
+
+### R1. 解释与反证
+
+- Batch=1 且序列较长时，prefix scan 有明显优势；
+- Batch=4、序列长度 512 时，prefix scan 本身约慢 2.17 倍；
+- 完整 scan mixer 相对 GRU 的优势随 batch/sequence 变化，不能由一个平均倍数代表；
+- 数值一致性只证明该仿射递推实现正确，不证明模型表达能力、语言质量或端到端吞吐。
+
+### R2. 架构决策
+
+保留 associative scan 作为可替换的计算内核候选，不把它等同于 Classiang 的最终主干。后续必须在相同完整模型、相同参数、相同数据、相同 batch、相同设备上比较端到端训练和推理，并分别测量：
+- prefill 与 autoregressive decode；
+- batch=1 与并发 batch；
+- 短/中/长上下文；
+- CPU 与目标 GPU/NPU；
+- 峰值内存、首 token 延迟和持续生成速度。
+
+来源：#736 exact-head run https://github.com/qingjian0/zhouyi-ai/actions/runs/47724067922 ，artifact `native-classiang-parallel-scan-benchmark`。
