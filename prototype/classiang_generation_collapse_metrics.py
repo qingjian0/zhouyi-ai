@@ -162,17 +162,58 @@ def stratified_generation_report(
         if valid:
             if any(target < 0 or target >= len(prob) for prob, target in valid):
                 raise ValueError("target_id outside distribution vocabulary")
+            predicted = [max(range(len(prob)), key=prob.__getitem__) for prob, _ in valid]
+            confidences = [prob[index] for (prob, _), index in zip(valid, predicted)]
+            accuracies = [float(index == target) for index, (_, target) in zip(predicted, valid)]
+            bin_count = 10
+            bins = [[] for _ in range(bin_count)]
+            for confidence, accuracy in zip(confidences, accuracies):
+                bins[min(bin_count - 1, int(confidence * bin_count))].append((confidence, accuracy))
+            ece = sum(
+                len(bucket) / len(valid) * abs(
+                    sum(item[0] for item in bucket) / len(bucket)
+                    - sum(item[1] for item in bucket) / len(bucket)
+                )
+                for bucket in bins if bucket
+            )
+            predicted_counts = Counter(predicted)
+            target_counts = Counter(target for _, target in valid)
+            def normalized_count_entropy(counts):
+                if len(valid) <= 1 or len(distribution.get("top1_ids", [])) <= 1:
+                    width = len(valid[0][0])
+                else:
+                    width = len(valid[0][0])
+                probabilities = [count / len(valid) for count in counts.values()]
+                return _entropy(probabilities) / math.log(width) if width > 1 else 0.0
             distribution["mean_target_nll_nats"] = sum(
                 -math.log(max(prob[target], 1e-30)) for prob, target in valid
             ) / len(valid)
-            distribution["target_top1_accuracy"] = sum(
-                max(range(len(prob)), key=prob.__getitem__) == target
+            distribution["target_top1_accuracy"] = sum(accuracies) / len(valid)
+            distribution["mean_top1_confidence"] = sum(confidences) / len(valid)
+            distribution["top1_calibration_ece_10bin"] = ece
+            distribution["multiclass_brier_score"] = sum(
+                sum((prob[index] - float(index == target)) ** 2 for index in range(len(prob)))
                 for prob, target in valid
             ) / len(valid)
+            distribution["predicted_top1_class_histogram"] = {
+                str(key): value for key, value in sorted(predicted_counts.items())
+            }
+            distribution["target_class_histogram"] = {
+                str(key): value for key, value in sorted(target_counts.items())
+            }
+            distribution["predicted_top1_class_entropy_normalized"] = normalized_count_entropy(predicted_counts)
+            distribution["target_class_entropy_normalized"] = normalized_count_entropy(target_counts)
             distribution["target_count"] = len(valid)
         else:
             distribution["mean_target_nll_nats"] = None
             distribution["target_top1_accuracy"] = None
+            distribution["mean_top1_confidence"] = None
+            distribution["top1_calibration_ece_10bin"] = None
+            distribution["multiclass_brier_score"] = None
+            distribution["predicted_top1_class_histogram"] = {}
+            distribution["target_class_histogram"] = {}
+            distribution["predicted_top1_class_entropy_normalized"] = None
+            distribution["target_class_entropy_normalized"] = None
             distribution["target_count"] = 0
         continuations = continuation_metrics(
             [item["generated_token_ids"] for item in items],
