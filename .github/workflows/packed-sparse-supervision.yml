@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "prototype/classiang_unicode_packed_sparse_supervision.py"
+      - "prototype/classiang_unicode_packed_sparse_train.py"
       - "tests/test_classiang_unicode_packed_sparse_supervision.py"
       - ".github/workflows/packed-sparse-supervision.yml"
   workflow_dispatch:
