@@ -722,3 +722,54 @@ Y_cf(u) = Y_{do(X=x')}(u)
 这只是有限 SCM 的精确语义 oracle，不是因果发现器，不从观察数据自动识别 DAG，不估计真实概率，也不支持连续变量、随机结构方程、动态反馈或潜在变量自动发现。枚举状态数量不是现实世界概率。它的用途是作为后续神经模型、叙事解析和组合因果模块的可信执行/测试基准。
 
 下一步应在此 oracle 上增加自动 SCM/叙事配对生成、Yes/No/Unknown 证据三元组、规则与叙事双表示、证据更新测试，再与现有 Classiang、GRU、Transformer 及神经因果模型进行同预算比较。
+
+
+## 23. 轮次 N：主动实验研究的反证与预算决策修正（2026-12-08）
+
+### N1. 新证据：实验设计是自主因果发现的主要故障点
+
+Liu et al., *Causal Discovery Bench: Can LLMs Autonomously Conduct Effective Experiments?*（2026-10-13，arXiv:2611.09934）在可交互 SCM 沙箱中评估 13 个模型、3,802 个实验过程。作者报告，归因错误中 94.5% 来自实验设计不足，而非给定证据后的因果推断。增加预算可以提高图恢复成功率，但模型仍常常没有正确隔离变量；一个五步控制流程可以诱导受测模型进行受控实验，但没有消除最终性能差距。
+
+这说明“能根据候选模型选一个最大区分度的动作”远远不够。自主实验至少需要：
+- 明确实验目标：区分父变量、方向、直接效应、总效应，不能混为一谈；
+- 受控变量集：识别需要固定/随机化的协变量，避免把总效应误当直接效应；
+- 样本量与统计功效：在噪声、异质性和预算约束下决定是否值得执行；
+- 顺序决策：根据前一轮数据更新候选模型，再决定下一轮，而不是预先列出固定实验；
+- 证据充分性门槛：证据不足时不提前提交唯一 DAG；
+- 冲突处理：新证据与旧证据冲突时检查样本、干预执行、模型假设和测量过程；
+- 停止规则：达到可识别目标、预算耗尽或剩余候选在当前可用动作下不可区分时停止，并报告具体原因。
+
+### N2. 新证据：预算、统计功效和可识别性必须分开计分
+
+Deb et al., *Active Causal Discovery Benchmark: Evaluating LLM Agents Under Budgeted Interventions*（2026-09-16，arXiv:2609.31675）把 skeleton recovery、DAG orientation 和 intervention efficiency 分开评分。该基准中，PC + greedy active 是报告的最佳非 oracle 方法（directed F1 42.7%），原始主动 LLM 结果较低；同时随机 DAG 在密集图上的基线可达到 23.6% directed F1，说明不校准图密度会造成虚假的性能优势。
+
+该结果也有明确限制：当前 ACDB v0 假设线性高斯、因果充分性、faithfulness 和完美硬干预，不能代表潜在混杂、非线性或现实干预噪声。它适合作为受控基线，不是开放世界因果发现的终局标准。
+
+### N3. 对当前 active_experiment 原型的自我反驳
+
+当前 `active_experiment.py` 已增加调用者提供的实验成本和硬预算，并报告：
+- worst-case remaining：最坏结果下仍兼容的候选模型数；
+- best-case remaining：最好结果下仍兼容的候选模型数；
+- worst-case elimination：无论结果如何都能保证淘汰的模型数；
+- best-case elimination：至少一种结果可淘汰的模型数；
+- elimination per cost：最坏情况保证淘汰数除以声明成本。
+
+但它仍是有限确定性模型集合上的 minimax 选择器，不是贝叶斯实验设计器。它不估计结果概率、不计算统计功效、不确定样本量、不模拟连续噪声、不保证真实世界的识别性，也不自动发现实验变量控制集。特别是，当一个实验只有在某种结果下才有信息时，worst-case elimination 可能为零而 best-case elimination 大于零；系统必须同时报告二者，不能将其错误解释为“实验完全无价值”。
+
+### N4. 研发决策修订
+
+1. 保留当前 Boolean minimax 选择器作为语义正确性和候选集区分的最小单元测试，不将其命名为完整主动因果发现。
+2. 下一阶段建立带样本量、噪声、测量误差、处理分配和成本的线性高斯实验沙箱；对照 PC、PC + greedy active、随机干预和简单统计策略。
+3. 在每个实验步骤后更新 belief set，并重新生成下一轮实验；同时记录每轮的候选集、动作、样本量、成本、结果和剩余可识别性。
+4. 增加 direct-parent vs ancestor、direct effect vs total effect、混杂控制、碰撞变量、统计功效不足和预算耗尽等成对反例。
+5. 预注册停止条件：点识别、部分识别、候选不可区分、证据冲突、预算耗尽、样本功效不足必须有不同终止标签。
+6. 将“实验选择质量”与“因果估计质量”独立报告，避免模型在解释正确但实验设计错误时仍获得高分。
+
+### N5. 参考来源
+
+- Liu et al. (2026), *Causal Discovery Bench: Can LLMs Autonomously Conduct Effective Experiments?* https://arxiv.org/abs/2611.09934
+- Deb et al. (2026), *Active Causal Discovery Benchmark: Evaluating LLM Agents Under Budgeted Interventions*. https://arxiv.org/abs/2609.31675
+- Feng & Rudzicz (2026), *CausalPrism*. https://aclanthology.org/2026.findings-emnlp.1294/
+- Wang et al. (2026), *The Illusion of What If*. https://aclanthology.org/2026.findings-emnlp.807/
+
+这些结果用于修正实验协议，不构成 Zhouyi-AI 已具备主动因果发现能力的证据。
