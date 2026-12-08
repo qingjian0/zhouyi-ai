@@ -773,3 +773,15 @@ Deb et al., *Active Causal Discovery Benchmark: Evaluating LLM Agents Under Budg
 - Wang et al. (2026), *The Illusion of What If*. https://aclanthology.org/2026.findings-emnlp.807/
 
 这些结果用于修正实验协议，不构成 Zhouyi-AI 已具备主动因果发现能力的证据。
+
+
+### N6. 当前候选实验集的停止诊断
+
+原型新增 `diagnose_experiment_set(...)`，明确区分：
+- `NO_CANDIDATE_EXPERIMENTS`：没有提供候选动作；
+- `NO_FEASIBLE_EXPERIMENT`：当前预算下没有可执行动作；
+- `NO_DISCRIMINATING_EXPERIMENT`：给定动作集合中的所有动作都不能区分当前候选模型；
+- `OUTCOME_CONDITIONAL_INFORMATION`：至少一种结果可以缩小候选集，但不能保证每种结果都带来信息；
+- `ROBUST_DISCRIMINATION_AVAILABLE`：至少一个动作在所有可能结果下都能排除部分候选。
+
+最后两种状态尤其重要：最坏情况信息增益为零，不等于每个可能结果都没有信息；而当前动作集不能区分候选，也不等于全局 NOT_IDENTIFIABLE。停止标签只描述当前候选模型、当前候选动作和当前预算，不得外推成真实世界的不可识别证明。
