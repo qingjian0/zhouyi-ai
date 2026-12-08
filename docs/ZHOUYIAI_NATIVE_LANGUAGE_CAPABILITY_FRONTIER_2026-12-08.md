@@ -479,3 +479,17 @@ Audit results on the actual CC0 `train.jsonl` and `dev.jsonl`:
 - Character 5-gram Jaccard candidates at threshold 0.15: 0.
 
 A reusable deterministic screening script is now included at `scripts/audit_source_split_duplicates.py`. These checks reduce the risk of literal overlap but do not establish semantic independence: paraphrases, quotations with edits, common classical formulae, and source-level textual dependencies can remain. Future corpus admission should add curated quotation/parallel-text checks and retain the family-level split as the primary protection.
+
+
+### 10.6 Benchmark validity is part of the model, not an afterthought
+
+The 2026 BabyLM proceedings report additional counterexamples to single-score reasoning. In the controlled token-mixer study, Gated DeltaNet improves Entity Tracking while losing grammar and broad transfer. Another recurrent-reasoning submission reports that a null strategy can outperform trained systems on an Entity Tracking benchmark because answer-option statistics leak a shortcut; the apparent task score therefore fails to measure the intended state-tracking capability. StateHead similarly demonstrates that grammatical discrimination can coexist with weak semantic and entity tracking.
+
+Reference: https://aclanthology.org/2026.babylm-main.7/ and https://aclanthology.org/volumes/2026.babylm-main/
+
+ZhouyiAI evaluation requirements:
+- Every task must have a trivial/null baseline and a shortcut audit before model scores are interpreted.
+- Use counterbalanced answer positions, option permutations, and adversarially revised items where applicable.
+- Report per-task results; do not average away a severe regression in another capability.
+- Separate language modeling, syntax, semantic composition, entity tracking, and long-context retrieval.
+- Treat benchmark validity and contamination checks as prerequisites for a capability claim, not merely evaluation polish.
