@@ -154,6 +154,42 @@ class LongitudinalBeliefTests(unittest.TestCase):
         ))
         self.assertEqual(belief.model_names, ("lagged",))
 
+    def test_counterfactual_cannot_reference_intervention_as_factual(self):
+        model = candidate("constant")
+        belief = LongitudinalBelief.from_models({"constant": model})
+        belief = belief.update(record(
+            "do", "unit-a", 0, False,
+            kind="intervention", intervention={"X": False},
+        ))
+        invalid = record(
+            "cf", "unit-a", 1, False,
+            kind="counterfactual",
+            intervention={"X": True},
+            reference_ids=("do",),
+        )
+        with self.assertRaises(SCMError):
+            belief.update(invalid)
+
+    def test_counterfactual_cannot_reference_future_observation(self):
+        model = candidate("constant")
+        belief = LongitudinalBelief.from_models({"constant": model})
+        belief = belief.update(record("future", "unit-a", 2, False))
+        invalid = record(
+            "cf", "unit-a", 1, False,
+            kind="counterfactual",
+            intervention={"X": True},
+            reference_ids=("future",),
+        )
+        with self.assertRaises(SCMError):
+            belief.update(invalid)
+
+    def test_duplicate_record_ids_are_rejected(self):
+        model = candidate("constant")
+        belief = LongitudinalBelief.from_models({"constant": model})
+        belief = belief.update(record("same", "unit-a", 0, False))
+        with self.assertRaises(SCMError):
+            belief.update(record("same", "unit-a", 1, False))
+
     def test_no_probability_is_inferred_from_assignment_counts(self):
         model = candidate("constant")
         belief = LongitudinalBelief.from_models({"constant": model})
