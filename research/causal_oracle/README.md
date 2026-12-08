@@ -7,3 +7,28 @@ Supports structural equations as truth tables, topological execution, do(X=x) eq
 It does not discover causal graphs, infer identifiability from observational data, or assign probabilities to enumerated states. Uniform state counts are logical compatibility counts, not real-world probabilities.
 
 Run tests: `python -m unittest discover -s tests -v`
+
+## Active experiment and belief revision
+
+The prototype now includes two research-only components:
+
+- `active_experiment.py`: ranks candidate interventions by the worst-case number of candidate mechanisms that could still explain the observed target outcome. It uses minimax set discrimination and a stable tie-breaker.
+- `model_belief.py`: updates a named set of candidate SCMs after an observed intervention outcome, retaining every model under which that outcome remains possible and explicitly rejecting evidence incompatible with all candidates.
+
+Example (run from this directory):
+
+```python
+from active_experiment import Experiment, choose_experiment
+from model_belief import ModelBelief
+
+belief = ModelBelief.from_models({"mechanism_a": scm_a, "mechanism_b": scm_b})
+candidates = [
+    Experiment.create({"X": False}, "Y"),
+    Experiment.create({"X": True}, "Y"),
+]
+choice = choose_experiment(dict(belief.candidates), candidates)
+# After performing the selected intervention and observing its outcome:
+belief = belief.update(choice.experiment, observed_outcome=True)
+```
+
+This is a finite, deterministic, Boolean, non-probabilistic hypothesis-set loop. It does not choose experiments under real-world costs, estimate intervention probabilities, discover candidate mechanisms from raw language, or guarantee identifiability. An outcome is treated as possible if at least one enumerated exogenous assignment produces it; enumeration counts are not probabilities.
