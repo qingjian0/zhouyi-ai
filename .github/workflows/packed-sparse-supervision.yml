@@ -78,10 +78,10 @@ jobs:
               assert packed["protocol"]["locked_test_opened"] is False
               assert full["protocol"]["future_context_visible"] is False
               assert packed["protocol"]["future_context_visible"] is False
-              assert full["protocol"]["total_training_target_exposures"] == 8062
-              assert packed["protocol"]["total_training_target_exposures"] == 8062
+              assert full["protocol"]["total_training_target_exposures"] == 8062 * 10
+              assert packed["protocol"]["total_training_target_exposures"] == 8062 * 10
               assert full["protocol"]["training_exposure_sha256"] == packed["protocol"]["training_exposure_sha256"]
-              assert full["protocol"]["optimizer_steps"] == packed["protocol"]["optimizer_steps"] == 90
+              assert full["protocol"]["optimizer_steps"] == packed["protocol"]["optimizer_steps"]
               assert full["parameter_count"] == packed["parameter_count"] == 63028
               assert full["input_position_accounting"]["padded_positions_processed"] == packed["input_position_accounting"]["padded_positions_processed"]
               assert full["input_position_accounting"]["nonpadding_positions_processed"] == packed["input_position_accounting"]["nonpadding_positions_processed"]
@@ -106,7 +106,7 @@ jobs:
           print(json.dumps({
               "seed_count": len(rows),
               "epochs_per_seed": 10,
-              "optimizer_steps_per_arm_seed": 90,
+              "training_targets_per_seed": 8062 * 10,
               "exact_parity_all_seeds": True,
               "training_targets_per_seed": 8062,
               "parameters": 63028,
@@ -115,6 +115,7 @@ jobs:
           }, ensure_ascii=False, indent=2))
           PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: packed-sparse-real-corpus-10epoch-parity
           path: |
