@@ -1,11 +1,13 @@
-"""Exact active-experiment selection over a finite set of candidate SCMs.
+"""Minimax active-experiment selection over finite candidate SCMs.
 
-Ranks interventions by worst-case elimination of candidate mechanisms. Predictions
-remain set-valued when exogenous states are unknown; no probabilities are invented.
+Predictions remain set-valued when exogenous states are unknown. The selector
+uses worst-case candidate elimination per declared experiment cost; it does not
+invent probabilities or claim statistical power for noisy populations.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 from typing import Mapping, Sequence
 
 try:
@@ -18,16 +20,21 @@ except ImportError:
 class Experiment:
     intervention: tuple[tuple[str, bool], ...]
     target: str
+    cost: float = 1.0
 
     @classmethod
-    def create(cls, intervention: Mapping[str, bool], target: str) -> "Experiment":
+    def create(
+        cls, intervention: Mapping[str, bool], target: str, cost: float = 1.0
+    ) -> "Experiment":
         if not intervention:
             raise SCMError("Experiment requires at least one intervention")
         if not target:
             raise SCMError("Experiment target must be non-empty")
         if any(type(value) is not bool for value in intervention.values()):
             raise SCMError("Intervention values must be bool")
-        return cls(tuple(sorted(intervention.items())), target)
+        if type(cost) not in (int, float) or not isfinite(cost) or cost <= 0:
+            raise SCMError("Experiment cost must be a finite positive number")
+        return cls(tuple(sorted(intervention.items())), target, float(cost))
 
 
 @dataclass(frozen=True)
@@ -36,6 +43,14 @@ class ExperimentScore:
     worst_case_remaining: int
     pairwise_survivors: int
     outcome_support: tuple[tuple[bool, tuple[str, ...]], ...]
+
+    @property
+    def worst_case_eliminated(self) -> int:
+        return len({name for _, names in self.outcome_support for name in names}) - self.worst_case_remaining
+
+    @property
+    def elimination_per_cost(self) -> float:
+        return self.worst_case_eliminated / self.experiment.cost
 
 
 def _possible_outcomes(model: FiniteBooleanSCM, experiment: Experiment) -> frozenset[bool]:
@@ -78,15 +93,33 @@ def score_experiment(
 
 
 def choose_experiment(
-    models: Mapping[str, FiniteBooleanSCM], experiments: Sequence[Experiment]
+    models: Mapping[str, FiniteBooleanSCM],
+    experiments: Sequence[Experiment],
+    budget: float | None = None,
 ) -> ExperimentScore:
-    """Choose the minimax-discriminating experiment with stable tie-breaking."""
+    """Choose robust elimination per cost, optionally under a hard cost budget.
+
+    This is a deterministic finite-hypothesis heuristic, not expected
+    information gain, Bayesian design, or a statistical-power calculation.
+    """
     if not experiments:
         raise SCMError("At least one candidate experiment is required")
-    ranked = [score_experiment(models, experiment) for experiment in experiments]
+    if budget is not None and (
+        type(budget) not in (int, float) or not isfinite(budget) or budget <= 0
+    ):
+        raise SCMError("Budget must be a finite positive number")
+    eligible = [
+        experiment for experiment in experiments
+        if budget is None or experiment.cost <= budget
+    ]
+    if not eligible:
+        raise SCMError("No candidate experiment fits the available budget")
+    ranked = [score_experiment(models, experiment) for experiment in eligible]
     ranked.sort(key=lambda score: (
-        score.worst_case_remaining,
+        -score.elimination_per_cost,
+        -score.worst_case_eliminated,
         score.pairwise_survivors,
+        score.experiment.cost,
         score.experiment.target,
         score.experiment.intervention,
     ))
