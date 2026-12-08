@@ -37,18 +37,18 @@ jobs:
       - name: Download exact admitted train/dev package
         uses: actions/download-artifact@v4
         with:
-          name: classiang-source-text-pretraining-admitted-seed-v1
+          name: classiang-source-text-pretraining-admitted-expanded-seed-v2
           repository: ${{ github.repository }}
           run-id: ${{ env.SOURCE_RUN_ID }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: .cache/admitted-source
       - name: Verify package without opening locked test
         run: |
-          test -s .cache/admitted-source/admitted_seed/manifest.json
-          test -s .cache/admitted-source/admitted_seed/train.jsonl
-          test -s .cache/admitted-source/admitted_seed/dev.jsonl
-          test ! -e .cache/admitted-source/admitted_seed/locked_test.jsonl
-          test ! -e .cache/admitted-source/admitted_seed/cc_by_sa_4.0/locked_test.jsonl
+          test -s .cache/admitted-source/expanded_admitted_seed/manifest.json
+          test -s .cache/admitted-source/expanded_admitted_seed/train.jsonl
+          test -s .cache/admitted-source/expanded_admitted_seed/dev.jsonl
+          test ! -e .cache/admitted-source/expanded_admitted_seed/locked_test.jsonl
+          test ! -e .cache/admitted-source/expanded_admitted_seed/cc_by_sa_4.0/locked_test.jsonl
       - name: Run deterministic audit unit tests
         run: python -m unittest tests.test_classiang_native_corpus_information_audit -v
       - name: Audit CC0 and CC BY-SA cohorts separately
