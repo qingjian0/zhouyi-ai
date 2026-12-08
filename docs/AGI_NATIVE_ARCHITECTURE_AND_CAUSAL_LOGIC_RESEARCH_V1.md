@@ -1213,3 +1213,10 @@ mean-matched collision 测试固定平均 erase/write gate 为 beta=0.75，只�
 5. 用人工审核样本估计自动标注器误差；解析器自身的不确定性必须进入下游候选集合，不能伪装成事实。
 
 当前新增的模板解析器测试仍需 exact-head CI；在 CI 完成前不报告测试通过。
+
+
+### U5. 反事实标签不能伪装成后续真实事件
+
+代码审查发现：若将 oracle-labelled counterfactual record 放入纵向历史，并把它作为后续 latent transition 的 prior state，就会把“假设世界的结果”错误写进“实际时间线”。现已修正：counterfactual 约束仍可用于候选机制的合成一致性检查，但不会进入传给未来时间点的 `prior_latents`。新增回归测试验证该隔离。
+
+这仍要求调用者明确区分真实观测、真实干预结果和模拟器给出的反事实标签；不能把后者作为现实世界的新观测写入持久记忆。
