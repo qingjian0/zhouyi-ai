@@ -19,22 +19,39 @@ def inverted():
 
 
 class ActiveExperimentTests(unittest.TestCase):
+    def setUp(self):
+        self.models = {"direct": direct(), "inverted": inverted()}
+
     def test_intervention_separates_competing_mechanisms(self):
-        models = {"direct": direct(), "inverted": inverted()}
         experiment = Experiment.create({"X": True}, "Y")
-        score = score_experiment(models, experiment)
+        score = score_experiment(self.models, experiment)
         self.assertEqual(score.worst_case_remaining, 1)
+        self.assertEqual(score.worst_case_eliminated, 1)
         self.assertEqual(score.pairwise_survivors, 0)
         self.assertEqual(dict(score.outcome_support), {
             False: ("inverted",), True: ("direct",)
         })
 
     def test_minimax_selector_prefers_informative_experiment(self):
-        models = {"direct": direct(), "inverted": inverted()}
         uninformative = Experiment.create({"X": False}, "Y")
         informative = Experiment.create({"X": True}, "Y")
-        result = choose_experiment(models, [uninformative, informative])
+        result = choose_experiment(self.models, [uninformative, informative])
         self.assertEqual(result.experiment, informative)
+
+    def test_cost_efficiency_breaks_equal_information_tie(self):
+        expensive = Experiment.create({"X": True}, "Y", cost=5)
+        cheap = Experiment.create({"X": True}, "Y", cost=1)
+        result = choose_experiment(self.models, [expensive, cheap])
+        self.assertEqual(result.experiment, cheap)
+        self.assertEqual(result.elimination_per_cost, 1.0)
+
+    def test_hard_budget_filters_unaffordable_experiments(self):
+        expensive = Experiment.create({"X": True}, "Y", cost=5)
+        cheap = Experiment.create({"X": True}, "Y", cost=1)
+        result = choose_experiment(self.models, [expensive, cheap], budget=1)
+        self.assertEqual(result.experiment, cheap)
+        with self.assertRaises(SCMError):
+            choose_experiment(self.models, [expensive], budget=1)
 
     def test_unknown_exogenous_state_remains_set_valued(self):
         uncertain = FiniteBooleanSCM(("U",), {
@@ -54,15 +71,25 @@ class ActiveExperimentTests(unittest.TestCase):
     def test_rejects_invalid_candidate_intervention(self):
         with self.assertRaises(SCMError):
             score_experiment(
-                {"a": direct(), "b": inverted()},
-                Experiment.create({"MISSING": True}, "Y"),
+                self.models, Experiment.create({"MISSING": True}, "Y")
+            )
+
+    def test_rejects_invalid_cost_and_budget(self):
+        for cost in (0, -1, float("inf"), float("nan"), True):
+            with self.assertRaises(SCMError):
+                Experiment.create({"X": True}, "Y", cost=cost)
+        with self.assertRaises(SCMError):
+            choose_experiment(
+                self.models, [Experiment.create({"X": True}, "Y")], budget=0
             )
 
     def test_requires_multiple_models_and_nonempty_experiments(self):
         with self.assertRaises(SCMError):
-            choose_experiment({"only": direct()}, [Experiment.create({"X": True}, "Y")])
+            choose_experiment(
+                {"only": direct()}, [Experiment.create({"X": True}, "Y")]
+            )
         with self.assertRaises(SCMError):
-            choose_experiment({"a": direct(), "b": inverted()}, [])
+            choose_experiment(self.models, [])
 
 
 if __name__ == "__main__":
