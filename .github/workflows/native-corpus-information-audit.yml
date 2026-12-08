@@ -1,0 +1,81 @@
+name: Native corpus information audit
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - ".github/workflows/native-corpus-information-audit.yml"
+      - "prototype/classiang_native_corpus_information_audit.py"
+      - "tests/test_classiang_native_corpus_information_audit.py"
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run containing the admitted source-text seed artifact"
+        required: true
+        default: "47710920998"
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-corpus-information-audit-\${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SOURCE_RUN_ID: \${{ inputs.source_run_id || '47710920998' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU corpus-loader dependency
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
+      - name: Download exact admitted train/dev package
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          repository: \${{ github.repository }}
+          run-id: \${{ env.SOURCE_RUN_ID }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          path: .cache/admitted-source
+      - name: Verify package without opening locked test
+        run: |
+          test -s .cache/admitted-source/admitted_seed/manifest.json
+          test -s .cache/admitted-source/admitted_seed/train.jsonl
+          test -s .cache/admitted-source/admitted_seed/dev.jsonl
+          test ! -e .cache/admitted-source/admitted_seed/locked_test.jsonl
+          test ! -e .cache/admitted-source/admitted_seed/cc_by_sa_4.0/locked_test.jsonl
+      - name: Run deterministic audit unit tests
+        run: python -m unittest tests.test_classiang_native_corpus_information_audit -v
+      - name: Audit CC0 and CC BY-SA cohorts separately
+        run: |
+          python -m prototype.classiang_native_corpus_information_audit \
+            --corpus-dir .cache/admitted-source/admitted_seed --license-cohort CC0-1.0 \
+            --output artifacts/native-corpus-information-cc0.json
+          python -m prototype.classiang_native_corpus_information_audit \
+            --corpus-dir .cache/admitted-source/admitted_seed --license-cohort CC-BY-SA-4.0 \
+            --output artifacts/native-corpus-information-cc-by-sa.json
+      - name: Enforce provenance and locked-test boundary
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for name in ("native-corpus-information-cc0.json", "native-corpus-information-cc-by-sa.json"):
+              r=json.loads((Path("artifacts")/name).read_text(encoding="utf-8"))
+              assert r["corpus_manifest_sha256"]
+              assert r["split_integrity"]["locked_test_loaded"] is False
+              assert r["train"]["record_count"]>0 and r["dev"]["record_count"]>0
+              assert r["license_cohort"] in ("CC0-1.0","CC-BY-SA-4.0")
+              assert "no model training" in r["claim_boundary"]
+              print(name,json.dumps(r["split_integrity"],ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-corpus-information-audit
+          path: artifacts/native-corpus-information-*.json
+          if-no-files-found: error
+          retention-days: 30
