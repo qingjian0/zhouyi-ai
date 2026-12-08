@@ -1100,3 +1100,35 @@ mean-matched collision 测试固定平均 erase/write gate 为 beta=0.75，只�
 - #748 memory research program: https://github.com/qingjian0/zhouyi-ai/blob/research/classiang-content-addressable-memory-20261207/docs/CLASSIANG_MEMORY_RESEARCH_PROGRAM_V2.md
 
 该结果证明的是一个小型合成记忆任务上若干机制候选的可运行性与相对表现，不证明语义记忆、自然语言理解、因果推理或长期自主学习能力。
+
+
+## 29. 轮次 T：同一机制的 YES / NO / UNKNOWN 证据敏感性三元组
+
+### T1. 研究缺口
+
+此前的 `narrative_dataset.py` 每次只生成一个规则/叙事任务。即使标签由 SCM oracle 计算，也无法系统检验同一机制在证据改变时是否正确地从确定答案退化为 UNKNOWN。
+
+### T2. 已实现的最小诊断三元组
+
+新增 `generate_diagnostic_triad(seed, case_index)`：
+- 同一个 SCM、同一个事实世界、同一个目标变量；
+- YES 与 NO 使用完全相同的事实观测，但对首个内生变量施加相反干预；
+- UNKNOWN 使用 YES 的相同干预，但移除目标变量的关键事实观测；
+- 每个内生变量具有独立外生噪声输入，使移除目标事实后目标噪声保持未识别；
+- 三个标签均由精确 SCM 反事实 oracle 计算，不由语言模型投票；
+- 保留 source case ID、机制、事实证据、干预、兼容世界数和 synthetic provenance。
+
+该设计使同一机制上的 YES/NO 差异来自干预，而 YES→UNKNOWN 差异来自必要证据删除。测试还从序列化机制独立重建 SCM，复算三种标签和兼容世界数。
+
+### T3. 重要边界
+
+这仍是受控布尔机制和窄模板语言，不是自由自然语言因果理解。它只覆盖一个被精确构造的必要证据删除场景，不等于完整的 critical/redundant/source/conflict 证据基准。后续应增加：
+- 冗余证据加入后标签保持；
+- 非关键证据删除后标签保持；
+- 多来源冲突与来源可信度；
+- 长叙事、共指、否定、例外、时态与多行动者；
+- 同机制跨不同表述模板的 train/dev/test 家族隔离。
+
+### T4. 验收
+
+新增 `test_diagnostic_triad.py`，覆盖 100 个 triad 的 YES/NO/UNKNOWN 标签、事实一致性、干预对照、关键证据移除、确定性生成和 40 个机制的 oracle 重建。此代码在当前文档更新时已推送，但尚未获得 exact-head CI 结果；不得报告测试通过。
