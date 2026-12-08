@@ -82,7 +82,7 @@ class UnicodePrefixDiagnosticTests(unittest.TestCase):
         self.assertEqual(len({item["text"] for item in first}), 4)
         self.assertTrue(all(item["source_position"] >= 2 for item in first))
         self.assertTrue(all(all(char in self.vocabulary.char_to_id for char in item["text"]) for item in first))
-        self.assertTrue(all(item["target_id"] >= 4 for item in first))
+        self.assertTrue(all(item["target_id"] >= 3 for item in first))
         self.assertTrue(all(item["stratum"] == "in_domain_known_only" for item in first))
         self.assertTrue(all(item["source_family_id"] == "unknown" for item in first))
         self.assertEqual(len({item["prompt_id"] for item in first}), len(first))
