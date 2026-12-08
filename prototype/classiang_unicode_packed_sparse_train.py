@@ -79,8 +79,10 @@ def _batches(rows_with_exposures, *, batch_size: int, max_seq_len: int):
         yield collate_packed_sparse_windows(rows, exposures, max_seq_len=max_seq_len)
 
 
-def _profiled_forward_backward(model, inputs, targets, selected, *, unk_target_weight: float):
-    """Profile the real first training update; do not add a duplicate model pass."""
+def _profile_diagnostic_step(model, optimizer, batch, *, unk_target_weight: float):
+    """Run a separately accounted diagnostic pass after timed training."""
+    inputs, targets, selected = batch
+    optimizer.zero_grad(set_to_none=True)
     with torch.profiler.profile(
         activities=[torch.profiler.ProfilerActivity.CPU],
         record_shapes=True, profile_memory=True,
@@ -97,7 +99,8 @@ def _profiled_forward_backward(model, inputs, targets, selected, *, unk_target_w
         reverse=True,
     )[:12]
     report = {
-        "scope": "actual first training forward+backward; optimizer step follows",
+        "scope": "separate post-training diagnostic forward+backward; no optimizer step",
+        "included_in_fit_wall_seconds": False,
         "activities": ["CPU"],
         "self_cpu_time_total_us": sum(item.self_cpu_time_total for item in profiler.key_averages()),
         "top_operators": [
@@ -111,7 +114,8 @@ def _profiled_forward_backward(model, inputs, targets, selected, *, unk_target_w
         ],
         "profiled_loss_nats": float(loss.detach().item()),
     }
-    return loss, report
+    optimizer.zero_grad(set_to_none=True)
+    return report
 
 
 def train_experiment(
@@ -167,6 +171,7 @@ def train_experiment(
     nonpadding_positions_processed = 0
     update_target_counts = []
     profiler_report = None
+    profile_batch = None
 
     for epoch in range(epochs):
         model.train()
@@ -183,19 +188,18 @@ def train_experiment(
         batches = _batches(row_pairs, batch_size=batch_size, max_seq_len=max_seq_len)
         for batch in batches:
             inputs, targets, selected = (tensor.to(device) for tensor in batch)
+            if profile_batch is None:
+                profile_batch = (
+                    inputs.detach().clone(), targets.detach().clone(),
+                    selected.detach().clone(),
+                )
             optimizer.zero_grad(set_to_none=True)
-            if profiler_report is None:
-                loss, profiler_report = _profiled_forward_backward(
-                    model, inputs, targets, selected,
-                    unk_target_weight=unk_target_weight,
-                )
-            else:
-                output = model(inputs, mask_ratio=0.0, depths=(1, 2, 3))
-                loss = packed_sparse_loss(
-                    output["logits_by_depth"], targets, selected,
-                    unk_target_weight=unk_target_weight,
-                )
-                loss.backward()
+            output = model(inputs, mask_ratio=0.0, depths=(1, 2, 3))
+            loss = packed_sparse_loss(
+                output["logits_by_depth"], targets, selected,
+                unk_target_weight=unk_target_weight,
+            )
+            loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
             optimizer_steps += 1
@@ -216,6 +220,12 @@ def train_experiment(
         })
 
     fit_wall_seconds = time.perf_counter() - fit_started
+    if profile_batch is not None:
+        model.train()
+        profiler_report = _profile_diagnostic_step(
+            model, optimizer, profile_batch, unk_target_weight=unk_target_weight,
+        )
+        model.eval()
     full_baseline = _baseline_metrics(
         dev_examples, *_baseline_counts(train_windows, vocabulary.vocab_size),
         vocabulary.vocab_size,
@@ -283,7 +293,7 @@ def train_experiment(
         "parameter_count": model.parameter_count(),
         "classiang_reference_parameter_count": CLASSIANG_REFERENCE_PARAMETERS,
         "optimizer_steps": optimizer_steps,
-        "fit_wall_seconds_including_epoch_dev_evaluation": fit_wall_seconds,
+        "fit_wall_seconds_including_epoch_dev_evaluation_excluding_profiler": fit_wall_seconds,
         "input_position_accounting": {
             "padded_positions_processed": padded_positions_processed,
             "nonpadding_positions_processed": nonpadding_positions_processed,
