@@ -12,7 +12,7 @@ Run tests: `python -m unittest discover -s tests -v`
 
 The prototype now includes two research-only components:
 
-- `active_experiment.py`: ranks candidate interventions by the worst-case number of candidate mechanisms that could still explain the observed target outcome. It uses minimax set discrimination and a stable tie-breaker.
+- `active_experiment.py`: ranks candidate interventions by worst-case candidate elimination per declared cost, with an optional hard budget. It uses minimax set discrimination and a stable tie-breaker.
 - `model_belief.py`: updates a named set of candidate SCMs after an observed intervention outcome, retaining every model under which that outcome remains possible and explicitly rejecting evidence incompatible with all candidates.
 
 Example (run from this directory):
@@ -31,7 +31,7 @@ choice = choose_experiment(dict(belief.candidates), candidates)
 belief = belief.update(choice.experiment, observed_outcome=True)
 ```
 
-This is a finite, deterministic, Boolean, non-probabilistic hypothesis-set loop. It does not choose experiments under real-world costs, estimate intervention probabilities, discover candidate mechanisms from raw language, or guarantee identifiability. An outcome is treated as possible if at least one enumerated exogenous assignment produces it; enumeration counts are not probabilities.
+This is a finite, deterministic, Boolean, non-probabilistic hypothesis-set loop. Experiment costs are caller-supplied abstract units; the selector does not estimate real-world costs, intervention probabilities, statistical power, or sample sizes, discover candidate mechanisms from raw language, or guarantee identifiability. An outcome is treated as possible if at least one enumerated exogenous assignment produces it; enumeration counts are not probabilities.
 
 ## Paired rule/narrative benchmark generator
 
