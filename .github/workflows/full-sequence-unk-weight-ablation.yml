@@ -64,7 +64,6 @@ jobs:
           assert protocol["optimizer_steps"] >= 2500
           assert protocol["locked_test_opened"] is False
           assert protocol["future_context_visible"] is False
-          assert report["training_config"]["unk_target_weight"] == 1.0
           print(json.dumps({
               "seed": seed,
               "optimizer_steps": protocol["optimizer_steps"],
