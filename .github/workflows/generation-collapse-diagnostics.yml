@@ -1,0 +1,24 @@
+name: Generation collapse diagnostic metrics
+
+on:
+  pull_request:
+    paths:
+      - "prototype/classiang_generation_collapse_metrics.py"
+      - "tests/test_classiang_generation_collapse_metrics.py"
+      - ".github/workflows/generation-collapse-diagnostics.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  metrics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run deterministic diagnostic metric tests
+        run: python -m unittest tests.test_classiang_generation_collapse_metrics -v
