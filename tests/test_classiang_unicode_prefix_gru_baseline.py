@@ -1,6 +1,9 @@
 import unittest
 
-import torch
+try:
+    import torch
+except ImportError as exc:
+    raise unittest.SkipTest("optional PyTorch dependency is installed by the dedicated GRU prefix workflow") from exc
 
 from prototype.classiang_unicode_prefix_gru_baseline import (
     CLASSIANG_REFERENCE_PARAMETERS,
