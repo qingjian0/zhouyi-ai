@@ -621,3 +621,71 @@ P2：接入行动环境、真实研究设计和自主进化。任何真实行动
 4. Shi et al. (2026), *InterveneBench: Benchmarking LLMs for Intervention Reasoning and Causal Study Design in Real Social Systems*, arXiv:2603.15542. https://arxiv.org/abs/2603.15542
 5. Maasch et al. (ICML 2025), *Compositional Causal Reasoning Evaluation in Language Models*. https://proceedings.mlr.press/v267/maasch25a.html
 6. Vashishtha et al. (ICLR 2026), *Executable Counterfactuals: Improving LLMs' Causal Reasoning Through Code*. https://openreview.net/pdf?id=Lm46gJA0q8
+
+
+## 21. 轮次 L：把“未知”从置信度问题提升为严格语义
+
+对 CausalNarrative 的方法部分进一步审查后，发现一个必须写入 Zhouyi-AI 语义系统的区分：**UNKNOWN 不等于模型不确定、低置信度或拒绝回答。**
+
+在该研究的有限 Boolean SCM 中，作者枚举与事实观测和诊断证据兼容的所有外生状态。若所有兼容状态在反事实干预下都产生正结果，答案为 YES；若全部产生负结果，答案为 NO；若兼容状态中同时存在正、负结果，答案为 UNKNOWN。UNKNOWN 是由已知证据和机制所决定的逻辑不可判定/部分识别状态，而不是模型主观信心不足。
+
+### L1. Zhouyi-AI 必须区分四种状态
+
+1. DETERMINATE_TRUE：所有与前提兼容的模型/状态均支持命题。
+2. DETERMINATE_FALSE：所有与前提兼容的模型/状态均否定命题。
+3. EVIDENCE_UNDERDETERMINED：当前证据允许多个结果，不能推出唯一答案。
+4. MODEL_UNCERTAIN：模型对变量、机制、概率或参数的估计本身存在不确定性。
+
+还必须单独表示：
+- NOT_IDENTIFIABLE：目标因果量不能由当前观测分布和假设唯一识别；
+- OUT_OF_SCOPE：问题超出已声明模型的有效域；
+- COMPUTATION_INCOMPLETE：预算或执行失败，尚未完成计算。
+
+这些状态不能合并成一个 confidence 数值。尤其不能把 EVIDENCE_UNDERDETERMINED 误判为模型能力不足，也不能把 MODEL_UNCERTAIN 包装成逻辑 UNKNOWN。
+
+### L2. 证据必要性与冗余性测试
+
+对同一机制和事实观察，自动生成配对问题：
+- Full Evidence：全部诊断证据；
+- Critical Removed：移除必要证据；
+- Redundant Added：加入不改变可识别结论的冗余证据；
+- Factual Removed：移除事实结果观察；
+- Distractor Added：加入无关或易误导证据。
+
+预期行为不是“答案永远不变”，而是严格符合证据语义：
+- 移除必要证据时，确定结论可以退化为 EVIDENCE_UNDERDETERMINED；
+- 加入真正冗余证据时，结论应保持；
+- 移除事实观察后，反事实个体推理可能无法完成；
+- 加入干扰信息时，机制和结论不得无依据漂移。
+
+### L3. 兼容状态集合是反事实计算的核心中间量
+
+给定事实世界证据 e 和观测 o，定义：
+
+Ω(e,o) = {u : factual_model(u) satisfies (e,o)}
+
+对干预 x'，在每一个兼容外生状态 u 上执行同一结构方程的反事实世界：
+
+Y_cf(u) = Y_{do(X=x')}(u)
+
+输出必须保留：
+- |Ω|：兼容状态数量；
+- 正结果状态数；
+- 负结果状态数；
+- 结果集合/分布；
+- 证据移除前后的状态集变化；
+- 结论是否由全部兼容状态共同蕴含。
+
+如果 P(U) 已知且可信，可进一步报告加权概率；若没有可信的外生分布，不得把兼容状态的简单计数比例冒充现实概率。此时应优先输出集合识别结论。
+
+### L4. 新增验收门槛
+
+- 同一问题在规则和叙事表达下必须保留正确结论；
+- Yes/No/Unknown 三元组必须全部正确，不能只依靠多数类；
+- 任何必要证据移除都必须触发预期的可判定性变化；
+- 冗余证据不得改变结论；
+- 反事实计算必须保持同一外生状态，不得在反事实世界重抽样；
+- 模型信心与逻辑可判定性分别计分；
+- 对 UNKNOWN 的理由必须能指出至少两个与现有证据兼容、但反事实结果不同的状态/模型，或给出等价的形式化证明。
+
+这一语义区分对 AGI 尤其重要：真正可靠的智能不仅要知道自己不知道，还必须知道是“证据本身不足”“模型参数不确定”“因果不可识别”还是“计算尚未完成”。
