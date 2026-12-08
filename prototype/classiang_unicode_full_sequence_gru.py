@@ -34,6 +34,7 @@ from prototype.classiang_unicode_wavefront import (
     BOS_ID, PAD_ID, UNICODE_UNK_ID, UnicodeCharacterVocabulary,
 )
 from prototype.classiang_unicode_wavefront_pretrain import _windows
+from prototype.classiang_unicode_prefix_diagnostic import sample_known_prompts
 
 
 def _sha256(path: Path) -> str:
@@ -315,12 +316,10 @@ def train_experiment(
         vocabulary.vocab_size,
     )
     final_eval = evaluate_causal(model, dev_examples, batch_size=batch_size)
-    prompts = []
-    for row in dev_rows[:24]:
-        text = row["text"]
-        prompt = text[:min(8, max(1, len(text) // 4))]
-        if prompt:
-            prompts.append({"text": prompt})
+    prompts = sample_known_prompts(
+        dev_rows, vocabulary, per_record=2,
+        max_chars=min(8, generation_tokens), seed=seed + 101,
+    )
     prompt_report = prompt_conditioning_causal(
         model, vocabulary, prompts, generation_tokens=generation_tokens,
     )
