@@ -19,7 +19,7 @@ def candidate(name, stable=(), process=(), measurement=(), latent=None, observe=
         stable_variables=tuple(stable),
         process_variables=tuple(process),
         measurement_variables=tuple(measurement),
-        latent_fn=latent or (lambda record, unit, time: False),
+        latent_fn=latent or (lambda record, unit, time, prior: False),
         measurement_fn=observe or identity_measurement,
     )
 
@@ -35,7 +35,7 @@ class LongitudinalBeliefTests(unittest.TestCase):
         model = candidate(
             "stable",
             stable=("trait",),
-            latent=lambda record, stable, process: stable["trait"],
+            latent=lambda record, stable, process, prior: stable["trait"],
         )
         belief = LongitudinalBelief.from_models({"stable": model})
         belief = belief.update(record("r1", "unit-a", 0, True))
@@ -46,7 +46,7 @@ class LongitudinalBeliefTests(unittest.TestCase):
         model = candidate(
             "stable",
             stable=("trait",),
-            latent=lambda record, stable, process: stable["trait"],
+            latent=lambda record, stable, process, prior: stable["trait"],
         )
         belief = LongitudinalBelief.from_models({"stable": model})
         belief = belief.update(record("r1", "unit-a", 0, True))
@@ -58,7 +58,7 @@ class LongitudinalBeliefTests(unittest.TestCase):
         model = candidate(
             "dynamic",
             process=("shock",),
-            latent=lambda record, stable, process: process["shock"],
+            latent=lambda record, stable, process, prior: process["shock"],
         )
         belief = LongitudinalBelief.from_models({"dynamic": model})
         belief = belief.update(record("r1", "unit-a", 0, True))
@@ -69,7 +69,7 @@ class LongitudinalBeliefTests(unittest.TestCase):
         model = candidate(
             "dynamic",
             process=("shock",),
-            latent=lambda record, stable, process: process["shock"],
+            latent=lambda record, stable, process, prior: process["shock"],
         )
         belief = LongitudinalBelief.from_models({"dynamic": model})
         belief = belief.update(record("r1", "unit-a", 4, True))
@@ -80,7 +80,7 @@ class LongitudinalBeliefTests(unittest.TestCase):
         model = candidate(
             "measurement",
             measurement=("flip",),
-            latent=lambda record, stable, process: False,
+            latent=lambda record, stable, process, prior: False,
             observe=lambda record, latent, measurement: latent ^ measurement["flip"],
         )
         belief = LongitudinalBelief.from_models({"measurement": model})
@@ -89,7 +89,7 @@ class LongitudinalBeliefTests(unittest.TestCase):
         self.assertEqual(belief.model_names, ("measurement",))
 
     def test_intervention_and_counterfactual_are_explicit_record_kinds(self):
-        def latent(record, stable, process):
+        def latent(record, stable, process, prior):
             if record.kind in ("intervention", "counterfactual"):
                 return record.intervention_map["X"]
             return False
@@ -137,6 +137,22 @@ class LongitudinalBeliefTests(unittest.TestCase):
         )
         with self.assertRaises(SCMError):
             belief.update(invalid)
+
+    def test_lagged_state_can_depend_on_prior_latent_record(self):
+        def transition(record, stable, process, prior):
+            if record.time == 0:
+                return False
+            return prior["state-at-zero"]
+
+        model = candidate("lagged", latent=transition)
+        belief = LongitudinalBelief.from_models({"lagged": model})
+        belief = belief.update(EvidenceRecord.create(
+            "state-at-zero", "unit-a", 0, "X", False
+        ))
+        belief = belief.update(EvidenceRecord.create(
+            "state-at-one", "unit-a", 1, "Y", False
+        ))
+        self.assertEqual(belief.model_names, ("lagged",))
 
     def test_no_probability_is_inferred_from_assignment_counts(self):
         model = candidate("constant")
