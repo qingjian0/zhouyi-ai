@@ -408,7 +408,7 @@ The candidate must not be promoted based on optimizer-step count alone. Target e
 
 ### 9.7 Immediate revised order
 
-1. Finish #754's corrected seed-17 smoke run; retain the initial 13.1899-NLL run as a negative control.
+1. Treat #754's corrected exact-head run as passed; retain the initial 13.1899-NLL run as a negative control.
 2. Audit exact update count, effective targets per update, context-length distribution, input positions processed, and compute estimate before interpreting the new result.
 3. If the corrected run improves but remains below exposure-matched bigram, tune only through predeclared validation ablations: learning-rate schedule, gradient batch structure, and chunk length.
 4. Add a parameter-matched small causal Transformer using the same source artifact and causal evaluation.
@@ -418,3 +418,50 @@ The candidate must not be promoted based on optimizer-step count alone. Target e
 8. Integrate cognitive modules only after the language backbone demonstrates robust held-out conditional prediction and semantic transfer.
 
 Current conclusion remains unchanged: no candidate has yet demonstrated reliable language ability beyond the exposure-matched bigram baseline. This update expands the hypothesis space without weakening that acceptance standard.
+
+
+## 10. Research update — 2026-12-08: the compute-matching test changes the architecture decision
+
+A second pass over the 2026 BabyLM evidence changes the next-step priority. It strengthens the case for testing a small causal Transformer, while also showing why a recurrent model should remain in the candidate set rather than being discarded.
+
+### 10.1 Broad controlled comparison favors autoregressive Transformers at tested BabyLM scales
+
+The 2026 BabyLM study *What Survives the BabyLM Budget? A Controlled Study of Token Mixers and Generative Objectives* reports 432 completed scale-grid runs. It holds corpus, tokenizer, backbone-size family, training schedule and evaluation wrapper fixed while varying token mixers and objectives. Autoregressive Transformers are the strongest public-evaluation models at each tested scale; masked language modeling is the strongest non-autoregressive baseline.
+
+Reference: https://aclanthology.org/volumes/2026.babylm-main/
+
+Interpretation for ZhouyiAI:
+- A small causal Transformer must be included as a first-class baseline; the current GRU-only comparison is insufficient to select the backbone.
+- This result does not prove a Transformer wins at ZhouyiAI's tiny 63k-parameter scale, Chinese/codepoint setting, or CPU budget. Reproduce the comparison under the same admitted source and task-specific evaluation.
+- Keep causal Transformer and masked objectives separate initially. Do not let objective changes masquerade as architecture gains.
+
+### 10.2 Recurrent depth can improve data efficiency but lose at matched compute
+
+Sasidhar's 2026 BabyLM study *When Does Depth Recursion Pay? A Parameter-Matched Study of Weight-Tied Hybrid Transformers on 100M Unique Words* reports positive validation-loss gains for recursive models under matched data exposure across replicated seeds. Under matched training compute, however, the non-recursive twins trained to the same compute budget outperform the recursive models. The reported grammatical gains also fall within seed-noise uncertainty.
+
+Reference: https://aclanthology.org/2026.babylm-main.10/
+
+Interpretation:
+- Exposure-matched and compute-matched experiments answer different questions; neither can substitute for the other.
+- A recurrent or looped model can be a useful parameter/data-efficiency point without being compute-optimal.
+- For ZhouyiAI, report at least two frontiers: fixed target-exposure and fixed estimated training FLOPs. Add wall-time/energy as deployment axes.
+
+### 10.3 New immediate experimental order
+
+1. Finish the corrected #755 five-seed matrix; the initial run exposed a workflow-only report-key bug, now corrected on the PR branch. Do not count the cancelled run as a completed multi-seed result.
+2. Build a sparse-causal-prefix control: real prefix, no MASK token, zero noise, one sampled target per example. This separates sparse-vs-dense supervision from the existing MASK/noise confound.
+3. Add explicit compute accounting to both recurrent arms: valid and padded input positions, context-length histogram, targets/update, optimizer steps, approximate MACs/FLOPs with assumptions, wall time and peak memory.
+4. Train a parameter-matched causal Transformer on the same pinned source and evaluation cohort. Compare both exposure-matched and compute-matched budgets.
+5. Keep Bigram and Unigram baselines in every report; a neural model that does not beat a trivial baseline on held-out conditional prediction is not ready for scaling claims.
+6. Expand evaluation beyond next-codepoint loss: source-family OOD, compositional continuation, long-range dependency, semantic relation, entity/discourse tracking, and prompt-conditioned generation diversity.
+7. Only then test byte fallback, learned patches, or teacher-assisted byteification. These are representation tracks, not substitutes for a stronger causal learner.
+
+### 10.4 Adversarial review of our current claims
+
+- **Possible false positive:** a five-seed exposure-matched win may be caused by different gradient batch composition or extra context computation. Counter-test with sparse-causal-prefix and FLOP accounting.
+- **Possible false negative:** a GRU may be under-optimized or have an unsuitable context window. Counter-test predeclared optimizer/schedule and context-length ablations without changing the test set.
+- **Metric blind spot:** lower codepoint NLL may reflect frequency memorization, not meaning. Counter-test semantic composition and source-family OOD.
+- **Baseline blind spot:** a 63k-parameter GRU may be too weak to represent the relevant structure. Counter-test a parameter-matched causal Transformer and a parameter-scaled curve.
+- **Data blind spot:** source-family separation does not guarantee absence of exact or near-duplicate text across partitions. Audit exact hashes and near-duplicate clusters before making generalization claims.
+
+Updated conclusion: the evidence supports a disciplined comparison among recurrent, causal-attention and representation variants—not a claim that any one family is universally superior. ZhouyiAI remains in research-baseline stage; no production model promotion is justified yet.
