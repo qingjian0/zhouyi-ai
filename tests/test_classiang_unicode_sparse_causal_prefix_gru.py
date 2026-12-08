@@ -9,6 +9,8 @@ from prototype.classiang_unicode_sparse_causal_prefix_gru import (
     _collate_sparse_prefixes,
     estimate_gru_compute,
 )
+from prototype.classiang_unicode_full_sequence_gru import select_full_sequence_windows
+from prototype.classiang_unicode_wavefront import BOS_ID, UNICODE_UNK_ID
 
 
 class SparseCausalPrefixGRUTests(unittest.TestCase):
@@ -25,6 +27,22 @@ class SparseCausalPrefixGRUTests(unittest.TestCase):
             _collate_sparse_prefixes([([], 4)], max_seq_len=8)
         with self.assertRaises(ValueError):
             _collate_sparse_prefixes([([1, 2, 3], 4)], max_seq_len=2)
+
+    def test_sparse_arm_can_reuse_exact_dense_arm_prefix_target_pairs(self):
+        windows = [
+            [BOS_ID, 4, 5, 6, 7, 2],
+            [BOS_ID, 5, 6, 7, 4, 2],
+        ]
+        _, dense_exposures = select_full_sequence_windows(
+            windows, target_budget=5, vocab_size=16, seed=17,
+        )
+        sparse_examples = [(list(prefix), target) for prefix, target in dense_exposures]
+        self.assertEqual(
+            [(tuple(prefix), target) for prefix, target in sparse_examples],
+            dense_exposures,
+        )
+        self.assertEqual(len(sparse_examples), 5)
+        self.assertTrue(all(target >= UNICODE_UNK_ID for _, target in sparse_examples))
 
     def test_compute_estimate_exposes_padding_overhead(self):
         result = estimate_gru_compute(
