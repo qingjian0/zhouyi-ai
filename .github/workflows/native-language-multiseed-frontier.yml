@@ -1,0 +1,176 @@
+name: Native language multi-seed frontier
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/native-language-multiseed-frontier.yml"
+      - "prototype/classiang_unicode_prefix_gru_baseline.py"
+      - "prototype/classiang_unicode_full_sequence_gru.py"
+      - "tests/test_classiang_unicode_prefix_gru_baseline.py"
+      - "tests/test_classiang_unicode_full_sequence_gru.py"
+  workflow_dispatch:
+
+concurrency:
+  group: native-language-frontier-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  train-seeds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        seed: [17, 23, 37, 53, 71]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install CPU model runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "numpy>=1.26,<3" "cryptography>=42,<47"
+      - name: Run prefix GRU contract tests
+        run: python -m unittest tests.test_classiang_unicode_prefix_gru_baseline -v
+      - name: Run full-sequence GRU contract tests
+        run: python -m unittest tests.test_classiang_unicode_full_sequence_gru -v
+      - name: Download admitted CC0 source artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .cache/admitted-source
+      - name: Train prefix GRU
+        env:
+          SEED: ${{ matrix.seed }}
+        run: |
+          python -m prototype.classiang_unicode_prefix_gru_baseline \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir artifacts/frontier/seed-${SEED}/prefix \
+            --epochs 10 --batch-size 32 --seed "${SEED}" \
+            --max-train-examples 8062 --max-dev-examples 4096 \
+            --max-vocab-chars 1024 --dimension 32 --hidden-size 36 \
+            --max-seq-len 128 --generation-tokens 16 \
+            --unk-target-weight 0.25 --learning-rate 0.0002
+      - name: Train chunked full-sequence GRU
+        env:
+          SEED: ${{ matrix.seed }}
+        run: |
+          python -m prototype.classiang_unicode_full_sequence_gru \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir artifacts/frontier/seed-${SEED}/full \
+            --epochs 10 --batch-size 1 --max-targets-per-update 32 \
+            --seed "${SEED}" --max-train-targets-per-epoch 8062 \
+            --max-dev-examples 4096 --max-vocab-chars 1024 \
+            --dimension 32 --hidden-size 36 --max-seq-len 128 \
+            --generation-tokens 16 --unk-target-weight 0.25 \
+            --learning-rate 0.0002
+      - name: Verify per-seed protocol and upload
+        env:
+          SEED: ${{ matrix.seed }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          seed = int(os.environ["SEED"])
+          root = Path(f"artifacts/frontier/seed-{seed}")
+          prefix = json.loads((root / "prefix" / f"gru-prefix-seed-{seed}-report.json").read_text())
+          full = json.loads((root / "full" / f"full-sequence-gru-seed-{seed}-report.json").read_text())
+          for report in (prefix, full):
+              assert report["protocol"]["locked_test_opened"] is False
+              assert report["protocol"]["future_context_visible"] is False
+              assert report["protocol"]["total_training_target_exposures"] == 80620
+              assert report["parameter_count"] == 63028
+          assert full["protocol"]["optimizer_steps"] >= 2520
+          print(json.dumps({
+              "seed": seed,
+              "prefix": prefix["final_dev_by_noise"]["1.0"]["3"],
+              "full_sequence": full["final_dev"]["3"],
+              "prefix_steps": prefix["optimizer_steps"],
+              "full_sequence_steps": full["protocol"]["optimizer_steps"],
+              "prefix_seconds": prefix["fit_wall_seconds_including_epoch_dev_evaluation"],
+              "full_sequence_seconds": full["fit_wall_seconds"],
+          }, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontier-seed-${{ matrix.seed }}
+          path: artifacts/frontier/seed-${{ matrix.seed }}/
+          if-no-files-found: error
+          retention-days: 30
+
+  aggregate:
+    needs: train-seeds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frontier-seed-*
+          path: artifacts/frontier
+          merge-multiple: true
+      - name: Aggregate paired seed results
+        run: |
+          python - <<'PY'
+          import json, math, statistics
+          from pathlib import Path
+          root = Path("artifacts/frontier")
+          rows = []
+          for seed_dir in sorted(root.glob("seed-*")):
+              seed = int(seed_dir.name.split("-")[1])
+              prefix = json.loads((seed_dir / "prefix" / f"gru-prefix-seed-{seed}-report.json").read_text())
+              full = json.loads((seed_dir / "full" / f"full-sequence-gru-seed-{seed}-report.json").read_text())
+              p = prefix["final_dev_by_noise"]["1.0"]["3"]
+              f = full["final_dev"]["3"]
+              rows.append({
+                  "seed": seed,
+                  "prefix_nll": p["nll_bits_per_codepoint"],
+                  "prefix_top1": p["top1_accuracy"],
+                  "full_nll": f["nll_bits_per_codepoint"],
+                  "full_top1": f["top1_accuracy"],
+                  "matched_bigram_nll": full["training_exposure_matched_baseline"]["previous_codepoint_bigram_nll_bits"],
+                  "matched_bigram_top1": full["training_exposure_matched_baseline"]["previous_codepoint_bigram_top1_accuracy"],
+                  "prefix_steps": prefix["optimizer_steps"],
+                  "full_steps": full["protocol"]["optimizer_steps"],
+                  "prefix_seconds": prefix["fit_wall_seconds_including_epoch_dev_evaluation"],
+                  "full_seconds": full["fit_wall_seconds"],
+                  "paired_full_minus_prefix_nll": f["nll_bits_per_codepoint"] - p["nll_bits_per_codepoint"],
+              })
+          assert len(rows) == 5, f"expected five seeds, got {len(rows)}"
+          def stats(key):
+              values = [row[key] for row in rows]
+              return {"mean": statistics.mean(values), "sample_sd": statistics.stdev(values)}
+          summary = {
+              "seed_count": len(rows),
+              "seeds": rows,
+              "summary": {
+                  key: stats(key) for key in (
+                      "prefix_nll", "prefix_top1", "full_nll", "full_top1",
+                      "matched_bigram_nll", "matched_bigram_top1",
+                      "paired_full_minus_prefix_nll", "prefix_seconds", "full_seconds"
+                  )
+              },
+              "claim_boundary": "Five-seed same-source, same-target-exposure comparison. Not FLOP-matched; optimizer batch composition differs. Do not promote without compute accounting and independent semantic/OOD evaluation."
+          }
+          Path("artifacts/frontier/multiseed-summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+          print(json.dumps(summary, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-language-multiseed-summary
+          path: artifacts/frontier/multiseed-summary.json
+          if-no-files-found: error
+          retention-days: 30
