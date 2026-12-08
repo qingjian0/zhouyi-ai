@@ -1,0 +1,329 @@
+# ZhouyiAI Native Language Capability Frontier — Research Plan (2026-12-08)
+
+> Status: research plan and evidence synthesis. This document does not claim that any proposed architecture, training method, or general intelligence capability has been implemented or validated. It records current negative evidence and defines falsifiable next experiments. No production default, `main`, `dev`, Gold admission, or locked-test artifact is changed.
+
+## Executive decision
+
+The immediate bottleneck is not the number of cognitive modules. It is the absence of demonstrated, robust conditional language learning in the native model.
+
+The latest parameter-matched control shows that a conventional GRU substantially improves on the current Classiang prefix model, but both remain behind an exposure-matched previous-codepoint bigram baseline. The correct next move is a capability-frontier experiment program, not another architecture expansion.
+
+Prioritize, in order:
+
+1. Establish a fair, multi-seed language-learning frontier with strong simple baselines.
+2. Replace sparse one-target prefix sampling with an efficient causal sequence objective and verify exact future-token isolation.
+3. Compare recurrent, attention, and dynamic byte-patch routes under matched compute, data, and parameter budgets.
+4. Only then integrate structured cognition, external memory, causal reasoning, and continual learning into the strongest language backbone.
+5. Gate every self-improvement cycle with held-out evaluation, provenance, rollback, and anti-contamination controls.
+
+## 1. Audited project state and evidence
+
+Repository: https://github.com/qingjian0/zhouyi-ai
+
+Base branch at audit: `dev` = `0783e7a0da2c76dbba3e416ad58670a795cbadd7`.
+
+Relevant research branches remain Draft and are not merged into `dev` or `main`:
+
+- [#744 Unicode prefix next-codepoint objective](https://github.com/qingjian0/zhouyi-ai/pull/744)
+- [#747 prompt-sensitivity / generation-collapse audit](https://github.com/qingjian0/zhouyi-ai/pull/747)
+- [#750 exposure-matched baseline fairness audit](https://github.com/qingjian0/zhouyi-ai/pull/750)
+- [#751 parameter-matched causal GRU control](https://github.com/qingjian0/zhouyi-ai/pull/751)
+- [#752 causal-logical / AGI-native research program](https://github.com/qingjian0/zhouyi-ai/pull/752)
+
+### 1.1 Latest exact-head GRU result
+
+PR #751 workflow: https://github.com/qingjian0/zhouyi-ai/actions/runs/47963408828
+
+Artifact: `parameter-matched-gru-prefix-seed17-v1`, ID `16124813687`.
+
+The exact workflow log reports:
+
+| Metric | Result |
+|---|---:|
+| Seed | 17 |
+| GRU parameters | 63,028 |
+| Classiang reference parameters | 62,692 |
+| Training target exposures | 80,620 |
+| Optimizer steps | 2,520 |
+| Epochs | 10 |
+| Dev examples | 4,096 |
+| GRU depth-3 NLL | 7.8458 bits/codepoint |
+| GRU depth-3 Top-1 | 11.89% |
+| Full-corpus bigram NLL | 7.2474 bits/codepoint |
+| Full-corpus bigram Top-1 | 19.07% |
+| Exposure-matched bigram NLL | 7.6083 bits/codepoint |
+| Exposure-matched bigram Top-1 | 18.68% |
+| Distinct next-token Top-1 classes across 24 known-only prompts | 1 |
+| Mean prompt-pair JSD | 0.02325 nats |
+| Distinct generated suffixes | 5 |
+
+Interpretation:
+- Parameter matching is within 0.54%.
+- GRU is better than the reported Classiang prefix checkpoint on NLL, Top-1 and suffix diversity.
+- GRU remains behind the exposure-matched bigram on NLL and Top-1.
+- Prompt distributions are not fully identical, but top-1 remains the same across the 24 known-only prompts; JSD alone does not establish semantic conditioning.
+- This is one seed and one bounded run. It is a diagnostic result, not a final architecture ranking.
+
+### 1.2 Data-budget fairness
+
+PR #750 independently reconstructs the prefix training exposure. The reported training budget is 8,062 target examples per epoch × 10 epochs = 80,620 target exposures, versus 233,405 target positions in the full-corpus baseline (about 2.90× as many positions). The exposure-matched baseline is therefore the more relevant immediate comparator. The full-corpus baseline remains a useful upper reference, not a compute-matched control.
+
+### 1.3 Important corrections to earlier claims
+
+- A lower validation NLL is not equivalent to coherent generation.
+- More unique suffixes are not necessarily better language.
+- Prompt JSD is a sensitivity diagnostic, not a semantic-understanding metric.
+- One seed cannot rank architectures.
+- Parameter matching is not FLOP matching. GRU and Classiang have different sequence operations and wall-clock costs.
+- Synthetic SCM/ANF success does not establish natural-language causal reasoning or transfer.
+- Memory recall on one-hot keys does not establish semantic memory.
+- A successful CI run proves the tested software path, not model capability.
+
+## 2. Root-cause hypotheses to test, not assume
+
+### H1 — Sparse prefix-example inefficiency
+
+Current experiments sample a small number of prefix-target pairs per window. This creates repeated overlapping contexts and only one supervised target per example. A full causal sequence objective can supervise every eligible next-codepoint position in one forward pass.
+
+Test: compare (a) current sampled prefix-target objective, (b) full teacher-forced causal next-codepoint objective, and (c) packed/chunked causal objective. Match target-token exposures and report optimizer steps, total FLOPs, wall time and memory. Ensure target position t can only attend to positions ≤t−1.
+
+### H2 — Small admitted corpus / low unique information
+
+The admitted expanded source artifact contains 10,227 train/dev rows, with 10,227 train and 226 dev in the reported matrix. Row count is not unique information. Source-family concentration, near-duplicate passages, translation/edition overlap, boilerplate and token distribution may dominate effective sample size.
+
+Test: report exact and near-duplicate rates at document, paragraph, n-gram and embedding levels; preserve source-family and work-level splits; compute per-family effective unique bytes and exposure; never promote unlicensed or unreviewed material to Gold/training admission.
+
+### H3 — Tokenization and output-space mismatch
+
+A 1,024-character vocabulary plus UNK can compress sequences, but OOV targets and rare-character weighting may distort the learning signal. Byte-level models avoid a fixed vocabulary but have longer sequences. A fixed character vocabulary, byte fallback, subword vocabulary and learned latent patches should be compared on the same source and compute budget.
+
+Test: byte, train-only Unicode character + byte fallback, subword/BPE, and dynamic byte patches. Report bits per original UTF-8 byte, bytes per model step, coverage, OOV calibration, throughput and downstream character understanding. Never compare raw token-level perplexity across different tokenizers.
+
+### H4 — Architecture is not using long context
+
+A three-layer GRU may be too small or undertrained, while Classiang's current fusion/gating may suppress useful signals. Neither should be assumed.
+
+Test: matched causal GRU, small causal Transformer, current Classiang causalized variant, and one selective-state-space/Gated Delta candidate. Match parameters within a declared band and separately match training FLOPs. Report context-length scaling and long-range dependency probes.
+
+### H5 — Objective does not reward useful conditional representations
+
+Next-codepoint CE is necessary but may not be sufficient for robust long-context representation. Auxiliary objectives can help, but can also create shortcut learning.
+
+Test in isolation:
+- next-codepoint CE as the only primary objective;
+- span corruption/reconstruction as a separate objective;
+- contrastive context discrimination using hard negatives;
+- controlled long-range dependency prediction;
+- optional structured relation prediction only after language baseline competence exists.
+
+Ablate each auxiliary loss. Require improvements on held-out natural text and controlled OOD tasks, not just synthetic fixtures.
+
+### H6 — Training instability / calibration
+
+UNK weighting, depth supervision, noise level and optimizer schedule can produce apparently diverse but uncalibrated outputs.
+
+Test: per-class and per-frequency calibration, train/dev loss gap, entropy, expected calibration error, rare/common split, known-only prompts, OOV prompts, and seed variance. Use validation-selected checkpoints and report every seed, not only averages.
+
+## 3. External research implications
+
+### 3.1 Dynamic byte patches rather than raw byte recurrence alone
+
+The Byte Latent Transformer (BLT) uses entropy-based dynamic patches as the primary computation units and reports a FLOP-controlled scaling study up to 8B parameters and 4T training bytes. This suggests that a byte-level system need not process every byte with equal compute.
+
+Reference: Pagnoni et al., *Byte Latent Transformer: Patches Scale Better Than Tokens*, ACL 2025.
+https://aclanthology.org/2025.acl-long.453/
+
+Research implication for ZhouyiAI:
+- prototype a local byte encoder, learned/entropy-based boundary predictor, patch-level global model and byte decoder;
+- compare fixed windows, entropy thresholds and learned boundary policies;
+- include boundary prediction cost in FLOPs;
+- measure Chinese character, punctuation, code and mixed-script behavior;
+- do not call a patch model tokenizer-free if it learns latent segmentation; describe it accurately as latent patching.
+
+### 3.2 Retrofitting pretrained language models to bytes
+
+The 2026 Nature paper *Retrofitting language models to operate over bytes* reports a two-stage byteification process: first align local byte encoder/decoder and boundary components to a frozen subword model, then train the full model to use byte-level information. It reports byteified 7B/8B models competitive with and in some cases stronger than source models on selected evaluations.
+
+Reference: https://www.nature.com/articles/s41586-026-11111-4
+
+Research implication:
+- do not assume random initialization is the only route to native byte competence;
+- add a separate teacher-assisted bootstrap track using a legally compatible open checkpoint;
+- distill token/patch representations and next-token distributions into a byte/patch student;
+- then run a teacher-free continuation phase and test whether competence survives teacher removal;
+- keep this track clearly labelled as pretrained-teacher initialization, not a from-scratch result.
+
+### 3.3 Data quality and effective sample size
+
+ICLR 2026 work formalizes data quality as a factor in scaling-law behavior and argues that quality can alter effective data and compute-optimal choices. A separate ICLR 2026 empirical study examines how deduplication, filtering and rewriting change scaling-law coefficients and exponents.
+
+References:
+- https://proceedings.iclr.cc/paper_files/paper/2026/hash/d0c80a0c294a16190c8904b9809c5fba-Abstract-Conference.html
+- https://proceedings.iclr.cc/paper_files/paper/2026/hash/6544c0b53cc1ea51d0c7086b536830a8-Abstract-Conference.html
+
+Research implication:
+- add corpus quality and effective-uniqueness measures before adding more rows;
+- compare curated high-quality subsets with larger noisy subsets at matched FLOPs;
+- preserve source-family splits and source rights;
+- never use the locked test set to tune data filtering.
+
+### 3.4 Repetition and continual learning are first-class risks
+
+Recent work studies how repetition can harm generalization and how continual learning can cause catastrophic forgetting. Synthetic self-generated data can improve in-distribution behavior while degrading real/OOD retrieval.
+
+References:
+- https://arxiv.org/abs/2606.24998
+- https://doi.org/10.1145/3735633
+- https://aclanthology.org/2026.emnlp-industry.172/
+
+Research implication:
+- track exact and semantic repetition by source family and training epoch;
+- maintain a real-data replay anchor during continual updates;
+- evaluate old and new domains after every update;
+- reject self-training loops whose only evaluator is the model that generated the training targets.
+
+## 4. Proposed experimental program
+
+### Phase A — Reproducible baseline frontier
+
+Use the same frozen train/dev artifact, train-only vocabulary construction, fixed prompt cohort and independent source-family split.
+
+Models:
+1. unigram;
+2. previous-codepoint bigram;
+3. exposure-matched bigram;
+4. current Classiang prefix model;
+5. parameter-matched GRU;
+6. small causal Transformer;
+7. byte/latent-patch model as a separate track.
+
+Run at least five seeds for finalists. Begin with seed 17 only for smoke and protocol verification; do not rank models on smoke runs.
+
+Report:
+- NLL bits per original UTF-8 byte and per codepoint;
+- Top-1 / Top-k;
+- calibration and entropy;
+- known-only and OOV prompt conditioning;
+- prompt-pair JSD plus counterfactual context-swap sensitivity;
+- generated output diversity, repetition and blinded human quality;
+- parameters, optimizer steps, target exposures, estimated FLOPs, wall time, peak memory and throughput.
+
+### Phase B — Full-sequence causal objective
+
+Implement a separate causal training path:
+- input is a contiguous token/byte sequence;
+- logits at position t predict token t+1;
+- strict causal mask and padding invariance;
+- all valid positions contribute to loss;
+- optional chunked streaming with state carry;
+- exact equivalence between one-shot and chunked inference;
+- future-token mutation tests at every layer boundary.
+
+Compare with the current sampled prefix path at equal target exposures and then at equal FLOPs. Do not combine auxiliary losses until this primary objective has been measured.
+
+### Phase C — Architecture frontier
+
+Compare GRU, Transformer, Classiang and one state-space/Delta candidate. Run:
+- parameter-matched matrix;
+- FLOP-matched matrix;
+- sequence-length sweep;
+- batch-size sweep;
+- CPU and available accelerator measurements;
+- multi-seed quality and generation metrics.
+
+A parallel scan is not automatically faster; report actual end-to-end throughput and latency. Avoid integrating an architecture that only wins a microbenchmark.
+
+### Phase D — Byte/patch frontier
+
+Compare raw bytes, character+fallback, BPE and dynamic patches. For dynamic patches, report:
+- mean/median/p95 patch length;
+- boundary entropy calibration;
+- patch count and byte compression;
+- boundary errors by script/type;
+- local encoder/decoder cost;
+- end-to-end FLOPs and bytes/sec;
+- exact byte reconstruction.
+
+Teacher-assisted byteification is a distinct experiment family with license, provenance and teacher-contamination controls.
+
+### Phase E — Cognitive integration
+
+Only after the language backbone beats strong baselines:
+- connect CPG-EI typed state and Classiang relational workspace;
+- train analogy/composition heads on held-out relation families;
+- evaluate natural-language relation extraction separately from synthetic Boolean SCM;
+- use retrieval memory for evidence-grounded facts;
+- distinguish retrieved evidence, learned parametric knowledge, hypotheses and oracle labels;
+- test counterfactual reasoning only on independently annotated or controlled causal data with clear claim boundaries.
+
+### Phase F — Continual learning and self-improvement
+
+Use a staged update protocol:
+1. detect a capability gap on a held-out evaluation;
+2. generate candidate data or curriculum with provenance;
+3. train in an isolated branch/checkpoint;
+4. evaluate new capability and old capability retention;
+5. run contamination, memorization and safety checks;
+6. promote only if the preregistered gates pass;
+7. retain prior checkpoint and allow rollback.
+
+Never let the candidate model author, label and approve its own evaluation set. Use independent evaluators and locked data.
+
+## 5. Acceptance gates
+
+No model is promoted because it is newer, larger, more complex, or has a lower training loss.
+
+Minimum gates for a research candidate:
+- at least five seeds for a claimed improvement;
+- predeclared primary metric and minimum meaningful effect;
+- confidence intervals / seed-level values;
+- no locked-test access during tuning;
+- no future-token leakage;
+- data rights and source-family provenance intact;
+- matched compute and exposure comparisons;
+- no unacceptable degradation on old domains;
+- reproducible checkpoint, config, corpus manifest and hashes;
+- human review for semantic quality where automated metrics are insufficient.
+
+A model can be retained as an optional experimental path even if it fails promotion. Negative results remain visible.
+
+## 6. Self-critique and falsification checklist
+
+Before accepting any claimed gain, ask:
+
+1. Did the model beat an exposure-matched n-gram baseline?
+2. Did it beat the same baseline across multiple seeds?
+3. Is the gain still present at equal FLOPs?
+4. Does the result survive source-family and work-level holdout?
+5. Is the prompt-conditioning gain semantic, or merely output-distribution variation?
+6. Are generated outputs coherent to blinded human raters?
+7. Did a tokenizer change make the reported perplexity incomparable?
+8. Did synthetic or teacher-generated data leak into evaluation?
+9. Did the model memorize repeated passages?
+10. Did new learning damage previously learned capabilities?
+11. Is the result caused by an optimizer/initialization mismatch?
+12. Can another implementation reproduce the result from the pinned artifact?
+
+If any answer is unknown, the claim remains provisional.
+
+## 7. Immediate next actions
+
+1. Extend #751 into a five-seed matched comparison: Classiang, GRU and exposure-matched bigram, with identical dev prompts and per-seed reports.
+2. Add a full-sequence causal next-codepoint training objective as a new isolated branch, retaining the sampled-prefix baseline.
+3. Add a small causal Transformer control with the same tokenizer, source artifact, target exposures and FLOP accounting.
+4. Audit source-family/near-duplicate effective data volume and rare-codepoint/OOV behavior.
+5. Design a separate teacher-assisted byteification feasibility experiment, with model-license review before any checkpoint use.
+6. Do not merge research stacks or alter default model behavior until exact-head validation and evidence review are complete.
+
+## 8. Current conclusion
+
+The strongest evidence-based position is:
+
+- Classiang's current prefix model has not yet demonstrated language competence beyond a simple n-gram baseline.
+- A parameter-matched GRU improves on that Classiang checkpoint but still does not beat the exposure-matched bigram.
+- This is a meaningful diagnostic: the next bottleneck is training signal, data efficiency, conditional context use and model objective—not a lack of additional cognition modules.
+- Byte latent patches and teacher-assisted byteification are high-value external research directions.
+- Data quality, repetition, and continual forgetting must be treated as core model design constraints.
+- CPG-EI/SCM and memory experiments remain valuable bounded reasoning components, but their current synthetic results cannot be promoted to general language reasoning.
+
+The path to a stronger ZhouyiAI is therefore a measurable learning core first, then grounded memory and structured cognition, then verified autonomous improvement—not architecture accumulation.
