@@ -14,7 +14,7 @@ def direct():
 def inverted():
     return FiniteBooleanSCM((), {
         "X": Equation((), (), (False,)),
-        "Y": Equation(("X",), (), (True, False)),
+        "Y": Equation(("X",), (), (False, False)),
     })
 
 
