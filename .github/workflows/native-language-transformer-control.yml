@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: native-language-transformer-\${{ github.event.pull_request.number || github.ref }}
+  group: native-language-transformer-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -44,23 +44,23 @@ jobs:
           name: classiang-source-text-pretraining-admitted-seed-v1
           repository: qingjian0/zhouyi-ai
           run-id: 47710920998
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
           path: .cache/admitted-source
       - name: Train parameter-matched causal Transformer
         env:
-          SEED: \${{ matrix.seed }}
+          SEED: ${{ matrix.seed }}
         run: |
           python -m prototype.classiang_unicode_transformer_baseline \
             --corpus-dir .cache/admitted-source/admitted_seed \
-            --output-dir artifacts/transformer/seed-\${SEED} \
-            --epochs 10 --batch-size 32 --seed "\${SEED}" \
+            --output-dir artifacts/transformer/seed-${SEED} \
+            --epochs 10 --batch-size 32 --seed "${SEED}" \
             --max-train-examples 8062 --max-dev-examples 4096 \
             --max-vocab-chars 1024 --dimension 32 --heads 4 \
             --feedforward 64 --max-seq-len 128 --generation-tokens 16 \
             --unk-target-weight 0.25 --learning-rate 0.0002
       - name: Verify parameter, exposure, and causal contracts
         env:
-          SEED: \${{ matrix.seed }}
+          SEED: ${{ matrix.seed }}
         run: |
           python - <<'PY'
           import json, os
@@ -89,8 +89,8 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: transformer-seed-\${{ matrix.seed }}
-          path: artifacts/transformer/seed-\${{ matrix.seed }}/
+          name: transformer-seed-${{ matrix.seed }}
+          path: artifacts/transformer/seed-${{ matrix.seed }}/
           if-no-files-found: error
           retention-days: 30
 
