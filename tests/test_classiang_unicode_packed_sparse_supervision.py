@@ -14,7 +14,9 @@ from prototype.classiang_unicode_packed_sparse_supervision import (
     collate_packed_sparse_windows, packed_sparse_loss,
 )
 from prototype.classiang_unicode_wavefront import BOS_ID
-from prototype.classiang_unicode_packed_sparse_train import (\n    group_exposures_by_row, train_experiment,\n)
+from prototype.classiang_unicode_packed_sparse_train import (
+    group_exposures_by_row, train_experiment,
+)
 
 
 class PackedSparseSupervisionTests(unittest.TestCase):
@@ -127,7 +129,8 @@ class PackedSparseSupervisionTests(unittest.TestCase):
             self.assertIsNotNone(report["profiler_one_step"])
             self.assertEqual(len(report["checkpoint_sha256"]), 64)
             self.assertTrue((output / "packed-sparse-gru-seed-17.pt").exists())
-\n    def test_rejects_empty_exposures(self):
+
+    def test_rejects_empty_exposures(self):
         with self.assertRaises(ValueError):
             collate_packed_sparse_windows(
                 [([BOS_ID, 4], [4, 5])], [], max_seq_len=8,
