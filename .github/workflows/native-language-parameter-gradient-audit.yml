@@ -1,0 +1,46 @@
+name: Native language parameter gradient audit
+
+on:
+  pull_request:
+    branches:
+      - research/source-family-tempered-training-20261207
+    paths:
+      - ".github/workflows/native-language-parameter-gradient-audit.yml"
+      - "prototype/classiang_native_parameter_gradient_audit.py"
+      - "prototype/classiang_native_language.py"
+      - "tests/test_classiang_native_parameter_gradient_audit.py"
+  push:
+    branches:
+      - research/native-parameter-gradient-audit-20261208
+    paths:
+      - ".github/workflows/native-language-parameter-gradient-audit.yml"
+      - "prototype/classiang_native_parameter_gradient_audit.py"
+      - "prototype/classiang_native_language.py"
+      - "tests/test_classiang_native_parameter_gradient_audit.py"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
+      - name: Run gradient audit unit tests
+        run: python -m unittest tests.test_classiang_native_parameter_gradient_audit -v
+      - name: Emit reproducible parameter gradient report
+        run: |
+          python -m prototype.classiang_native_parameter_gradient_audit \
+            --seed 17 --output artifacts/native-language-parameter-gradient-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-language-parameter-gradient-audit
+          path: artifacts/native-language-parameter-gradient-audit.json
+          if-no-files-found: error
+          retention-days: 30
