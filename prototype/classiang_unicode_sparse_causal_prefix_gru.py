@@ -34,6 +34,7 @@ from prototype.classiang_unicode_prefix_next_token import _examples, _bounded_ex
 from prototype.classiang_unicode_full_sequence_gru import (
     evaluate_causal,
     prompt_conditioning_causal,
+    select_full_sequence_windows,
 )
 from prototype.classiang_unicode_prefix_diagnostic import sample_known_prompts
 from prototype.classiang_unicode_wavefront import UNICODE_UNK_ID, UnicodeCharacterVocabulary
@@ -157,13 +158,17 @@ def train_experiment(
     for epoch in range(epochs):
         model.train()
         epoch_seed = seed + epoch * 1009
-        examples = _bounded_examples(
-            _examples(train_windows, seed=epoch_seed, all_positions=False),
-            max_examples=max_train_examples,
-            seed=epoch_seed + 17,
+        # Reuse the exact same selected prefix-target pairs as the dense
+        # full-sequence arm. Only supervision density / update grouping changes.
+        _, exposures = select_full_sequence_windows(
+            train_windows,
+            target_budget=max_train_examples,
+            vocab_size=vocabulary.vocab_size,
+            seed=epoch_seed,
         )
+        examples = [(list(prefix), int(target)) for prefix, target in exposures]
         random.Random(seed + epoch).shuffle(examples)
-        all_exposures.extend((tuple(prefix), int(target)) for prefix, target in examples)
+        all_exposures.extend(exposures)
         loss_sum, seen = 0.0, 0
 
         for start in range(0, len(examples), batch_size):
@@ -291,9 +296,10 @@ def train_experiment(
         "known_prompt_conditioning": prompt_report,
         "epochs_report": epoch_reports,
         "claim_boundary": (
-            "Sparse real-prefix causal GRU; no MASK and zero noise. This isolates "
-            "sparse target coverage from the prefix baseline's MASK/noise recipe, "
-            "but is not FLOP-matched to chunked full-sequence training."
+            "Sparse real-prefix causal GRU; no MASK and zero noise. It uses the exact "
+            "same sampled prefix-target pairs as the full-sequence arm, isolating "
+            "supervision density from data selection and the historical MASK/noise recipe. "
+            "It is not FLOP-matched to chunked full-sequence training."
         ),
     }
     report_path = output_dir / f"sparse-causal-prefix-gru-seed-{seed}-report.json"
