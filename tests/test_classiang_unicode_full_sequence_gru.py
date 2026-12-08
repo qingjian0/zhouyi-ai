@@ -12,6 +12,7 @@ from prototype.classiang_unicode_full_sequence_gru import (
     chunk_full_sequence_rows,
     select_full_sequence_windows,
     evaluate_causal,
+    estimate_gru_compute,
 )
 
 
@@ -81,6 +82,18 @@ class FullSequenceCausalGRUTests(unittest.TestCase):
         self.assertEqual(set(result), {"1", "2", "3"})
         self.assertGreaterEqual(result["3"]["nll_bits_per_codepoint"], 0.0)
         self.assertGreaterEqual(result["3"]["top1_accuracy"], 0.0)
+
+    def test_compute_accounting_includes_repeated_prefix_positions(self):
+        result = estimate_gru_compute(
+            padded_positions=500, nonpadding_positions=500,
+            dimension=32, hidden_size=36, vocab_size=1027,
+        )
+        self.assertEqual(result["padding_position_overhead"], 0)
+        self.assertGreater(result["nonpadding_positions"]["approx_training_flops"], 0)
+        self.assertEqual(
+            result["macs_per_input_position"] * 500,
+            result["nonpadding_positions"]["forward_macs"],
+        )
 
     def test_full_sequence_loss_has_finite_gradients(self):
         model = ParameterMatchedGRUPrefixModel(
