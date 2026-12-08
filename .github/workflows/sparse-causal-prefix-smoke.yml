@@ -5,7 +5,9 @@ on:
     paths:
       - ".github/workflows/sparse-causal-prefix-smoke.yml"
       - "prototype/classiang_unicode_sparse_causal_prefix_gru.py"
+      - "prototype/classiang_unicode_full_sequence_gru.py"
       - "tests/test_classiang_unicode_sparse_causal_prefix_gru.py"
+      - "tests/test_classiang_unicode_full_sequence_gru.py"
   workflow_dispatch:
 
 permissions:
@@ -29,6 +31,8 @@ jobs:
           python -m pip install "numpy>=1.26,<3" "cryptography>=42,<47"
       - name: Run sparse causal prefix contract tests
         run: python -m unittest tests.test_classiang_unicode_sparse_causal_prefix_gru -v
+      - name: Run full-sequence causal GRU contract tests
+        run: python -m unittest tests.test_classiang_unicode_full_sequence_gru -v
       - name: Download admitted CC0 source artifact
         uses: actions/download-artifact@v4
         with:
