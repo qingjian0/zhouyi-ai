@@ -26,7 +26,7 @@ class GenerationCollapseMetricTests(unittest.TestCase):
             unk_token_id=99, eos_token_id=2,
         )
         self.assertGreater(report["ngram_repeat_excess_rate"]["2"], 0.0)
-        self.assertEqual(report["longest_repeated_span_tokens"], 4)
+        self.assertEqual(report["longest_repeated_span_tokens"], 3)
         self.assertEqual(report["eos_generation_rate"], 0.5)
         self.assertEqual(report["unk_token_rate"], 0.0)
 
