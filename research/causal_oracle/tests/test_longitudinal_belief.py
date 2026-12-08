@@ -154,6 +154,13 @@ class LongitudinalBeliefTests(unittest.TestCase):
         ))
         self.assertEqual(belief.model_names, ("lagged",))
 
+    def test_non_counterfactual_records_cannot_carry_reference_ids(self):
+        with self.assertRaises(SCMError):
+            EvidenceRecord.create(
+                "observation-with-ref", "unit-a", 0, "Y", False,
+                reference_ids=("some-record",),
+            )
+
     def test_counterfactual_cannot_reference_intervention_as_factual(self):
         model = candidate("constant")
         belief = LongitudinalBelief.from_models({"constant": model})
