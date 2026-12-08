@@ -79,14 +79,11 @@ def _batches(rows_with_exposures, *, batch_size: int, max_seq_len: int):
         yield collate_packed_sparse_windows(rows, exposures, max_seq_len=max_seq_len)
 
 
-def _profile_one_step(model, optimizer, batch, *, unk_target_weight: float):
-    inputs, targets, selected = batch
-    activities = [torch.profiler.ProfilerActivity.CPU]
-    if inputs.is_cuda:
-        activities.append(torch.profiler.ProfilerActivity.CUDA)
-    optimizer.zero_grad(set_to_none=True)
+def _profiled_forward_backward(model, inputs, targets, selected, *, unk_target_weight: float):
+    """Profile the real first training update; do not add a duplicate model pass."""
     with torch.profiler.profile(
-        activities=activities, record_shapes=True, profile_memory=True,
+        activities=[torch.profiler.ProfilerActivity.CPU],
+        record_shapes=True, profile_memory=True,
     ) as profiler:
         output = model(inputs, mask_ratio=0.0, depths=(1, 2, 3))
         loss = packed_sparse_loss(
@@ -94,15 +91,14 @@ def _profile_one_step(model, optimizer, batch, *, unk_target_weight: float):
             unk_target_weight=unk_target_weight,
         )
         loss.backward()
-    optimizer.zero_grad(set_to_none=True)
     rows = sorted(
         profiler.key_averages(),
         key=lambda item: item.self_cpu_time_total,
         reverse=True,
     )[:12]
-    return {
-        "scope": "one representative forward+backward; no optimizer step",
-        "activities": [str(item).split(".")[-1] for item in activities],
+    report = {
+        "scope": "actual first training forward+backward; optimizer step follows",
+        "activities": ["CPU"],
         "self_cpu_time_total_us": sum(item.self_cpu_time_total for item in profiler.key_averages()),
         "top_operators": [
             {
@@ -115,6 +111,7 @@ def _profile_one_step(model, optimizer, batch, *, unk_target_weight: float):
         ],
         "profiled_loss_nats": float(loss.detach().item()),
     }
+    return loss, report
 
 
 def train_experiment(
@@ -156,7 +153,7 @@ def train_experiment(
     )
 
     torch.manual_seed(seed)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = torch.device("cpu")  # fixed device keeps this research control reproducible
     model = ParameterMatchedGRUPrefixModel(
         vocabulary, dimension=dimension, hidden_size=hidden_size,
         max_seq_len=max_seq_len, max_depth=3,
@@ -186,18 +183,19 @@ def train_experiment(
         batches = _batches(row_pairs, batch_size=batch_size, max_seq_len=max_seq_len)
         for batch in batches:
             inputs, targets, selected = (tensor.to(device) for tensor in batch)
+            optimizer.zero_grad(set_to_none=True)
             if profiler_report is None:
-                profiler_report = _profile_one_step(
-                    model, optimizer, (inputs, targets, selected),
+                loss, profiler_report = _profiled_forward_backward(
+                    model, inputs, targets, selected,
                     unk_target_weight=unk_target_weight,
                 )
-            optimizer.zero_grad(set_to_none=True)
-            output = model(inputs, mask_ratio=0.0, depths=(1, 2, 3))
-            loss = packed_sparse_loss(
-                output["logits_by_depth"], targets, selected,
-                unk_target_weight=unk_target_weight,
-            )
-            loss.backward()
+            else:
+                output = model(inputs, mask_ratio=0.0, depths=(1, 2, 3))
+                loss = packed_sparse_loss(
+                    output["logits_by_depth"], targets, selected,
+                    unk_target_weight=unk_target_weight,
+                )
+                loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
             optimizer_steps += 1
@@ -298,9 +296,7 @@ def train_experiment(
             ),
         },
         "profiler_one_step": profiler_report,
-        "cuda_peak_memory_bytes": (
-            torch.cuda.max_memory_allocated(device) if device.type == "cuda" else None
-        ),
+        "cuda_peak_memory_bytes": None,
         "checkpoint_sha256": _sha256(checkpoint_path),
         "full_corpus_baseline": full_baseline,
         "training_exposure_matched_baseline": matched_baseline,
