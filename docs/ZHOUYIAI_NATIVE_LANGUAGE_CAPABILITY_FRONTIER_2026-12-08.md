@@ -696,3 +696,43 @@ Important correction to earlier shorthand: the #755 aggregate artifact's single 
 The five-seed result is decisive for this specific recipe and dataset split, not for GRUs in general: both current GRU objectives fail to beat a one-step statistical baseline. The correct next action is not to add more GRU depth. First inspect data/label alignment, baseline construction, train/dev source-family distribution, vocabulary/OOV treatment, and evaluation granularity; then test optimizer/LR and copy/induction mechanisms against the same exposure-matched baselines.
 
 The #757 three-arm workflow (run 47986412594) was triggered by the revised PR head. At the last check, seeds 17 and 23 were in progress and seeds 37, 53, 71 were queued. No #757 results were available yet.
+
+
+## 10.14 Third adversarial pass: architecture evidence and the next falsification gates
+
+A fresh pass over the primary BabyLM 2026 proceedings reinforces two points: architecture rankings depend on the evaluation suite, and optimization quality can dominate novelty.
+
+- The controlled 432-run token-mixer/objective study reports autoregressive Transformers as the strongest public-evaluation models at both tested 10M- and 100M-word scales. Gated DeltaNet has a task-specific Entity Tracking gain but loses grammar and broad transfer; masked LM is the strongest non-autoregressive baseline. This supports the parameter-matched causal Transformer control in PR #758, but the study's models, data scale, tokenizer and metrics differ substantially from ZhouyiAI's ~63k-parameter Unicode-codepoint setting. It is prior evidence, not a result for this repository. Source: https://aclanthology.org/2026.babylm-main.7/
+- BabySteps reports optimizer choice and learning-rate tuning as its largest gains, while curriculum, synthetic data, teacher supervision and corpus mixing did not improve aggregate scores in its setup. The immediate implication is to reserve a controlled optimizer/LR sweep after the architecture/objective frontier, not to assume a new data recipe is the next lever. Source: https://aclanthology.org/2026.babylm-main.63/
+- A recurrent StateHead reports a BLiMP advantage over a much larger GPT-2 reference, but weaker reading-time prediction and near/below-chance semantic/entity-tracking results. This is direct evidence against a single scalar “language ability” score: syntax, semantics, discourse tracking and generation must be measured separately. Source: https://aclanthology.org/2026.babylm-main.40/
+- A recurrent HRM-derived model reports benefits from repeated shared computation on controlled state tracking, while also showing that a popular entity-tracking benchmark can be invalidated by answer-option artifacts. This supports adding controlled probes with known ground truth and adversarial null models, not blindly optimizing public benchmark scores. Source: https://aclanthology.org/2026.babylm-main.57/
+- Looped GPT-BERT finds parameter sharing can trade parameter count for extra computation on selected tasks, but limited physical depth can constrain representational space. If ZhouyiAI later tests recurrent depth, it must report inference FLOPs/latency and compare against an equally compute-matched non-looped control. Source: https://aclanthology.org/2026.babylm-main.70/
+
+### Current repository experiment interpretation
+
+PR #758 adds a three-block causal Transformer with 63,716 parameters (1.63% above the 62,692-parameter Classiang reference), tied token/output embeddings, small-scale embedding initialization, strict causal masking and right-padding invariance tests. It uses 80,620 target exposures and the sparse real-prefix sampler. The first diagnostic run exposed output collapse from unit-scale default embedding initialization; the corrected head initializes token and position embeddings at std=0.02 and pins the PAD row to zero. The failed run is an implementation diagnostic, not evidence against attention.
+
+The Transformer report currently estimates compute analytically, not with a profiler. It uses a three-depth objective and reports a Bigram baseline matched to its own exposures. Exact exposure-hash equality with PR #757's Sparse/Full arms is necessary before treating the comparison as paired. Parameter matching alone is not FLOP matching: attention's quadratic pair cost, recurrent sequential cost, padding, backward pass, and vocabulary projections differ.
+
+At the latest repository check, PR #757 run 47986412594 had seeds 17 and 23 in progress at the historical Prefix stage, and seeds 37, 53 and 71 queued; no artifacts had been uploaded. Therefore there is no three-arm result to interpret yet. PR #758 is open as a draft; this addendum does not assert that its five-seed workflow has completed.
+
+### Updated decision tree (falsifiable, not architecture advocacy)
+
+1. **Data/metric sanity gate:** verify corpus-family partition, codepoint normalization, BOS/EOS/UNK/PAD semantics, target alignment, dev sampling and Bigram implementation independently. Report source-family metrics, not only window-level means.
+2. **Objective gate:** use PR #757 to compare historical MASK/noise Prefix, sparse real-prefix causal and dense causal training. Sparse vs dense is the cleanest objective contrast because the selected ordered exposure hashes are required to match.
+3. **Mixer gate:** use PR #758 to compare attention against the same sparse real-prefix exposure set. Also compare per-seed exposure hashes, parameter count, analytic compute, wall time and prompt-conditioning behavior. Do not declare a winner from NLL alone.
+4. **Optimization gate:** after choosing a stable objective/mixer baseline, run a pre-registered small factorial grid: AdamW vs a second justified optimizer; peak LR × warmup; fixed target exposures; report both optimizer updates and tokens. Keep checkpoint selection on validation only.
+5. **Skill gate:** add independently generated grammatical minimal pairs, long-distance dependency, repeated-span retrieval, entity/coreference tracking, semantic continuation and compositional OOD tasks. Include majority, n-gram/Bigram, copy-only, shuffled-copy and no-context null baselines.
+6. **Generalization gate:** split by source family and genre; add at least three independent held-out source-family folds. Seeds within one source cohort do not count as independent corpus replication.
+7. **Promotion gate:** only promote a model if it beats simple baselines on multiple skill families, retains calibration and generation diversity, replicates across source families, and improves under a declared parameter/compute/inference budget. Keep production defaults unchanged until then.
+
+### Explicit self-refutation
+
+- If the Transformer wins only on next-codepoint NLL but fails semantic, entity and OOD tests, the conclusion is “better local predictive compression,” not “better intelligence.”
+- If Bigram remains competitive after fixing data and objective controls, the bottleneck may be corpus predictability or the evaluation target rather than the neural backbone.
+- If optimizer tuning closes the gap, previous architecture comparisons were under-tuned and must be rerun.
+- If sparse causal beats dense causal, the gain may reflect optimization/update grouping rather than a universal preference for sparse supervision; matched target exposures do not match gradient noise or FLOPs.
+- If copy/induction improves repeated-span tasks but not novel recombination, it is a retrieval primitive, not semantic reasoning.
+- If the current dev advantage disappears on source-family holdouts, it was source memorization or cohort leakage, not robust language learning.
+
+No model promotion, PR merge, production-default change, or locked-test access is implied by this research addendum.
