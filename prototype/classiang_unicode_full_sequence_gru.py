@@ -202,12 +202,42 @@ def prompt_conditioning_causal(model, vocabulary, prompts, *, generation_tokens:
     }
 
 
+
+def chunk_full_sequence_rows(
+    rows: list[tuple[list[int], list[int]]],
+    *,
+    max_targets_per_chunk: int,
+) -> list[tuple[list[int], list[int]]]:
+    """Split supervision into small updates while retaining each chunk's causal prefix.
+
+    Earlier target slots are PAD-masked, but their corresponding input tokens remain
+    visible as context. Every eligible target is supervised exactly once.
+    """
+    if isinstance(max_targets_per_chunk, bool) or not isinstance(max_targets_per_chunk, int) or max_targets_per_chunk < 1:
+        raise ValueError("max_targets_per_chunk must be a positive integer")
+    chunks = []
+    for inputs, targets in rows:
+        if len(inputs) != len(targets) or not inputs:
+            raise ValueError("causal input and target sequences must have equal nonzero length")
+        eligible = [
+            pos for pos, token in enumerate(targets)
+            if token >= UNICODE_UNK_ID and token not in (PAD_ID, BOS_ID, EOS_ID)
+        ]
+        for offset in range(0, len(eligible), max_targets_per_chunk):
+            selected = eligible[offset:offset + max_targets_per_chunk]
+            first, last = selected[0], selected[-1] + 1
+            chunk_targets = [PAD_ID] * first + list(targets[first:last])
+            chunks.append((list(inputs[:last]), chunk_targets))
+    return chunks
+
+
 def train_experiment(
     corpus_dir: str | Path,
     output_dir: str | Path,
     *,
     epochs: int = 10,
-    batch_size: int = 32,
+    batch_size: int = 1,
+    max_targets_per_update: int = 32,
     seed: int = 17,
     max_train_targets_per_epoch: int = 8062,
     max_dev_examples: int = 4096,
@@ -219,8 +249,8 @@ def train_experiment(
     unk_target_weight: float = 0.25,
     learning_rate: float = 2e-4,
 ) -> dict:
-    if epochs < 1 or batch_size < 1 or generation_tokens < 1:
-        raise ValueError("epochs, batch_size, and generation_tokens must be positive")
+    if epochs < 1 or batch_size < 1 or generation_tokens < 1 or max_targets_per_update < 1:
+        raise ValueError("epochs, batch_size, generation_tokens, and max_targets_per_update must be positive")
     if not 0.0 <= unk_target_weight <= 1.0:
         raise ValueError("unk_target_weight must be in [0, 1]")
 
@@ -264,6 +294,9 @@ def train_experiment(
             seed=seed + epoch * 1009,
         )
         all_exposures.extend(exposures)
+        rows = chunk_full_sequence_rows(
+            rows, max_targets_per_chunk=max_targets_per_update,
+        )
         order = list(range(len(rows)))
         random.Random(seed + epoch * 17).shuffle(order)
         shuffled = [rows[index] for index in order]
@@ -339,6 +372,7 @@ def train_experiment(
         "training_config": {
             "epochs": epochs, "batch_size": batch_size, "seed": seed,
             "max_train_targets_per_epoch": max_train_targets_per_epoch,
+            "max_targets_per_update": max_targets_per_update,
             "max_vocab_chars": max_vocab_chars,
             "unk_target_weight": unk_target_weight,
             "learning_rate": learning_rate,
@@ -360,6 +394,8 @@ def train_experiment(
             "dev_examples": len(dev_examples), "epochs": epochs, "seed": seed,
             "max_train_targets_per_epoch": max_train_targets_per_epoch,
             "total_training_target_exposures": len(all_exposures),
+            "max_targets_per_update": max_targets_per_update,
+            "optimizer_steps": optimizer_steps,
             "training_exposure_sha256": exposure_sha,
             "vocabulary_size": vocabulary.vocab_size,
             "future_context_visible": False,
@@ -407,7 +443,8 @@ def main() -> None:
     parser.add_argument("--corpus-dir", required=True)
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--epochs", type=int, default=10)
-    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument("--max-targets-per-update", type=int, default=32)
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--max-train-targets-per-epoch", type=int, default=8062)
     parser.add_argument("--max-dev-examples", type=int, default=4096)
@@ -422,6 +459,7 @@ def main() -> None:
     train_experiment(
         args.corpus_dir, args.output_dir, epochs=args.epochs, batch_size=args.batch_size,
         seed=args.seed, max_train_targets_per_epoch=args.max_train_targets_per_epoch,
+        max_targets_per_update=args.max_targets_per_update,
         max_dev_examples=args.max_dev_examples, max_vocab_chars=args.max_vocab_chars,
         dimension=args.dimension, hidden_size=args.hidden_size, max_seq_len=args.max_seq_len,
         generation_tokens=args.generation_tokens, unk_target_weight=args.unk_target_weight,
