@@ -493,3 +493,32 @@ ZhouyiAI evaluation requirements:
 - Report per-task results; do not average away a severe regression in another capability.
 - Separate language modeling, syntax, semantic composition, entity tracking, and long-context retrieval.
 - Treat benchmark validity and contamination checks as prerequisites for a capability claim, not merely evaluation polish.
+
+
+### 10.7 Optimization and data-family variance are first-order confounds
+
+The BabyLM 2026 proceedings provide two further warnings directly relevant to this project:
+
+- *Baby Steps at BabyLM 2026* reports that optimizer choice and learning-rate tuning produced the largest gains in its GPT-BERT experiments; the tested curriculum, synthetic-data, teacher-supervision and corpus-mixing interventions did not improve the final aggregate. Its stronger practical causal baseline changes architecture, optimizer, implementation and hyperparameters together, so it is useful as a reference point but not as a causal architecture ablation.
+- *Spend the Wasted Epochs* reports that one 33M-parameter hybrid model's downstream evaluations saturated around 70M words seen while training loss continued to fall. This is a warning against treating lower training loss or more epochs as evidence of capability improvement.
+- *Different Corpora, Different Skills?* reports distinct skill profiles from Britannica and BabyLM corpora at matched word budgets, with corpus-dependent trade-offs between linguistic acceptability and entity tracking.
+
+Reference: https://aclanthology.org/events/babylm-2026/ and https://aclanthology.org/volumes/2026.babylm-main/
+
+Implications for ZhouyiAI:
+1. Learning-rate and optimizer controls must precede architecture escalation. Keep the first comparison fixed, then run a small predeclared LR/optimizer sweep on validation only.
+2. Record per-epoch held-out loss and task scores; detect saturation and stop spending compute when task capability plateaus even if train loss continues falling.
+3. Treat corpus choice as a skill-shaping variable. Add source-family composition metadata and evaluate each held-out family separately.
+4. Current admitted CC0 data has 386 train records across four families but only 12 dev records from one held-out family. This is enough for a smoke/diagnostic cohort, not enough to estimate variance across source families. A claim of broad source-family generalization is premature.
+5. Before capability promotion, create at least three independent held-out source-family folds (or leave-one-family-out evaluation), report per-family metrics, and use family-cluster bootstrap/confidence intervals. Token-level or window-level bootstrap alone would overstate effective sample size because adjacent windows and records are correlated.
+6. Preserve the current fixed-dev protocol for experiment continuity, but label it as single-family development evaluation. Do not silently treat 4,096 sampled windows as 4,096 independent examples.
+
+### 10.8 Updated experiment gates
+
+- Gate A — implementation: contract tests, causality/future-token perturbation, exact exposure, no test access.
+- Gate B — optimization: predeclared optimizer/LR controls and per-epoch saturation tracking.
+- Gate C — statistical validity: multiple held-out source families, per-family reporting, cluster-aware uncertainty.
+- Gate D — compute validity: actual processed positions, padding, target/update, estimated and profiler-backed FLOPs, wall time and peak memory.
+- Gate E — capability: Bigram/Unigram comparisons plus syntax, semantic composition, entity/discourse tracking, long-context and OOD tasks with null/shortcut audits.
+
+A model must pass all relevant gates for the claim being made. Passing an implementation smoke test is not a language-capability result.
