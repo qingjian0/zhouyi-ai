@@ -1,0 +1,88 @@
+name: Parameter-matched vocabulary coverage ablation (five seeds)
+
+on:
+  pull_request:
+    paths:
+      - "prototype/classiang_unicode_full_sequence_gru.py"
+      - "prototype/classiang_generation_collapse_metrics.py"
+      - ".github/workflows/full-sequence-vocab-4096-ablation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vocab-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        seed: [17, 23, 37, 53, 71]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "numpy>=1.26,<3" "cryptography>=42,<47"
+      - name: Download pinned admitted CC0 train/dev source artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .cache/admitted-source
+      - name: Train 4,096-character vocabulary with parameter-matched width
+        run: |
+          python -m prototype.classiang_unicode_full_sequence_gru \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir "artifacts/vocab-4096/seed-${{ matrix.seed }}" \
+            --epochs 10 --batch-size 1 --max-targets-per-update 32 \
+            --seed "${{ matrix.seed }}" --max-train-targets-per-epoch 8062 \
+            --max-dev-examples 4096 --max-vocab-chars 4096 \
+            --dimension 12 --hidden-size 20 --max-seq-len 128 \
+            --generation-tokens 16 --unk-target-weight 0.25 \
+            --learning-rate 0.0002
+      - name: Enforce protocol and parameter budget
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          seed = ${{ matrix.seed }}
+          path = Path(f"artifacts/vocab-4096/seed-{seed}/full-sequence-gru-seed-{seed}-report.json")
+          report = json.loads(path.read_text())
+          protocol = report["protocol"]
+          assert protocol["seed"] == seed
+          assert protocol["epochs"] == 10
+          assert protocol["total_training_target_exposures"] == 80620
+          assert protocol["optimizer_steps"] >= 2500
+          assert protocol["locked_test_opened"] is False
+          assert protocol["future_context_visible"] is False
+          assert protocol["vocabulary_size"] >= 4096
+          assert abs(report["parameter_count"] - 63028) / 63028 < 0.02
+          print(json.dumps({
+              "seed": seed,
+              "parameter_count": report["parameter_count"],
+              "vocabulary_size": protocol["vocabulary_size"],
+              "optimizer_steps": protocol["optimizer_steps"],
+              "training_target_exposures": protocol["total_training_target_exposures"],
+              "final_dev": report["final_dev"],
+              "exposure_matched_baseline": report["training_exposure_matched_baseline"],
+              "generation": report["known_prompt_conditioning"],
+              "fit_seconds": report["fit_wall_seconds_including_epoch_dev_evaluation"],
+              "locked_test_opened": protocol["locked_test_opened"],
+          }, ensure_ascii=False, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-sequence-vocab-4096-seed-${{ matrix.seed }}
+          path: artifacts/vocab-4096/seed-${{ matrix.seed }}/**
+          if-no-files-found: error
+          retention-days: 30
