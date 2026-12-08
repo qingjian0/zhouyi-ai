@@ -522,3 +522,17 @@ Implications for ZhouyiAI:
 - Gate E — capability: Bigram/Unigram comparisons plus syntax, semantic composition, entity/discourse tracking, long-context and OOD tasks with null/shortcut audits.
 
 A model must pass all relevant gates for the claim being made. Passing an implementation smoke test is not a language-capability result.
+
+
+### 10.9 Sparse-causal-prefix control implementation status
+
+A dedicated control has been implemented in PR #756. It uses the same 63,028-parameter GRU, real causal prefixes, no MASK token and zero noise. Crucially, it calls the exact same `select_full_sequence_windows` sampler as the dense full-sequence arm and reuses the same per-seed/per-epoch ordered `(prefix, target)` exposures. This removes target-set selection as a confound; the remaining intended contrast is sparse versus dense supervision and their gradient-update grouping.
+
+The control's revised-head smoke workflow passed:
+- sparse-prefix contract tests;
+- full-sequence causality and compute-accounting tests;
+- one-epoch sparse training;
+- zero-MASK/zero-noise, provenance, no-future-context and no-locked-test assertions;
+- report and artifact upload.
+
+This is an implementation pass only. The smoke run used 256 targets for one epoch and performed poorly against the Bigram baseline, as expected for such a tiny budget. It is not evidence for or against the architecture. The five-seed sparse-vs-dense comparison remains gated on completion of PR #755 and should consume the same five reference-seed artifacts rather than silently resampling a new target set.
