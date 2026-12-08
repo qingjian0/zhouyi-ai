@@ -42,10 +42,12 @@ class NarrativeRoundTripTests(unittest.TestCase):
     def test_rule_and_narrative_encode_identical_truth_tables(self):
         for case in generate_cases(314159, 100):
             rule_lines = case["rule_representation"].splitlines()
-            narrative_lines = case["narrative_representation"].split(
-                " The observed facts were:"
-            )[0].split(". ")
-            narrative_lines[-1] = narrative_lines[-1].rstrip(".") + "."
+            narrative_lines = [
+                line.rstrip(".") + "."
+                for line in case["narrative_representation"].split(
+                    " The observed facts were:"
+                )[0].split(". ")
+            ]
             for index, record in enumerate(case["equations"]):
                 rule_target, expression = rule_lines[index].split(" := ", 1)
                 self.assertEqual(rule_target, record["target"])
