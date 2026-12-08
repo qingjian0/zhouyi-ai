@@ -51,6 +51,23 @@ class GenerationCollapseMetricTests(unittest.TestCase):
         self.assertEqual(group["source_families"], ["book-a", "book-b"])
         self.assertEqual(group["prompt_ids"], ["p1", "p2"])
 
+    def test_calibration_and_class_collapse_are_reported(self):
+        rows = [
+            {"stratum":"test","prompt_id":"a","source_family_id":"book-a",
+             "probabilities":[0.8,0.2],"target_id":0,"generated_token_ids":[0],"generated_text":"甲"},
+            {"stratum":"test","prompt_id":"b","source_family_id":"book-b",
+             "probabilities":[0.2,0.8],"target_id":0,"generated_token_ids":[1],"generated_text":"乙"},
+        ]
+        report = stratified_generation_report(rows)["strata"]["test"]["distribution"]
+        self.assertAlmostEqual(report["mean_top1_confidence"], 0.8)
+        self.assertAlmostEqual(report["target_top1_accuracy"], 0.5)
+        self.assertAlmostEqual(report["top1_calibration_ece_10bin"], 0.3)
+        self.assertAlmostEqual(report["multiclass_brier_score"], 0.68)
+        self.assertEqual(report["predicted_top1_class_histogram"], {"0": 1, "1": 1})
+        self.assertEqual(report["target_class_histogram"], {"0": 2})
+        self.assertGreater(report["predicted_top1_class_entropy_normalized"], 0.0)
+        self.assertEqual(report["target_class_entropy_normalized"], 0.0)
+
     def test_rejects_invalid_probability_distribution(self):
         with self.assertRaises(ValueError):
             distribution_metrics([[0.0, 0.0]])
