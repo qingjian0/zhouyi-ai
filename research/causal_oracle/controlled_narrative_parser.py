@@ -91,6 +91,7 @@ def parse_controlled_narrative(text: str) -> ParsedNarrative:
     if ". " not in remainder:
         raise NarrativeParseError("Missing query after intervention statement")
     action_text, query_text = remainder.split(". ", 1)
+    action_text = action_text + "."
 
     sentences = [
         sentence.strip() + "."
