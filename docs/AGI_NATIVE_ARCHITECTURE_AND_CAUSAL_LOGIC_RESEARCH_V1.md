@@ -1132,3 +1132,52 @@ mean-matched collision 测试固定平均 erase/write gate 为 beta=0.75，只�
 ### T4. 验收
 
 新增 `test_diagnostic_triad.py`，覆盖 100 个 triad 的 YES/NO/UNKNOWN 标签、事实一致性、干预对照、关键证据移除、确定性生成和 40 个机制的 oracle 重建。此代码在当前文档更新时已推送，但尚未获得 exact-head CI 结果；不得报告测试通过。
+
+
+## 30. 轮次 U：跨时间、跨对象的纵向证据一致性原型
+
+### U1. 为什么单次 SCM / ModelBelief 不够
+
+单次 SCM Oracle 只对一个给定模型、一个事实观测集合和一个干预查询做精确枚举。普通 `ModelBelief` 只根据当前单次观测淘汰不兼容模型。它们都不能表达“同一个对象跨时间保持稳定因素、同时受到不同时间扰动、且测量过程可能出错”的联合约束。
+
+新增 `longitudinal_belief.py`，把小型有限世界模型拆成三类外生因素：
+- Stable variables：同一个 unit 的跨时间稳定因素；不同 unit 独立抽取；
+- Process variables：同一个 unit 与 process_context 共享的过程扰动；不同 context 可独立变化；
+- Measurement variables：每条证据记录独立枚举的测量噪声。
+
+`EvidenceRecord` 显式保留 record_id、unit_id、time、variable、outcome、kind、intervention、process_context 和 reference_ids。候选机制通过 latent transition 与 measurement functions，对一个 unit 的完整历史做联合可满足性检查；latent transition 可读取更早 record_id 的潜在状态，从而表达滞后依赖。
+
+### U2. 已实现的语义检查
+
+当前测试覆盖：
+- 同一 unit 的 stable latent 必须跨时间保持一致；
+- 不同 unit 的 stable latent 不得被错误绑定；
+- process noise 可以随时间/context 改变，也会在同一 context 内共享；
+- measurement noise 在记录之间独立；
+- intervention 与 counterfactual 是显式记录类型；
+- counterfactual 需要同一 unit 的已知 factual observation 作为依据；
+- counterfactual 不得引用 intervention 结果或未来 observation；
+- 记录 ID 重复拒绝；
+- lagged state 可以读取先前时刻的 latent；
+- 不把兼容 assignment 数量解释成 posterior probability。
+
+### U3. 自我反驳与边界
+
+这是一个有限布尔、存在性兼容性 oracle，不是动态贝叶斯网络或真实纵向统计估计器：
+- 不估计 stable/process/measurement 因素的概率分布；
+- 不估计平均处理效应、异质处理效应或置信区间；
+- 不自动发现 latent transition 或 measurement function；
+- 组合噪声状态数指数增长，只适合小型可审计用例；
+- 当前候选函数必须自行正确实现 intervention semantics；
+- `counterfactual` 记录仅允许作为 simulator/environment 独立给出的 oracle-labelled hypothetical constraint。模型自己生成的反事实预测不能回灌为真实证据，否则会产生自证循环。
+
+### U4. 下一步研究
+
+1. 将 stable identity、time-varying process、measurement model 与 SCM 的外生状态接口统一，避免两套重复的因果语义。
+2. 增加部分观测、多变量观测、时间区间、缺失非随机和测量偏差。
+3. 增加跨对象层级（个体/群体/环境）与共享环境冲击，区分 unit-specific stable factors 和 group-level confounding。
+4. 引入可识别性与部分识别结果，而不是只返回候选是否存在。
+5. 用仿真环境生成观测/干预/反事实标签，严格隔离真实观测和 oracle-only counterfactual constraints。
+6. 后续再扩展概率模型、粒子/变分推断和连续状态；先保留当前有限 oracle 作为语义基准。
+
+该原型证明的是小型纵向证据约束可以被显式表示和测试，不证明系统已经具备持续世界建模或跨时间因果识别能力。
