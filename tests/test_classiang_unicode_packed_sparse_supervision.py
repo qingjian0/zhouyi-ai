@@ -1,4 +1,8 @@
+import hashlib
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 try:
     import torch
@@ -10,7 +14,7 @@ from prototype.classiang_unicode_packed_sparse_supervision import (
     collate_packed_sparse_windows, packed_sparse_loss,
 )
 from prototype.classiang_unicode_wavefront import BOS_ID
-from prototype.classiang_unicode_packed_sparse_train import group_exposures_by_row
+from prototype.classiang_unicode_packed_sparse_train import (\n    group_exposures_by_row, train_experiment,\n)
 
 
 class PackedSparseSupervisionTests(unittest.TestCase):
@@ -63,7 +67,67 @@ class PackedSparseSupervisionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             group_exposures_by_row(rows, [((BOS_ID, 4), 5), ((BOS_ID,), 4)], vocab_size=16)
 
-    def test_rejects_empty_exposures(self):
+
+    def test_one_epoch_synthetic_training_smoke(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "corpus"
+            output = Path(temp) / "output"
+            root.mkdir()
+            split_specs = {}
+            for split, text, family in (
+                ("train", "天地玄黄宇宙洪荒", "train-family"),
+                ("dev", "天地玄黄", "dev-family"),
+            ):
+                raw = text.encode("utf-8")
+                digest = hashlib.sha256(raw).hexdigest()
+                row = {
+                    "text": text,
+                    "text_sha256": digest,
+                    "utf8_bytes": len(raw),
+                    "license_id": "CC0-1.0",
+                    "source_family_id": family,
+                    "unsupervised_pretraining_permitted": True,
+                    "unsupervised_pretraining_review_id": "test-fixture-only",
+                    "source_uri": f"urn:zhouyi-ai:test-fixture:{split}",
+                    "upstream_commit": "test-fixture",
+                    "unsupervised_pretraining_review_source_text_sha256": digest,
+                    "unsupervised_pretraining_review_license_id": "CC0-1.0",
+                    "unsupervised_pretraining_review_source_uri": f"urn:zhouyi-ai:test-fixture:{split}",
+                    "unsupervised_pretraining_review_upstream_commit": "test-fixture",
+                    "unsupervised_pretraining_review_allowed_use": "unsupervised_byte_lm_pretraining",
+                }
+                payload = (json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8")
+                filename = f"{split}.jsonl"
+                (root / filename).write_bytes(payload)
+                split_specs[split] = {
+                    "path": filename,
+                    "sha256": hashlib.sha256(payload).hexdigest(),
+                    "record_count": 1,
+                    "source_families": [family],
+                }
+            manifest = {
+                "release_tier": "provisional_source_text_seed",
+                "status": "candidate_source_text_package_ready",
+                "source_license_declaration": "CC0-1.0 (primary cohort)",
+                "upstream_source": "synthetic-test-fixture",
+                "upstream_commit": "test-fixture",
+                "splits": split_specs,
+            }
+            (root / "manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False), encoding="utf-8",
+            )
+            report = train_experiment(
+                root, output, epochs=1, batch_size=1, seed=17,
+                max_train_targets_per_epoch=4, max_dev_examples=16,
+                max_vocab_chars=16, dimension=8, hidden_size=8,
+                max_seq_len=16, generation_tokens=2,
+            )
+            self.assertEqual(report["protocol"]["total_training_target_exposures"], 4)
+            self.assertEqual(report["protocol"]["optimizer_steps"], 1)
+            self.assertIsNotNone(report["profiler_one_step"])
+            self.assertEqual(len(report["checkpoint_sha256"]), 64)
+            self.assertTrue((output / "packed-sparse-gru-seed-17.pt").exists())
+\n    def test_rejects_empty_exposures(self):
         with self.assertRaises(ValueError):
             collate_packed_sparse_windows(
                 [([BOS_ID, 4], [4, 5])], [], max_seq_len=8,
