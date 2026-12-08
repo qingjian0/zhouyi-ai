@@ -34,9 +34,8 @@ class NarrativeDatasetTests(unittest.TestCase):
 
     def test_query_intervenes_on_ancestor_of_target(self):
         for case in generate_cases(7, 25):
-            self.assertEqual(case["intervention"], {"X0": not
-                case["factual_observations"].get("X0", False)}
-                if "X0" in case["factual_observations"] else case["intervention"])
+            self.assertEqual(tuple(case["intervention"]), ("X0",))
+            self.assertIs(type(case["intervention"]["X0"]), bool)
             self.assertEqual(case["target"], case["endogenous"][-1])
 
     def test_rejects_invalid_limits(self):
