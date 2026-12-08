@@ -75,7 +75,8 @@ def sample_known_prompts(
     for row_index, row in enumerate(rows):
         text = row["text"]
         candidates = []
-        for start in range(max(0, len(text) - max_chars + 1)):
+        # Keep a real held-out next-codepoint target after every prompt.
+        for start in range(max(0, len(text) - max_chars)):
             span = text[start:start + max_chars]
             if len(span) == max_chars and all(char in lookup for char in span):
                 candidates.append((start, span))
@@ -86,8 +87,14 @@ def sample_known_prompts(
             if span in seen:
                 continue
             seen.add(span)
+            source_family = str(row.get("source_family_id", "unknown"))
+            next_char = text[start + len(span)]
             result.append({
                 "kind": "known_only",
+                "stratum": "in_domain_known_only",
+                "prompt_id": f"{source_family}:{row_index}:{start}",
+                "source_family_id": source_family,
+                "target_id": lookup.get(next_char, UNICODE_UNK_ID),
                 "text": span,
                 "source_row_index": row_index,
                 "source_position": start,
