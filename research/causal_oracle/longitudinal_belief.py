@@ -87,6 +87,8 @@ class EvidenceRecord:
             raise SCMError(f"{self.kind} records require an intervention")
         if self.kind == "counterfactual" and not self.reference_ids:
             raise SCMError("Counterfactual records must reference factual evidence")
+        if self.kind != "counterfactual" and self.reference_ids:
+            raise SCMError("Only counterfactual records may reference factual evidence")
         if self.process_context == "":
             raise SCMError("Process context cannot be empty")
         if len(set(self.reference_ids)) != len(self.reference_ids):
