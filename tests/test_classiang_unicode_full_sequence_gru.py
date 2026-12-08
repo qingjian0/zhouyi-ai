@@ -7,6 +7,7 @@ from prototype.classiang_unicode_wavefront import BOS_ID, UNICODE_UNK_ID, Unicod
 from prototype.classiang_unicode_full_sequence_gru import (
     collate_full_sequences,
     select_full_sequence_windows,
+    evaluate_causal,
 )
 
 
@@ -51,6 +52,18 @@ class FullSequenceCausalGRUTests(unittest.TestCase):
             a = model(left, mask_ratio=0.0, depths=(3,))["logits_by_depth"][0]
             b = model(right, mask_ratio=0.0, depths=(3,))["logits_by_depth"][0]
         self.assertTrue(torch.equal(a[:, :2], b[:, :2]))
+
+
+    def test_causal_evaluation_reads_real_prefix_and_returns_metrics(self):
+        model = ParameterMatchedGRUPrefixModel(
+            self.vocab, dimension=8, hidden_size=8, max_seq_len=8,
+        )
+        result = evaluate_causal(
+            model, [([BOS_ID, 4, 5], 6), ([BOS_ID, 5], 4)], batch_size=2,
+        )
+        self.assertEqual(set(result), {"1", "2", "3"})
+        self.assertGreaterEqual(result["3"]["nll_bits_per_codepoint"], 0.0)
+        self.assertGreaterEqual(result["3"]["top1_accuracy"], 0.0)
 
     def test_full_sequence_loss_has_finite_gradients(self):
         model = ParameterMatchedGRUPrefixModel(
