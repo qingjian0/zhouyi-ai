@@ -55,3 +55,26 @@ This first generator deliberately uses a narrow, compositional language template
 The active selector reports both **worst-case guaranteed elimination** and **best-case possible elimination**. These differ when an outcome is informative only in some branches. A zero worst-case gain does not mean every possible outcome is uninformative. Costs are caller-supplied abstract units; the selector is not a statistical experiment designer.
 
 `diagnose_experiment_set(...)` distinguishes four cases: no proposed experiments, no experiment affordable under the supplied budget, no candidate action that can distinguish any current model, and information that is only outcome-conditional versus robustly discriminating. The last distinction prevents a zero worst-case gain from being misreported as zero possible information. A "no discriminating experiment" result applies only to the enumerated action set; it is not proof of global non-identifiability.
+
+
+## Unit-aware longitudinal evidence compatibility
+
+`longitudinal_belief.py` adds an exact finite set-valued evidence ledger with explicit:
+
+- `unit_id` and integer `time`;
+- separate `observation`, `intervention`, and `counterfactual` record kinds;
+- stable latent assignments shared across all records for one unit;
+- process-noise assignments shared within a unit and `process_context`;
+- independently enumerated measurement noise for each evidence record;
+- joint-history candidate filtering, including cross-time constraints;
+- same-unit factual references for counterfactual records.
+
+The candidate supplies separate latent-transition and measurement functions. The latent function receives the full record and must implement the intended intervention semantics. By default, records at the same unit/time share a process context; callers may explicitly set a context to express a different shared-world assumption. A counterfactual at the same time can reuse the factual process context, while a future-time counterfactual can use a distinct process context and therefore a distinct time-specific process disturbance.
+
+This module is an exact Boolean compatibility oracle, not a statistical longitudinal estimator. It does not estimate latent distributions, causal effects, uncertainty intervals, sample sizes, or posterior probabilities. Stable assignments are existentially checked per unit, not pooled across units. Measurement noise is not shared across records. The number of compatible assignments is never interpreted as a probability. The implementation is exponential in the number of Boolean noise variables and is intended for small, auditable tests.
+
+Run the complete suite from this directory:
+
+```sh
+python -m unittest discover -s tests -v
+```
