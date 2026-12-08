@@ -92,6 +92,37 @@ def select_full_sequence_windows(
     return selected, exposures
 
 
+def estimate_gru_compute(*, padded_positions: int, nonpadding_positions: int,
+                         dimension: int, hidden_size: int, vocab_size: int,
+                         depths: int = 3) -> dict:
+    """Transparent analytical MAC/FLOP estimate; not a profiler measurement."""
+    gru_macs_per_position = 3 * (dimension * hidden_size + hidden_size * hidden_size)
+    gru_macs_per_position += (depths - 1) * 3 * (hidden_size * hidden_size + hidden_size * hidden_size)
+    head_macs_per_position = depths * (hidden_size * dimension + dimension * vocab_size)
+    macs_per_position = gru_macs_per_position + head_macs_per_position
+
+    def counts(positions: int):
+        forward_macs = positions * macs_per_position
+        return {
+            "forward_macs": forward_macs,
+            "approx_training_flops": forward_macs * 3 * 2,
+        }
+
+    return {
+        "method": "analytic dense GRU gate + per-depth projection estimate",
+        "assumptions": [
+            "one multiply-accumulate is two FLOPs",
+            "training forward+backward approximated as 3x forward MACs",
+            "LayerNorm, embeddings, elementwise operations, optimizer and kernel overhead omitted",
+            "all three depth-specific vocabulary heads are counted",
+        ],
+        "macs_per_input_position": macs_per_position,
+        "padded_positions": counts(padded_positions),
+        "nonpadding_positions": counts(nonpadding_positions),
+        "padding_position_overhead": max(0, padded_positions - nonpadding_positions),
+    }
+
+
 def collate_full_sequences(rows, *, max_seq_len: int):
     if not rows:
         raise ValueError("cannot collate an empty sequence batch")
@@ -284,6 +315,8 @@ def train_experiment(
     epoch_reports = []
     all_exposures = []
     optimizer_steps = 0
+    padded_positions_processed = 0
+    nonpadding_positions_processed = 0
 
     for epoch in range(epochs):
         model.train()
@@ -310,6 +343,8 @@ def train_experiment(
             valid = targets.ge(UNICODE_UNK_ID) & targets.lt(vocabulary.vocab_size)
             if not bool(valid.any()):
                 continue
+            padded_positions_processed += inputs.numel()
+            nonpadding_positions_processed += int(inputs.ne(PAD_ID).sum().item())
             optimizer.zero_grad(set_to_none=True)
             output = model(inputs, mask_ratio=0.0, depths=(1, 2, 3))
             losses = []
@@ -386,6 +421,12 @@ def train_experiment(
         [[list(prefix), target] for prefix, target in all_exposures],
         ensure_ascii=False, separators=(",", ":"),
     ).encode("utf-8")).hexdigest()
+    compute_estimate = estimate_gru_compute(
+        padded_positions=padded_positions_processed,
+        nonpadding_positions=nonpadding_positions_processed,
+        dimension=dimension, hidden_size=hidden_size,
+        vocab_size=vocabulary.vocab_size,
+    )
     report = {
         "benchmark_id": "zhouyi-ai.full-sequence-causal-gru-v1",
         "protocol": {
@@ -409,6 +450,12 @@ def train_experiment(
         "classiang_reference_parameter_count": CLASSIANG_REFERENCE_PARAMETERS,
         "optimizer_steps": optimizer_steps,
         "fit_wall_seconds_including_epoch_dev_evaluation": fit_wall_seconds,
+        "input_position_accounting": {
+            "padded_positions_processed": padded_positions_processed,
+            "nonpadding_positions_processed": nonpadding_positions_processed,
+            "padding_fraction": (padded_positions_processed - nonpadding_positions_processed) / max(1, padded_positions_processed),
+            "compute_estimate": compute_estimate,
+        },
         "checkpoint_sha256": _sha256(checkpoint_path),
         "full_corpus_baseline": full_baseline,
         "training_exposure_matched_baseline": matched_baseline,
