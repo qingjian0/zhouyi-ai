@@ -1,0 +1,113 @@
+name: Leave-one-source-family-out full-width GRU (30 epochs, five seeds)
+
+on:
+  pull_request:
+    paths:
+      - "prototype/classiang_unicode_full_sequence_gru.py"
+      - "tests/test_classiang_source_family_holdout.py"
+      - ".github/workflows/source-family-lofo-30e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "numpy>=1.26,<3" "cryptography>=42,<47"
+      - name: Test source-family partition invariants
+        run: python -m unittest tests.test_classiang_source_family_holdout -v
+
+  source-family-fold:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        heldout_family: [liji, lunyu, mengzi, shijing, zuozhuan]
+        seed: [17, 23, 37, 53, 71]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "numpy>=1.26,<3" "cryptography>=42,<47"
+      - name: Download pinned admitted CC0 train/dev source artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .cache/admitted-source
+      - name: Train one held-out source-family fold for 30 epochs
+        run: |
+          python -m prototype.classiang_unicode_full_sequence_gru \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir "artifacts/source-family-lofo-30e/${{ matrix.heldout_family }}/seed-${{ matrix.seed }}" \
+            --epochs 30 --batch-size 1 --max-targets-per-update 32 \
+            --seed "${{ matrix.seed }}" --max-train-targets-per-epoch 8062 \
+            --max-dev-examples 4096 --max-vocab-chars 4096 \
+            --dimension 32 --hidden-size 36 --max-seq-len 128 \
+            --generation-tokens 16 --unk-target-weight 0.25 \
+            --learning-rate 0.0002 \
+            --heldout-source-family "${{ matrix.heldout_family }}"
+      - name: Enforce fold isolation and training provenance
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          seed = ${{ matrix.seed }}
+          heldout = "${{ matrix.heldout_family }}"
+          path = Path(f"artifacts/source-family-lofo-30e/{heldout}/seed-{seed}/full-sequence-gru-seed-{seed}-report.json")
+          report = json.loads(path.read_text())
+          protocol = report["protocol"]
+          expected = ["liji", "lunyu", "mengzi", "shijing", "zuozhuan"]
+          assert protocol["seed"] == seed
+          assert protocol["epochs"] == 30
+          assert protocol["heldout_source_family"] == heldout
+          assert protocol["dev_source_families"] == [heldout]
+          assert protocol["train_source_families"] == sorted(set(expected) - {heldout})
+          assert not (set(protocol["train_source_families"]) & set(protocol["dev_source_families"]))
+          assert protocol["total_training_target_exposures"] == 241860
+          assert protocol["optimizer_steps"] >= 7000
+          assert protocol["locked_test_opened"] is False
+          assert protocol["future_context_visible"] is False
+          print(json.dumps({
+              "seed": seed,
+              "heldout_source_family": heldout,
+              "train_source_families": protocol["train_source_families"],
+              "dev_source_families": protocol["dev_source_families"],
+              "parameter_count": report["parameter_count"],
+              "vocabulary_size": protocol["vocabulary_size"],
+              "optimizer_steps": protocol["optimizer_steps"],
+              "training_target_exposures": protocol["total_training_target_exposures"],
+              "final_dev": report["final_dev"],
+              "exposure_matched_baseline": report["training_exposure_matched_baseline"],
+              "generation": report["known_prompt_conditioning"]["domain_stratified_metrics"],
+              "locked_test_opened": protocol["locked_test_opened"]
+          }, ensure_ascii=False, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-family-lofo-30e-${{ matrix.heldout_family }}-seed-${{ matrix.seed }}
+          path: artifacts/source-family-lofo-30e/${{ matrix.heldout_family }}/seed-${{ matrix.seed }}/**
+          if-no-files-found: error
+          retention-days: 30

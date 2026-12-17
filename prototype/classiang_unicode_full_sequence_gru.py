@@ -48,6 +48,33 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def partition_source_family_holdout(
+    train_rows: list[dict],
+    dev_rows: list[dict],
+    heldout_source_family: str | None,
+) -> tuple[list[dict], list[dict]]:
+    """Build one leave-one-source-family-out fold from admitted train/dev rows."""
+    train_rows, dev_rows = list(train_rows), list(dev_rows)
+    if heldout_source_family is None:
+        return train_rows, dev_rows
+    if not isinstance(heldout_source_family, str) or not heldout_source_family.strip():
+        raise ValueError("heldout_source_family must be a non-empty source-family id")
+    all_rows = train_rows + dev_rows
+    if any(not isinstance(row.get("source_family_id"), str) or not row["source_family_id"].strip()
+           for row in all_rows):
+        raise ValueError("every source row must have a source_family_id")
+    families = {row["source_family_id"] for row in all_rows}
+    if heldout_source_family not in families:
+        raise ValueError(f"unknown heldout source family: {heldout_source_family}")
+    heldout = [row for row in all_rows if row["source_family_id"] == heldout_source_family]
+    training = [row for row in all_rows if row["source_family_id"] != heldout_source_family]
+    if not heldout or not training:
+        raise ValueError("source-family holdout must leave non-empty train and dev splits")
+    if {row["source_family_id"] for row in training} & {row["source_family_id"] for row in heldout}:
+        raise ValueError("source-family leakage across the leave-one-family-out split")
+    return training, heldout
+
+
 def select_full_sequence_windows(
     windows: list[list[int]],
     *,
@@ -301,6 +328,7 @@ def train_experiment(
     generation_tokens: int = 16,
     unk_target_weight: float = 0.25,
     learning_rate: float = 2e-4,
+    heldout_source_family: str | None = None,
 ) -> dict:
     if epochs < 1 or batch_size < 1 or generation_tokens < 1 or max_targets_per_update < 1:
         raise ValueError("epochs, batch_size, generation_tokens, and max_targets_per_update must be positive")
@@ -310,7 +338,13 @@ def train_experiment(
     snapshot, train_rows, dev_rows = load_source_text_seed(
         corpus_dir, license_cohort="CC0-1.0",
     )
-    train_rows, dev_rows = list(train_rows), list(dev_rows)
+    train_rows, dev_rows = partition_source_family_holdout(
+        list(train_rows), list(dev_rows), heldout_source_family,
+    )
+    train_source_families = sorted({row["source_family_id"] for row in train_rows})
+    dev_source_families = sorted({row["source_family_id"] for row in dev_rows})
+    if set(train_source_families) & set(dev_source_families):
+        raise ValueError("source-family leakage across the training/evaluation split")
     random.Random(seed).shuffle(train_rows)
     random.Random(seed + 1).shuffle(dev_rows)
     vocabulary = UnicodeCharacterVocabulary.fit(
@@ -407,8 +441,12 @@ def train_experiment(
         vocabulary.vocab_size,
     )
     final_eval = evaluate_causal(model, dev_examples, batch_size=batch_size)
+    # Bound pairwise distribution diagnostics to a fixed prompt budget when a
+    # held-out family contains hundreds of records. Rows were shuffled above,
+    # so this deterministic prefix is a seed-specific sample of the family.
+    prompt_rows = dev_rows[:12]
     prompts = sample_known_prompts(
-        dev_rows, vocabulary, per_record=2,
+        prompt_rows, vocabulary, per_record=2,
         max_chars=min(8, generation_tokens), seed=seed + 101,
     )
     prompt_report = prompt_conditioning_causal(
@@ -461,6 +499,10 @@ def train_experiment(
             "optimizer_steps": optimizer_steps,
             "training_exposure_sha256": exposure_sha,
             "vocabulary_size": vocabulary.vocab_size,
+            "heldout_source_family": heldout_source_family,
+            "train_source_families": train_source_families,
+            "dev_source_families": dev_source_families,
+            "known_prompt_source_record_count": len(prompt_rows),
             "future_context_visible": False,
             "locked_test_opened": False,
         },
@@ -524,6 +566,7 @@ def main() -> None:
     parser.add_argument("--generation-tokens", type=int, default=16)
     parser.add_argument("--unk-target-weight", type=float, default=0.25)
     parser.add_argument("--learning-rate", type=float, default=2e-4)
+    parser.add_argument("--heldout-source-family", default=None)
     args = parser.parse_args()
     train_experiment(
         args.corpus_dir, args.output_dir, epochs=args.epochs, batch_size=args.batch_size,
@@ -533,6 +576,7 @@ def main() -> None:
         dimension=args.dimension, hidden_size=args.hidden_size, max_seq_len=args.max_seq_len,
         generation_tokens=args.generation_tokens, unk_target_weight=args.unk_target_weight,
         learning_rate=args.learning_rate,
+        heldout_source_family=args.heldout_source_family,
     )
 
 
