@@ -1,6 +1,9 @@
 name: Full-width 4,096-vocabulary Transformer vs 30E GRU (five paired seeds)
 
 on:
+  push:
+    branches:
+      - experiment/fullwidth-transformer-v4096-30e-20261217
   pull_request:
     paths:
       - ".github/workflows/fullwidth-transformer-v4096-30e.yml"
