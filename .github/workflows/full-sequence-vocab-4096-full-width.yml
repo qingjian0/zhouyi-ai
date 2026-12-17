@@ -6,6 +6,7 @@ on:
       - "prototype/classiang_unicode_full_sequence_gru.py"
       - "prototype/classiang_generation_collapse_metrics.py"
       - ".github/workflows/full-sequence-vocab-4096-full-width.yml"
+      - ".github/workflows/full-sequence-vocab-4096-continue-30e.yml"
   workflow_dispatch:
 
 permissions:
@@ -14,7 +15,7 @@ permissions:
 jobs:
   vocab-full-width:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       max-parallel: 5
@@ -42,8 +43,8 @@ jobs:
         run: |
           python -m prototype.classiang_unicode_full_sequence_gru \
             --corpus-dir .cache/admitted-source/admitted_seed \
-            --output-dir "artifacts/vocab-4096-full-width/seed-${{ matrix.seed }}" \
-            --epochs 10 --batch-size 1 --max-targets-per-update 32 \
+            --output-dir "artifacts/vocab-4096-full-width-30e/seed-${{ matrix.seed }}" \
+            --epochs 30 --batch-size 1 --max-targets-per-update 32 \
             --seed "${{ matrix.seed }}" --max-train-targets-per-epoch 8062 \
             --max-dev-examples 4096 --max-vocab-chars 4096 \
             --dimension 32 --hidden-size 36 --max-seq-len 128 \
@@ -59,9 +60,9 @@ jobs:
           report = json.loads(path.read_text())
           protocol = report["protocol"]
           assert protocol["seed"] == seed
-          assert protocol["epochs"] == 10
-          assert protocol["total_training_target_exposures"] == 80620
-          assert protocol["optimizer_steps"] >= 2500
+          assert protocol["epochs"] == 30
+          assert protocol["total_training_target_exposures"] == 241860
+          assert protocol["optimizer_steps"] >= 7000
           assert protocol["locked_test_opened"] is False
           assert protocol["future_context_visible"] is False
           assert protocol["vocabulary_size"] >= 4096
@@ -82,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: full-sequence-vocab-4096-full-width-seed-${{ matrix.seed }}
+          name: full-sequence-vocab-4096-full-width-30e-seed-${{ matrix.seed }}
           path: artifacts/vocab-4096-full-width/seed-${{ matrix.seed }}/**
           if-no-files-found: error
           retention-days: 30
