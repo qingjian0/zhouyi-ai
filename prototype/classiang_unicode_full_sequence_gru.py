@@ -60,9 +60,10 @@ def partition_source_family_holdout(
     if not isinstance(heldout_source_family, str) or not heldout_source_family.strip():
         raise ValueError("heldout_source_family must be a non-empty source-family id")
     all_rows = train_rows + dev_rows
-    families = {str(row.get("source_family_id", "")) for row in all_rows}
-    if "" in families:
+    if any(not isinstance(row.get("source_family_id"), str) or not row["source_family_id"].strip()
+           for row in all_rows):
         raise ValueError("every source row must have a source_family_id")
+    families = {row["source_family_id"] for row in all_rows}
     if heldout_source_family not in families:
         raise ValueError(f"unknown heldout source family: {heldout_source_family}")
     heldout = [row for row in all_rows if row["source_family_id"] == heldout_source_family]
