@@ -1,6 +1,11 @@
 name: Continue 4096-vocabulary full-width GRU (30 epochs, five seeds)
 
 on:
+  push:
+    branches:
+      - "research/continue-vocab4096-fullwidth-30e-20261209"
+    paths:
+      - ".github/workflows/full-sequence-vocab-4096-continue-30e.yml"
   pull_request:
     paths:
       - ".github/workflows/full-sequence-vocab-4096-continue-30e.yml"
