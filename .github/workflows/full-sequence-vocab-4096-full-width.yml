@@ -56,7 +56,7 @@ jobs:
           import json
           from pathlib import Path
           seed = ${{ matrix.seed }}
-          path = Path(f"artifacts/vocab-4096-full-width/seed-{seed}/full-sequence-gru-seed-{seed}-report.json")
+          path = Path(f"artifacts/vocab-4096-full-width-30e/seed-{seed}/full-sequence-gru-seed-{seed}-report.json")
           report = json.loads(path.read_text())
           protocol = report["protocol"]
           assert protocol["seed"] == seed
@@ -84,6 +84,6 @@ jobs:
         if: always()
         with:
           name: full-sequence-vocab-4096-full-width-30e-seed-${{ matrix.seed }}
-          path: artifacts/vocab-4096-full-width/seed-${{ matrix.seed }}/**
+          path: artifacts/vocab-4096-full-width-30e/seed-${{ matrix.seed }}/**
           if-no-files-found: error
           retention-days: 30
