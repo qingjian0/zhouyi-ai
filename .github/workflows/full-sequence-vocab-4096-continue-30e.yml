@@ -38,14 +38,14 @@ jobs:
           path: .cache/admitted-source
       - name: Train 30 epochs with the exact prior 4096-vocabulary full-width recipe
         run: |
-          python -m prototype.classiang_unicode_full_sequence_gru \\
-            --corpus-dir .cache/admitted-source/admitted_seed \\
-            --output-dir "artifacts/vocab-4096-full-width-30e/seed-${{ matrix.seed }}" \\
-            --epochs 30 --batch-size 1 --max-targets-per-update 32 \\
-            --seed "${{ matrix.seed }}" --max-train-targets-per-epoch 8062 \\
-            --max-dev-examples 4096 --max-vocab-chars 4096 \\
-            --dimension 32 --hidden-size 36 --max-seq-len 128 \\
-            --generation-tokens 16 --unk-target-weight 0.25 \\
+          python -m prototype.classiang_unicode_full_sequence_gru \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir "artifacts/vocab-4096-full-width-30e/seed-${{ matrix.seed }}" \
+            --epochs 30 --batch-size 1 --max-targets-per-update 32 \
+            --seed "${{ matrix.seed }}" --max-train-targets-per-epoch 8062 \
+            --max-dev-examples 4096 --max-vocab-chars 4096 \
+            --dimension 32 --hidden-size 36 --max-seq-len 128 \
+            --generation-tokens 16 --unk-target-weight 0.25 \
             --learning-rate 0.0002
       - name: Enforce provenance and emit full learning trajectory
         run: |
