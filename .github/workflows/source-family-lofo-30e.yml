@@ -41,15 +41,15 @@ jobs:
           path: .cache/admitted-source
       - name: Train one held-out source-family fold for 30 epochs
         run: |
-          python -m prototype.classiang_unicode_full_sequence_gru \\
-            --corpus-dir .cache/admitted-source/admitted_seed \\
-            --output-dir "artifacts/source-family-lofo-30e/${{ matrix.heldout_family }}/seed-${{ matrix.seed }}" \\
-            --epochs 30 --batch-size 1 --max-targets-per-update 32 \\
-            --seed "${{ matrix.seed }}" --max-train-targets-per-epoch 8062 \\
-            --max-dev-examples 4096 --max-vocab-chars 4096 \\
-            --dimension 32 --hidden-size 36 --max-seq-len 128 \\
-            --generation-tokens 16 --unk-target-weight 0.25 \\
-            --learning-rate 0.0002 \\
+          python -m prototype.classiang_unicode_full_sequence_gru \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir "artifacts/source-family-lofo-30e/${{ matrix.heldout_family }}/seed-${{ matrix.seed }}" \
+            --epochs 30 --batch-size 1 --max-targets-per-update 32 \
+            --seed "${{ matrix.seed }}" --max-train-targets-per-epoch 8062 \
+            --max-dev-examples 4096 --max-vocab-chars 4096 \
+            --dimension 32 --hidden-size 36 --max-seq-len 128 \
+            --generation-tokens 16 --unk-target-weight 0.25 \
+            --learning-rate 0.0002 \
             --heldout-source-family "${{ matrix.heldout_family }}"
       - name: Enforce fold isolation and training provenance
         run: |
