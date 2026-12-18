@@ -63,13 +63,13 @@ jobs:
           path: .cache/admitted-source
       - name: Train one 30-epoch sampling-policy seed
         run: |
-          python -m prototype.classiang_unicode_transformer_fullwidth \\
-            --corpus-dir .cache/admitted-source/admitted_seed \\
-            --output-dir "artifacts/source-balanced-transformer/${{ matrix.policy }}/seed-${{ matrix.seed }}" \\
-            --epochs 30 --batch-size 32 --seed "${{ matrix.seed }}" \\
-            --max-train-examples 8062 --max-dev-examples 4096 --max-vocab-chars 4096 \\
-            --dimension 32 --heads 4 --feedforward 64 --max-seq-len 128 \\
-            --generation-tokens 16 --unk-target-weight 0.25 --learning-rate 0.0002 \\
+          python -m prototype.classiang_unicode_transformer_fullwidth \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir "artifacts/source-balanced-transformer/${{ matrix.policy }}/seed-${{ matrix.seed }}" \
+            --epochs 30 --batch-size 32 --seed "${{ matrix.seed }}" \
+            --max-train-examples 8062 --max-dev-examples 4096 --max-vocab-chars 4096 \
+            --dimension 32 --heads 4 --feedforward 64 --max-seq-len 128 \
+            --generation-tokens 16 --unk-target-weight 0.25 --learning-rate 0.0002 \
             --sampling-policy "${{ matrix.policy }}"
       - name: Enforce exposure and locked-test protocol
         run: |
