@@ -51,6 +51,79 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def allocate_family_target_budget(capacities: dict[str, int], total_budget: int, policy: str) -> dict[str, int]:
+    """Allocate an exact target budget across source families with capacity caps."""
+    if policy not in {"natural", "equal", "sqrt"}:
+        raise ValueError("sampling policy must be natural, equal, or sqrt")
+    if total_budget < 1 or not capacities or any(v < 0 for v in capacities.values()):
+        raise ValueError("invalid family capacities or target budget")
+    if sum(capacities.values()) < total_budget:
+        raise ValueError("source-family pools cannot satisfy the exact target budget")
+    weights = {
+        key: (float(value) if policy == "natural" else
+              1.0 if policy == "equal" else math.sqrt(float(value)))
+        for key, value in capacities.items()
+    }
+    quotas = {key: 0 for key in capacities}
+    remaining = total_budget
+    active = {key for key, cap in capacities.items() if cap > 0}
+    while remaining:
+        weight_sum = sum(weights[key] for key in active)
+        if not active or weight_sum <= 0:
+            raise ValueError("unable to allocate remaining family target budget")
+        proposals = {key: remaining * weights[key] / weight_sum for key in active}
+        saturated = [key for key in active
+                     if proposals[key] >= capacities[key] - quotas[key]]
+        if saturated:
+            for key in saturated:
+                amount = capacities[key] - quotas[key]
+                quotas[key] += amount
+                remaining -= amount
+                active.remove(key)
+            continue
+        floors = {key: int(proposals[key]) for key in active}
+        for key, amount in floors.items():
+            quotas[key] += amount
+            remaining -= amount
+        if remaining:
+            order = sorted(active, key=lambda key: (-(proposals[key] - floors[key]), key))
+            for key in order:
+                if remaining == 0:
+                    break
+                if quotas[key] < capacities[key]:
+                    quotas[key] += 1
+                    remaining -= 1
+    return quotas
+
+
+def select_source_family_exposures(
+    family_windows: dict[str, list[list[int]]], *, target_budget: int,
+    vocab_size: int, seed: int, policy: str,
+) -> tuple[list[tuple[tuple[int, ...], int]], dict[str, int]]:
+    capacities = {
+        family: sum(
+            1 for window in windows for token in window[1:]
+            if 3 <= token < vocab_size
+        )
+        for family, windows in family_windows.items()
+    }
+    quotas = allocate_family_target_budget(capacities, target_budget, policy)
+    exposures = []
+    for index, family in enumerate(sorted(family_windows)):
+        quota = quotas[family]
+        if not quota:
+            continue
+        _, family_exposures = select_full_sequence_windows(
+            family_windows[family], target_budget=quota,
+            vocab_size=vocab_size, seed=seed + index * 7919,
+        )
+        exposures.extend(family_exposures)
+    random.Random(seed + 104729).shuffle(exposures)
+    if len(exposures) != target_budget:
+        raise RuntimeError("source-family sampler violated exact target budget")
+    return exposures, quotas
+
+
 def train_experiment(
     corpus_dir: str | Path,
     output_dir: str | Path,
@@ -68,6 +141,7 @@ def train_experiment(
     generation_tokens: int = 16,
     unk_target_weight: float = 0.25,
     learning_rate: float = 2e-4,
+    sampling_policy: str = "natural",
 ) -> dict:
     if epochs < 1 or batch_size < 1 or generation_tokens < 1:
         raise ValueError("epochs, batch_size, and generation_tokens must be positive")
@@ -85,7 +159,15 @@ def train_experiment(
     vocabulary = UnicodeCharacterVocabulary.fit(
         [row["text"] for row in train_rows], max_chars=max_vocab_chars,
     )
-    train_windows = _windows(train_rows, vocabulary, max_seq_len)
+    family_rows = {}
+    for row in train_rows:
+        family = row["source_family_id"]
+        family_rows.setdefault(family, []).append(row)
+    family_windows = {
+        family: _windows(rows, vocabulary, max_seq_len)
+        for family, rows in sorted(family_rows.items())
+    }
+    train_windows = [window for windows in family_windows.values() for window in windows]
     dev_windows = _windows(dev_rows, vocabulary, max_seq_len)
     dev_examples = _bounded_examples(
         _examples(dev_windows, seed=seed + 1, all_positions=True),
@@ -120,11 +202,10 @@ def train_experiment(
     for epoch in range(epochs):
         model.train()
         epoch_seed = seed + epoch * 1009
-        _, exposures = select_full_sequence_windows(
-            train_windows,
-            target_budget=max_train_examples,
-            vocab_size=vocabulary.vocab_size,
-            seed=epoch_seed,
+        exposures, family_target_quotas = select_source_family_exposures(
+            family_windows, target_budget=max_train_examples,
+            vocab_size=vocabulary.vocab_size, seed=epoch_seed,
+            policy=sampling_policy,
         )
         examples = [(list(prefix), int(target)) for prefix, target in exposures]
         random.Random(seed + epoch).shuffle(examples)
@@ -170,6 +251,8 @@ def train_experiment(
 
         epoch_reports.append({
             "epoch": epoch + 1,
+            "sampling_policy": sampling_policy,
+            "source_family_target_quotas": family_target_quotas,
             "training_targets": seen,
             "train_loss_nats_per_target": loss_sum / max(1, seen),
             "dev_causal": evaluate_causal(model, dev_examples, batch_size=batch_size),
@@ -237,6 +320,13 @@ def train_experiment(
             "train_windows": len(train_windows), "dev_windows": len(dev_windows),
             "dev_examples": len(dev_examples), "epochs": epochs, "seed": seed,
             "max_train_examples_per_epoch": max_train_examples,
+            "source_family_sampling_policy": sampling_policy,
+            "source_family_train_record_counts": {family: len(rows) for family, rows in sorted(family_rows.items())},
+            "source_family_train_window_counts": {family: len(windows) for family, windows in sorted(family_windows.items())},
+            "source_family_target_exposures": {
+                family: sum(epoch["source_family_target_quotas"].get(family, 0) for epoch in epoch_reports)
+                for family in sorted(family_windows)
+            },
             "total_training_target_exposures": len(all_exposures),
             "unique_prefix_target_examples": len(set(all_exposures)),
             "training_exposure_sha256": exposure_sha,
@@ -312,6 +402,7 @@ def main() -> None:
     parser.add_argument("--generation-tokens", type=int, default=16)
     parser.add_argument("--unk-target-weight", type=float, default=0.25)
     parser.add_argument("--learning-rate", type=float, default=2e-4)
+    parser.add_argument("--sampling-policy", choices=("natural", "equal", "sqrt"), default="natural")
     args = parser.parse_args()
     report = train_experiment(
         args.corpus_dir, args.output_dir, epochs=args.epochs,
@@ -324,6 +415,7 @@ def main() -> None:
         generation_tokens=args.generation_tokens,
         unk_target_weight=args.unk_target_weight,
         learning_rate=args.learning_rate,
+        sampling_policy=args.sampling_policy,
     )
     print(json.dumps({
         "benchmark_id": report["benchmark_id"],
