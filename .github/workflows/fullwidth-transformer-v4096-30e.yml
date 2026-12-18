@@ -1,0 +1,223 @@
+name: Full-width 4,096-vocabulary Transformer vs 30E GRU (five paired seeds)
+
+on:
+  push:
+    branches:
+      - experiment/fullwidth-transformer-v4096-30e-20261217
+  pull_request:
+    paths:
+      - ".github/workflows/fullwidth-transformer-v4096-30e.yml"
+      - "prototype/classiang_unicode_transformer_fullwidth.py"
+      - "tests/test_classiang_unicode_transformer_fullwidth.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "numpy>=1.26,<3" "cryptography>=42,<47"
+      - name: Run Transformer causal and parameter-budget contracts
+        run: |
+          python -m unittest tests.test_classiang_unicode_transformer_baseline -v
+          python -m unittest tests.test_classiang_unicode_transformer_fullwidth -v
+          python -m unittest tests.test_classiang_unicode_full_sequence_gru -v
+
+  train-paired-seeds:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        seed: [17, 23, 37, 53, 71]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "numpy>=1.26,<3" "cryptography>=42,<47"
+      - name: Download pinned admitted v1 CC0 corpus
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .cache/admitted-source
+      - name: Train full-width 4,096-vocabulary Transformer for 30 epochs
+        run: |
+          python -m prototype.classiang_unicode_transformer_fullwidth \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir "artifacts/transformer-fullwidth/seed-${{ matrix.seed }}" \
+            --epochs 30 --batch-size 32 --seed "${{ matrix.seed }}" \
+            --max-train-examples 8062 --max-dev-examples 4096 --max-vocab-chars 4096 \
+            --dimension 32 --heads 4 --feedforward 64 --max-seq-len 128 \
+            --generation-tokens 16 --unk-target-weight 0.25 --learning-rate 0.0002
+      - name: Download exact same-seed full-width 30E GRU reference
+        uses: actions/download-artifact@v4
+        with:
+          name: full-sequence-vocab-4096-full-width-30e-seed-${{ matrix.seed }}
+          repository: qingjian0/zhouyi-ai
+          run-id: 49967927821
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .cache/gru-reference
+      - name: Enforce paired exposure and parameter protocol
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          seed = ${{ matrix.seed }}
+          root = Path(f"artifacts/transformer-fullwidth/seed-{seed}")
+          transformer = json.loads((root / f"causal-transformer-seed-{seed}-report.json").read_text())
+          gru = json.loads(Path(f".cache/gru-reference/full-sequence-gru-seed-{seed}-report.json").read_text())
+          tp, gp = transformer["protocol"], gru["protocol"]
+          assert tp["seed"] == gp["seed"] == seed
+          assert tp["epochs"] == gp["epochs"] == 30
+          assert tp["total_training_target_exposures"] == gp["total_training_target_exposures"] == 241860
+          assert tp["training_exposure_sha256"] == gp["training_exposure_sha256"], "ordered prefix/target exposure mismatch"
+          assert tp["vocabulary_size"] == gp["vocabulary_size"] == 4100
+          assert tp["train_records"] == gp["train_records"] == 386
+          assert tp["dev_records"] == gp["dev_records"] == 12
+          assert transformer["source_seed_manifest_sha256"] == gru["source_seed_manifest_sha256"]
+          assert transformer["parameter_count"] == 165092
+          assert gru["parameter_count"] == 164404
+          assert abs(transformer["parameter_count"] - gru["parameter_count"]) / gru["parameter_count"] < 0.02
+          assert tp["locked_test_opened"] is False and gp["locked_test_opened"] is False
+          assert tp["future_context_visible"] is False and gp["future_context_visible"] is False
+          t = transformer["final_dev"]["3"]
+          g = gru["final_dev"]["3"]
+          result = {
+              "seed": seed,
+              "exact_ordered_target_exposures": True,
+              "training_exposure_sha256": tp["training_exposure_sha256"],
+              "parameter_count": {"transformer": transformer["parameter_count"], "gru": gru["parameter_count"]},
+              "depth3": {
+                  "transformer": t,
+                  "gru": g,
+                  "delta_nll_transformer_minus_gru": t["nll_bits_per_codepoint"] - g["nll_bits_per_codepoint"],
+                  "delta_top1_transformer_minus_gru": t["top1_accuracy"] - g["top1_accuracy"],
+              },
+              "matched_bigram": transformer["training_exposure_matched_baseline"],
+              "fit_seconds": {
+                  "transformer": transformer["fit_wall_seconds_including_epoch_dev_evaluation"],
+                  "gru": gru["fit_wall_seconds_including_epoch_dev_evaluation"],
+              },
+              "locked_test_opened": False,
+          }
+          (root / f"paired-comparison-seed-{seed}.json").write_text(json.dumps(result, indent=2) + "\n")
+          print(json.dumps(result, ensure_ascii=False, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: transformer-fullwidth-v4096-30e-seed-${{ matrix.seed }}
+          path: artifacts/transformer-fullwidth/seed-${{ matrix.seed }}/**
+          if-no-files-found: error
+          retention-days: 30
+
+  aggregate:
+    needs: train-paired-seeds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download all Transformer seed reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: transformer-fullwidth-v4096-30e-seed-*
+          merge-multiple: true
+          path: artifacts/transformer-seeds
+      - name: Download original GRU references for aggregate verification
+        uses: actions/download-artifact@v4
+        with:
+          pattern: full-sequence-vocab-4096-full-width-30e-seed-*
+          repository: qingjian0/zhouyi-ai
+          run-id: 49967927821
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          merge-multiple: true
+          path: artifacts/gru-seeds
+      - name: Aggregate paired five-seed outcomes
+        run: |
+          python - <<'PY'
+          import json, math
+          from pathlib import Path
+          root = Path("artifacts")
+          rows = []
+          hashes = set()
+          for seed in (17, 23, 37, 53, 71):
+              t = json.loads((root / "transformer-seeds" / f"causal-transformer-seed-{seed}-report.json").read_text())
+              g = json.loads((root / "gru-seeds" / f"full-sequence-gru-seed-{seed}-report.json").read_text())
+              tp, gp = t["protocol"], g["protocol"]
+              assert tp["training_exposure_sha256"] == gp["training_exposure_sha256"]
+              assert tp["total_training_target_exposures"] == gp["total_training_target_exposures"] == 241860
+              hashes.add(tp["training_exposure_sha256"])
+              tv, gv = t["final_dev"]["3"], g["final_dev"]["3"]
+              rows.append({
+                  "seed": seed,
+                  "transformer_nll": tv["nll_bits_per_codepoint"],
+                  "gru_nll": gv["nll_bits_per_codepoint"],
+                  "delta_nll_transformer_minus_gru": tv["nll_bits_per_codepoint"] - gv["nll_bits_per_codepoint"],
+                  "transformer_top1": tv["top1_accuracy"],
+                  "gru_top1": gv["top1_accuracy"],
+                  "delta_top1_transformer_minus_gru": tv["top1_accuracy"] - gv["top1_accuracy"],
+                  "transformer_bigram_nll": t["training_exposure_matched_baseline"]["previous_codepoint_bigram_nll_bits"],
+                  "transformer_bigram_top1": t["training_exposure_matched_baseline"]["previous_codepoint_bigram_top1_accuracy"],
+                  "transformer_parameters": t["parameter_count"],
+                  "gru_parameters": g["parameter_count"],
+                  "transformer_fit_seconds": t["fit_wall_seconds_including_epoch_dev_evaluation"],
+                  "gru_fit_seconds": g["fit_wall_seconds_including_epoch_dev_evaluation"],
+              })
+          def stats(values):
+              mean = sum(values) / len(values)
+              sd = math.sqrt(sum((x - mean) ** 2 for x in values) / (len(values) - 1))
+              return {"mean": mean, "sample_sd": sd}
+          deltas = [r["delta_nll_transformer_minus_gru"] for r in rows]
+          delta_top1 = [r["delta_top1_transformer_minus_gru"] for r in rows]
+          paired = stats(deltas)
+          half_width = 2.776 * paired["sample_sd"] / math.sqrt(5)
+          result = {
+              "format": "zhouyi-ai.fullwidth-transformer-v4096-30e-paired-summary",
+              "schema_version": 1,
+              "seeds": [17, 23, 37, 53, 71],
+              "source_corpus_run_id": 47710920998,
+              "gru_reference_run_id": 49967927821,
+              "all_five_ordered_exposure_hashes_match": len(hashes) == 5,
+              "target_exposures_per_seed": 241860,
+              "parameter_counts": {"transformer": 165092, "gru": 164404, "relative_delta": (165092-164404)/164404},
+              "transformer_nll": stats([r["transformer_nll"] for r in rows]),
+              "gru_nll": stats([r["gru_nll"] for r in rows]),
+              "transformer_top1": stats([r["transformer_top1"] for r in rows]),
+              "gru_top1": stats([r["gru_top1"] for r in rows]),
+              "paired_delta_nll_transformer_minus_gru": {**paired, "ci95_t_df4": [paired["mean"]-half_width, paired["mean"]+half_width]},
+              "paired_delta_top1_transformer_minus_gru": stats(delta_top1),
+              "per_seed": rows,
+              "claim_boundary": "Parameter- and ordered-target-exposure-matched v1 CC0 diagnostic. Compute is estimated analytically and wall time is CI-runner dependent; not profiler-verified compute parity, semantic understanding, or OOD generalization."
+          }
+          (root / "fullwidth-transformer-v4096-30e-summary.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+          print(json.dumps(result, ensure_ascii=False, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: transformer-fullwidth-v4096-30e-summary
+          path: artifacts/fullwidth-transformer-v4096-30e-summary.json
+          if-no-files-found: error
+          retention-days: 30
