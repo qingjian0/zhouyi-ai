@@ -45,12 +45,14 @@ class SourceBalancedGRUControlTests(unittest.TestCase):
         model = ParameterMatchedGRUPrefixModel(
             vocabulary, dimension=32, hidden_size=36, max_seq_len=128, max_depth=3,
         )
-        metadata = initialize_gru_embeddings_transformer_scale(model)
-        self.assertEqual(metadata["std"], 0.02)
-        self.assertTrue(metadata["pad_embedding_row_zeroed"])
-        self.assertEqual(float(model.token_embedding.weight[0].abs().max()), 0.0)
-        self.assertAlmostEqual(float(model.token_embedding.weight.std()), 0.02, delta=0.001)
-        self.assertAlmostEqual(float(model.position_embedding.weight.std()), 0.02, delta=0.002)
+        for std in (0.01, 0.02, 0.04):
+            torch.manual_seed(17)
+            metadata = initialize_gru_embeddings_transformer_scale(model, std=std)
+            self.assertEqual(metadata["std"], std)
+            self.assertTrue(metadata["pad_embedding_row_zeroed"])
+            self.assertEqual(float(model.token_embedding.weight[0].abs().max()), 0.0)
+            self.assertAlmostEqual(float(model.token_embedding.weight.std()), std, delta=std * 0.06)
+            self.assertAlmostEqual(float(model.position_embedding.weight.std()), std, delta=std * 0.12)
 
     def test_fullwidth_gru_matches_reference_parameter_budget_and_is_causal(self):
         characters = tuple(chr(0x4E00 + index) for index in range(4096))

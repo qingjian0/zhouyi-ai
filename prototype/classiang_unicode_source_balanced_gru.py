@@ -40,18 +40,20 @@ SOURCE_CORPUS_RUN_ID = 47710920998
 TRANSFORMER_REFERENCE_RUN_ID = 50241182614
 
 
-def initialize_gru_embeddings_transformer_scale(model) -> dict:
-    """Match the Transformer control's token/position embedding scale."""
+def initialize_gru_embeddings_transformer_scale(model, std: float = 0.02) -> dict:
+    """Initialize token/position embeddings at a controlled Normal scale."""
+    if not 0.0 < std < 1.0:
+        raise ValueError("embedding initialization std must be in (0, 1)")
     with torch.no_grad():
-        torch.nn.init.normal_(model.token_embedding.weight, mean=0.0, std=0.02)
-        torch.nn.init.normal_(model.position_embedding.weight, mean=0.0, std=0.02)
+        torch.nn.init.normal_(model.token_embedding.weight, mean=0.0, std=std)
+        torch.nn.init.normal_(model.position_embedding.weight, mean=0.0, std=std)
         model.token_embedding.weight[PAD_ID].zero_()
     return {
         "method": "normal",
         "mean": 0.0,
-        "std": 0.02,
+        "std": float(std),
         "pad_embedding_row_zeroed": True,
-        "reference": "full-width Transformer control",
+        "reference": "Transformer-scale sensitivity sweep",
     }
 
 
@@ -80,6 +82,7 @@ def train_experiment(
     unk_target_weight: float = 0.25,
     learning_rate: float = 2e-4,
     sampling_policy: str = "natural",
+    embedding_init_std: float = 0.02,
 ) -> dict:
     if epochs < 1 or batch_size < 1 or generation_tokens < 1:
         raise ValueError("epochs, batch_size, and generation_tokens must be positive")
@@ -89,6 +92,8 @@ def train_experiment(
         raise ValueError("invalid UNK weight or learning rate")
     if sampling_policy not in {"natural", "equal", "sqrt"}:
         raise ValueError("sampling_policy must be natural, equal, or sqrt")
+    if not 0.0 < embedding_init_std < 1.0:
+        raise ValueError("embedding_init_std must be in (0, 1)")
 
     snapshot, train_rows, dev_rows = load_source_text_seed(
         corpus_dir, license_cohort="CC0-1.0",
@@ -126,7 +131,9 @@ def train_experiment(
         max_seq_len=max_seq_len,
         max_depth=3,
     )
-    embedding_initialization = initialize_gru_embeddings_transformer_scale(model)
+    embedding_initialization = initialize_gru_embeddings_transformer_scale(
+        model, std=embedding_init_std,
+    )
     parameter_count = model.parameter_count()
     if parameter_count != EXPECTED_GRU_PARAMETERS:
         raise RuntimeError(
@@ -378,6 +385,7 @@ def main() -> None:
         choices=("natural", "equal", "sqrt"),
         default="natural",
     )
+    parser.add_argument("--embedding-init-std", type=float, default=0.02)
     args = parser.parse_args()
     train_experiment(
         args.corpus_dir,
@@ -395,6 +403,7 @@ def main() -> None:
         unk_target_weight=args.unk_target_weight,
         learning_rate=args.learning_rate,
         sampling_policy=args.sampling_policy,
+        embedding_init_std=args.embedding_init_std,
     )
 
 
