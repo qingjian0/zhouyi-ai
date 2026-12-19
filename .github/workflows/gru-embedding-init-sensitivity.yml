@@ -1,4 +1,4 @@
-name: GRU embedding initialization sensitivity (three scales, five paired seeds)
+name: GRU embedding initialization upper sweep (0.04, 0.06, 0.08; five paired seeds)
 
 on:
   pull_request:
@@ -45,7 +45,7 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        embedding_std: [0.01, 0.02, 0.04]
+        embedding_std: [0.04, 0.06, 0.08]
         seed: [17, 23, 37, 53, 71]
     steps:
       - uses: actions/checkout@v4
@@ -171,9 +171,9 @@ jobs:
               sd = math.sqrt(sum((x - mean) ** 2 for x in values) / (n - 1))
               half = 2.7764451051977987 * sd / math.sqrt(n)
               return {"mean": mean, "sample_sd": sd, "ci95_t_df4": [mean-half, mean+half]}
-          summary = {"format": "zhouyi-ai.gru-embedding-init-sensitivity", "schema_version": 1,
+          summary = {"format": "zhouyi-ai.gru-embedding-init-upper-sweep", "schema_version": 1,
                      "scales": {}, "seeds": [17, 23, 37, 53, 71]}
-          for std in (0.01, 0.02, 0.04):
+          for std in (0.04, 0.06, 0.08):
               rows = []
               for seed in summary["seeds"]:
                   g = reports[(std, seed)]
@@ -203,7 +203,7 @@ jobs:
                   "all_five_ordered_exposure_hashes_match": len({r["exposure_sha256"] for r in rows}) == 5,
                   "per_seed": rows,
               }
-          for left, right in ((0.01,0.02),(0.02,0.04),(0.01,0.04)):
+          for left, right in ((0.04,0.06),(0.06,0.08),(0.04,0.08)):
               nll = [reports[(left,s)]["final_dev"]["3"]["nll_bits_per_codepoint"]-
                      reports[(right,s)]["final_dev"]["3"]["nll_bits_per_codepoint"] for s in summary["seeds"]]
               top1 = [reports[(left,s)]["final_dev"]["3"]["top1_accuracy"]-
@@ -211,7 +211,7 @@ jobs:
               summary.setdefault("paired_scale_contrasts", {})[f"{left}_minus_{right}"] = {
                   "delta_nll": stats(nll), "delta_top1": stats(top1)}
           summary["claim_boundary"] = (
-              "Only GRU token/position embedding initialization std varies (0.01, 0.02, 0.04). "
+              "Only GRU token/position embedding initialization std varies (0.04, 0.06, 0.08). "
               "Five exact ordered-exposure paired seeds per scale against the fixed Transformer reference. "
               "Fixed-dev diagnostic only; not full initialization parity, profiler compute parity, semantic reasoning, or OOD evidence."
           )
