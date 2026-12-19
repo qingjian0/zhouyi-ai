@@ -3,6 +3,7 @@ import unittest
 import torch
 
 from prototype.classiang_unicode_prefix_gru_baseline import ParameterMatchedGRUPrefixModel
+from prototype.classiang_unicode_source_balanced_gru import initialize_gru_embeddings_transformer_scale
 from prototype.classiang_unicode_transformer_fullwidth import select_source_family_exposures
 from prototype.classiang_unicode_wavefront import BOS_ID, UnicodeCharacterVocabulary
 
@@ -36,6 +37,20 @@ class SourceBalancedGRUControlTests(unittest.TestCase):
         self.assertEqual(len(first), 120)
         self.assertEqual(sum(quotas.values()), 120)
         self.assertEqual(set(quotas), set(family_windows))
+
+    def test_transformer_scale_embedding_initialization(self):
+        characters = tuple(chr(0x4E00 + index) for index in range(4096))
+        vocabulary = UnicodeCharacterVocabulary(characters)
+        torch.manual_seed(17)
+        model = ParameterMatchedGRUPrefixModel(
+            vocabulary, dimension=32, hidden_size=36, max_seq_len=128, max_depth=3,
+        )
+        metadata = initialize_gru_embeddings_transformer_scale(model)
+        self.assertEqual(metadata["std"], 0.02)
+        self.assertTrue(metadata["pad_embedding_row_zeroed"])
+        self.assertEqual(float(model.token_embedding.weight[0].abs().max()), 0.0)
+        self.assertAlmostEqual(float(model.token_embedding.weight.std()), 0.02, delta=0.001)
+        self.assertAlmostEqual(float(model.position_embedding.weight.std()), 0.02, delta=0.002)
 
     def test_fullwidth_gru_matches_reference_parameter_budget_and_is_causal(self):
         characters = tuple(chr(0x4E00 + index) for index in range(4096))
