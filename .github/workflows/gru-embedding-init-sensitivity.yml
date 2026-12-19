@@ -75,13 +75,13 @@ jobs:
           path: .cache/transformer-reference
       - name: Train GRU at selected embedding initialization scale
         run: |
-          python -m prototype.classiang_unicode_source_balanced_gru \\
-            --corpus-dir .cache/admitted-source/admitted_seed \\
-            --output-dir "artifacts/gru-embedding-sensitivity/std-${{ matrix.embedding_std }}/seed-${{ matrix.seed }}" \\
-            --epochs 30 --batch-size 32 --seed "${{ matrix.seed }}" \\
-            --max-train-examples 8062 --max-dev-examples 4096 --max-vocab-chars 4096 \\
-            --dimension 32 --hidden-size 36 --max-seq-len 128 \\
-            --generation-tokens 16 --unk-target-weight 0.25 --learning-rate 0.0002 \\
+          python -m prototype.classiang_unicode_source_balanced_gru \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir "artifacts/gru-embedding-sensitivity/std-${{ matrix.embedding_std }}/seed-${{ matrix.seed }}" \
+            --epochs 30 --batch-size 32 --seed "${{ matrix.seed }}" \
+            --max-train-examples 8062 --max-dev-examples 4096 --max-vocab-chars 4096 \
+            --dimension 32 --hidden-size 36 --max-seq-len 128 \
+            --generation-tokens 16 --unk-target-weight 0.25 --learning-rate 0.0002 \
             --sampling-policy natural --embedding-init-std "${{ matrix.embedding_std }}"
       - name: Enforce exact paired protocol with Transformer reference
         run: |
@@ -216,7 +216,7 @@ jobs:
               "Fixed-dev diagnostic only; not full initialization parity, profiler compute parity, semantic reasoning, or OOD evidence."
           )
           out = Path("artifacts/gru-embedding-init-sensitivity-summary.json")
-          out.write_text(json.dumps(summary, ensure_ascii=False, indent=2)+"\\n")
+          out.write_text(json.dumps(summary, ensure_ascii=False, indent=2)+"\n")
           print(json.dumps(summary, ensure_ascii=False, indent=2))
           PY
       - uses: actions/upload-artifact@v4
