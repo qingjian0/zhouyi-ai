@@ -1,0 +1,210 @@
+name: Same-sampler full-width GRU control (natural policy, five paired seeds)
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/source-balanced-gru-control.yml"
+      - "prototype/classiang_unicode_source_balanced_gru.py"
+      - "tests/test_classiang_unicode_source_balanced_gru.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-balanced-gru-control-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "numpy>=1.26,<3" "cryptography>=42,<47"
+      - name: Test shared sampler and GRU causal contracts
+        run: |
+          python -m unittest tests.test_classiang_unicode_source_balanced_gru -v
+          python -m unittest tests.test_classiang_source_family_sampling -v
+          python -m unittest tests.test_classiang_unicode_full_sequence_gru -v
+          python -m unittest tests.test_classiang_unicode_transformer_fullwidth -v
+
+  train:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        seed: [17, 23, 37, 53, 71]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU model runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "torch>=2.4,<3" --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "numpy>=1.26,<3" "cryptography>=42,<47"
+      - name: Download pinned admitted v1 CC0 corpus
+        uses: actions/download-artifact@v4
+        with:
+          name: classiang-source-text-pretraining-admitted-seed-v1
+          repository: qingjian0/zhouyi-ai
+          run-id: 47710920998
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .cache/admitted-source
+      - name: Download same-seed natural-policy Transformer reference
+        uses: actions/download-artifact@v4
+        with:
+          name: source-balanced-transformer-natural-seed-${{ matrix.seed }}
+          repository: qingjian0/zhouyi-ai
+          run-id: 50241182614
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .cache/transformer-reference
+      - name: Train full-width GRU on the exact shared exposure schedule
+        run: |
+          python -m prototype.classiang_unicode_source_balanced_gru \
+            --corpus-dir .cache/admitted-source/admitted_seed \
+            --output-dir "artifacts/source-balanced-gru/natural/seed-${{ matrix.seed }}" \
+            --epochs 30 --batch-size 32 --seed "${{ matrix.seed }}" \
+            --max-train-examples 8062 --max-dev-examples 4096 --max-vocab-chars 4096 \
+            --dimension 32 --hidden-size 36 --max-seq-len 128 \
+            --generation-tokens 16 --unk-target-weight 0.25 --learning-rate 0.0002 \
+            --sampling-policy natural
+      - name: Enforce exact paired protocol with Transformer reference
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          seed = ${{ matrix.seed }}
+          gru_path = Path(f"artifacts/source-balanced-gru/natural/seed-{seed}/source-balanced-gru-seed-{seed}-report.json")
+          transformer_path = Path(f".cache/transformer-reference/causal-transformer-seed-{seed}-report.json")
+          gru = json.loads(gru_path.read_text())
+          transformer = json.loads(transformer_path.read_text())
+          gp, tp = gru["protocol"], transformer["protocol"]
+          assert gp["seed"] == tp["seed"] == seed
+          assert gp["epochs"] == tp["epochs"] == 30
+          assert gp["total_training_target_exposures"] == tp["total_training_target_exposures"] == 241860
+          assert gp["training_exposure_sha256"] == tp["training_exposure_sha256"], "ordered exposure hashes differ"
+          assert gp["source_family_target_exposures"] == tp["source_family_target_exposures"]
+          assert gp["source_family_train_record_counts"] == tp["source_family_train_record_counts"]
+          assert gru["source_seed_manifest_sha256"] == transformer["source_seed_manifest_sha256"]
+          assert gp["train_records"] == tp["train_records"] == 386
+          assert gp["dev_records"] == tp["dev_records"] == 12
+          assert gp["dev_examples"] == tp["dev_examples"] == 4096
+          assert gp["vocabulary_size"] == tp["vocabulary_size"] == 4100
+          assert gru["parameter_count"] == 164404
+          assert transformer["parameter_count"] == 165092
+          assert gp["locked_test_opened"] is False and tp["locked_test_opened"] is False
+          assert gp["future_context_visible"] is False and tp["future_context_visible"] is False
+          assert gru["optimizer_steps"] == transformer["optimizer_steps"]
+          print(json.dumps({
+              "seed": seed,
+              "exact_ordered_exposures": True,
+              "training_exposure_sha256": gp["training_exposure_sha256"],
+              "parameters": {"gru": gru["parameter_count"], "transformer": transformer["parameter_count"]},
+              "gru_depth3": gru["final_dev"]["3"],
+              "transformer_depth3": transformer["final_dev"]["3"],
+              "delta_nll_gru_minus_transformer": gru["final_dev"]["3"]["nll_bits_per_codepoint"] - transformer["final_dev"]["3"]["nll_bits_per_codepoint"],
+              "delta_top1_gru_minus_transformer": gru["final_dev"]["3"]["top1_accuracy"] - transformer["final_dev"]["3"]["top1_accuracy"],
+              "optimizer_steps": gru["optimizer_steps"],
+              "locked_test_opened": False,
+          }, ensure_ascii=False, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-balanced-gru-natural-seed-${{ matrix.seed }}
+          path: artifacts/source-balanced-gru/natural/seed-${{ matrix.seed }}/**
+          if-no-files-found: warn
+          retention-days: 30
+
+  aggregate:
+    needs: train
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Download GRU seed reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: source-balanced-gru-natural-seed-*
+          merge-multiple: true
+          path: artifacts/gru-seeds
+      - name: Download matching Transformer seed reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: source-balanced-transformer-natural-seed-*
+          repository: qingjian0/zhouyi-ai
+          run-id: 50241182614
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          merge-multiple: true
+          path: artifacts/transformer-seeds
+      - name: Aggregate five exact paired seeds
+        run: |
+          python - <<'PY'
+          import json, math
+          from pathlib import Path
+          rows = []
+          for seed in (17, 23, 37, 53, 71):
+              g = json.loads((Path("artifacts/gru-seeds") / f"source-balanced-gru-seed-{seed}-report.json").read_text())
+              t = json.loads((Path("artifacts/transformer-seeds") / f"causal-transformer-seed-{seed}-report.json").read_text())
+              gp, tp = g["protocol"], t["protocol"]
+              assert gp["training_exposure_sha256"] == tp["training_exposure_sha256"]
+              assert gp["locked_test_opened"] is False and tp["locked_test_opened"] is False
+              gv, tv = g["final_dev"]["3"], t["final_dev"]["3"]
+              rows.append({
+                  "seed": seed,
+                  "gru_nll": gv["nll_bits_per_codepoint"],
+                  "transformer_nll": tv["nll_bits_per_codepoint"],
+                  "delta_nll_gru_minus_transformer": gv["nll_bits_per_codepoint"] - tv["nll_bits_per_codepoint"],
+                  "gru_top1": gv["top1_accuracy"],
+                  "transformer_top1": tv["top1_accuracy"],
+                  "delta_top1_gru_minus_transformer": gv["top1_accuracy"] - tv["top1_accuracy"],
+                  "gru_fit_seconds": g["fit_wall_seconds_including_epoch_dev_evaluation"],
+                  "transformer_fit_seconds": t["fit_wall_seconds_including_epoch_dev_evaluation"],
+                  "gru_parameters": g["parameter_count"],
+                  "transformer_parameters": t["parameter_count"],
+                  "exposure_sha256": gp["training_exposure_sha256"],
+              })
+          def stats(values):
+              mean = sum(values) / len(values)
+              sd = math.sqrt(sum((x - mean) ** 2 for x in values) / (len(values) - 1))
+              half = 2.776 * sd / math.sqrt(len(values))
+              return {"mean": mean, "sample_sd": sd, "ci95_t_df4": [mean - half, mean + half]}
+          result = {
+              "format": "zhouyi-ai.source-balanced-gru-vs-transformer-natural-five-seed",
+              "schema_version": 1,
+              "source_sampling_run_id": 50241182614,
+              "seeds": [17, 23, 37, 53, 71],
+              "all_five_ordered_exposure_hashes_match": len({r["exposure_sha256"] for r in rows}) == 5,
+              "gru_nll": stats([r["gru_nll"] for r in rows]),
+              "transformer_nll": stats([r["transformer_nll"] for r in rows]),
+              "paired_delta_nll_gru_minus_transformer": stats([r["delta_nll_gru_minus_transformer"] for r in rows]),
+              "gru_top1": stats([r["gru_top1"] for r in rows]),
+              "transformer_top1": stats([r["transformer_top1"] for r in rows]),
+              "paired_delta_top1_gru_minus_transformer": stats([r["delta_top1_gru_minus_transformer"] for r in rows]),
+              "per_seed": rows,
+              "claim_boundary": "Exact ordered prefix-target exposure, same source manifest and fixed dev cohort, near-equal parameter budget. This is a diagnostic architecture comparison, not profiler-verified compute parity or semantic/OOD evidence."
+          }
+          Path("artifacts/source-balanced-gru-transformer-paired-summary.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+          print(json.dumps(result, ensure_ascii=False, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-balanced-gru-transformer-paired-summary
+          path: artifacts/source-balanced-gru-transformer-paired-summary.json
+          if-no-files-found: error
+          retention-days: 30
