@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: source-balanced-gru-control-${{ github.event.pull_request.number || github.ref }}
