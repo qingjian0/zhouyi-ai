@@ -40,6 +40,21 @@ SOURCE_CORPUS_RUN_ID = 47710920998
 TRANSFORMER_REFERENCE_RUN_ID = 50241182614
 
 
+def initialize_gru_embeddings_transformer_scale(model) -> dict:
+    """Match the Transformer control's token/position embedding scale."""
+    with torch.no_grad():
+        torch.nn.init.normal_(model.token_embedding.weight, mean=0.0, std=0.02)
+        torch.nn.init.normal_(model.position_embedding.weight, mean=0.0, std=0.02)
+        model.token_embedding.weight[PAD_ID].zero_()
+    return {
+        "method": "normal",
+        "mean": 0.0,
+        "std": 0.02,
+        "pad_embedding_row_zeroed": True,
+        "reference": "full-width Transformer control",
+    }
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -111,6 +126,7 @@ def train_experiment(
         max_seq_len=max_seq_len,
         max_depth=3,
     )
+    embedding_initialization = initialize_gru_embeddings_transformer_scale(model)
     parameter_count = model.parameter_count()
     if parameter_count != EXPECTED_GRU_PARAMETERS:
         raise RuntimeError(
@@ -233,6 +249,7 @@ def train_experiment(
             "hidden_size": hidden_size,
             "max_seq_len": max_seq_len,
             "max_depth": 3,
+            "embedding_initialization": embedding_initialization,
         },
         "training_config": {
             "epochs": epochs,
@@ -293,6 +310,7 @@ def train_experiment(
             .get("source_seed_manifest_sha256")
         ),
         "parameter_count": parameter_count,
+        "embedding_initialization": embedding_initialization,
         "transformer_reference_parameter_count": 165092,
         "optimizer_steps": optimizer_steps,
         "fit_wall_seconds_including_epoch_dev_evaluation": fit_wall_seconds,
