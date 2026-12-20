@@ -459,7 +459,9 @@ def run_anc_native_cognition(
         prior_decisions=memory_prior_decisions,
     )
     memory_guided_refinements = sum(
-        row.refined and bool(row.prior_decisions)
+        row.refined and any(
+            decision in {"abstain", "reject"} for decision in row.prior_decisions
+        )
         for row in assessments
     )
     accepted = sum(row.decision == "accept" for row in assessments)
