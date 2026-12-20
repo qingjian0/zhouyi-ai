@@ -36,6 +36,12 @@ class ANCClassiangIntegrationTests(unittest.TestCase):
         self.assertIsNotNone(transition.cell.input_map.weight.grad)
         self.assertTrue(torch.isfinite(transition.cell.input_map.weight.grad).all())
 
+    def test_rights_gated_trainer_exposes_anc_architecture(self):
+        from prototype.classiang_native_language_train import main
+        with self.assertRaises(SystemExit) as raised:
+            main(["train", "--help"])
+        self.assertEqual(raised.exception.code, 0)
+
     def test_checkpoint_roundtrip_preserves_anc_model(self):
         config = ANCClassiangConfig(
             native=NativeLanguageConfig(
