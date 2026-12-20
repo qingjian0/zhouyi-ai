@@ -43,10 +43,14 @@ class ANCMemoryFeedbackTests(unittest.TestCase):
             entropy_coefficient=0.0,
         )
         loss.backward()
-        self.assertGreater(float(wp.grad[0]), 0.0)
+        # Minimize -advantage * log_prob: gradient descent raises the
+        # probability of the rewarded sampled action (true -> negative grad)
+        # and lowers the probability of the rewarded unselected action (false -> positive grad).
+        self.assertLess(float(wp.grad[0]), 0.0)
         self.assertGreater(float(wp.grad[1]), 0.0)
-        self.assertIsNotNone(hp.grad)
-        self.assertAlmostEqual(float(metrics["mean_reward"]), 0.5)
+        self.assertLess(float(hp.grad[0]), 0.0)
+        self.assertGreater(float(hp.grad[1]), 0.0)
+        self.assertAlmostEqual(float(metrics["mean_reward"]), 1.0)
 
     def test_full_policy_step_updates_parameters_and_commits_selected_memory(self):
         policy = ANCRoleMemoryPolicy(width=16, num_roles=3, max_slots=4)
