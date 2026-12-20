@@ -1,0 +1,119 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from prototype.anc_native_cognition import (
+    ANCCognitionConfig,
+    run_anc_native_cognition,
+)
+from prototype.classiang_engine import (
+    ClassExample, FeatureAtom, FeatureCandidate, Observation, select_aspects,
+)
+from prototype.classiang_native import EvidenceRef
+from prototype.classiang_pipeline import ClassiangCycleRequest
+from prototype.zpcm_memory import ZPCMMemory
+
+
+def observation(name, atoms):
+    evidence = (f"evidence:{name}",)
+    features = tuple(
+        FeatureCandidate(
+            f"{name}:{index}", atom, evidence,
+            (("recognition", 0.9),),
+        )
+        for index, atom in enumerate(atoms)
+    )
+    return Observation(name, f"subject:{name}", "mechanics", evidence, features)
+
+
+def example(name, atoms):
+    item = observation(name, atoms)
+    return ClassExample(
+        item, "recognition",
+        select_aspects(item, purpose="recognition").selected,
+    )
+
+
+def fixture():
+    common = FeatureAtom("function", "transfers-load")
+    extra_a = FeatureAtom("attribute", "metal")
+    extra_b = FeatureAtom("attribute", "wood")
+    query = observation("query", (common, extra_a))
+    request = ClassiangCycleRequest(
+        class_id="load-transfer",
+        purpose="recognition",
+        validity_scope="fixture-only",
+        query_observation=query,
+        positive_examples=(
+            example("positive-a", (common, extra_a)),
+            example("positive-b", (common, extra_b)),
+        ),
+        negative_examples=(example("negative", (extra_a,)),),
+    )
+    catalog = {}
+    for name in ("query", "positive-a", "positive-b", "negative"):
+        evidence_id = f"evidence:{name}"
+        catalog[evidence_id] = EvidenceRef(
+            evidence_id, f"source:{name}", f"family:{name}",
+            "section:1", "CC-BY-4.0", True,
+        )
+    return request, catalog
+
+
+class ANCNativeCognitionTests(unittest.TestCase):
+    def test_end_to_end_native_cognition_and_parallel_critics(self):
+        request, catalog = fixture()
+        result = run_anc_native_cognition(
+            request, catalog, task_id="fixture-task", scope="test-scope",
+            config=ANCCognitionConfig(
+                max_depth=2, max_candidates=64, max_states=1000,
+                max_workers=3, max_refinements=16,
+            ),
+        )
+        self.assertGreater(len(result.cognition.graph.symbols), 0)
+        self.assertGreater(result.search_states, 0)
+        self.assertGreater(len(result.candidate_assessments), 0)
+        for candidate in result.candidate_assessments:
+            self.assertEqual(
+                {item.agent for item in candidate.agent_verdicts},
+                {"provenance", "role_structure", "constraint_consistency"},
+            )
+            self.assertIn(candidate.decision, {"accept", "abstain", "reject"})
+        self.assertEqual(
+            result.accepted_count + result.abstained_count + result.rejected_count,
+            len(result.candidate_assessments),
+        )
+
+    def test_zpcm_event_and_report_are_durable_and_idempotent(self):
+        request, catalog = fixture()
+        with tempfile.TemporaryDirectory() as directory:
+            memory = ZPCMMemory(Path(directory) / "anc-memory.sqlite")
+            try:
+                kwargs = dict(
+                    task_id="durable-task", scope="durable-scope", memory=memory,
+                    config=ANCCognitionConfig(max_depth=2, max_candidates=64),
+                )
+                first = run_anc_native_cognition(request, catalog, **kwargs)
+                second = run_anc_native_cognition(request, catalog, **kwargs)
+                self.assertEqual(first.memory_event_id, second.memory_event_id)
+                self.assertEqual(first.memory_item_id, second.memory_item_id)
+                self.assertEqual(first.memory_digest, second.memory_digest)
+                stored = memory.retrieve(
+                    scope="durable-scope",
+                    item_types=("anc_cognition_report",),
+                    max_items=10,
+                )
+                self.assertEqual(stored["item_count"], 1)
+                self.assertTrue(memory.verify_integrity()["ok"])
+            finally:
+                memory.close()
+
+    def test_config_rejects_invalid_budget(self):
+        with self.assertRaises(ValueError):
+            ANCCognitionConfig(max_workers=0).validate()
+        with self.assertRaises(ValueError):
+            ANCCognitionConfig(accept_threshold=0).validate()
+
+
+if __name__ == "__main__":
+    unittest.main()
