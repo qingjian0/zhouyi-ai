@@ -1,5 +1,5 @@
 import unittest
-from prototype.anc_delayed_memory_benchmark import StreamConfig, benchmark, generate_stream, run_policy, train_role_policy
+from prototype.anc_delayed_memory_benchmark import StreamConfig, benchmark, benchmark_sweep, generate_stream, run_policy, train_role_policy
 
 class ANCDelayedMemoryBenchmarkTests(unittest.TestCase):
     def test_stream_is_seed_reproducible(self):
@@ -24,6 +24,12 @@ class ANCDelayedMemoryBenchmarkTests(unittest.TestCase):
         self.assertEqual(len(global_p), 1)
         self.assertEqual(len(role_p), len(cfg.role_probabilities))
         self.assertTrue(all(0.0 < p < 1.0 for p in role_p))
+
+    def test_multiseed_reports_dispersion_and_paired_delta(self):
+        result = benchmark_sweep(start_seed=777, seeds=3, episodes=4)
+        self.assertEqual(result["seeds"], 3)
+        self.assertEqual(len(result["role_conditioned_minus_global_utility"]["paired_deltas"]), 3)
+        self.assertIn("sample_std", result["aggregate"]["learned_role"]["utility_per_step"])
 
     def test_benchmark_reports_controls_and_scope(self):
         result = benchmark(seed=777, episodes=8)
