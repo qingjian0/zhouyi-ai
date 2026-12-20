@@ -11,6 +11,7 @@ from prototype.classiang_engine import (
 )
 from prototype.classiang_native import EvidenceRef
 from prototype.classiang_pipeline import ClassiangCycleRequest
+from prototype.classiang_native_learning import FEATURE_NAMES, NativeCompositionScorer
 from prototype.zpcm_memory import ZPCMMemory
 
 
@@ -83,6 +84,25 @@ class ANCNativeCognitionTests(unittest.TestCase):
             result.accepted_count + result.abstained_count + result.rejected_count,
             len(result.candidate_assessments),
         )
+
+    def test_admitted_trained_structural_model_joins_parallel_critic_ensemble(self):
+        request, catalog = fixture()
+        model = NativeCompositionScorer.initialize()
+        model.fit([
+            (tuple(0.0 for _ in FEATURE_NAMES), 0),
+            (tuple(1.0 for _ in FEATURE_NAMES), 1),
+        ], epochs=3, seed=777)
+        result = run_anc_native_cognition(
+            request, catalog, task_id="learned-critic-task", scope="test-scope",
+            structural_model=model,
+            config=ANCCognitionConfig(max_depth=2, max_candidates=64),
+        )
+        self.assertGreater(model.trained_examples, 0)
+        self.assertTrue(result.candidate_assessments)
+        self.assertTrue(all(
+            "learned_structure" in {row.agent for row in candidate.agent_verdicts}
+            for candidate in result.candidate_assessments
+        ))
 
     def test_zpcm_event_and_report_are_durable_and_idempotent(self):
         request, catalog = fixture()
