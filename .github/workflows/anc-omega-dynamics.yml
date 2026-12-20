@@ -8,11 +8,17 @@ on:
       - 'prototype/anc_omega_gradients.py'
       - 'prototype/anc_omega_solvers.py'
       - 'prototype/anc_omega_classiang.py'
+      - 'prototype/anc_native_cognition.py'
+      - 'prototype/classiang_native_pipeline.py'
+      - 'prototype/classiang_native_generation.py'
+      - 'prototype/zpcm_memory.py'
+      - 'docs/ANC_NATIVE_COGNITION_RUNTIME_V1.md'
       - 'prototype/classiang_native_language_train.py'
       - 'tests/test_anc_omega_dynamics.py'
       - 'tests/test_anc_omega_gradients.py'
       - 'tests/test_anc_omega_solvers.py'
       - 'tests/test_anc_omega_classiang.py'
+      - 'tests/test_anc_native_cognition.py'
       - '.github/workflows/anc-omega-dynamics.yml'
 
 permissions:
