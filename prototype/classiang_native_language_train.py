@@ -22,6 +22,10 @@ from prototype.classiang_native_language import (
     causal_language_loss, encode_utf8_bytes, load_native_language_checkpoint,
     save_native_language_checkpoint,
 )
+from prototype.anc_omega_classiang import (
+    ANCClassiangConfig, ANCClassiangLanguageModel,
+    load_anc_classiang_checkpoint, save_anc_classiang_checkpoint,
+)
 from prototype.classiang_native_learning import graph_from_json, labels_from_jsonl
 from prototype.classiang_native_admission import _m2_record_from_json
 from prototype.classiang_native_operator_model import (
@@ -241,7 +245,8 @@ def evaluate_locked_test(
     m1_database, checkpoint, expected_checkpoint_sha256,
     expected_test_graph_sha256, expected_test_labels_sha256,
     expected_test_admission_sha256, expected_test_rights_sha256,
-    max_seq_len=512, batch_size=8,
+    max_seq_len=512, batch_size=8, architecture="gru",
+    anc_alpha=0.5, anc_max_iterations=96, anc_tolerance=1e-5,
 ):
     expected = {
         "checkpoint": (checkpoint, expected_checkpoint_sha256),
@@ -260,7 +265,16 @@ def evaluate_locked_test(
         expected_admission_sha256=expected_test_admission_sha256,
         expected_rights_sha256=expected_test_rights_sha256,
     )
-    model = load_native_language_checkpoint(checkpoint)
+    if architecture == "gru":
+        model = load_native_language_checkpoint(checkpoint)
+    elif architecture == "anc_omega":
+        model = load_anc_classiang_checkpoint(checkpoint)
+        if (model.anc_config.alpha != anc_alpha
+                or model.anc_config.max_iterations != anc_max_iterations
+                or model.anc_config.tolerance != anc_tolerance):
+            raise ValueError("ANC evaluator configuration differs from the sealed training run")
+    else:
+        raise ValueError("unknown native language architecture")
     if model.config.max_seq_len != max_seq_len:
         raise ValueError("locked evaluator sequence length differs from checkpoint")
     metrics = _evaluate(model, spans, SQLiteEvidenceRefResolver(m1_database),
@@ -292,6 +306,7 @@ def train_native_language_from_verified_gold(
     m1_database, checkpoint_path, report_path,
     dimension=128, layers=2, slots=16, max_seq_len=512, batch_size=8,
     epochs=3, learning_rate=2e-4, weight_decay=0.01, seed=17,
+    architecture="gru", anc_alpha=0.5, anc_max_iterations=96, anc_tolerance=1e-5,
 ):
     if min(dimension, layers, slots, batch_size, epochs) < 1 or max_seq_len < 2:
         raise ValueError("invalid model dimensions, sequence length, batch size or epochs")
@@ -396,10 +411,19 @@ def train_native_language_from_verified_gold(
 
     torch.manual_seed(seed)
     random.seed(seed)
-    model = NativeClassiangLanguageModel(NativeLanguageConfig(
+    native_config = NativeLanguageConfig(
         d_model=dimension, n_layers=layers, num_classiang_slots=slots,
         max_seq_len=max_seq_len,
-    ))
+    )
+    if architecture == "gru":
+        model = NativeClassiangLanguageModel(native_config)
+    elif architecture == "anc_omega":
+        model = ANCClassiangLanguageModel(ANCClassiangConfig(
+            native=native_config, alpha=anc_alpha,
+            max_iterations=anc_max_iterations, tolerance=anc_tolerance,
+        ))
+    else:
+        raise ValueError("architecture must be gru or anc_omega")
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
     resolver = SQLiteEvidenceRefResolver(m1_database)
     epoch_metrics = []
@@ -429,7 +453,10 @@ def train_native_language_from_verified_gold(
                               "train_windows": window_count})
     dev_metrics = _evaluate(model, dev_spans, resolver,
                             max_seq_len=max_seq_len, batch_size=batch_size)
-    save_native_language_checkpoint(model, checkpoint_path)
+    if architecture == "gru":
+        save_native_language_checkpoint(model, checkpoint_path)
+    else:
+        save_anc_classiang_checkpoint(model, checkpoint_path)
     checkpoint_digest = _sha256_file(checkpoint_path)
     command = [
         sys.executable, "-m", "prototype.classiang_native_language_train", "evaluate",
@@ -444,6 +471,9 @@ def train_native_language_from_verified_gold(
         "--expected-test-labels-sha256", hashes["test_labels"],
         "--expected-test-admission-sha256", hashes["test_admission"],
         "--max-seq-len", str(max_seq_len), "--batch-size", str(batch_size),
+        "--architecture", architecture, "--anc-alpha", str(anc_alpha),
+        "--anc-max-iterations", str(anc_max_iterations),
+        "--anc-tolerance", str(anc_tolerance),
     ]
     result = subprocess.run(command, check=False, capture_output=True, text=True)
     if result.returncode:
@@ -458,7 +488,9 @@ def train_native_language_from_verified_gold(
         "format": "zhouyi-ai.native-classiang-language-training-report",
         "schema_version": 1, "model_type": model.model_type,
         "architecture": model.architecture, "seed": seed,
-        "config": {"dimension": dimension, "layers": layers, "slots": slots,
+        "config": {"architecture": architecture, "dimension": dimension, "layers": layers, "slots": slots,
+                   "anc_alpha": anc_alpha, "anc_max_iterations": anc_max_iterations,
+                   "anc_tolerance": anc_tolerance,
                    "max_seq_len_bytes": max_seq_len, "batch_size": batch_size,
                    "epochs": epochs, "learning_rate": learning_rate,
                    "weight_decay": weight_decay},
@@ -512,6 +544,10 @@ def main(argv=None):
     train.add_argument("--learning-rate", type=float, default=2e-4)
     train.add_argument("--weight-decay", type=float, default=0.01)
     train.add_argument("--seed", type=int, default=17)
+    train.add_argument("--architecture", choices=("gru", "anc_omega"), default="gru")
+    train.add_argument("--anc-alpha", type=float, default=0.5)
+    train.add_argument("--anc-max-iterations", type=int, default=96)
+    train.add_argument("--anc-tolerance", type=float, default=1e-5)
     rights_preflight_parser = sub.add_parser("preflight-rights")
     for name in ("train-admission", "validation-admission", "test-admission",
                  "train-rights-receipts", "validation-rights-receipts",
@@ -529,6 +565,10 @@ def main(argv=None):
         evaluate.add_argument("--" + name, required=True)
     evaluate.add_argument("--max-seq-len", type=int, default=512)
     evaluate.add_argument("--batch-size", type=int, default=8)
+    evaluate.add_argument("--architecture", choices=("gru", "anc_omega"), default="gru")
+    evaluate.add_argument("--anc-alpha", type=float, default=0.5)
+    evaluate.add_argument("--anc-max-iterations", type=int, default=96)
+    evaluate.add_argument("--anc-tolerance", type=float, default=1e-5)
     args = parser.parse_args(argv)
     if args.command == "preflight-rights":
         report = {
@@ -572,7 +612,9 @@ def main(argv=None):
             expected_test_graph_sha256=args.expected_test_graph_sha256,
             expected_test_labels_sha256=args.expected_test_labels_sha256,
             expected_test_admission_sha256=args.expected_test_admission_sha256,
-            max_seq_len=args.max_seq_len, batch_size=args.batch_size)
+            max_seq_len=args.max_seq_len, batch_size=args.batch_size,
+            architecture=args.architecture, anc_alpha=args.anc_alpha,
+            anc_max_iterations=args.anc_max_iterations, anc_tolerance=args.anc_tolerance)
     else:
         report = train_native_language_from_verified_gold(
             graph_path=args.graph, test_graph_path=args.test_graph,
@@ -588,7 +630,9 @@ def main(argv=None):
             dimension=args.dimension, layers=args.layers, slots=args.slots,
             max_seq_len=args.max_seq_len, batch_size=args.batch_size,
             epochs=args.epochs, learning_rate=args.learning_rate,
-            weight_decay=args.weight_decay, seed=args.seed)
+            weight_decay=args.weight_decay, seed=args.seed,
+            architecture=args.architecture, anc_alpha=args.anc_alpha,
+            anc_max_iterations=args.anc_max_iterations, anc_tolerance=args.anc_tolerance)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
 
