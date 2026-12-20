@@ -37,6 +37,7 @@ on:
       - 'prototype/anc_omega_classiang.py'
       - 'prototype/anc_native_cognition.py'
       - 'prototype/anc_shared_latent.py'
+      - 'prototype/anc_latent_workspace.py'
       - 'prototype/anc_shared_latent_training.py'
       - 'prototype/classiang_native_pipeline.py'
       - 'prototype/classiang_native_generation.py'
@@ -52,6 +53,7 @@ on:
       - 'tests/test_anc_native_cognition.py'
       - 'tests/test_anc_shared_latent.py'
       - 'tests/test_anc_shared_latent_training.py'
+      - 'tests/test_anc_latent_workspace.py'
       - '.github/workflows/anc-omega-dynamics.yml'
 
 permissions:
