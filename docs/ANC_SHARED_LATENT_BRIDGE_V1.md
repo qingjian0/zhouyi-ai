@@ -1,0 +1,67 @@
+# ANC shared latent bridge v1
+
+Status: executable research prototype with gradient-path tests. It is not a
+Gold-trained result, a language-model capability result, or an AGI claim.
+
+## Motivation
+
+The ANC-Ω language model already exposes pooled causal text states, and the
+native Classiang substrate represents evidence-reviewed symbols and relations.
+Before this change, those paths met at orchestration boundaries but had no
+trainable shared representation.
+
+## Implementation
+
+`prototype/anc_shared_latent.py` adds:
+
+- `ANCSharedLatentBridge`: encodes typed symbol and relation records from a
+  `SymbolGraph` into the language model width using a trainable UTF-8 byte
+  embedding, participant grounding, and graph fusion.
+- `anc_joint_structure_loss`: applies the existing symmetric contrastive
+  structure-alignment objective to pooled causal text states and graph latents.
+- strict graph validation requiring reviewed evidence before encoding.
+- a separate bridge module so existing GRU and ANC language checkpoints remain
+  loadable and parameter-count comparisons remain explicit.
+
+Example training integration:
+
+```python
+output = language_model(input_ids)
+loss_lm = causal_language_loss(output["logits"], input_ids)
+loss_joint = anc_joint_structure_loss(
+    language_model, output, reviewed_graph_batch, bridge,
+)
+loss = loss_lm + alignment_weight * loss_joint
+optimizer = torch.optim.AdamW(
+    list(language_model.parameters()) + list(bridge.parameters()),
+    lr=learning_rate,
+)
+```
+
+The bridge must be trained jointly with the language model and included in the
+optimizer. This PR adds the differentiable path and tests; it does not claim a
+Gold corpus has been admitted or that full joint training has run.
+
+## Acceptance tests
+
+```bash
+python -m unittest tests.test_anc_shared_latent -v
+```
+
+Tests check output shape, reviewed-evidence gating, single-pair rejection, and
+backpropagation into both the text projection and graph byte encoder.
+
+## Next experiment
+
+Use the existing M19/M2 rights-gated admission pipeline to construct paired
+text-span / SymbolGraph examples. Split by source family and group before
+training. Compare:
+
+1. LM-only causal loss;
+2. LM plus fixed graph encoder;
+3. LM plus trainable shared bridge;
+4. shuffled graph-text pair control.
+
+Report held-out language NLL, structure retrieval Recall@1/5, calibration,
+training FLOPs, inference latency, and parameter counts. Keep the locked test
+split unopened until the experiment and selection rule are frozen.
