@@ -127,3 +127,15 @@ Relevant prior art:
 - LatentMem, EMNLP 2026: https://aclanthology.org/2026.emnlp-main.457/
 - UMA, EMNLP 2026: https://aclanthology.org/2026.emnlp-main.1299/
 - LatCom, cross-agent latent compression: https://arxiv.org/abs/2609.37017
+
+## Delayed-outcome memory policy learning
+
+`prototype/anc_memory_feedback.py` adds:
+- Bernoulli sampling for memory-write and halt/continue actions;
+- per-example memory commit/rollback based on the sampled write action;
+- a REINFORCE objective using externally measured episode rewards and a detached baseline;
+- entropy regularization and a complete optimizer update helper with gradient clipping.
+
+The task reward is an input from an evaluator, not a synthetic reward invented by the module. Unit tests verify the gradient direction for positive/negative action advantages, deterministic sampling, per-example commit isolation, and an actual optimizer parameter update.
+
+This is a trainable policy-gradient component, not evidence of continual-learning gains. A proper experiment must run controlled task streams with delayed rewards and compare learned write/stop actions against role-agnostic, fixed-write, no-write, and random-write baselines. Required measures include forward transfer, backward transfer, retention, forgetting, negative transfer, memory footprint, and inference cost.
