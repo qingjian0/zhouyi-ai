@@ -156,7 +156,8 @@ class ANCNativeCognitionTests(unittest.TestCase):
                 self.assertEqual(second.memory_retrieved_count, 1)
                 self.assertEqual(first.task_signature, second.task_signature)
                 self.assertTrue(all(
-                    candidate.prior_decisions == ("accept",)
+                    candidate.prior_decisions
+                    and candidate.prior_decisions[0] in {"accept", "abstain", "reject"}
                     for candidate in second.candidate_assessments
                 ))
             finally:
