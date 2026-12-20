@@ -1,10 +1,15 @@
 import unittest
 
-import torch
+try:
+    import torch
+except ImportError:
+    torch = None
 
-from prototype.anc_omega_gradients import certified_implicit_vjp
+if torch is not None:
+    from prototype.anc_omega_gradients import certified_implicit_vjp
 
 
+@unittest.skipIf(torch is None, "install the optional model extra to run ANC-Ω tests")
 class CertifiedImplicitVJPTests(unittest.TestCase):
     def test_adjoint_and_parameter_vjps_match_closed_form(self):
         alpha = 0.35
