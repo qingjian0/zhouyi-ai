@@ -416,10 +416,6 @@ def run_anc_native_cognition(
         cognition.graph, min_depth=2, max_depth=config.max_depth,
         max_candidates=config.max_candidates, max_states=config.max_states,
     )
-    assessments, refinements = _verify_candidates(
-        search.candidates, cognition.graph, evidence_catalog, config,
-        structural_model=structural_model,
-    )
     graph_digest = _canonical_digest(asdict(cognition.graph))
     task_signature = _canonical_digest({
         "class_id": request.class_id,
@@ -449,10 +445,12 @@ def run_anc_native_cognition(
                 prior_decision = prior_candidate.get("decision")
                 candidate_id = prior_candidate.get("candidate_id")
                 if (isinstance(candidate_id, str)
-                        and prior_decision in {"abstain", "reject"}):
+                        and prior_decision in {"accept", "abstain", "reject"}):
+                    # retrieve() orders equal-match items newest first; retain
+                    # the latest outcome per candidate, not stale history.
                     prior_lists.setdefault(candidate_id, []).append(prior_decision)
         memory_prior_decisions = {
-            candidate_id: tuple(decisions)
+            candidate_id: (decisions[0],)
             for candidate_id, decisions in prior_lists.items()
         }
     assessments, refinements = _verify_candidates(
