@@ -137,6 +137,31 @@ class ANCNativeCognitionTests(unittest.TestCase):
                 config=ANCCognitionConfig(max_depth=2, max_candidates=64),
             )
 
+    def test_prior_experience_is_retrieved_for_a_new_task_in_same_domain(self):
+        request, catalog = fixture()
+        with tempfile.TemporaryDirectory() as directory:
+            memory = ZPCMMemory(Path(directory) / "experience.sqlite")
+            try:
+                first = run_anc_native_cognition(
+                    request, catalog, task_id="experience-1", scope="shared-domain",
+                    memory=memory,
+                    config=ANCCognitionConfig(max_depth=2, max_candidates=64),
+                )
+                second = run_anc_native_cognition(
+                    request, catalog, task_id="experience-2", scope="shared-domain",
+                    memory=memory,
+                    config=ANCCognitionConfig(max_depth=2, max_candidates=64),
+                )
+                self.assertEqual(first.memory_retrieved_count, 0)
+                self.assertEqual(second.memory_retrieved_count, 1)
+                self.assertEqual(first.task_signature, second.task_signature)
+                self.assertTrue(all(
+                    candidate.prior_decisions == ("accept",)
+                    for candidate in second.candidate_assessments
+                ))
+            finally:
+                memory.close()
+
     def test_config_rejects_invalid_budget(self):
         with self.assertRaises(ValueError):
             ANCCognitionConfig(max_workers=0).validate()
