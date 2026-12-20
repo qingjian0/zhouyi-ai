@@ -128,6 +128,15 @@ class ANCNativeCognitionTests(unittest.TestCase):
             finally:
                 memory.close()
 
+    def test_untrained_structural_model_is_not_used_as_a_critic(self):
+        request, catalog = fixture()
+        with self.assertRaisesRegex(ValueError, "must be trained"):
+            run_anc_native_cognition(
+                request, catalog, task_id="untrained-critic", scope="test-scope",
+                structural_model=NativeCompositionScorer.initialize(),
+                config=ANCCognitionConfig(max_depth=2, max_candidates=64),
+            )
+
     def test_config_rejects_invalid_budget(self):
         with self.assertRaises(ValueError):
             ANCCognitionConfig(max_workers=0).validate()
