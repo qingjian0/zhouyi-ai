@@ -78,6 +78,7 @@ class ANCCandidateAssessment:
     agent_verdicts: tuple[AgentVerdict, ...]
     refined: bool
     refinement_findings: tuple[str, ...]
+    prior_decisions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,9 @@ class ANCCognitionResult:
     memory_event_id: str | None
     memory_item_id: str | None
     memory_digest: str | None
+    task_signature: str = ""
+    memory_retrieved_count: int = 0
+    memory_guided_refinements: int = 0
 
     def to_report(self) -> dict:
         return {
@@ -103,6 +107,9 @@ class ANCCognitionResult:
             "task_id": self.task_id,
             "scope": self.scope,
             "graph_digest": self.graph_digest,
+            "task_signature": self.task_signature,
+            "memory_retrieved_count": self.memory_retrieved_count,
+            "memory_guided_refinements": self.memory_guided_refinements,
             "search": {
                 "evaluated_states": self.search_states,
                 "truncated": self.search_truncated,
@@ -122,6 +129,7 @@ class ANCCognitionResult:
                     "support_score": item.support_score,
                     "refined": item.refined,
                     "refinement_findings": list(item.refinement_findings),
+                    "prior_decisions": list(item.prior_decisions),
                     "agents": [
                         {
                             "agent": verdict.agent,
@@ -303,6 +311,7 @@ def _verify_candidates(
     evidence: Mapping[str, EvidenceRef],
     config: ANCCognitionConfig,
     structural_model: NativeCompositionScorer | NativeRoleBindingModel | None = None,
+    prior_decisions: Mapping[str, tuple[str, ...]] | None = None,
 ) -> tuple[tuple[ANCCandidateAssessment, ...], int]:
     def run_agent(agent):
         with ThreadPoolExecutor(max_workers=config.max_workers) as pool:
@@ -339,9 +348,11 @@ def _verify_candidates(
         candidate_id = _candidate_id(candidate)
         verdicts = tuple(sorted(by_candidate[candidate_id], key=lambda row: row.agent))
         votes = {row.passed for row in verdicts}
+        prior = tuple((prior_decisions or {}).get(candidate_id, ()))
+        memory_trigger = any(value in {"abstain", "reject"} for value in prior)
         refined = False
         refinement_findings: tuple[str, ...] = ()
-        if len(votes) > 1 and refinements_used < config.max_refinements:
+        if (len(votes) > 1 or memory_trigger) and refinements_used < config.max_refinements:
             refined = True
             refinements_used += 1
             refinement_findings = _counterexample_refinement(candidate, graph)
@@ -362,10 +373,14 @@ def _verify_candidates(
         if refined and any(item.startswith("CROSS_RELATION_CONTRADICTION:")
                            for item in refinement_findings):
             decision = "reject"
+        if "reject" in prior and decision == "accept":
+            # A changed critic verdict cannot silently erase a prior rejection.
+            # Keep it unresolved until a later adjudication or new evidence.
+            decision = "abstain"
         score = sum(row.score for row in verdicts) / max(1, len(verdicts))
         assessments.append(ANCCandidateAssessment(
             candidate_id, candidate.ordered_relation_ids, decision,
-            score, verdicts, refined, refinement_findings,
+            score, verdicts, refined, refinement_findings, prior,
         ))
     assessments.sort(key=lambda row: (
         {"accept": 0, "abstain": 1, "reject": 2}[row.decision],
@@ -406,6 +421,49 @@ def run_anc_native_cognition(
         structural_model=structural_model,
     )
     graph_digest = _canonical_digest(asdict(cognition.graph))
+    task_signature = _canonical_digest({
+        "class_id": request.class_id,
+        "purpose": request.purpose,
+        "validity_scope": request.validity_scope,
+    })
+    memory_prior_decisions: dict[str, tuple[str, ...]] = {}
+    memory_retrieved_count = 0
+    if memory is not None:
+        retrieved = memory.retrieve(
+            scope=scope,
+            query_terms=(task_signature,),
+            item_types=("anc_cognition_report",),
+            max_items=64,
+            max_bytes=262144,
+        )
+        prior_lists: dict[str, list[str]] = {}
+        for item in retrieved["items"]:
+            prior_report = item.get("content", {}).get("report", {})
+            if prior_report.get("task_signature") != task_signature:
+                continue
+            if (prior_report.get("task_id") == task_id
+                    and prior_report.get("graph_digest") == graph_digest):
+                continue  # idempotent replay of the same task, not new experience
+            memory_retrieved_count += 1
+            for prior_candidate in prior_report.get("candidates", []):
+                prior_decision = prior_candidate.get("decision")
+                candidate_id = prior_candidate.get("candidate_id")
+                if (isinstance(candidate_id, str)
+                        and prior_decision in {"abstain", "reject"}):
+                    prior_lists.setdefault(candidate_id, []).append(prior_decision)
+        memory_prior_decisions = {
+            candidate_id: tuple(decisions)
+            for candidate_id, decisions in prior_lists.items()
+        }
+    assessments, refinements = _verify_candidates(
+        search.candidates, cognition.graph, evidence_catalog, config,
+        structural_model=structural_model,
+        prior_decisions=memory_prior_decisions,
+    )
+    memory_guided_refinements = sum(
+        row.refined and bool(row.prior_decisions)
+        for row in assessments
+    )
     accepted = sum(row.decision == "accept" for row in assessments)
     abstained = sum(row.decision == "abstain" for row in assessments)
     rejected = sum(row.decision == "reject" for row in assessments)
@@ -425,6 +483,9 @@ def run_anc_native_cognition(
         memory_event_id=None,
         memory_item_id=None,
         memory_digest=None,
+        task_signature=task_signature,
+        memory_retrieved_count=memory_retrieved_count,
+        memory_guided_refinements=memory_guided_refinements,
     )
 
     if memory is not None:
@@ -440,6 +501,8 @@ def run_anc_native_cognition(
             "accepted": accepted,
             "abstained": abstained,
             "rejected": rejected,
+            "memory_retrieved_count": memory_retrieved_count,
+            "memory_guided_refinements": memory_guided_refinements,
         }
         for attempt in range(4):
             try:
@@ -474,5 +537,6 @@ def run_anc_native_cognition(
             task_id, scope, graph_digest, cognition, search.evaluated_states,
             search.truncated, assessments, accepted, abstained, rejected,
             refinements, event_id, item_id, report_digest,
+            task_signature, memory_retrieved_count, memory_guided_refinements,
         )
     return result
