@@ -23,6 +23,8 @@ class ANCImplicitDynamicsTests(unittest.TestCase):
         self.assertLess(result["report"]["contraction_upper_bound"], 1.0)
         self.assertLessEqual(result["report"]["forward_error_bound_l2_max"], 1e-4)
         self.assertFalse(result["report"]["fallback_used"])
+        self.assertTrue(result["report"]["adaptive_early_stop"])
+        self.assertLess(result["report"]["iterations"], 160)
 
     def test_forward_error_bound_covers_reference_solution(self):
         cell = ANCImplicitCell(ANCConfig(width=5, alpha=0.5, max_iterations=160, tolerance=1e-4))
