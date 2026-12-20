@@ -36,6 +36,7 @@ class ANCCognitionConfig:
     max_candidates: int = 256
     max_states: int = 100_000
     max_workers: int = 3
+    parallel_min_candidates: int = 16
     max_refinements: int = 64
     accept_threshold: float = 0.85
     learned_score_threshold: float = 0.5
@@ -46,6 +47,7 @@ class ANCCognitionConfig:
             ("max_candidates", self.max_candidates, 1),
             ("max_states", self.max_states, 1),
             ("max_workers", self.max_workers, 1),
+            ("parallel_min_candidates", self.parallel_min_candidates, 1),
             ("max_refinements", self.max_refinements, 0),
         ):
             if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
@@ -100,6 +102,7 @@ class ANCCognitionResult:
     task_signature: str = ""
     memory_retrieved_count: int = 0
     memory_guided_refinements: int = 0
+    parallel_agents_used: bool = False
 
     def to_report(self) -> dict:
         return {
@@ -110,6 +113,7 @@ class ANCCognitionResult:
             "task_signature": self.task_signature,
             "memory_retrieved_count": self.memory_retrieved_count,
             "memory_guided_refinements": self.memory_guided_refinements,
+            "parallel_agents_used": self.parallel_agents_used,
             "search": {
                 "evaluated_states": self.search_states,
                 "truncated": self.search_truncated,
@@ -312,32 +316,45 @@ def _verify_candidates(
     config: ANCCognitionConfig,
     structural_model: NativeCompositionScorer | NativeRoleBindingModel | None = None,
     prior_decisions: Mapping[str, tuple[str, ...]] | None = None,
-) -> tuple[tuple[ANCCandidateAssessment, ...], int]:
+) -> tuple[tuple[ANCCandidateAssessment, ...], int, bool]:
+    provenance_agent = lambda c: _evidence_agent(c, evidence)
+    role_agent = lambda c: _role_agent(c, graph)
+    constraint_agent = lambda c: _constraint_agent(c, graph)
+    agent_functions = [
+        ("provenance", provenance_agent),
+        ("role_structure", role_agent),
+        ("constraint_consistency", constraint_agent),
+    ]
+    if structural_model is not None:
+        agent_functions.append((
+            "learned_structure",
+            lambda c: _learned_structure_agent(
+                c, graph, structural_model, config.learned_score_threshold,
+            ),
+        ))
+
+    parallel_used = (
+        config.max_workers > 1
+        and len(candidates) >= config.parallel_min_candidates
+        and len(agent_functions) > 1
+    )
+
     def run_agent(agent):
-        with ThreadPoolExecutor(max_workers=config.max_workers) as pool:
-            return tuple(pool.map(agent, candidates))
+        return tuple(agent(candidate) for candidate in candidates)
 
-    # Independent critics execute concurrently; each critic owns one evidence axis.
-    with ThreadPoolExecutor(max_workers=min(3, config.max_workers)) as pool:
-        provenance_future = pool.submit(run_agent, lambda c: _evidence_agent(c, evidence))
-        role_future = pool.submit(run_agent, lambda c: _role_agent(c, graph))
-        constraint_future = pool.submit(run_agent, lambda c: _constraint_agent(c, graph))
-        verdict_groups = [
-            provenance_future.result(),
-            role_future.result(),
-            constraint_future.result(),
-        ]
-        if structural_model is not None:
-            learned_future = pool.submit(
-                run_agent,
-                lambda candidate: _learned_structure_agent(
-                    candidate, graph, structural_model,
-                    config.learned_score_threshold,
-                ),
-            )
-            verdict_groups.append(learned_future.result())
+    if parallel_used:
+        # Parallelize specialist critics, not nested per-candidate pools.
+        # This caps concurrency at max_workers and avoids thread overhead on
+        # small candidate sets (the measured four-candidate case favored serial).
+        with ThreadPoolExecutor(
+            max_workers=min(config.max_workers, len(agent_functions))
+        ) as pool:
+            futures = [pool.submit(run_agent, agent) for _, agent in agent_functions]
+            verdict_groups = [future.result() for future in futures]
+    else:
+        verdict_groups = [run_agent(agent) for _, agent in agent_functions]
 
-    by_candidate: dict[str, list[AgentVerdict]] = {};
+    by_candidate: dict[str, list[AgentVerdict]] = {}
     for group in verdict_groups:
         for verdict in group:
             by_candidate.setdefault(verdict.candidate_id, []).append(verdict)
@@ -374,8 +391,6 @@ def _verify_candidates(
                            for item in refinement_findings):
             decision = "reject"
         if "reject" in prior and decision == "accept":
-            # A changed critic verdict cannot silently erase a prior rejection.
-            # Keep it unresolved until a later adjudication or new evidence.
             decision = "abstain"
         score = sum(row.score for row in verdicts) / max(1, len(verdicts))
         assessments.append(ANCCandidateAssessment(
@@ -386,7 +401,7 @@ def _verify_candidates(
         {"accept": 0, "abstain": 1, "reject": 2}[row.decision],
         -row.support_score, row.ordered_relation_ids,
     ))
-    return tuple(assessments), refinements_used
+    return tuple(assessments), refinements_used, parallel_used
 
 
 def run_anc_native_cognition(
@@ -453,7 +468,7 @@ def run_anc_native_cognition(
             candidate_id: (decisions[0],)
             for candidate_id, decisions in prior_lists.items()
         }
-    assessments, refinements = _verify_candidates(
+    assessments, refinements, parallel_agents_used = _verify_candidates(
         search.candidates, cognition.graph, evidence_catalog, config,
         structural_model=structural_model,
         prior_decisions=memory_prior_decisions,
@@ -486,6 +501,7 @@ def run_anc_native_cognition(
         task_signature=task_signature,
         memory_retrieved_count=memory_retrieved_count,
         memory_guided_refinements=memory_guided_refinements,
+        parallel_agents_used=parallel_agents_used,
     )
 
     if memory is not None:
@@ -538,5 +554,6 @@ def run_anc_native_cognition(
             search.truncated, assessments, accepted, abstained, rejected,
             refinements, event_id, item_id, report_digest,
             task_signature, memory_retrieved_count, memory_guided_refinements,
+            parallel_agents_used,
         )
     return result
