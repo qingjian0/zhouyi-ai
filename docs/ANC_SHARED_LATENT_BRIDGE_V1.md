@@ -65,3 +65,23 @@ training. Compare:
 Report held-out language NLL, structure retrieval Recall@1/5, calibration,
 training FLOPs, inference latency, and parameter counts. Keep the locked test
 split unopened until the experiment and selection rule are frozen.
+
+
+## Joint optimization primitives
+
+`prototype/anc_shared_latent_training.py` adds an executable optimization step
+and held-out retrieval evaluator:
+
+- `joint_training_step` combines causal next-byte loss and symmetric graph-text
+  contrastive alignment, checks paired batch cardinality, verifies that the
+  optimizer owns every trainable language and bridge parameter, clips gradients,
+  and reports both loss terms and gradient norm.
+- `evaluate_structure_retrieval` reports paired Recall@1 and Recall@5 and
+  restores train/eval modes even if evaluation raises.
+- Tests verify both model paths actually update, optimizer omissions fail fast,
+  paired-batch mismatches are rejected, and retrieval metrics remain bounded.
+
+These are training primitives, not yet a complete M19/M2 corpus-to-paired-graph
+loader. No real Gold joint-training run is claimed. A future data adapter must
+preserve exact text-span provenance, graph evidence lineage, source-family
+disjointness, and locked validation/test hashes before calling this API.
