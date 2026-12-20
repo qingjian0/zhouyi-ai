@@ -50,13 +50,14 @@ class ANCCognitionConfig:
         ):
             if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
                 raise ValueError(f"{name} must be an integer >= {minimum}")
-        for name, value in (
-            ("accept_threshold", self.accept_threshold),
-            ("learned_score_threshold", self.learned_score_threshold),
-        ):
-            if (isinstance(value, bool) or not isinstance(value, (int, float))
-                    or not 0.0 <= value <= 1.0):
-                raise ValueError(f"{name} must be in [0, 1]")
+        if (isinstance(self.accept_threshold, bool)
+                or not isinstance(self.accept_threshold, (int, float))
+                or not 0.0 < self.accept_threshold <= 1.0):
+            raise ValueError("accept_threshold must be in (0, 1]")
+        if (isinstance(self.learned_score_threshold, bool)
+                or not isinstance(self.learned_score_threshold, (int, float))
+                or not 0.0 <= self.learned_score_threshold <= 1.0):
+            raise ValueError("learned_score_threshold must be in [0, 1]")
 
 
 @dataclass(frozen=True)
