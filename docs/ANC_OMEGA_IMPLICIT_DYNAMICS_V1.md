@@ -60,6 +60,8 @@ Neumann 迭代后，若有效上界 ||J||₂≤q<1，伴随残差 r_v=||(I-Jᵀ)
 
 这是结构接线与可训练性验证，不代表已经在权利审核语料上完成训练，也不代表 ANC 优于 GRU/Transformer。当前初版每 token 调用 PyTorch cell 并逐步保留反向图，长序列吞吐和显存开销尚未优化。
 
+`prototype/classiang_native_language_train.py` 增加 `--architecture anc_omega`、`--anc-alpha`、`--anc-max-iterations` 和 `--anc-tolerance`。原有默认 `gru` 不变；ANC 训练仍复用同一套 M19/M2/M1 rights preflight、train/validation admission 和 checkpoint-sealed isolated locked-test evaluator。训练与评估子进程传递并核对 ANC 配置，防止用错模型架构加载检查点。
+
 ## 7. 专项测试
 
 ```bash
