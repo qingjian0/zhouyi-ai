@@ -51,6 +51,11 @@ class ANCSharedLatentBridge(nn.Module):
         self.width = width
         self.records = _ByteRecordEncoder(width)
         self.participant_projection = nn.Linear(width, width, bias=False)
+        self.role_projection = nn.Sequential(
+            nn.Linear(width * 2, width),
+            nn.Tanh(),
+            nn.Linear(width, width, bias=False),
+        )
         self.graph_fusion = nn.Sequential(
             nn.Linear(width * 2, width * 2),
             nn.GELU(),
@@ -99,10 +104,16 @@ class ANCSharedLatentBridge(nn.Module):
                 relation_vectors = self.records(relation_records, device=device)
                 grounded_relations = []
                 for index, relation in enumerate(graph.relations):
-                    participants = [
-                        symbol_by_id[symbol_id] for _role, symbol_id in relation.roles
+                    role_records = [f"role|{role}" for role, _symbol_id in relation.roles]
+                    role_vectors = self.records(role_records, device=device)
+                    role_grounded = [
+                        self.role_projection(torch.cat((
+                            role_vectors[role_index],
+                            symbol_by_id[symbol_id],
+                        ), dim=-1))
+                        for role_index, (_role, symbol_id) in enumerate(relation.roles)
                     ]
-                    participant_pool = torch.stack(participants, dim=0).mean(dim=0)
+                    participant_pool = torch.stack(role_grounded, dim=0).mean(dim=0)
                     grounded_relations.append(
                         relation_vectors[index]
                         + self.participant_projection(participant_pool)
