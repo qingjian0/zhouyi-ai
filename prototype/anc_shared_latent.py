@@ -67,7 +67,9 @@ class ANCSharedLatentBridge(nn.Module):
 
     @staticmethod
     def _relation_record(relation) -> str:
-        roles = ";".join(f"{role}:{symbol}" for role, symbol in relation.roles)
+        # Encode role semantics, not sample-specific symbol IDs; participant vectors
+        # below carry the grounded entity information without an ID shortcut.
+        roles = ";".join(f"role:{role}" for role, _symbol in relation.roles)
         conditions = ";".join(sorted(relation.conditions))
         context = ";".join(sorted(relation.context))
         return f"relation|{relation.relation_type}|{roles}|{conditions}|{context}"
