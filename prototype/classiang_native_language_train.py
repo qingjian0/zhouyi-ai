@@ -491,6 +491,7 @@ def train_native_language_from_verified_gold(
         "config": {"architecture": architecture, "dimension": dimension, "layers": layers, "slots": slots,
                    "anc_alpha": anc_alpha, "anc_max_iterations": anc_max_iterations,
                    "anc_tolerance": anc_tolerance,
+                   "anc_scale_strides": list(model.anc_config.scale_strides) if architecture == "anc_omega" else [],
                    "max_seq_len_bytes": max_seq_len, "batch_size": batch_size,
                    "epochs": epochs, "learning_rate": learning_rate,
                    "weight_decay": weight_decay},
