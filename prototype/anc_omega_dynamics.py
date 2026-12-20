@@ -105,8 +105,17 @@ class ANCImplicitCell(nn.Module):
         q = alpha * float(torch.linalg.matrix_norm(self.state_map.weight.detach(), ord=2).cpu())
         z = state
         iterations = 0
+        adaptive_early_stop = False
         for iterations in range(1, self.config.max_iterations + 1):
+            previous = z
             z = fixed_map(z)
+            if q < 1.0:
+                step_delta = torch.linalg.vector_norm(z - previous, ord=2, dim=-1)
+                # For a contraction, ||z_k-z*|| <= q/(1-q)||z_k-z_{k-1}||.
+                step_error_bound = (q / (1.0 - q)) * step_delta
+                if bool(torch.all(step_error_bound <= self.config.tolerance)):
+                    adaptive_early_stop = True
+                    break
 
         residual_per_item = torch.linalg.vector_norm(z - fixed_map(z), ord=2, dim=-1)
         if q < 1.0:
@@ -136,6 +145,7 @@ class ANCImplicitCell(nn.Module):
             "residual_l2_max": float(residual_per_item.detach().max().cpu()),
             "forward_error_bound_l2_max": float(error_bound_per_item.detach().max().cpu()),
             "iterations": iterations,
+            "adaptive_early_stop": adaptive_early_stop,
             "fallback_used": fallback_used,
             "gradient_mode": gradient_mode,
             "implicit_gradient_certified": False,
