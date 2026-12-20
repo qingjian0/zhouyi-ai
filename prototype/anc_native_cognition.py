@@ -16,7 +16,7 @@ from typing import Mapping
 
 from prototype.classiang_native import Composition, EvidenceRef, SymbolGraph
 from prototype.classiang_native_learning import (
-    FEATURE_NAMES, NativeCompositionScorer, NativeRoleBindingModel,
+    NativeCompositionScorer, NativeRoleBindingModel,
 )
 from prototype.classiang_native_generation import (
     OrderedCompositionCandidate,
