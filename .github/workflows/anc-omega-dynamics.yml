@@ -8,6 +8,7 @@ on:
       - 'prototype/anc_omega_gradients.py'
       - 'prototype/anc_omega_solvers.py'
       - 'prototype/anc_omega_classiang.py'
+      - 'prototype/classiang_native_language_train.py'
       - 'tests/test_anc_omega_dynamics.py'
       - 'tests/test_anc_omega_gradients.py'
       - 'tests/test_anc_omega_solvers.py'
