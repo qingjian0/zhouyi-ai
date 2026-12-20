@@ -1,10 +1,15 @@
 import unittest
 
-import torch
+try:
+    import torch
+except ImportError:
+    torch = None
 
-from prototype.anc_omega_solvers import solve_fixed_point
+if torch is not None:
+    from prototype.anc_omega_solvers import solve_fixed_point
 
 
+@unittest.skipIf(torch is None, "install the optional model extra to run ANC-Ω tests")
 class SafeguardedFixedPointSolverTests(unittest.TestCase):
     def test_newton_accelerates_contractive_picard_and_certifies(self):
         alpha = 0.6
