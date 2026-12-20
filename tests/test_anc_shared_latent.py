@@ -73,6 +73,22 @@ class ANCSharedLatentBridgeTests(unittest.TestCase):
         right = self.bridge((graph("gamma"),))
         self.assertTrue(torch.allclose(left, right, atol=1e-7, rtol=0.0))
 
+    def test_role_assignment_changes_graph_latent(self):
+        original = graph("alpha")
+        relation = original.relations[0]
+        reversed_graph = SymbolGraph(
+            original.evidence,
+            original.symbols,
+            (Relation(
+                relation.relation_id, relation.relation_type,
+                (("source", "alpha:object"), ("target", "alpha:agent")),
+                relation.evidence_ids, relation.conditions, relation.context,
+            ),),
+        )
+        left = self.bridge((original,))
+        right = self.bridge((reversed_graph,))
+        self.assertFalse(torch.allclose(left, right, atol=1e-6, rtol=1e-6))
+
     def test_unreviewed_graph_is_rejected_before_encoding(self):
         with self.assertRaisesRegex(ValueError, "unreviewed evidence"):
             self.bridge((graph("alpha", reviewed=False), graph("beta")))
