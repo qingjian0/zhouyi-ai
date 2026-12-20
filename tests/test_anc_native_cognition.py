@@ -85,7 +85,7 @@ class ANCNativeCognitionTests(unittest.TestCase):
             len(result.candidate_assessments),
         )
 
-    def test_admitted_trained_structural_model_joins_parallel_critic_ensemble(self):
+    def test_trained_structural_model_joins_parallel_critic_ensemble(self):
         request, catalog = fixture()
         model = NativeCompositionScorer.initialize()
         model.fit([
