@@ -1,10 +1,10 @@
 # ANC-Ω：自适应非线性递归与前向认证原型 v1
 
-状态：首个可执行研究切片；不是完整 ANC 架构、不是全梯度认证，也不是性能胜出结论。
+状态：可执行研究原型；不是完整 ANC 架构、不是全梯度严格认证，也不是性能胜出结论。
 
 ## 1. 目标与边界
 
-ANC-Ω 研究把原生 Classiang/CPG-EI 的结构表示、原生语言状态和动态记忆统一到多尺度神经动力系统。首个切片验证非线性隐式递归的收敛条件、后验前向误差界，并在条件不成立时执行确定性显式回退。
+ANC-Ω 研究把原生 Classiang/CPG-EI 的结构表示、原生语言状态和动态记忆统一到多尺度神经动力系统。当前切片验证非线性隐式递归的收敛条件、后验前向误差界、条件式隐式伴随误差界及带回退的固定点求解器。
 
 现有原生 Classiang 语言模型的因果 GRU、NativeStructureEncoder、ParallelSparseHyperedgeModel 与联合训练入口保留为复用组件/竞争基线。本原型不替换它们，也不改变 dev 主线模型默认行为。
 
@@ -16,11 +16,7 @@ ANC-Ω 研究把原生 Classiang/CPG-EI 的结构表示、原生语言状态和�
  z^* = s + \\alpha\\tanh(Az^* + Bx + Dm + Cc + b),
 \]
 
-其中 s 是上一时刻状态，x 是当前输入，m 是记忆读出，c 是高层上下文，A/B/D/C/b 为可学习参数，\(\\alpha>0\)。令
-
-\[
- F(z)=s+\\alpha\\tanh(Az+Bx+Dm+Cc+b),\\qquad q=\\alpha\\lVert A\\rVert_2.
-\]
+其中 s 是上一时刻状态，x 是当前输入，m 是记忆读出，c 是高层上下文，A/B/D/C/b 为可学习参数，\(\\alpha>0\)。令 F(z)=s+αtanh(Az+Bx+Dm+Cc+b)，q=α||A||₂。
 
 若 q<1，F 是全局压缩映射，固定点存在且唯一。对 Picard 近似 z_K，残差 r_K=||z_K-F(z_K)||₂ 给出后验误差上界
 
@@ -28,7 +24,7 @@ ANC-Ω 研究把原生 Classiang/CPG-EI 的结构表示、原生语言状态和�
  ||z_K-z^*||_2 \\leq r_K/(1-q).
 \]
 
-当前前向证书使用 float32 数值谱范数/残差，没有区间算术或向外舍入；属于实数理论界的数值估计，不是严格机器舍入证明。
+当前前向证书使用浮点数值谱范数/残差，没有区间算术或向外舍入；属于实数理论界的数值估计，不是严格机器舍入证明。
 
 ## 3. 求解与回退
 
@@ -40,67 +36,57 @@ ANC-Ω 研究把原生 Classiang/CPG-EI 的结构表示、原生语言状态和�
 
 回退是精确计算所声明的显式映射，不伪装成固定点解。
 
-## 4. 隐式梯度：第二个可执行切片
+## 4. 隐式梯度：条件式伴随与参数 VJP
 
-新增 `prototype/anc_omega_gradients.py`。对固定点方程 z*=F(z*,θ)，定义 J=∂F/∂z，给定上游梯度 g，隐式伴随满足
+新增 `prototype/anc_omega_gradients.py`。对 z*=F(z*,θ)，定义 J=∂F/∂z，给定上游梯度 g，隐式伴随满足
 
 \[
  (I-J^T)v=g.
 \]
 
-采用 Neumann 迭代 v_(k+1)=g+Jᵀv_k。若已知有效上界 ||J||₂≤q<1，则伴随残差
-
-\[
- r_v=||(I-J^T)v_k-g||_2
-\]
-
-给出
+采用 Neumann 迭代 v_(k+1)=g+Jᵀv_k。若有效上界 ||J||₂≤q<1，则伴随残差 r_v=||(I-Jᵀ)v_k-g||₂ 给出
 
 \[
  ||v_k-v^*||_2\\leq r_v/(1-q).
 \]
 
-参数块梯度为 ∂L/∂θ_i = (∂F/∂θ_i)ᵀv。对每个参数块显式计算 Jacobian 的 Frobenius 范数，得到条件误差界
+对参数块 θ_i，梯度为 (∂F/∂θ_i)ᵀv。实现显式计算每个参数块 Jacobian 的 Frobenius 范数，得到条件误差界
 
 \[
  ||\\widehat{\\nabla_{\\theta_i}L}-\\nabla_{\\theta_i}L||_2
  \\leq ||\\partial F/\\partial\\theta_i||_F\\;r_v/(1-q).
 \]
 
-实现不使用 Hutchinson 随机估计；逐块显式 Jacobian 代价较高，定位为小规模诊断/验证实现，不是已优化的大模型训练内核。
+逐块显式 Jacobian 代价较高，定位为小规模诊断/验证实现，不是大模型训练内核。**证书以传入 equilibrium 和 q 上界为条件**，尚未把近似 equilibrium 的前向误差传播到 J 与参数梯度，也未覆盖浮点舍入误差；不能解读为端到端完整隐式梯度严格认证。证书的 `certification_scope` 字段记录此边界。
 
-**认证边界非常重要：** 当前伴随证书以传入的 equilibrium 和 q 上界为条件，验证的是该状态处的线性伴随求解误差及参数 VJP 的条件误差界。它尚未把近似 equilibrium 的前向误差传播到 J 与参数梯度，也未覆盖浮点舍入误差。因此报告的 `certified` 不能解读为端到端完整隐式梯度严格认证；`certification_scope` 明确标记其条件范围。
+## 5. 固定点求解器竞争原型
 
-测试 `tests/test_anc_omega_gradients.py` 用双参数非线性标量固定点的闭式解核验伴随与参数 VJP，并验证无效收缩界被拒绝。
+新增 `prototype/anc_omega_solvers.py`，提供 Picard 与阻尼 Newton 两条可复现路径：
 
-## 5. 多尺度统一扩展
+- Newton 对 G(z)=F(z)-z 构造精确小规模 Jacobian，解 (I-J_F)Δ=G(z)。
+- 回溯线搜索只接受残差严格下降的 Newton 步。
+- Newton 线搜索/线性求解失败时，确定性尝试 Picard 更新；若残差仍不下降则停止并保留最佳已知状态。
+- 若提供有效 q<1 上界，则以最终残差/(1-q) 给出前向误差界；未提供时只报告数值收敛，不标记 certified。
+- 当前是 dense Jacobian 研究求解器，复杂度和内存不适合直接外推到大宽度模型；尚无 GPU kernel 或 Broyden 实现。
 
-目标形式：
-
-\[
- h_t^{(k)}=\\Phi_{\\theta_k}(h_{t-1}^{(k)},x_t,m_t,c_t).
-\]
-
-不同尺度分别承载短期状态、长期记忆、抽象表征与迭代推理。统一控制器未来输出每层求解器、迭代预算、更新频率、精度目标和记忆读写预算。跨层通信使用受限接口与显式预算，防止未来信息泄漏。
-
-必须实测训练并行度、反向激活内存、每 token 延迟、吞吐、峰值显存、状态读写带宽及长序列信息保真；不能从递归形式直接推断 O(1) 内存。
+测试用收缩标量非线性映射比较 Newton 与 Picard 的迭代次数、解一致性及证书，并覆盖无证书模式与无效方法输入。
 
 ## 6. 当前专项测试
 
 运行命令：
 
 ```bash
-python -m unittest tests.test_anc_omega_dynamics tests.test_anc_omega_gradients -v
+python -m unittest tests.test_anc_omega_dynamics tests.test_anc_omega_gradients tests.test_anc_omega_solvers -v
 ```
 
-前向测试覆盖收缩证书、后验误差界、非收缩回退、有限程序梯度有限差分和输入校验。梯度测试覆盖伴随闭式解、参数块 VJP、参数误差界字段及无效 q 拒绝。
+覆盖前向误差证书、失败回退、有限程序梯度差分、伴随及参数 VJP 闭式核验、无效收缩界拒绝、Newton/Picard 迭代对照与确定性回退路径。
 
 ## 7. P0 研发队列
 
 | 顺序 | 任务 | 验收证据 |
 |---|---|---|
 | P0-A | 前向误差到梯度误差的联合传播 | equilibrium 误差、Jacobian 变化及参数 VJP 的完整误差预算 |
-| P0-B | Newton/Broyden/低秩扫描求解器 | 收敛域、失败率、迭代数、真实硬件延迟 |
+| P0-B | Broyden/Anderson/低秩扫描求解器 | 收敛域、失败率、迭代数、真实硬件延迟 |
 | P0-C | 多尺度状态与动态记忆 | 长上下文信息保真、状态/RSS/显存随长度曲线 |
 | P0-D | 与原生语言主干统一训练 | clean-checkout 端到端训练、checkpoint、独立评估 |
 | P0-E | GPU/Triton 融合内核 | profiler、数值误差、吞吐、延迟、显存实测 |
@@ -110,8 +96,8 @@ python -m unittest tests.test_anc_omega_dynamics tests.test_anc_omega_gradients 
 
 ## 8. 先行工作与原创性判据
 
-DEQ 已研究固定点隐式层、Broyden/Anderson 求解器及隐式微分；Jacobian 正则化、多尺度 DEQ、异构收敛和自适应求解预算也有先例。ANC 不把隐式递归、Broyden 或多尺度本身声明为原创。值得验证的候选差异是：按层动态求解预算与多时间尺度记忆协同、前向状态与反向梯度误差联合预算、证书失败时语义明确的精确回退，以及同预算硬件竞争中的可复现实证收益。
+DEQ 已研究固定点隐式层、Broyden/Anderson 求解器及隐式微分；Jacobian 正则化、多尺度 DEQ、异构收敛和自适应求解预算也有先例。ANC 不把隐式递归、Newton、Broyden 或多尺度本身声明为原创。值得验证的候选差异是：按层动态求解预算与多时间尺度记忆协同、前向状态与反向梯度误差联合预算、证书失败时语义明确的精确回退，以及同预算硬件竞争中的可复现实证收益。
 
 ## 9. 研究结论状态
 
-当前包含单尺度 CPU/PyTorch 前向认证原型及条件式隐式伴随/VJP 证书原型。尚无完整前向-反向联合严格认证、Newton/Broyden 竞争、真实长上下文实验、GPU kernel、ANC 语言模型训练或对 Transformer/Mamba/RWKV/ParaRNN 的同预算胜出证据。
+当前包含单尺度 CPU/PyTorch 前向证书、条件式隐式伴随/VJP 证书原型、dense safeguarded Newton/Picard solver 原型。尚无完整前向-反向联合严格认证、Broyden/Anderson 实测、真实长上下文实验、GPU kernel、ANC 语言模型训练或对 Transformer/Mamba/RWKV/ParaRNN 的同预算胜出证据。
