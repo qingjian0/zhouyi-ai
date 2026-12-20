@@ -16,7 +16,8 @@ trainable shared representation.
 
 - `ANCSharedLatentBridge`: encodes typed symbol and relation records from a
   `SymbolGraph` into the language model width using a trainable UTF-8 byte
-  embedding, participant grounding, and graph fusion.
+  embedding, ordered role-to-participant grounding, and graph fusion. Reversing
+  source/target assignments changes the latent; sample-specific IDs do not.
 - `anc_joint_structure_loss`: applies the existing symmetric contrastive
   structure-alignment objective to pooled causal text states and graph latents.
 - strict graph validation requiring reviewed evidence before encoding.
