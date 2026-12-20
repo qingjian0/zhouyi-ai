@@ -109,11 +109,45 @@ def benchmark(seed=777, episodes=160):
         "scope_note": "Synthetic controller benchmark only; not LM training, language capability, or AGI evidence.",
     }
 
+def benchmark_sweep(start_seed=777, seeds=5, episodes=160):
+    """Aggregate independent train/test seed pairs; report dispersion and wins."""
+    if seeds < 2:
+        raise ValueError("seeds must be >= 2")
+    runs = [benchmark(start_seed + 101 * i, episodes) for i in range(seeds)]
+    names = tuple(runs[0]["results"])
+    metrics = ("utility_per_step", "hit_rate", "write_rate", "memory_occupancy")
+    aggregate = {}
+    for name in names:
+        aggregate[name] = {}
+        for metric in metrics:
+            values = [run["results"][name][metric] for run in runs]
+            mean = sum(values) / len(values)
+            variance = sum((v - mean) ** 2 for v in values) / (len(values) - 1)
+            aggregate[name][metric] = {
+                "mean": mean, "sample_std": math.sqrt(variance),
+                "standard_error": math.sqrt(variance / len(values)),
+            }
+    deltas = [run["role_conditioning_utility_delta"] for run in runs]
+    wins = sum(delta > 0 for delta in deltas)
+    return {
+        "benchmark": "anc_delayed_memory_write_v1_multiseed",
+        "start_seed": start_seed, "seeds": seeds, "episodes_per_seed": episodes,
+        "train_test_seeds_disjoint": all(run["train_test_seeds_disjoint"] for run in runs),
+        "aggregate": aggregate,
+        "role_conditioned_minus_global_utility": {
+            "mean": sum(deltas) / len(deltas),
+            "positive_seed_fraction": wins / len(deltas),
+            "paired_deltas": deltas,
+        },
+        "scope_note": runs[0]["scope_note"],
+    }
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, default=777)
+    parser.add_argument("--seeds", type=int, default=5)
     parser.add_argument("--episodes", type=int, default=160)
     args = parser.parse_args()
-    print(json.dumps(benchmark(args.seed, args.episodes), sort_keys=True))
+    print(json.dumps(benchmark_sweep(args.seed, args.seeds, args.episodes), sort_keys=True))
 
 if __name__ == "__main__": main()
