@@ -60,6 +60,7 @@ class ANCClassiangIntegrationTests(unittest.TestCase):
                 d_model=8, n_layers=1, num_classiang_slots=2, max_seq_len=8,
             ),
             alpha=0.3, max_iterations=12, tolerance=1e-4,
+            scale_strides=(1, 2, 4),
         )
         model = ANCClassiangLanguageModel(config)
         with tempfile.TemporaryDirectory() as directory:
@@ -69,6 +70,7 @@ class ANCClassiangIntegrationTests(unittest.TestCase):
         self.assertEqual(loaded.model_type, model.model_type)
         self.assertEqual(loaded.parameter_count(), model.parameter_count())
         self.assertEqual(loaded.anc_config.alpha, config.alpha)
+        self.assertEqual(loaded.anc_config.scale_strides, (1, 2, 4))
 
 
 if __name__ == "__main__":
