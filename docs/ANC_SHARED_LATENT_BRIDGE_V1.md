@@ -110,3 +110,20 @@ A separate `prototype/anc_latent_workspace.py` primitive now implements iterativ
 This direction is informed by Latent Collaboration in Multi-Agent Systems (LatentMAS, ICML 2026): https://proceedings.mlr.press/v306/zou26k.html . The ANC implementation is a compact trainable workspace primitive, not a reproduction of LatentMAS and not evidence that independently trained agents exist. Its value must be measured against text-mediated exchange, simple mean pooling, and single-specialist baselines under equal compute.
 
 New tests cover gradient flow, specialist permutation equivariance, masked-agent isolation, input validation, and constructor contracts. CI now executes this test module on both branch pushes and matching pull requests.
+
+## Role-conditioned latent memory policy
+
+`prototype/anc_role_memory.py` adds a trainable memory primitive inspired by the role-aware latent-memory direction in LatentMem and task-feedback memory learning in UMA:
+
+- role embeddings condition query projection, retrieval, and writes;
+- retrieval uses a masked attention distribution over a bounded latent memory bank;
+- a learned write gate blends a GRU-updated candidate into the selected writable slot;
+- a learned halting head emits a task-conditioned stop probability;
+- tests cover role sensitivity, gradient flow, masked-slot isolation, bounded halting, and invalid inputs.
+
+This is a differentiable policy primitive only. It has not been trained with task-level reward or future-task outcomes. The next required loop must train write/retrieval/halting decisions against delayed task success and compare against role-agnostic retrieval, no-write memory, and random-write controls. Report retention, adaptation, transfer, negative transfer, memory bytes, and inference cost.
+
+Relevant prior art:
+- LatentMem, EMNLP 2026: https://aclanthology.org/2026.emnlp-main.457/
+- UMA, EMNLP 2026: https://aclanthology.org/2026.emnlp-main.1299/
+- LatCom, cross-agent latent compression: https://arxiv.org/abs/2609.37017
