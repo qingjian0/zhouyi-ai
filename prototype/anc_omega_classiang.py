@@ -26,6 +26,7 @@ class ANCClassiangConfig:
     max_iterations: int = 96
     tolerance: float = 1e-5
     fallback_alpha: float = 0.25
+    scale_strides: tuple[int, ...] = (1, 4, 16)
 
     def validate(self) -> None:
         ANCConfig(
@@ -35,35 +36,81 @@ class ANCClassiangConfig:
             tolerance=self.tolerance,
             fallback_alpha=self.fallback_alpha,
         ).validate()
+        if (not isinstance(self.scale_strides, tuple) or not self.scale_strides
+                or self.scale_strides[0] != 1):
+            raise ValueError("scale_strides must be a tuple beginning with 1")
+        if any(isinstance(value, bool) or not isinstance(value, int) or value < 1
+               for value in self.scale_strides):
+            raise ValueError("scale strides must be positive integers")
+        if any(right <= left for left, right in zip(
+                self.scale_strides, self.scale_strides[1:])):
+            raise ValueError("scale_strides must be strictly increasing")
 
 
 class ANCSequenceTransition(nn.Module):
-    """Apply one certified ANC state transition per causal token position."""
+    """Causal multi-timescale ANC transition with bounded input aggregation."""
 
     def __init__(self, config: ANCClassiangConfig) -> None:
         super().__init__()
-        self.cell = ANCImplicitCell(ANCConfig(
-            width=config.native.d_model,
-            alpha=config.alpha,
-            max_iterations=config.max_iterations,
-            tolerance=config.tolerance,
-            fallback_alpha=config.fallback_alpha,
-        ))
+        self.scale_strides = config.scale_strides
+        self.cells = nn.ModuleList([
+            ANCImplicitCell(ANCConfig(
+                width=config.native.d_model,
+                alpha=config.alpha,
+                max_iterations=config.max_iterations,
+                tolerance=config.tolerance,
+                fallback_alpha=config.fallback_alpha,
+            ))
+            for _ in self.scale_strides
+        ])
+        self.scale_score = nn.Linear(config.native.d_model, 1, bias=False)
         self.last_reports: list[dict] = []
 
     def forward(self, inputs: Tensor) -> tuple[Tensor, Tensor]:
         if inputs.ndim != 3 or inputs.shape[1] < 1:
             raise ValueError("inputs must have shape [batch, non-empty time, width]")
-        state = torch.zeros_like(inputs[:, 0, :])
+        states = [torch.zeros_like(inputs[:, 0, :]) for _ in self.scale_strides]
+        pending_inputs = [torch.zeros_like(inputs[:, 0, :]) for _ in self.scale_strides]
+        pending_counts = [0 for _ in self.scale_strides]
         outputs = []
         reports = []
+
         for position in range(inputs.shape[1]):
-            result = self.cell(state, inputs[:, position, :])
-            state = result["state"]
-            outputs.append(state)
-            reports.append(result["report"])
+            prior_states = list(states)
+            scale_reports = []
+            for index, stride in enumerate(self.scale_strides):
+                pending_inputs[index] = pending_inputs[index] + inputs[:, position, :]
+                pending_counts[index] += 1
+                if position % stride == 0:
+                    aggregated_input = pending_inputs[index] / pending_counts[index]
+                    pending_inputs[index] = torch.zeros_like(aggregated_input)
+                    pending_counts[index] = 0
+                    memory = prior_states[index - 1] if index > 0 else torch.zeros_like(prior_states[index])
+                    context = prior_states[index + 1] if index + 1 < len(prior_states) else torch.zeros_like(prior_states[index])
+                    result = self.cells[index](
+                        prior_states[index], aggregated_input,
+                        memory=memory, context=context,
+                    )
+                    states[index] = result["state"]
+                    scale_reports.append({"updated": True, **result["report"]})
+                else:
+                    states[index] = prior_states[index]
+                    scale_reports.append({
+                        "updated": False,
+                        "execution": "held_state",
+                        "certified": False,
+                        "fallback_used": False,
+                    })
+
+            stacked_states = torch.stack(states, dim=1)
+            scores = self.scale_score(stacked_states).squeeze(-1)
+            weights = torch.softmax(scores, dim=1)
+            combined = torch.sum(stacked_states * weights.unsqueeze(-1), dim=1)
+            outputs.append(combined)
+            reports.append({"scales": scale_reports})
+
         self.last_reports = reports
-        return torch.stack(outputs, dim=1), state.unsqueeze(0)
+        return torch.stack(outputs, dim=1), torch.stack(states, dim=0)
 
 
 class ANCClassiangLanguageModel(NativeClassiangLanguageModel):
@@ -100,6 +147,7 @@ def save_anc_classiang_checkpoint(model: ANCClassiangLanguageModel, path: str | 
             "max_iterations": model.anc_config.max_iterations,
             "tolerance": model.anc_config.tolerance,
             "fallback_alpha": model.anc_config.fallback_alpha,
+            "scale_strides": list(model.anc_config.scale_strides),
         },
         "state_dict": model.state_dict(),
         "parameter_count": model.parameter_count(),
@@ -115,6 +163,7 @@ def load_anc_classiang_checkpoint(
         raise ValueError("checkpoint model type mismatch")
     config = ANCClassiangConfig(
         native=NativeLanguageConfig(**payload["native_config"]),
+        scale_strides=tuple(payload["anc_config"].pop("scale_strides", [1, 4, 16])),
         **payload["anc_config"],
     )
     model = ANCClassiangLanguageModel(config)
