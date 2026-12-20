@@ -53,12 +53,14 @@ Neumann 迭代后，若有效上界 ||J||₂≤q<1，伴随残差 r_v=||(I-Jᵀ)
 
 新增 `prototype/anc_omega_classiang.py`，构建独立的 `ANCClassiangLanguageModel`：
 - 复用原生 UTF-8 byte vocabulary、embedding、position embedding、Classiang slot workspace、relation mixing、causal loss 与 generation 接口；
-- 将每层原生 GRU 转移替换为逐 token ANC implicit state transition；
-- 保留每层每 token 的前向认证/回退报告；
+- 将每层原生 GRU 转移替换为多时间尺度 ANC 状态组，默认更新步幅为 1/4/16；
+- 慢尺度按各自步幅聚合期间输入，更新时读取过去的快/慢尺度状态；每个尺度只使用当前或过去信息；
+- 学习一个跨尺度 softmax gate，对各尺度状态进行动态融合；
+- 保留每层、每 token、每尺度的前向认证/回退报告，并把 scale_strides 写入 checkpoint 与训练报告；
 - 独立 checkpoint model_type、保存/加载函数和严格参数量核验；
 - 原生 GRU 模型不变，作为后续同数据、同参数/算力预算的对照。
 
-这是结构接线与可训练性验证，不代表已经在权利审核语料上完成训练，也不代表 ANC 优于 GRU/Transformer。当前初版每 token 调用 PyTorch cell 并逐步保留反向图，长序列吞吐和显存开销尚未优化。
+这是多尺度结构接线与可训练性验证，不代表已经在权利审核语料上完成训练，也不代表 ANC 优于 GRU/Transformer。当前每个时间尺度仍通过 Python 循环调用 PyTorch cell 并逐步保留反向图，长序列吞吐和显存开销尚未优化。
 
 `prototype/classiang_native_language_train.py` 增加 `--architecture anc_omega`、`--anc-alpha`、`--anc-max-iterations` 和 `--anc-tolerance`。原有默认 `gru` 不变；ANC 训练仍复用同一套 M19/M2/M1 rights preflight、train/validation admission 和 checkpoint-sealed isolated locked-test evaluator。训练与评估子进程传递并核对 ANC 配置，防止用错模型架构加载检查点。
 
