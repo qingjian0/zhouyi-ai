@@ -68,6 +68,11 @@ class ANCSharedLatentBridgeTests(unittest.TestCase):
         self.assertEqual(tuple(encoded.shape), (2, 16))
         self.assertTrue(torch.isfinite(encoded).all())
 
+    def test_graph_latent_is_invariant_to_sample_specific_ids(self):
+        left = self.bridge((graph("alpha"),))
+        right = self.bridge((graph("gamma"),))
+        self.assertTrue(torch.allclose(left, right, atol=1e-7, rtol=0.0))
+
     def test_unreviewed_graph_is_rejected_before_encoding(self):
         with self.assertRaisesRegex(ValueError, "unreviewed evidence"):
             self.bridge((graph("alpha", reviewed=False), graph("beta")))
