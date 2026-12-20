@@ -9,17 +9,20 @@ on:
       - 'prototype/anc_omega_solvers.py'
       - 'prototype/anc_omega_classiang.py'
       - 'prototype/anc_native_cognition.py'
+      - 'prototype/anc_shared_latent.py'
       - 'prototype/classiang_native_pipeline.py'
       - 'prototype/classiang_native_generation.py'
       - 'prototype/zpcm_memory.py'
       - 'benchmarks/benchmark_anc_native_cognition.py'
       - 'docs/ANC_NATIVE_COGNITION_RUNTIME_V1.md'
+      - 'docs/ANC_SHARED_LATENT_BRIDGE_V1.md'
       - 'prototype/classiang_native_language_train.py'
       - 'tests/test_anc_omega_dynamics.py'
       - 'tests/test_anc_omega_gradients.py'
       - 'tests/test_anc_omega_solvers.py'
       - 'tests/test_anc_omega_classiang.py'
       - 'tests/test_anc_native_cognition.py'
+      - 'tests/test_anc_shared_latent.py'
       - '.github/workflows/anc-omega-dynamics.yml'
 
 permissions:
@@ -40,8 +43,8 @@ jobs:
           python-version: "3.11"
       - name: Install CPU PyTorch
         run: python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.4,<3"
-      - name: Run ANC-Ω dynamics, gradient, solver, Classiang, and native cognition tests
-        run: python -m unittest tests.test_anc_omega_dynamics tests.test_anc_omega_gradients tests.test_anc_omega_solvers tests.test_anc_omega_classiang tests.test_anc_native_cognition -v
+      - name: Run ANC dynamics, cognition, and shared-latent tests
+        run: python -m unittest tests.test_anc_omega_dynamics tests.test_anc_omega_gradients tests.test_anc_omega_solvers tests.test_anc_omega_classiang tests.test_anc_native_cognition tests.test_anc_shared_latent -v
       - name: Benchmark ANC native cognition parallel budgets
         run: python -m benchmarks.benchmark_anc_native_cognition --iterations 7 --output artifacts/anc-native-cognition-benchmark.json
       - uses: actions/upload-artifact@v4
