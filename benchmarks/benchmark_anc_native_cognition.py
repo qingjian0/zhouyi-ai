@@ -68,12 +68,13 @@ def run_benchmark(iterations: int = 7) -> dict:
         raise ValueError("iterations must be an integer >= 3")
     request, evidence = _fixture()
     arms = []
-    for workers in (1, 3):
+    for workers, parallel_min_candidates in ((1, 16), (3, 1)):
         samples = []
         final = None
         config = ANCCognitionConfig(
             max_depth=2, max_candidates=64, max_states=2000,
-            max_workers=workers, max_refinements=16,
+            max_workers=workers, parallel_min_candidates=parallel_min_candidates,
+            max_refinements=16,
         )
         for index in range(iterations + 1):
             started = time.perf_counter()
@@ -89,6 +90,8 @@ def run_benchmark(iterations: int = 7) -> dict:
         assert final is not None
         arms.append({
             "max_workers": workers,
+            "parallel_min_candidates": parallel_min_candidates,
+            "parallel_agents_used": final.parallel_agents_used,
             "iterations": iterations,
             "latency_ms_median": statistics.median(samples),
             "latency_ms_p95": _percentile(samples, 0.95),
