@@ -117,7 +117,7 @@ class ANCClassiangLanguageModel(NativeClassiangLanguageModel):
     """Native Classiang byte LM with ANC dynamics in place of causal GRUs."""
 
     model_type = "zhouyi-classiang-anc-omega-language-v1"
-    architecture = "utf8-byte-embedding+anc-implicit-dynamics+classiang-slot-workspace"
+    architecture = "utf8-byte-embedding+anc-multiscale-implicit-dynamics+dynamic-scale-gate+classiang-slot-workspace"
 
     def __init__(self, config: ANCClassiangConfig = ANCClassiangConfig()) -> None:
         config.validate()
