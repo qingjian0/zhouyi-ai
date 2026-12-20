@@ -14,7 +14,10 @@ import itertools
 import json
 from typing import Mapping
 
-from prototype.classiang_native import EvidenceRef, SymbolGraph
+from prototype.classiang_native import Composition, EvidenceRef, SymbolGraph
+from prototype.classiang_native_learning import (
+    FEATURE_NAMES, NativeCompositionScorer, NativeRoleBindingModel,
+)
 from prototype.classiang_native_generation import (
     OrderedCompositionCandidate,
     generate_ordered_compositions,
@@ -35,6 +38,7 @@ class ANCCognitionConfig:
     max_workers: int = 3
     max_refinements: int = 64
     accept_threshold: float = 1.0
+    learned_score_threshold: float = 0.5
 
     def validate(self) -> None:
         for name, value, minimum in (
@@ -46,10 +50,13 @@ class ANCCognitionConfig:
         ):
             if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
                 raise ValueError(f"{name} must be an integer >= {minimum}")
-        if (isinstance(self.accept_threshold, bool)
-                or not isinstance(self.accept_threshold, (int, float))
-                or not 0.0 < self.accept_threshold <= 1.0):
-            raise ValueError("accept_threshold must be in (0, 1]")
+        for name, value in (
+            ("accept_threshold", self.accept_threshold),
+            ("learned_score_threshold", self.learned_score_threshold),
+        ):
+            if (isinstance(value, bool) or not isinstance(value, (int, float))
+                    or not 0.0 <= value <= 1.0):
+                raise ValueError(f"{name} must be in [0, 1]")
 
 
 @dataclass(frozen=True)
@@ -233,6 +240,43 @@ def _constraint_agent(
     )
 
 
+def _learned_structure_agent(
+    candidate: OrderedCompositionCandidate,
+    graph: SymbolGraph,
+    model: NativeCompositionScorer | NativeRoleBindingModel,
+    threshold: float,
+) -> AgentVerdict:
+    candidate_id = _candidate_id(candidate)
+    if isinstance(model.trained_examples, bool) or model.trained_examples < 1:
+        raise ValueError("structural_model must be trained on admitted reviewed examples")
+    shared_symbols = tuple(sorted({
+        symbol_id
+        for hop in candidate.shared_symbol_hops
+        for symbol_id, _left_role, _right_role in hop
+    }))
+    composition = Composition(
+        relation_ids=candidate.ordered_relation_ids,
+        symbol_ids=candidate.symbol_ids,
+        evidence_ids=candidate.evidence_ids,
+        shared_symbols=shared_symbols,
+        depth=candidate.depth,
+    )
+    try:
+        score = float(model.score(graph, composition))
+    except ValueError as exc:
+        return AgentVerdict(
+            "learned_structure", candidate_id, False, 0.0,
+            ("MODEL_VOCABULARY_OR_FEATURE_MISMATCH:" + str(exc),),
+        )
+    if not 0.0 <= score <= 1.0:
+        raise ValueError("trained structural model must return a probability in [0, 1]")
+    passed = score >= threshold
+    return AgentVerdict(
+        "learned_structure", candidate_id, passed, score,
+        ("TRAINED_STRUCTURAL_SCORE_ACCEPTED" if passed else "TRAINED_STRUCTURAL_SCORE_BELOW_THRESHOLD",),
+    )
+
+
 def _counterexample_refinement(
     candidate: OrderedCompositionCandidate, graph: SymbolGraph,
 ) -> tuple[str, ...]:
@@ -258,6 +302,7 @@ def _verify_candidates(
     graph: SymbolGraph,
     evidence: Mapping[str, EvidenceRef],
     config: ANCCognitionConfig,
+    structural_model: NativeCompositionScorer | NativeRoleBindingModel | None = None,
 ) -> tuple[tuple[ANCCandidateAssessment, ...], int]:
     def run_agent(agent):
         with ThreadPoolExecutor(max_workers=config.max_workers) as pool:
@@ -268,13 +313,22 @@ def _verify_candidates(
         provenance_future = pool.submit(run_agent, lambda c: _evidence_agent(c, evidence))
         role_future = pool.submit(run_agent, lambda c: _role_agent(c, graph))
         constraint_future = pool.submit(run_agent, lambda c: _constraint_agent(c, graph))
-        verdict_groups = (
+        verdict_groups = [
             provenance_future.result(),
             role_future.result(),
             constraint_future.result(),
-        )
+        ]
+        if structural_model is not None:
+            learned_future = pool.submit(
+                run_agent,
+                lambda candidate: _learned_structure_agent(
+                    candidate, graph, structural_model,
+                    config.learned_score_threshold,
+                ),
+            )
+            verdict_groups.append(learned_future.result())
 
-    by_candidate: dict[str, list[AgentVerdict]] = {}
+    by_candidate: dict[str, list[AgentVerdict]] = {};
     for group in verdict_groups:
         for verdict in group:
             by_candidate.setdefault(verdict.candidate_id, []).append(verdict)
@@ -328,6 +382,7 @@ def run_anc_native_cognition(
     scope: str,
     memory: ZPCMMemory | None = None,
     config: ANCCognitionConfig = ANCCognitionConfig(),
+    structural_model: NativeCompositionScorer | NativeRoleBindingModel | None = None,
 ) -> ANCCognitionResult:
     """Run native cognition, bounded search, parallel verification, and memory commit."""
     config.validate()
@@ -348,6 +403,7 @@ def run_anc_native_cognition(
     )
     assessments, refinements = _verify_candidates(
         search.candidates, cognition.graph, evidence_catalog, config,
+        structural_model=structural_model,
     )
     graph_digest = _canonical_digest(asdict(cognition.graph))
     accepted = sum(row.decision == "accept" for row in assessments)
