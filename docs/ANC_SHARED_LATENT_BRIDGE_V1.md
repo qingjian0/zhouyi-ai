@@ -102,3 +102,11 @@ These works establish relevant prior art. The proposed ANC research hypothesis i
 ## Required experiment controls
 
 For every paired-latent experiment, publish the source-family split manifest and hashes, keep the locked test set unopened during model selection, and include: (a) LM-only, (b) frozen graph encoder, (c) trainable shared bridge, (d) shuffled text-graph pairs, (e) role-permuted graphs, and (f) source-family-held-out transfer. Report causal NLL, Recall@1/5, calibration, negative-transfer rate, parameter count, optimizer steps, estimated FLOPs, wall-clock latency, and memory footprint. A gain in contrastive retrieval alone does not establish improved language reasoning.
+
+## Latent specialist workspace
+
+A separate `prototype/anc_latent_workspace.py` primitive now implements iterative continuous-state collaboration across specialist representations. Specialist states attend into a shared multi-slot workspace, then receive a recurrently gated workspace summary. The interface supports per-example specialist masks, rejects empty active sets and non-finite inputs, and is permutation-equivariant with respect to specialist ordering.
+
+This direction is informed by Latent Collaboration in Multi-Agent Systems (LatentMAS, ICML 2026): https://proceedings.mlr.press/v306/zou26k.html . The ANC implementation is a compact trainable workspace primitive, not a reproduction of LatentMAS and not evidence that independently trained agents exist. Its value must be measured against text-mediated exchange, simple mean pooling, and single-specialist baselines under equal compute.
+
+New tests cover gradient flow, specialist permutation equivariance, masked-agent isolation, input validation, and constructor contracts. CI now executes this test module on both branch pushes and matching pull requests.
