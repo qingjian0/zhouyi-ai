@@ -86,3 +86,19 @@ These are training primitives, not yet a complete M19/M2 corpus-to-paired-graph
 loader. No real Gold joint-training run is claimed. A future data adapter must
 preserve exact text-span provenance, graph evidence lineage, source-family
 disjointness, and locked validation/test hashes before calling this API.
+
+## Research context and design constraints (2026-12-20)
+
+Recent work changes the next experiment design:
+
+- UMA trains one policy to maintain structured external memory and answer questions jointly, rather than treating memory as passive retrieval: https://aclanthology.org/2026.emnlp-main.1299/ . ANC should therefore measure whether graph-latent updates improve later task outcomes, not merely whether embeddings align.
+- LatentMem uses role-conditioned latent memories and task-level learning signals: https://arxiv.org/abs/2602.03036 . ANC's graph bridge currently shares one graph representation; role-conditioned memory is a useful ablation, not an established ANC advantage.
+- ActiveMem organizes experiences as dependency-aware execution trees and learns expansion/retrieval/pruning: https://arxiv.org/abs/2609.33244 . This motivates a later comparison between flat ZPCM retrieval and dependency-aware episode graphs.
+- AgentCL separates dependent, conventional, and independent task streams to distinguish real transfer from incidental retrieval: https://arxiv.org/abs/2606.02461 . ANC evaluation should adopt the same separation and report negative transfer, not only average recall.
+- SimpleMem studies semantic compression and intent-aware retrieval efficiency: https://proceedings.mlr.press/v306/liu26dx.html . ANC should report memory bytes/tokens and retrieval latency alongside task quality.
+
+These works establish relevant prior art. The proposed ANC research hypothesis is the specific integration of evidence-lineage-constrained graph latents, implicit multiscale state, and outcome-trained memory policy. That combination is not claimed as novel until a prior-art comparison and controlled experiments establish it.
+
+## Required experiment controls
+
+For every paired-latent experiment, publish the source-family split manifest and hashes, keep the locked test set unopened during model selection, and include: (a) LM-only, (b) frozen graph encoder, (c) trainable shared bridge, (d) shuffled text-graph pairs, (e) role-permuted graphs, and (f) source-family-held-out transfer. Report causal NLL, Recall@1/5, calibration, negative-transfer rate, parameter count, optimizer steps, estimated FLOPs, wall-clock latency, and memory footprint. A gain in contrastive retrieval alone does not establish improved language reasoning.
