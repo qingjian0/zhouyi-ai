@@ -299,7 +299,9 @@ def _verify_candidates(
             decision = "abstain"
         elif not role_ok or not constraints_ok:
             decision = "reject"
-        elif all(row.passed for row in verdicts):
+        elif all(row.passed for row in verdicts) and (
+                sum(row.score for row in verdicts) / max(1, len(verdicts))
+                >= config.accept_threshold):
             decision = "accept"
         else:
             decision = "abstain"
