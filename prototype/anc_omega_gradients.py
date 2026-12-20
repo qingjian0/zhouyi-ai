@@ -9,6 +9,7 @@ state or floating-point roundoff.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Callable, Mapping
 
 import torch
@@ -48,12 +49,20 @@ def certified_implicit_vjp(
         raise TypeError("equilibrium and grad_output must be tensors")
     if equilibrium.shape != grad_output.shape:
         raise ValueError("grad_output must match equilibrium shape")
+    if equilibrium.device != grad_output.device or equilibrium.dtype != grad_output.dtype:
+        raise ValueError("grad_output must match equilibrium device and dtype")
     if not torch.isfinite(equilibrium).all() or not torch.isfinite(grad_output).all():
         raise ValueError("equilibrium and grad_output must be finite")
-    if not (0.0 <= contraction_upper_bound < 1.0):
-        raise ValueError("contraction_upper_bound must be in [0, 1)")
-    if tolerance <= 0 or max_iterations < 1:
-        raise ValueError("tolerance and max_iterations must be positive")
+    if isinstance(contraction_upper_bound, bool) or not isinstance(contraction_upper_bound, (int, float)):
+        raise ValueError("contraction_upper_bound must be numeric")
+    if not math.isfinite(contraction_upper_bound) or not (0.0 <= contraction_upper_bound < 1.0):
+        raise ValueError("contraction_upper_bound must be finite and in [0, 1)")
+    if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)):
+        raise ValueError("tolerance must be numeric")
+    if not math.isfinite(tolerance) or tolerance <= 0:
+        raise ValueError("tolerance must be finite and positive")
+    if isinstance(max_iterations, bool) or not isinstance(max_iterations, int) or max_iterations < 1:
+        raise ValueError("max_iterations must be a positive integer")
     if not parameters:
         raise ValueError("at least one parameter block is required")
     for name, value in parameters.items():
@@ -61,11 +70,15 @@ def certified_implicit_vjp(
             raise TypeError("parameters must map names to tensors")
         if not value.requires_grad:
             raise ValueError(f"parameter {name} must require gradients")
+        if value.device != equilibrium.device or value.dtype != equilibrium.dtype:
+            raise ValueError(f"parameter {name} must match equilibrium device and dtype")
 
     z = equilibrium.detach().requires_grad_(True)
     output = fixed_map(z, parameters)
     if output.shape != z.shape:
         raise ValueError("fixed_map output must match equilibrium shape")
+    if output.device != z.device or output.dtype != z.dtype:
+        raise ValueError("fixed_map output must match equilibrium device and dtype")
     if not torch.isfinite(output).all():
         raise ValueError("fixed_map output must be finite")
 
