@@ -37,7 +37,7 @@ class ANCCognitionConfig:
     max_states: int = 100_000
     max_workers: int = 3
     max_refinements: int = 64
-    accept_threshold: float = 1.0
+    accept_threshold: float = 0.85
     learned_score_threshold: float = 0.5
 
     def validate(self) -> None:
@@ -199,7 +199,6 @@ def _role_agent(
     relation_ids = set(candidate.ordered_relation_ids)
     relation_map = {row.relation_id: row for row in graph.relations}
     valid = relation_ids <= set(relation_map)
-    hop_count = len(candidate.shared_symbol_hops)
     valid_hops = 0
     if valid:
         for hop in candidate.shared_symbol_hops:
