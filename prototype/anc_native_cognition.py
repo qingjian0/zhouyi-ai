@@ -27,7 +27,7 @@ from prototype.classiang_native_pipeline import (
     run_native_classiang_cycle,
 )
 from prototype.classiang_pipeline import ClassiangCycleRequest
-from prototype.zpcm_memory import ZPCMMemory
+from prototype.zpcm_memory import ZPCMMemory, ZPCMError
 
 
 @dataclass(frozen=True)
@@ -433,25 +433,36 @@ def run_anc_native_cognition(
         event_id = "anc-native-event:" + _canonical_digest({
             "task_id": task_id, "scope": scope, "graph_digest": graph_digest,
         })
-        sequence = memory.latest_domain_sequence(
-            event_type="anc_native_cognition", scope=scope,
-        )
-        memory.append_domain_event(
-            event_type="anc_native_cognition",
-            event_id=event_id,
-            scope=scope,
-            payload={
-                "task_id": task_id,
-                "graph_digest": graph_digest,
-                "report_digest": report_digest,
-                "accepted": accepted,
-                "abstained": abstained,
-                "rejected": rejected,
-            },
-            expected_sequence=sequence,
-        )
-        item_event_id = "anc-native-memory-item:" + report_digest
-        item_id = "anc-native-report:" + report_digest
+        event_payload = {
+            "task_id": task_id,
+            "graph_digest": graph_digest,
+            "report_digest": report_digest,
+            "accepted": accepted,
+            "abstained": abstained,
+            "rejected": rejected,
+        }
+        for attempt in range(4):
+            try:
+                # Serialize local writers; retry optimistic sequence races from
+                # other processes against the same append-only ZPCM ledger.
+                with memory.lock:
+                    sequence = memory.latest_domain_sequence(
+                        event_type="anc_native_cognition", scope=scope,
+                    )
+                    memory.append_domain_event(
+                        event_type="anc_native_cognition",
+                        event_id=event_id,
+                        scope=scope,
+                        payload=event_payload,
+                        expected_sequence=sequence,
+                    )
+                break
+            except ZPCMError as exc:
+                if "stale domain sequence" not in str(exc) or attempt == 3:
+                    raise
+        item_key = _canonical_digest({"scope": scope, "report_digest": report_digest})
+        item_event_id = "anc-native-memory-item:" + item_key
+        item_id = "anc-native-report:" + item_key
         memory.append_item(
             item_id=item_id,
             item_type="anc_cognition_report",
