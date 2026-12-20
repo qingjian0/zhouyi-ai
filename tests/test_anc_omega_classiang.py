@@ -2,17 +2,22 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import torch
+try:
+    import torch
+except ImportError:
+    torch = None
 
-from prototype.classiang_native_language import NativeLanguageConfig, causal_language_loss
-from prototype.anc_omega_classiang import (
-    ANCClassiangConfig,
-    ANCClassiangLanguageModel,
-    load_anc_classiang_checkpoint,
-    save_anc_classiang_checkpoint,
-)
+if torch is not None:
+    from prototype.classiang_native_language import NativeLanguageConfig, causal_language_loss
+    from prototype.anc_omega_classiang import (
+        ANCClassiangConfig,
+        ANCClassiangLanguageModel,
+        load_anc_classiang_checkpoint,
+        save_anc_classiang_checkpoint,
+    )
 
 
+@unittest.skipIf(torch is None, "install the optional model extra to run ANC-Ω tests")
 class ANCClassiangIntegrationTests(unittest.TestCase):
     def test_native_language_forward_backward_and_reports(self):
         torch.manual_seed(777)
