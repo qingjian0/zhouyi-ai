@@ -1,8 +1,8 @@
 name: anc-omega-dynamics
 
 on:
-  pull_request:
-    branches: [dev]
+  push:
+    branches: [research/anc-shared-latent-bridge-v1-20261220]
     paths:
       - 'prototype/anc_omega_dynamics.py'
       - 'prototype/anc_omega_gradients.py'
