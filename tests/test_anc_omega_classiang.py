@@ -34,12 +34,19 @@ class ANCClassiangIntegrationTests(unittest.TestCase):
         self.assertEqual(tuple(output["logits"].shape), (2, 5, 259))
         self.assertEqual(len(output["anc_reports"]), 1)
         self.assertEqual(len(output["anc_reports"][0]), 5)
+        token_reports = output["anc_reports"][0]
+        self.assertEqual(len(token_reports[0]["scales"]), 3)
+        self.assertTrue(token_reports[0]["scales"][1]["updated"])
+        self.assertFalse(token_reports[1]["scales"][1]["updated"])
+        self.assertTrue(token_reports[4]["scales"][1]["updated"])
+        self.assertFalse(token_reports[4]["scales"][2]["updated"])
         loss = causal_language_loss(output["logits"], tokens)
         self.assertTrue(torch.isfinite(loss))
         loss.backward()
         transition = model.blocks[0].recurrent
-        self.assertIsNotNone(transition.cell.input_map.weight.grad)
-        self.assertTrue(torch.isfinite(transition.cell.input_map.weight.grad).all())
+        self.assertIsNotNone(transition.cells[0].input_map.weight.grad)
+        self.assertTrue(torch.isfinite(transition.cells[0].input_map.weight.grad).all())
+        self.assertIsNotNone(transition.scale_score.weight.grad)
 
     def test_rights_gated_trainer_exposes_anc_architecture(self):
         from prototype.classiang_native_language_train import main
