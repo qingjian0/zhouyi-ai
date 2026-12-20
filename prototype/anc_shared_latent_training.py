@@ -38,6 +38,18 @@ def joint_training_step(
     if max_grad_norm <= 0:
         raise ValueError("max_grad_norm must be positive")
 
+    optimizer_parameter_ids = {
+        id(parameter)
+        for group in optimizer.param_groups
+        for parameter in group["params"]
+    }
+    required_parameter_ids = {
+        id(parameter)
+        for parameter in list(model.parameters()) + list(bridge.parameters())
+        if parameter.requires_grad
+    }
+    if not required_parameter_ids <= optimizer_parameter_ids:
+        raise ValueError("optimizer must include every trainable language and bridge parameter")
     device = next(model.parameters()).device
     input_ids = input_ids.to(device)
     bridge.to(device)
@@ -77,22 +89,24 @@ def evaluate_structure_retrieval(
     model.eval()
     bridge.eval()
     correct1 = correct5 = count = 0
-    for tokens, graphs in zip(text_batches, graph_batches):
-        if tokens.shape[0] < 2 or tokens.shape[0] != len(graphs):
-            raise ValueError("each retrieval batch needs >=2 aligned text/graph pairs")
-        tokens = tokens.to(next(model.parameters()).device)
-        output = model(tokens)
-        text = torch.nn.functional.normalize(
-            model.structure_projection(output["pooled_text"]), dim=-1
-        )
-        structure = torch.nn.functional.normalize(bridge(graphs), dim=-1)
-        scores = text @ structure.T
-        labels = torch.arange(scores.shape[0], device=scores.device)
-        ranking = scores.argsort(dim=-1, descending=True)
-        correct1 += int((ranking[:, :1] == labels[:, None]).any(dim=1).sum().item())
-        correct5 += int((ranking[:, :min(5, scores.shape[1])] == labels[:, None]).any(dim=1).sum().item())
-        count += scores.shape[0]
-    model.train(was_training)
-    bridge.train(bridge_training)
+    try:
+        for tokens, graphs in zip(text_batches, graph_batches):
+            if tokens.shape[0] < 2 or tokens.shape[0] != len(graphs):
+                raise ValueError("each retrieval batch needs >=2 aligned text/graph pairs")
+            tokens = tokens.to(next(model.parameters()).device)
+            output = model(tokens)
+            text = torch.nn.functional.normalize(
+                model.structure_projection(output["pooled_text"]), dim=-1
+            )
+            structure = torch.nn.functional.normalize(bridge(graphs), dim=-1)
+            scores = text @ structure.T
+            labels = torch.arange(scores.shape[0], device=scores.device)
+            ranking = scores.argsort(dim=-1, descending=True)
+            correct1 += int((ranking[:, :1] == labels[:, None]).any(dim=1).sum().item())
+            correct5 += int((ranking[:, :min(5, scores.shape[1])] == labels[:, None]).any(dim=1).sum().item())
+            count += scores.shape[0]
+    finally:
+        model.train(was_training)
+        bridge.train(bridge_training)
     return {"recall_at_1": correct1 / count, "recall_at_5": correct5 / count,
             "paired_examples": float(count)}
