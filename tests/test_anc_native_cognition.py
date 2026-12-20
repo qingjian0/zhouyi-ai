@@ -162,6 +162,47 @@ class ANCNativeCognitionTests(unittest.TestCase):
             finally:
                 memory.close()
 
+    def test_prior_uncertainty_triggers_extra_counterexample_refinement(self):
+        request, catalog = fixture()
+        first = run_anc_native_cognition(
+            request, catalog, task_id="seed-task", scope="memory-trigger-scope",
+            config=ANCCognitionConfig(max_depth=2, max_candidates=64),
+        )
+        self.assertTrue(first.candidate_assessments)
+        with tempfile.TemporaryDirectory() as directory:
+            memory = ZPCMMemory(Path(directory) / "trigger.sqlite")
+            try:
+                prior_report = {
+                    "task_signature": first.task_signature,
+                    "task_id": "prior-task",
+                    "graph_digest": first.graph_digest,
+                    "candidates": [{
+                        "candidate_id": first.candidate_assessments[0].candidate_id,
+                        "decision": "abstain",
+                    }],
+                }
+                memory.append_item(
+                    item_id="prior-uncertain-report",
+                    item_type="anc_cognition_report",
+                    scope="memory-trigger-scope",
+                    content={"report": prior_report},
+                    source_event_id="prior-uncertain-report-event",
+                )
+                second = run_anc_native_cognition(
+                    request, catalog, task_id="next-task",
+                    scope="memory-trigger-scope", memory=memory,
+                    config=ANCCognitionConfig(max_depth=2, max_candidates=64),
+                )
+                prior_candidate = next(
+                    item for item in second.candidate_assessments
+                    if item.candidate_id == first.candidate_assessments[0].candidate_id
+                )
+                self.assertEqual(prior_candidate.prior_decisions, ("abstain",))
+                self.assertTrue(prior_candidate.refined)
+                self.assertGreaterEqual(second.memory_guided_refinements, 1)
+            finally:
+                memory.close()
+
     def test_config_rejects_invalid_budget(self):
         with self.assertRaises(ValueError):
             ANCCognitionConfig(max_workers=0).validate()
