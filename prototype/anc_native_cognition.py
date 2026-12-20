@@ -1,0 +1,409 @@
+"""ANC-native cognitive runtime: structural cognition, parallel critics, and durable memory.
+
+This runtime composes existing Classiang cognition, bounded non-autoregressive
+relation search, independent verification workers, adaptive counterexample
+refinement, and the append-only ZPCM event log. It is a measurable cognitive
+orchestration slice, not a claim of general intelligence or autonomous perception.
+"""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
+import hashlib
+import itertools
+import json
+from typing import Mapping
+
+from prototype.classiang_native import EvidenceRef, SymbolGraph
+from prototype.classiang_native_generation import (
+    OrderedCompositionCandidate,
+    generate_ordered_compositions,
+)
+from prototype.classiang_native_pipeline import (
+    NativeClassiangCycleResult,
+    run_native_classiang_cycle,
+)
+from prototype.classiang_pipeline import ClassiangCycleRequest
+from prototype.zpcm_memory import ZPCMMemory
+
+
+@dataclass(frozen=True)
+class ANCCognitionConfig:
+    max_depth: int = 4
+    max_candidates: int = 256
+    max_states: int = 100_000
+    max_workers: int = 3
+    max_refinements: int = 64
+    accept_threshold: float = 1.0
+
+    def validate(self) -> None:
+        for name, value, minimum in (
+            ("max_depth", self.max_depth, 2),
+            ("max_candidates", self.max_candidates, 1),
+            ("max_states", self.max_states, 1),
+            ("max_workers", self.max_workers, 1),
+            ("max_refinements", self.max_refinements, 0),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+                raise ValueError(f"{name} must be an integer >= {minimum}")
+        if (isinstance(self.accept_threshold, bool)
+                or not isinstance(self.accept_threshold, (int, float))
+                or not 0.0 < self.accept_threshold <= 1.0):
+            raise ValueError("accept_threshold must be in (0, 1]")
+
+
+@dataclass(frozen=True)
+class AgentVerdict:
+    agent: str
+    candidate_id: str
+    passed: bool
+    score: float
+    findings: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ANCCandidateAssessment:
+    candidate_id: str
+    ordered_relation_ids: tuple[str, ...]
+    decision: str
+    support_score: float
+    agent_verdicts: tuple[AgentVerdict, ...]
+    refined: bool
+    refinement_findings: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ANCCognitionResult:
+    task_id: str
+    scope: str
+    graph_digest: str
+    cognition: NativeClassiangCycleResult
+    search_states: int
+    search_truncated: bool
+    candidate_assessments: tuple[ANCCandidateAssessment, ...]
+    accepted_count: int
+    abstained_count: int
+    rejected_count: int
+    refinements_used: int
+    memory_event_id: str | None
+    memory_item_id: str | None
+    memory_digest: str | None
+
+    def to_report(self) -> dict:
+        return {
+            "schema_version": "anc-native-cognition-v1",
+            "task_id": self.task_id,
+            "scope": self.scope,
+            "graph_digest": self.graph_digest,
+            "search": {
+                "evaluated_states": self.search_states,
+                "truncated": self.search_truncated,
+                "candidate_count": len(self.candidate_assessments),
+            },
+            "decisions": {
+                "accepted": self.accepted_count,
+                "abstained": self.abstained_count,
+                "rejected": self.rejected_count,
+            },
+            "refinements_used": self.refinements_used,
+            "candidates": [
+                {
+                    "candidate_id": item.candidate_id,
+                    "ordered_relation_ids": list(item.ordered_relation_ids),
+                    "decision": item.decision,
+                    "support_score": item.support_score,
+                    "refined": item.refined,
+                    "refinement_findings": list(item.refinement_findings),
+                    "agents": [
+                        {
+                            "agent": verdict.agent,
+                            "passed": verdict.passed,
+                            "score": verdict.score,
+                            "findings": list(verdict.findings),
+                        }
+                        for verdict in item.agent_verdicts
+                    ],
+                }
+                for item in self.candidate_assessments
+            ],
+            "memory": {
+                "event_id": self.memory_event_id,
+                "item_id": self.memory_item_id,
+                "digest": self.memory_digest,
+            },
+            "evidence_boundary": (
+                "candidate proposals and verifier scores are not semantic or causal truth"
+            ),
+        }
+
+
+def _canonical_digest(value: object) -> str:
+    raw = json.dumps(
+        value, ensure_ascii=False, sort_keys=True,
+        separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _candidate_id(candidate: OrderedCompositionCandidate) -> str:
+    return _canonical_digest({
+        "relations": candidate.ordered_relation_ids,
+        "definition": candidate.definition_digest,
+    })
+
+
+def _explicit_conflicts(values: set[str]) -> tuple[str, ...]:
+    conflicts = []
+    for value in sorted(values):
+        if value.startswith("not:") and value[4:] in values:
+            conflicts.append(value[4:])
+        elif value.startswith("! ") and value[2:] in values:
+            conflicts.append(value[2:])
+    return tuple(conflicts)
+
+
+def _evidence_agent(
+    candidate: OrderedCompositionCandidate, evidence: Mapping[str, EvidenceRef],
+) -> AgentVerdict:
+    candidate_id = _candidate_id(candidate)
+    rows = [evidence.get(item) for item in candidate.evidence_ids]
+    complete = bool(rows) and all(row is not None for row in rows)
+    reviewed = complete and all(row.reviewed for row in rows if row is not None)
+    families = {row.source_family for row in rows if row is not None}
+    findings = []
+    if not complete:
+        findings.append("MISSING_EVIDENCE_REFERENCE")
+    if complete and not reviewed:
+        findings.append("UNREVIEWED_EVIDENCE")
+    if len(families) > 1:
+        findings.append("MULTIPLE_SOURCE_FAMILIES")
+    if not findings:
+        findings.append("ALL_REFERENCED_EVIDENCE_REVIEWED")
+    return AgentVerdict(
+        "provenance", candidate_id, bool(reviewed),
+        1.0 if reviewed else 0.0, tuple(findings),
+    )
+
+
+def _role_agent(
+    candidate: OrderedCompositionCandidate, graph: SymbolGraph,
+) -> AgentVerdict:
+    candidate_id = _candidate_id(candidate)
+    relation_ids = set(candidate.ordered_relation_ids)
+    relation_map = {row.relation_id: row for row in graph.relations}
+    valid = relation_ids <= set(relation_map)
+    hop_count = len(candidate.shared_symbol_hops)
+    valid_hops = 0
+    if valid:
+        for hop in candidate.shared_symbol_hops:
+            if not hop:
+                continue
+            if all(
+                symbol_id in candidate.symbol_ids
+                and left_role.strip() and right_role.strip()
+                for symbol_id, left_role, right_role in hop
+            ):
+                valid_hops += 1
+    expected_hops = max(0, len(candidate.ordered_relation_ids) - 1)
+    ratio = valid_hops / expected_hops if expected_hops else 0.0
+    passed = valid and expected_hops > 0 and valid_hops == expected_hops
+    findings = (
+        ("ROLE_CONTINUITY_VALID",) if passed
+        else ("ROLE_CONTINUITY_INCOMPLETE_OR_INVALID",)
+    )
+    return AgentVerdict("role_structure", candidate_id, passed, ratio, findings)
+
+
+def _constraint_agent(
+    candidate: OrderedCompositionCandidate, graph: SymbolGraph,
+) -> AgentVerdict:
+    candidate_id = _candidate_id(candidate)
+    relation_map = {row.relation_id: row for row in graph.relations}
+    rows = [relation_map[item] for item in candidate.ordered_relation_ids if item in relation_map]
+    values = {value for row in rows for value in (*row.conditions, *row.context)}
+    conflicts = _explicit_conflicts(values)
+    passed = len(rows) == len(candidate.ordered_relation_ids) and not conflicts
+    findings = tuple(
+        ["EXPLICIT_CONDITION_OR_CONTEXT_CONFLICT:" + value for value in conflicts]
+        or (["NO_EXPLICIT_CONTRADICTION_FOUND"] if passed else ["RELATION_REFERENCE_MISSING"])
+    )
+    return AgentVerdict(
+        "constraint_consistency", candidate_id, passed,
+        1.0 if passed else 0.0, findings,
+    )
+
+
+def _counterexample_refinement(
+    candidate: OrderedCompositionCandidate, graph: SymbolGraph,
+) -> tuple[str, ...]:
+    """Second-pass cross-relation scan used only when first-pass agents disagree."""
+    relation_map = {row.relation_id: row for row in graph.relations}
+    rows = [relation_map[item] for item in candidate.ordered_relation_ids if item in relation_map]
+    findings = []
+    for left, right in itertools.combinations(rows, 2):
+        left_values = set((*left.conditions, *left.context))
+        right_values = set((*right.conditions, *right.context))
+        conflicts = _explicit_conflicts(left_values | right_values)
+        for conflict in conflicts:
+            if (conflict in left_values and "not:" + conflict in right_values
+                    or conflict in right_values and "not:" + conflict in left_values):
+                findings.append(
+                    f"CROSS_RELATION_CONTRADICTION:{left.relation_id}:{right.relation_id}:{conflict}"
+                )
+    return tuple(sorted(set(findings))) or ("NO_CROSS_RELATION_COUNTEREXAMPLE_FOUND",)
+
+
+def _verify_candidates(
+    candidates: tuple[OrderedCompositionCandidate, ...],
+    graph: SymbolGraph,
+    evidence: Mapping[str, EvidenceRef],
+    config: ANCCognitionConfig,
+) -> tuple[tuple[ANCCandidateAssessment, ...], int]:
+    def run_agent(agent):
+        with ThreadPoolExecutor(max_workers=config.max_workers) as pool:
+            return tuple(pool.map(agent, candidates))
+
+    # Independent critics execute concurrently; each critic owns one evidence axis.
+    with ThreadPoolExecutor(max_workers=min(3, config.max_workers)) as pool:
+        provenance_future = pool.submit(run_agent, lambda c: _evidence_agent(c, evidence))
+        role_future = pool.submit(run_agent, lambda c: _role_agent(c, graph))
+        constraint_future = pool.submit(run_agent, lambda c: _constraint_agent(c, graph))
+        verdict_groups = (
+            provenance_future.result(),
+            role_future.result(),
+            constraint_future.result(),
+        )
+
+    by_candidate: dict[str, list[AgentVerdict]] = {}
+    for group in verdict_groups:
+        for verdict in group:
+            by_candidate.setdefault(verdict.candidate_id, []).append(verdict)
+
+    assessments = []
+    refinements_used = 0
+    for candidate in candidates:
+        candidate_id = _candidate_id(candidate)
+        verdicts = tuple(sorted(by_candidate[candidate_id], key=lambda row: row.agent))
+        votes = {row.passed for row in verdicts}
+        refined = False
+        refinement_findings: tuple[str, ...] = ()
+        if len(votes) > 1 and refinements_used < config.max_refinements:
+            refined = True
+            refinements_used += 1
+            refinement_findings = _counterexample_refinement(candidate, graph)
+
+        evidence_ok = next(row.passed for row in verdicts if row.agent == "provenance")
+        role_ok = next(row.passed for row in verdicts if row.agent == "role_structure")
+        constraints_ok = next(row.passed for row in verdicts if row.agent == "constraint_consistency")
+        if not evidence_ok:
+            decision = "abstain"
+        elif not role_ok or not constraints_ok:
+            decision = "reject"
+        elif all(row.passed for row in verdicts):
+            decision = "accept"
+        else:
+            decision = "abstain"
+        if refined and any(item.startswith("CROSS_RELATION_CONTRADICTION:")
+                           for item in refinement_findings):
+            decision = "reject"
+        score = sum(row.score for row in verdicts) / max(1, len(verdicts))
+        assessments.append(ANCCandidateAssessment(
+            candidate_id, candidate.ordered_relation_ids, decision,
+            score, verdicts, refined, refinement_findings,
+        ))
+    assessments.sort(key=lambda row: (
+        {"accept": 0, "abstain": 1, "reject": 2}[row.decision],
+        -row.support_score, row.ordered_relation_ids,
+    ))
+    return tuple(assessments), refinements_used
+
+
+def run_anc_native_cognition(
+    request: ClassiangCycleRequest,
+    evidence_catalog: Mapping[str, EvidenceRef],
+    *,
+    task_id: str,
+    scope: str,
+    memory: ZPCMMemory | None = None,
+    config: ANCCognitionConfig = ANCCognitionConfig(),
+) -> ANCCognitionResult:
+    """Run native cognition, bounded search, parallel verification, and memory commit."""
+    config.validate()
+    for name, value in (("task_id", task_id), ("scope", scope)):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{name} must be non-empty text")
+    if not isinstance(evidence_catalog, Mapping):
+        raise TypeError("evidence_catalog must be a mapping")
+
+    cognition = run_native_classiang_cycle(
+        request, evidence_catalog,
+        max_depth=min(config.max_depth, 4),
+        max_candidates=config.max_candidates,
+    )
+    search = generate_ordered_compositions(
+        cognition.graph, min_depth=2, max_depth=config.max_depth,
+        max_candidates=config.max_candidates, max_states=config.max_states,
+    )
+    assessments, refinements = _verify_candidates(
+        search.candidates, cognition.graph, evidence_catalog, config,
+    )
+    graph_digest = _canonical_digest(asdict(cognition.graph))
+    accepted = sum(row.decision == "accept" for row in assessments)
+    abstained = sum(row.decision == "abstain" for row in assessments)
+    rejected = sum(row.decision == "reject" for row in assessments)
+
+    result = ANCCognitionResult(
+        task_id=task_id,
+        scope=scope,
+        graph_digest=graph_digest,
+        cognition=cognition,
+        search_states=search.evaluated_states,
+        search_truncated=search.truncated,
+        candidate_assessments=assessments,
+        accepted_count=accepted,
+        abstained_count=abstained,
+        rejected_count=rejected,
+        refinements_used=refinements,
+        memory_event_id=None,
+        memory_item_id=None,
+        memory_digest=None,
+    )
+
+    if memory is not None:
+        report = result.to_report()
+        report_digest = _canonical_digest(report)
+        event_id = "anc-native-event:" + _canonical_digest({
+            "task_id": task_id, "scope": scope, "graph_digest": graph_digest,
+        })
+        sequence = memory.latest_domain_sequence(
+            event_type="anc_native_cognition", scope=scope,
+        )
+        memory.append_domain_event(
+            event_type="anc_native_cognition",
+            event_id=event_id,
+            scope=scope,
+            payload={
+                "task_id": task_id,
+                "graph_digest": graph_digest,
+                "report_digest": report_digest,
+                "accepted": accepted,
+                "abstained": abstained,
+                "rejected": rejected,
+            },
+            expected_sequence=sequence,
+        )
+        item_event_id = "anc-native-memory-item:" + report_digest
+        item_id = "anc-native-report:" + report_digest
+        memory.append_item(
+            item_id=item_id,
+            item_type="anc_cognition_report",
+            scope=scope,
+            content={"parent_event_id": event_id, "report": report},
+            source_event_id=item_event_id,
+        )
+        result = ANCCognitionResult(
+            task_id, scope, graph_digest, cognition, search.evaluated_states,
+            search.truncated, assessments, accepted, abstained, rejected,
+            refinements, event_id, item_id, report_digest,
+        )
+    return result
