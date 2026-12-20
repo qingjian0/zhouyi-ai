@@ -85,6 +85,20 @@ class ANCNativeCognitionTests(unittest.TestCase):
             len(result.candidate_assessments),
         )
 
+        self.assertFalse(result.parallel_agents_used)  # 4 candidates: serial is cheaper
+
+    def test_parallel_critics_activate_above_adaptive_threshold(self):
+        request, catalog = fixture()
+        result = run_anc_native_cognition(
+            request, catalog, task_id="parallel-task", scope="test-scope",
+            config=ANCCognitionConfig(
+                max_depth=2, max_candidates=64, max_states=1000,
+                max_workers=3, parallel_min_candidates=1,
+            ),
+        )
+        self.assertEqual(len(result.candidate_assessments), 4)
+        self.assertTrue(result.parallel_agents_used)
+
     def test_trained_structural_model_joins_parallel_critic_ensemble(self):
         request, catalog = fixture()
         model = NativeCompositionScorer.initialize()
