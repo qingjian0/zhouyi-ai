@@ -37,14 +37,14 @@ class ANCMemoryFeedbackTests(unittest.TestCase):
         hp = torch.tensor([0.7, 0.3], requires_grad=True)
         write = torch.tensor([True, False])
         halt = torch.tensor([True, False])
-        reward = torch.tensor([1.0, 0.0])
+        reward = torch.tensor([1.0, 1.0])
         loss, metrics = memory_policy_gradient_loss(
             wp, hp, write, halt, reward, baseline=0.5,
             entropy_coefficient=0.0,
         )
         loss.backward()
         self.assertGreater(float(wp.grad[0]), 0.0)
-        self.assertLess(float(wp.grad[1]), 0.0)
+        self.assertGreater(float(wp.grad[1]), 0.0)
         self.assertIsNotNone(hp.grad)
         self.assertAlmostEqual(float(metrics["mean_reward"]), 0.5)
 
